@@ -1493,6 +1493,7 @@ pub(super) fn catalog(
         item_traits,
         augment_tiers,
         legends,
+        component_ids: std::sync::OnceLock::new(),
     })
 }
 

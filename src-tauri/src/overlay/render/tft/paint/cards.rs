@@ -132,9 +132,62 @@ fn card_trigger(anchor: Option<Box2>, detail: Option<&str>, hits: &[Hit], width:
         .unwrap_or([width - 20, 90, 20, 20])
 }
 
+// Place a planner pool card outside the panel, level with its row, never over the pool
+// while any gutter or room above the grid exists. It only records the gutter for hit_region.
+pub(super) fn pool_flyout(
+    trigger: Box2,
+    pool: Box2,
+    panel: i32,
+    height: i32,
+    offset: i32,
+    gutter: i32,
+    w: i32,
+    h: i32,
+) -> Box2 {
+    let gap = 6;
+    let max_y = (height - h - 2).max(2);
+    let top = trigger[1].clamp(2, max_y);
+    let right = panel + gap;
+    if right + w + 4 <= panel + gutter - offset {
+        return [right, top, w, h];
+    }
+    let left = -(w + gap);
+    if left >= 4 - offset {
+        return [left, top, w, h];
+    }
+    let min_x = 4 - offset;
+    let max_x = (panel + gutter - offset - w - 4).max(min_x);
+    let x = (pool[0] + (pool[2] - w) / 2).clamp(min_x, max_x);
+    let y = (pool[1] - gap - h).clamp(2, max_y);
+    [x, y, w, h]
+}
+
+fn pool_hit_bounds(hits: &[Hit]) -> Option<Box2> {
+    let mut bounds: Option<Box2> = None;
+    for [x, y, w, h] in hits.iter().filter_map(|(b, a)| matches!(a, Add(_)).then_some(*b)) {
+        bounds = Some(match bounds {
+            None => [x, y, w, h],
+            Some([bx, by, bw, bh]) => {
+                let x0 = bx.min(x);
+                let y0 = by.min(y);
+                let x1 = (bx + bw).max(x + w);
+                let y1 = (by + bh).max(y + h);
+                [x0, y0, x1 - x0, y1 - y0]
+            }
+        });
+    }
+    bounds
+}
+
 pub(super) fn record_flyout(slot: &mut Option<Flyout>, trigger: Box2, rect: Box2, action: Option<Action>) {
     if let Some(action) = action {
-        *slot = Some(Flyout { trigger, rect, action });
+        *slot = Some(Flyout { trigger, rect, action, pass_through: false });
+    }
+}
+
+pub(super) fn record_pass_flyout(slot: &mut Option<Flyout>, trigger: Box2, rect: Box2, action: Option<Action>) {
+    if let Some(action) = action {
+        *slot = Some(Flyout { trigger, rect, action, pass_through: true });
     }
 }
 
@@ -203,6 +256,37 @@ fn flyouts_open_beside_the_trigger_flip_and_clamp() {
     assert_eq!(flyout([150, 690, 40, 30], WIDTH, 780, 0, 0, 320, 100), [102, 584, 320, 100]);
     // Left gutter uses the same clamp bounds.
     assert_eq!(flyout([12, 51, 24, 22], WIDTH, 780, CARD, CARD, 110, 34), [42, 51, 110, 34]);
+}
+
+#[test]
+fn pool_flyout_uses_gutter_then_sits_above_the_grid() {
+    let trigger = [53, 300, 40, 40];
+    let pool = [13, 300, 400, 120];
+    // Right gutter: starts just past the panel's right edge.
+    assert_eq!(pool_flyout(trigger, pool, WIDTH, 780, 0, CARD, 320, 200), [432, 300, 320, 200]);
+    // Left gutter: ends just before the panel's left edge.
+    assert_eq!(pool_flyout(trigger, pool, WIDTH, 780, CARD, CARD, 320, 200), [-326, 300, 320, 200]);
+    // No gutter: above the first pool row, centred over the grid.
+    assert_eq!(pool_flyout(trigger, pool, WIDTH, 780, 0, 0, 320, 200), [53, 94, 320, 200]);
+    // A gutter too narrow for the card also falls back above the grid.
+    assert_eq!(pool_flyout(trigger, pool, WIDTH, 780, 0, 200, 320, 200), [53, 94, 320, 200]);
+    // Not enough room above the row: clamp to the window top.
+    assert_eq!(pool_flyout(trigger, [13, 150, 400, 120], WIDTH, 780, 0, 0, 320, 200), [53, 2, 320, 200]);
+}
+
+#[test]
+fn pool_flyout_is_recorded_as_pass_through() {
+    let mut slot = None;
+    let trigger = [53, 300, 40, 40];
+    let rect = [432, 300, 320, 200];
+    record_pass_flyout(&mut slot, trigger, rect, Some(Add("a".into())));
+    let flyout = slot.as_ref().expect("pool flyout recorded");
+    assert_eq!(flyout.trigger, trigger);
+    assert_eq!(flyout.rect, rect);
+    assert_eq!(flyout.action, Add("a".into()));
+    assert!(flyout.pass_through);
+    record_flyout(&mut slot, trigger, rect, Some(Add("a".into())));
+    assert!(!slot.unwrap().pass_through);
 }
 
 /// The card lists items to build, so a build that repeats one names it once.
@@ -423,7 +507,13 @@ impl Canvas<'_> {
         } else {
             hover_origin.clone()
         };
-        let place = |w, h| flyout(trigger, p.width(), self.height, self.offset, self.gutter, w, h);
+        let pool = (matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan)
+            .then(|| pool_hit_bounds(&self.hits))
+            .flatten();
+        let place = |w, h| match pool {
+            Some(pool) => pool_flyout(trigger, pool, p.width(), self.height, self.offset, self.gutter, w, h),
+            None => flyout(trigger, p.width(), self.height, self.offset, self.gutter, w, h),
+        };
         if catalog.assets.champions.contains_key(id) && !catalog.shop_champion(id) { return Ok(()); }
         let Some(asset) = asset(p, id) else {
             return Ok(());
@@ -608,7 +698,11 @@ impl Canvas<'_> {
         let b = place(320, h);
         let [x,y,_,_] = b;
         self.popover(b, RAISED, LINE)?;
-        record_flyout(&mut self.flyout, trigger, b, origin.clone());
+        if pool.is_some() {
+            record_pass_flyout(&mut self.flyout, trigger, b, origin.clone());
+        } else {
+            record_flyout(&mut self.flyout, trigger, b, origin.clone());
+        }
         let mut top = y + 51;
         if let Some(header) = &item_header {
             self.draw_item_header(x, y, id, 296, header, &lines)?;

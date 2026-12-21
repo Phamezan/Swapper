@@ -25,8 +25,46 @@ pub(super) fn metal_tone(color: u32) -> Option<u8> {
     }
 }
 
-/// Active traits of `units` as (rank, fielded count, id, metal colour), strongest first.
-pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iterator<Item = &'a Unit>) -> Vec<(u8, u16, String, u32)> {
+/// A fielded trait with its reached metal and next breakpoint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct TraitRow {
+    /// Metal rank; 0 when inactive.
+    pub(super) rank: u8,
+    pub(super) count: u16,
+    pub(super) id: String,
+    /// Metal colour; 0 when inactive.
+    pub(super) color: u32,
+    /// First breakpoint above the fielded count.
+    pub(super) next: Option<u8>,
+}
+
+const PLAN_TRAIT_MAX: usize = 12;
+
+fn trait_breaks_and_colors<'a>(
+    c: &'a crate::tft::model::Catalog,
+    id: &str,
+) -> (&'a [u8], &'a [u8]) {
+    let fallback = c.assets.set == 19
+        && id == super::plan::BEACH_POP_TRAIT
+        && c.trait_breakpoints
+            .get(id)
+            .is_none_or(|b| b.iter().all(|&need| need == 0));
+    if fallback {
+        (&super::plan::BEACH_POP_BREAKPOINTS, &super::plan::BEACH_POP_COLORS)
+    } else {
+        (
+            c.trait_breakpoints.get(id).map_or(&[], Vec::as_slice),
+            c.assets.trait_colors.get(id).map_or(&[], Vec::as_slice),
+        )
+    }
+}
+
+/// Every trait fielded by `units`: active first (metal rank, then count, strongest first),
+/// then inactive by fewest missing units to the first breakpoint, higher count, then name.
+pub(super) fn all_traits<'a>(
+    c: &crate::tft::model::Catalog,
+    units: impl Iterator<Item = &'a Unit>,
+) -> Vec<TraitRow> {
     let mut totals = BTreeMap::new();
     for u in units {
         let mut rows = c
@@ -41,41 +79,107 @@ pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iter
             *totals.entry(id).or_insert(0u16) += n as u16;
         }
     }
-    let mut rows: Vec<_> = totals
-        .into_iter()
-        .filter_map(|(id, n)| {
-            let mut reached = 0;
-            let mut tone = 0;
-            let fallback = c.assets.set == 19
-                && id == super::plan::BEACH_POP_TRAIT
-                && c.trait_breakpoints
-                    .get(&id)
-                    .is_none_or(|b| b.iter().all(|&need| need == 0));
-            let breaks: &[u8] = if fallback {
-                &super::plan::BEACH_POP_BREAKPOINTS
-            } else {
-                c.trait_breakpoints.get(&id).map_or(&[], Vec::as_slice)
-            };
-            let colors: &[u8] = if fallback {
-                &super::plan::BEACH_POP_COLORS
-            } else {
-                c.assets.trait_colors.get(&id).map_or(&[], Vec::as_slice)
-            };
-            for (i, &need) in breaks.iter().enumerate() {
-                if need > reached && need as u16 <= n {
-                    reached = need;
-                    tone = colors
-                        .get(i)
-                        .copied()
-                        .unwrap_or([1, 3, 5, 6][i.min(3)]);
-                }
+    let mut active = Vec::new();
+    let mut inactive = Vec::new();
+    for (id, count) in totals {
+        if count == 0 {
+            continue;
+        }
+        let (breaks, colors) = trait_breaks_and_colors(c, &id);
+        let mut reached = 0u8;
+        let mut tone = 0u8;
+        for (i, &need) in breaks.iter().enumerate() {
+            if need > reached && u16::from(need) <= count {
+                reached = need;
+                tone = colors.get(i).copied().unwrap_or([1, 3, 5, 6][i.min(3)]);
             }
+        }
+        let next = breaks
+            .iter()
+            .copied()
+            .filter(|&need| need > 0 && u16::from(need) > count)
+            .min();
+        if reached > 0 {
             let (rank, color) = metal(tone);
-            (reached > 0).then_some((rank, n, id, color))
-        })
-        .collect();
-    rows.sort_by_key(|(rank, n, _, _)| std::cmp::Reverse((*rank, *n)));
+            active.push(TraitRow { rank, count, id, color, next });
+        } else {
+            let first = breaks.iter().copied().filter(|&need| need > 0).min();
+            let missing = first.map_or(u16::MAX, |need| u16::from(need).saturating_sub(count));
+            let label = c
+                .assets
+                .traits
+                .get(&id)
+                .map_or_else(|| id.clone(), |a| a.name.clone());
+            inactive.push((
+                missing,
+                std::cmp::Reverse(count),
+                label,
+                TraitRow { rank: 0, count, id, color: 0, next },
+            ));
+        }
+    }
+    active.sort_by_key(|row| std::cmp::Reverse((row.rank, row.count)));
+    inactive.sort_by(|a, b| (a.0, a.1, &a.2, &a.3.id).cmp(&(b.0, b.1, &b.2, &b.3.id)));
+    active
+        .into_iter()
+        .chain(inactive.into_iter().map(|(_, _, _, row)| row))
+        .collect()
+}
+
+/// Active traits as (rank, fielded count, id, metal colour), strongest first.
+pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iterator<Item = &'a Unit>) -> Vec<(u8, u16, String, u32)> {
+    all_traits(c, units)
+        .into_iter()
+        .filter(|row| row.rank > 0)
+        .map(|row| (row.rank, row.count, row.id, row.color))
+        .collect()
+}
+
+fn plan_board_rows<'a>(
+    c: &crate::tft::model::Catalog,
+    units: impl Iterator<Item = &'a Unit>,
+    limit: usize,
+) -> Vec<TraitRow> {
+    let mut rows = all_traits(c, units);
+    rows.truncate(limit.min(PLAN_TRAIT_MAX));
     rows
+}
+
+const PLAN_TRAIT_COLS: usize = 3;
+const PLAN_TRAIT_H: i32 = 26;
+const PLAN_TRAIT_PITCH: i32 = 30;
+/// From the filter bar to the pool search, and from the search to the first pool row.
+const POOL_TOP: i32 = 45;
+const POOL_ROWS_TOP: i32 = 39;
+/// Room `pool_rows` needs for one full row.
+const POOL_ROW_ROOM: i32 = 47;
+
+fn plan_trait_box(col: usize, row: i32, y: i32) -> Box2 {
+    let edge = |i: i32| 13 + i * 404 / 3;
+    let x = edge(col as i32);
+    let right = if col + 1 == PLAN_TRAIT_COLS {
+        413
+    } else {
+        edge(col as i32 + 1) - 4
+    };
+    [x, y + row * PLAN_TRAIT_PITCH, right - x, PLAN_TRAIT_H]
+}
+
+fn plan_trait_extra(count: usize) -> i32 {
+    let rows = count.min(PLAN_TRAIT_MAX).div_ceil(PLAN_TRAIT_COLS) as i32;
+    if rows == 0 { 0 } else { rows * PLAN_TRAIT_PITCH - 28 }
+}
+
+fn plan_trait_limit(height: i32, short: bool, traits: i32) -> usize {
+    if !short {
+        return PLAN_TRAIT_MAX;
+    }
+    let mut rows = PLAN_TRAIT_MAX.div_ceil(PLAN_TRAIT_COLS);
+    while rows > 1 && traits + 38 + plan_trait_extra(rows * PLAN_TRAIT_COLS)
+        + POOL_TOP + POOL_ROWS_TOP + POOL_ROW_ROOM > height {
+        rows -= 1;
+    }
+    rows * PLAN_TRAIT_COLS
 }
 
 /// Collapsed pin keeps item rows only for units the user starred (2 or 3 stars) in the plan.
@@ -233,6 +337,25 @@ impl Canvas<'_> {
         Ok(extra)
     }
 
+    /// Named trait chips on the Plan board, 3 per row. Returns the height added past
+    /// the old single 24px row.
+    pub(super) fn plan_traits(&mut self, y: i32, limit: usize) -> Result<i32, String> {
+        let p = self.panel;
+        let Some(c) = &p.catalog else { return Ok(0) };
+        let rows = plan_board_rows(c, p.roll_units(), limit);
+        if rows.is_empty() {
+            self.label([13, y, 400, 24], "Traits appear here", 12, MUTED, false)?;
+            return Ok(0);
+        }
+        let extra = plan_trait_extra(rows.len());
+        for (j, row) in rows.iter().enumerate() {
+            let b = plan_trait_box(j % PLAN_TRAIT_COLS, (j / PLAN_TRAIT_COLS) as i32, y);
+            let hot = self.hit(b, Detail(row.id.clone()));
+            self.plan_trait_chip(b, &row.id, name(p, &row.id), row, hot)?;
+        }
+        Ok(extra)
+    }
+
     pub(super) fn folded(&mut self) -> Result<(), String> {
         let p = self.panel;
         if p.roll_units().next().is_none() {
@@ -376,11 +499,11 @@ impl Canvas<'_> {
         self.pane([2, 87, 422, y - 87], 0, 0xff17171d, None)?;
         self.wash([2, 87, 422, y - 87], 0x343d3d4d, 0x6006060a, false)?;
         self.board(213, 100, &p.units, true, short)?;
-        let traits = if p.roll_units().next().is_some() {
-            y + self.ribbon(y)?
-        } else { y };
+        let ribbon = if p.roll_units().next().is_some() { self.ribbon(y)? } else { 0 };
+        let traits = y + ribbon;
         self.fill([2, traits, 422, 1], LINE)?;
-        let bar = traits + 38 + self.traits(traits + 7)?;
+        let limit = plan_trait_limit(self.height, short, traits);
+        let bar = traits + 38 + self.plan_traits(traits + 7, limit)?;
         self.fill([2, bar, 422, 1], LINE)?;
         self.fill([2, bar+36, 422, 1], LINE)?;
         let guide = p.guide.as_ref().filter(|g| {
@@ -420,7 +543,7 @@ impl Canvas<'_> {
             let label = cost.map_or_else(|| "All".into(), |n| n.to_string());
             self.filter_chip(b, &label, Cost(cost), cost.map(|n| cost_color(n as usize)), on)?;
         }
-        self.roster(bar+45)
+        self.roster(bar + POOL_TOP)
     }
 
     /// Reference list of the pinned comp's augments, best tier first.
@@ -472,7 +595,7 @@ impl Canvas<'_> {
         if list.is_empty() {
             return self.empty(bar + 55);
         }
-        let top = bar + 39;
+        let top = bar + POOL_ROWS_TOP;
         let (cols, pitch) = (10, 40);
         let visible = pool_rows(self.height - top);
         let start = self.scroll_start(top, list.len().div_ceil(10), visible);
@@ -817,6 +940,166 @@ mod tests {
         let mut tones = [1, 3, 4, 5, 6];
         tones.sort_by_key(|&t| std::cmp::Reverse(metal(t).0));
         assert_eq!(tones, [6, 5, 4, 3, 1]);
+    }
+
+    fn test_catalog() -> crate::tft::model::Catalog {
+        serde_json::from_value(serde_json::json!({
+            "assets": {"set": 19, "champions": {}, "items": {}, "traits": {}, "augments": {}, "wisps": {}},
+            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [],
+            "augment_tiers": {}
+        })).unwrap()
+    }
+
+    fn add_trait(
+        c: &mut crate::tft::model::Catalog,
+        id: &str,
+        name: &str,
+        breaks: &[u8],
+        colors: &[u8],
+        count: u8,
+    ) {
+        c.assets.traits.insert(
+            id.to_owned(),
+            serde_json::from_value(serde_json::json!({"name": name})).unwrap(),
+        );
+        c.trait_breakpoints.insert(id.to_owned(), breaks.to_vec());
+        c.assets.trait_colors.insert(id.to_owned(), colors.to_vec());
+        c.champion_traits
+            .entry("u".to_owned())
+            .or_default()
+            .insert(id.to_owned(), count);
+    }
+
+    fn trait_unit() -> Unit {
+        Unit { api_name: "u".into(), items: vec![], stars: None, board_index: None }
+    }
+
+    fn ordered_catalog() -> crate::tft::model::Catalog {
+        let mut c = test_catalog();
+        add_trait(&mut c, "Bruiser", "Bruiser", &[2, 3], &[1, 5], 3);
+        add_trait(&mut c, "Guild", "Guild", &[2, 4, 6], &[1, 3, 5], 4);
+        add_trait(&mut c, "Duelist", "Duelist", &[3, 5], &[1, 5], 3);
+        add_trait(&mut c, "Arcanist", "Arcanist", &[2, 4], &[1, 5], 2);
+        add_trait(&mut c, "Mage", "Mage", &[2], &[1], 2);
+        add_trait(&mut c, "Hunter", "Hunter", &[5, 7], &[1, 5], 4);
+        add_trait(&mut c, "ZZ_ALPHA", "Alpha", &[4], &[3], 3);
+        add_trait(&mut c, "AA_BETA", "Beta", &[4], &[3], 3);
+        add_trait(&mut c, "SL", "Slayer", &[4, 6], &[1, 5], 3);
+        add_trait(&mut c, "Warden", "Warden", &[6], &[1], 4);
+        add_trait(&mut c, "NL", "Only One", &[], &[], 2);
+        add_trait(&mut c, "ZL", "Zero", &[0], &[1], 1);
+        add_trait(&mut c, "ZERO_COUNT", "Zero Count", &[2], &[1], 0);
+        c
+    }
+
+    #[test]
+    fn all_traits_order_active_then_inactive_with_next_breakpoint() {
+        let c = ordered_catalog();
+        let unit = trait_unit();
+        let rows = all_traits(&c, std::iter::once(&unit));
+        let actual: Vec<_> = rows
+            .iter()
+            .map(|r| (r.id.as_str(), r.rank, r.count, r.color, r.next))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("Bruiser", 4, 3, metal(5).1, None),
+                ("Guild", 2, 4, metal(3).1, Some(6)),
+                ("Duelist", 1, 3, metal(1).1, Some(5)),
+                ("Arcanist", 1, 2, metal(1).1, Some(4)),
+                ("Mage", 1, 2, metal(1).1, None),
+                ("Hunter", 0, 4, 0, Some(5)),
+                ("ZZ_ALPHA", 0, 3, 0, Some(4)),
+                ("AA_BETA", 0, 3, 0, Some(4)),
+                ("SL", 0, 3, 0, Some(4)),
+                ("Warden", 0, 4, 0, Some(6)),
+                ("NL", 0, 2, 0, None),
+                ("ZL", 0, 1, 0, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn active_traits_keep_the_old_order_and_skip_inactive() {
+        let c = ordered_catalog();
+        let unit = trait_unit();
+        assert_eq!(
+            active_traits(&c, std::iter::once(&unit)),
+            [
+                (4, 3, "Bruiser".to_owned(), metal(5).1),
+                (2, 4, "Guild".to_owned(), metal(3).1),
+                (1, 3, "Duelist".to_owned(), metal(1).1),
+                (1, 2, "Arcanist".to_owned(), metal(1).1),
+                (1, 2, "Mage".to_owned(), metal(1).1),
+            ]
+        );
+    }
+
+    #[test]
+    fn plan_board_rows_caps_at_twelve_and_keeps_every_active_trait() {
+        let mut c = test_catalog();
+        add_trait(&mut c, "Gold", "Gold", &[2], &[5], 2);
+        add_trait(&mut c, "Silver", "Silver", &[2], &[3], 2);
+        add_trait(&mut c, "Bronze", "Bronze", &[2], &[1], 2);
+        for i in 1..=11 {
+            let id = format!("I{i:02}");
+            add_trait(&mut c, &id, &id, &[4], &[1], 1);
+        }
+        let unit = trait_unit();
+        let all = all_traits(&c, std::iter::once(&unit));
+        assert_eq!(all.len(), 14);
+        let rows = plan_board_rows(&c, std::iter::once(&unit), 99);
+        assert_eq!(rows.len(), 12);
+        assert_eq!(
+            rows.iter().take(3).map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["Gold", "Silver", "Bronze"]
+        );
+        assert!(rows[3..].iter().all(|r| r.rank == 0));
+        assert!(rows[3..].iter().all(|r| r.id != "I10" && r.id != "I11"));
+        assert_eq!(plan_board_rows(&c, std::iter::once(&unit), 6).len(), 6);
+    }
+
+    #[test]
+    fn plan_trait_boxes_fill_three_equal_columns_inside_the_panel() {
+        let cols: Vec<_> = (0..PLAN_TRAIT_COLS).map(|c| plan_trait_box(c, 0, 0)).collect();
+        assert_eq!(
+            cols.iter().map(|b| (b[0], b[2])).collect::<Vec<_>>(),
+            [(13, 130), (147, 131), (282, 131)]
+        );
+        assert_eq!(cols[0][0], 13);
+        assert_eq!(cols[2][0] + cols[2][2], 413);
+        assert_eq!(cols[1][0] - (cols[0][0] + cols[0][2]), 4);
+        assert_eq!(cols[2][0] - (cols[1][0] + cols[1][2]), 4);
+        assert!(cols.iter().all(|b| b[3] == 26 && b[1] == 0));
+        assert_eq!(plan_trait_box(0, 2, 10), [13, 70, 130, 26]);
+    }
+
+    #[test]
+    fn plan_trait_extra_matches_whole_rows() {
+        assert_eq!(plan_trait_extra(0), 0);
+        assert_eq!(plan_trait_extra(1), 2);
+        assert_eq!(plan_trait_extra(3), 2);
+        assert_eq!(plan_trait_extra(4), 32);
+        assert_eq!(plan_trait_extra(12), 92);
+        assert_eq!(plan_trait_extra(13), 92);
+    }
+
+    #[test]
+    fn short_plan_with_tall_ribbon_keeps_search_and_one_pool_row() {
+        // The panel is never shorter than 540; 649 is the tallest short one.
+        for (height, short, traits, limit) in [
+            (540, true, 257 + 72, 6),
+            (600, true, 257 + 72, 12),
+            (649, true, 257 + 72, 12),
+            (650, false, 314 + 72, 12),
+        ] {
+            assert_eq!(plan_trait_limit(height, short, traits), limit, "{height}");
+            let bar = traits + 38 + plan_trait_extra(limit);
+            let pool = bar + POOL_TOP + POOL_ROWS_TOP;
+            assert!(pool + POOL_ROW_ROOM <= height, "{height}: pool row at {pool}");
+        }
+        assert_eq!(plan_trait_limit(696, false, 314 + 72), 12);
     }
     #[test]
     fn collapsed_pin_shows_items_only_for_starred_units() {
