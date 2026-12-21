@@ -49,6 +49,8 @@ struct Flyout {
     trigger: Box2,
     rect: Box2,
     action: Action,
+    /// Pool cards never capture hover or clicks; they only keep the gutter in the window region.
+    pass_through: bool,
 }
 
 fn in_box(b: &Box2, px: i32, py: i32) -> bool {
@@ -59,6 +61,9 @@ fn in_box(b: &Box2, px: i32, py: i32) -> bool {
 impl Flyout {
     /// True inside the card or in the trigger-row gap between trigger and card.
     fn at(&self, x: i32, y: i32) -> Option<Action> {
+        if self.pass_through {
+            return None;
+        }
         if self.contains(x, y) || self.in_gap(x, y) {
             return Some(self.action.clone());
         }
@@ -1018,7 +1023,7 @@ impl Input {
     fn click_at(&self, l: &Layout, px: i32, py: i32) -> (bool, Option<Action>) {
         let x = hit_coord(px, l.scale) - l.offset;
         let y = hit_coord(py, l.scale);
-        if self.flyout.as_ref().is_some_and(|f| f.contains(x, y)) {
+        if self.flyout.as_ref().is_some_and(|f| !f.pass_through && f.contains(x, y)) {
             return (true, None);
         }
         (false, self.hit_index(x, y).map(|i| self.hits[i].1.clone()))

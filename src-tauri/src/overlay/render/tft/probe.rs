@@ -1298,6 +1298,7 @@ fn flyout_has_input_priority_and_bridges_the_trigger_gap() {
         trigger: [10, 100, 180, 220],
         rect: [196, 100, 320, 246],
         action: Action::Pin("a".into()),
+        pass_through: false,
     };
     input.flyout = Some(flyout.clone());
     // Over the flyout, even where tile B is underneath, hover keeps the originating comp.
@@ -1327,6 +1328,52 @@ fn flyout_has_input_priority_and_bridges_the_trigger_gap() {
     let closed = hit_region(&p, &l, &input.hits, None);
     assert!(!region_contains(&closed, px(l.offset + 480), py(150)));
     assert_eq!(window_region(&p, closed), Some(vec![panel]));
+}
+
+#[test]
+fn planner_pool_card_never_captures_hover_or_clicks() {
+    let mut input = Input::default();
+    input.hits = vec![
+        ([13, 300, 40, 40], Action::Add("a".into())),
+        ([93, 300, 40, 40], Action::Add("b".into())),
+        ([440, 310, 40, 40], Action::Add("under".into())),
+    ];
+    let flyout = Flyout {
+        trigger: [13, 300, 40, 40],
+        rect: [432, 300, 320, 200],
+        action: Action::Add("a".into()),
+        pass_through: true,
+    };
+    input.flyout = Some(flyout.clone());
+    // Over the card area, the champion beneath resolves to itself.
+    assert_eq!(
+        (input.resolve_at(450, 320).0, input.resolve_at(450, 320).1),
+        (Some(2), Some(Action::Add("under".into())))
+    );
+    // A champion in the trigger row between trigger and card resolves to itself, not the trigger.
+    assert_eq!(
+        (input.resolve_at(100, 310).0, input.resolve_at(100, 310).1),
+        (Some(1), Some(Action::Add("b".into())))
+    );
+    let p = Panel::default();
+    let l = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
+    let at = |x: i32, y: i32| {
+        (
+            ((x + l.offset) as f32 * l.scale) as i32,
+            (y as f32 * l.scale) as i32,
+        )
+    };
+    // Clicks pass through to the champion in the gap row and to the one under the card.
+    assert_eq!(input.click_at(&l, at(100, 310).0, at(100, 310).1), (false, Some(Action::Add("b".into()))));
+    assert_eq!(input.click_at(&l, at(450, 320).0, at(450, 320).1), (false, Some(Action::Add("under".into()))));
+    // The card still marks the gutter as part of the window region.
+    let region = hit_region(&p, &l, &input.hits, Some(&flyout));
+    let px = |n: i32| (n as f32 * l.scale).round() as i32;
+    let py = |n: i32| (n as f32 * l.scale).round() as i32;
+    assert!(
+        region_contains(&region, px(l.offset + 600), py(400)),
+        "pass-through pool card in the gutter stays visible"
+    );
 }
 
 #[test]
