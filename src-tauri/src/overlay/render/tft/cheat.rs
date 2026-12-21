@@ -1260,7 +1260,8 @@ mod tests {
         let view = candidates.view(now).unwrap();
         assert!(view.lost);
         assert!(matches!(&view.mode, Mode::Candidates { possible: 3, .. }));
-        assert_eq!(banner_height(&view), banner_height(&normal) + 18);
+        assert_eq!(banner_height(&view), banner_height(&normal));
+        assert_eq!(banner_height(&normal), 32 + 8 + (5 + 25 * 3) + 9 + 18);
         paint_view(&view, now);
         let mut progress = Tracker::default();
         progress.observe(signal(3, 1), now);
@@ -1390,7 +1391,11 @@ pub(super) fn stage_table_label(stage: u8) -> String {
 }
 
 pub(super) fn banner_height(view: &View) -> i32 {
-    let note = if view.reset.is_some() || view.lost { 18 } else { 0 };
+    let note = match &view.mode {
+        Mode::Candidates { .. } => 18,
+        _ if view.reset.is_some() || view.lost => 18,
+        _ => 0,
+    };
     match &view.mode {
         Mode::Complete { .. } => 89,
         Mode::Progress { .. } => 103 + note,
