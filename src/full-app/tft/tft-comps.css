@@ -965,7 +965,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-strip-stat > strong { color: var(--ui-text-1); font-size: 13px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
 .tft-strip-stat > strong[data-tone="good"] { color: var(--ui-win); }
 .tft-strip-stat > strong[data-tone="bad"] { color: var(--ui-loss); }
-.tft-strip-actions { display: flex; align-items: center; gap: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
   .tft-glyph:active, .tft-source-chip:active, .tft-chip:active, .tft-version-tab:active, .tft-unit-hit:active { transform: none; }
@@ -1151,8 +1150,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 }
 .tft-strip-main .tft-strip-family[data-fit="best"]:not([data-open]) { background: var(--ui-surface-2); }
 .tft-strip-main .tft-strip-family[data-fit="best"] .tft-strip-name { color: var(--ui-text-1); }
-.tft-strip-main .tft-strip-family[data-fit="none"] { opacity: .3; }
-.tft-strip-main .tft-strip-family[data-fit="none"]:is(:hover, :focus-within) { opacity: .85; }
 
 .tft-strip-head {
   display: flex;
@@ -1254,6 +1251,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 }
 .tft-strip-plan-text img { width: 16px; height: 16px; object-fit: contain; }
 .tft-strip-plan .tft-strip-tag.tft-fit-note { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.tft-strip-tag.tft-best-fit { border-color: var(--ui-line-2); background: var(--ui-surface-3); color: var(--ui-text-1); font-weight: 600; }
 .tft-strip-sub { display: contents; }
 .tft-strip-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 .tft-comps .tft-strip-open {
@@ -1276,7 +1274,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-comps .tft-strip-pin.is-pinned svg { fill: currentColor; }
 
 /* Below 880px (open or closed): line 1 is toggle + actions (aligned pin), line 2 is traits left + MetaTFT stats right. */
-@container (max-width: 879px) {
+@container (width < 880px) {
   .tft-strip-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

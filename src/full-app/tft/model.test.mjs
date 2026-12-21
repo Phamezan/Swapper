@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, drawnCompGroups, orderedVersions, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, drawnCompGroups, orderedVersions, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -592,6 +592,34 @@ test("drawnCompGroups opens the top-tier comp first when tiered without a search
   assert.equal(previewSelection(drawnCompGroups(groups, true, false), null).comp.id, "s-second");
   assert.equal(previewSelection(drawnCompGroups(groups, true, true), null).comp.id, "a-first");
   assert.equal(previewSelection(drawnCompGroups(groups, false, false), null).comp.id, "a-first");
+});
+
+test("returnPreviewId keeps the version chosen in the guide when its group is visible", () => {
+  const a = { ...comp("a", "Alpha", "A", unit("v")), variant_group: "g", variant_order: 0 };
+  const b = { ...comp("b", "Beta", "B", unit("v")), variant_group: "g", variant_order: 1 };
+  const c = { ...comp("c", "Other", "C", unit("x")), main_champion: "x" };
+  const groups = compGroups([a, b, c]);
+  assert.equal(returnPreviewId(groups, "a", "b"), "b");
+  assert.equal(returnPreviewId([groups[1]], "c", "b"), "c");
+});
+
+test("versionFit computes match and fit for the shown version without borrowing the lead's note", () => {
+  const assets = {
+    items: {
+      DA_Component_BFSword: { name: "B.F. Sword" },
+      DA_InfinityEdge: { name: "Infinity Edge", composition: ["DA_Component_BFSword", "DA_Component_SparringGloves"] },
+      DA_ChainVest: { name: "Chain Vest" },
+    },
+    champions: { v: { name: "Vayne" } },
+  };
+  const lead = { ...comp("lead", "Lead", "A", [{ api_name: "v", stars: null, items: ["DA_InfinityEdge"], board_index: null }]), variant_group: "g" };
+  const miss = { ...comp("miss", "Miss", "B", [{ api_name: "v", stars: null, items: ["DA_ChainVest"], board_index: null }]), variant_group: "g" };
+  assert.deepEqual(versionFit(lead, {}, assets, 1), {});
+  assert.deepEqual(versionFit(miss, { DA_Component_BFSword: 1 }, assets, 1), {});
+  const hit = versionFit(lead, { DA_Component_BFSword: 1 }, assets, 2);
+  assert.equal(hit.fit, "some");
+  assert.equal(hit.match?.item, "DA_Component_BFSword");
+  assert.equal(versionFit(lead, { DA_Component_BFSword: 1 }, assets, 1).fit, "best");
 });
 
 test("orderedVersions puts the main version first and variantDiff reports added and removed units", () => {

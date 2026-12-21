@@ -413,9 +413,9 @@ function AugmentColumns({ groups, assets }: { groups: CompAugmentGroup[]; assets
 const NO_BAMBOO_TIPS: BambooTip[] = [];
 const NO_CHAMPION_ITEMS: Record<string, BambooChampionItems> = {};
 
-export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false }: {
+export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitchVersion, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false }: {
   comp: Comp; assets?: Assets; traits: TraitRow[]; variants: Comp[];
-  onOpen: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean;
+  onOpen: (comp: Comp) => void; onSwitchVersion?: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean;
 }) {
   const tier = tierGroup(comp);
   const tierText = comp.tier ? tierLabel(tier, comp.source) : null;
@@ -515,7 +515,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
       mode="group"
       versions={versions} activeId={comp.id} assets={assets}
       showTier={isTieredSource(comp.source)} label="Board variations"
-      onPick={variant => { if (variant.id !== comp.id) onOpen(variant); }} />}
+      onPick={variant => { if (variant.id !== comp.id) (onSwitchVersion ?? onOpen)(variant); }} />}
     <div className="tft-meta tft-detail-meta"><PlanIcons comp={comp} hideLevelPlan={hideLevelPlan} /></div>
     <div className="tft-detail-grid">
       <div className="tft-detail-column">

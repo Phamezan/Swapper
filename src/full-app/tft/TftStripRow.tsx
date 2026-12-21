@@ -87,6 +87,7 @@ export function TftStripRow({
   const panelId = `${baseId}-panel`;
   const tabPrefix = `${baseId}-tab`;
   const bodyId = `${baseId}-body`;
+  const planHintId = `${baseId}-plan-hint`;
   const comp = expanded && activeComp ? activeComp : group.comp;
   const pinned = pinnedId === comp.id;
   const featured = carries(comp);
@@ -108,6 +109,7 @@ export function TftStripRow({
       <button type="button" className="tft-guide-row"
         aria-expanded={expanded}
         aria-controls={expanded ? panelId : undefined}
+        aria-describedby={planText && planTip ? planHintId : undefined}
         data-tft-row={group.comp.id}
         onClick={event => { event.stopPropagation(); onToggle(group); }}>
         <ChevronRight className="tft-strip-chev" size={16} aria-hidden />
@@ -133,12 +135,14 @@ export function TftStripRow({
                 {planText}
               </span>)}
             <DifficultyChip difficulty={comp.difficulty} className="tft-strip-tag" iconSize={13} />
+            {fit === "best" && <span className="tft-strip-tag tft-best-fit">Best fit</span>}
             {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
             {fitAlt && <span className="tft-alt-tag">Alt</span>}
             {!expanded && <VersionCount count={versions.length} />}
           </span>
         </span>
       </button>
+      {planText && planTip && <span id={planHintId} className="sr-only">{planTip}</span>}
       {(traits.length > 0 || hasStats) && <div className="tft-strip-sub">
         {traits.length > 0 && <div className="tft-strip-traits">
           {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}

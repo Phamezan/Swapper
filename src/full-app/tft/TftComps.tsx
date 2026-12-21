@@ -23,7 +23,7 @@ import { COMP_ORIGIN_SELECTORS, pickCompControl } from "./compFocus";
 import { TftComponentFinder } from "./TftComponentFinder";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, dataAge, difficultyLabel, drawnCompGroups, fillDetails, isTieredSource, itemStartNote, matchCompGroups, plainQuery, presentTiers, previewSelection, rankGroups, readStored, relatedComps, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, writeStored,
+  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, dataAge, difficultyLabel, drawnCompGroups, fillDetails, isTieredSource, itemStartNote, matchCompGroups, plainQuery, presentTiers, previewSelection, rankGroups, readStored, relatedComps, returnPreviewId, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   type Assets, type BambooGuide, type Comp, type CompGroup, type CompList, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -241,17 +241,23 @@ export default function TftComps() {
 
   useEffect(() => () => transition.current?.skipTransition(), []);
 
+  const switchGuideVersion = (next: Comp) => {
+    transition.current?.skipTransition();
+    setSelected(next);
+  };
+
   function showComp(next: Comp | null) {
     const comp = next ?? selected;
     if (!comp) return;
     const scroller = root.current?.closest("main");
-    const findBoard = () => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(comp.id)}"]`);
+    const syncedPreviewId = !next && view === "strip" ? returnPreviewId(drawnGroups, previewId, comp.id) : previewId;
+    const findBoard = (id: string) => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(id)}"]`);
     const captureReturnFocus = () => {
       const node = root.current;
       if (!node) return;
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       const activeGroup = active?.closest<HTMLElement>("[data-tft-group]");
-      const group = findBoard()?.closest<HTMLElement>("[data-tft-group]")
+      const group = findBoard(comp.id)?.closest<HTMLElement>("[data-tft-group]")
         ?? node.querySelector<HTMLElement>('[data-tft-row][aria-expanded="true"]')?.closest<HTMLElement>("[data-tft-group]")
         ?? activeGroup;
       let control: string | null = null;
@@ -267,7 +273,7 @@ export default function TftComps() {
       const node = root.current;
       if (!node) return null;
       const group = node.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`)
-        ?? findBoard()?.closest<HTMLElement>("[data-tft-group]");
+        ?? findBoard(comp.id)?.closest<HTMLElement>("[data-tft-group]");
       const pick = (selector: string) => {
         if (!group) return null;
         return group.matches(selector) ? group : group.querySelector<HTMLElement>(selector);
@@ -275,17 +281,18 @@ export default function TftComps() {
       return pickCompControl(returnFocus.current?.control, pick)
         ?? node.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
     };
-    const switchingVersion = Boolean(next && selected && relatedComps(selected, placed).some(row => row.id === next.id));
+    const returnGroup = returnFocus.current?.groupId;
+    const toBoardId = next ? next.id : view === "strip" ? syncedPreviewId ?? comp.id : returnGroup ?? comp.id;
     const update = () => {
-      const returnGroup = returnFocus.current?.groupId;
       returnBoardId.current = next ? null : returnGroup ?? comp.id;
-      flushSync(() => setSelected(next));
-      if (scroller && !switchingVersion) scroller.scrollTop = next ? 0 : listScroll.current;
-      if (!switchingVersion) {
-        const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
-          : findCompControl(returnGroup ?? comp.id);
-        focus?.focus({ preventScroll: true });
-      }
+      flushSync(() => {
+        if (!next && view === "strip" && syncedPreviewId !== previewId) setPreviewId(syncedPreviewId);
+        setSelected(next);
+      });
+      if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
+      const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
+        : findCompControl(returnGroup ?? comp.id);
+      focus?.focus({ preventScroll: true });
       if (!next) returnFocus.current = null;
     };
     if (next && !selected) {
@@ -294,8 +301,8 @@ export default function TftComps() {
     }
 
     transition.current?.skipTransition();
-    const from = findBoard();
-    if (switchingVersion || !from || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const from = findBoard(comp.id);
+    if ((!next && view === "compact") || !from || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       update();
       return;
     }
@@ -306,7 +313,7 @@ export default function TftComps() {
       const flight = document.startViewTransition(() => {
         if (!root.current) return;
         update();
-        to = findBoard();
+        to = findBoard(toBoardId);
         if (to) to.style.viewTransitionName = "tft-comp-board";
       });
       transition.current = flight;
@@ -318,7 +325,7 @@ export default function TftComps() {
     } else {
       const before = from.getBoundingClientRect();
       update();
-      const to = findBoard();
+      const to = findBoard(toBoardId);
       const after = to?.getBoundingClientRect();
       if (after?.width && after.height) to?.animate([
         { opacity: 1, transformOrigin: "top left", transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})` },
@@ -571,14 +578,23 @@ export default function TftComps() {
     rows[nextIndex]?.focus();
   };
 
+  const topFitScore = useMemo(
+    () => startFilter ? Math.max(0, ...[...startFilter.matches.values()].map(hit => hit.score)) : 0,
+    [startFilter],
+  );
   const stripRow = (group: CompGroup) => {
     const activeComp = preview?.group.comp.id === group.comp.id ? preview.comp : undefined;
+    const shownComp = activeComp ?? group.comp;
+    const shownCatalog = assetsFor(shownComp, assets);
+    const shownFit = activeComp
+      ? versionFit(activeComp, held, shownCatalog, topFitScore)
+      : { fit: fits?.get(group.comp.id), match: startFilter?.matches.get(group.comp.id) };
     return <TftStripRow key={group.comp.id} group={group}
       activeComp={activeComp}
-      assets={assetsFor(activeComp ?? group.comp, assets)}
-      fit={fits?.get(group.comp.id)}
-      fitNote={noteFor(group.comp)}
-      fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false}
+      assets={shownCatalog}
+      fit={shownFit.fit}
+      fitNote={shownFit.match ? itemStartNote(shownFit.match, shownCatalog) : undefined}
+      fitAlt={shownFit.match?.alt ?? false}
       pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
       rankedTier={Boolean(search) && tiered}
       showTier={tiered}
@@ -630,7 +646,7 @@ export default function TftComps() {
     {error && <Notice tone="error">{error}</Notice>}
     {selectedComp ? <TftCompDetail comp={selectedComp} assets={selectedAssets}
       traits={traitRows(selectedComp, selectedAssets)} variants={relatedComps(selectedComp, placed)}
-      onOpen={showComp} onBack={() => showComp(null)} onError={setError}
+      onOpen={showComp} onSwitchVersion={switchGuideVersion} onBack={() => showComp(null)} onError={setError}
       pin={<PinButton pinned={pinned === selectedComp.id} busy={pinBusy} onPin={() => void togglePin(selectedComp.id)} />} />
       : listQuery.isPending && !result ? <CompSkeleton />
       : !result ? <Notice action={

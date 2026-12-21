@@ -557,6 +557,27 @@ export function previewSelection(groups: readonly CompGroup[], selectedId: strin
   return { group: groups[0], comp: groups[0].comp };
 }
 
+/** When closing the guide back to Strip view, select the shown version if it belongs to a visible group. */
+export function returnPreviewId(groups: readonly CompGroup[], currentPreviewId: string | null, guideCompId: string): string | null {
+  for (const group of groups) {
+    if (group.variants.some(variant => variant.id === guideCompId)) return guideCompId;
+  }
+  return currentPreviewId;
+}
+
+/** Item-start match and fit level for a specific shown version (never borrowing the lead's note). */
+export function versionFit(
+  comp: Comp,
+  held: Held,
+  assets: Assets | undefined,
+  topScore: number,
+): { fit?: Fit; match?: ItemStartMatch } {
+  if (!Object.keys(held).length) return {};
+  const match = itemStartMatch(comp, held, assets);
+  if (!match) return {};
+  return { fit: topScore > 0 && match.score >= topScore ? "best" : "some", match };
+}
+
 /** The catalog lists board props at cost 0. A unit it does not list yet still shows, as on the board. */
 function isProp(id: string, assets?: Assets) {
   return assets?.champion_costs[id] === 0 && !isBoardChampion(id, assets);
