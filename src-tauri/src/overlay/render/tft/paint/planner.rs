@@ -1099,8 +1099,17 @@ mod tests {
             let pool = bar + POOL_TOP + POOL_ROWS_TOP;
             assert!(pool + POOL_ROW_ROOM <= height, "{height}: pool row at {pool}");
         }
-        assert_eq!(plan_trait_limit(696, false, 314 + 72), 12);
     }
+
+    #[test]
+    fn full_trait_rows_leave_five_unit_rows() {
+        let traits = 314 + 72;
+        let limit = plan_trait_limit(super::PLAN_HEIGHT, false, traits);
+        assert_eq!(limit, PLAN_TRAIT_MAX);
+        let top = traits + 38 + plan_trait_extra(limit) + POOL_TOP + POOL_ROWS_TOP;
+        assert_eq!(pool_rows(super::PLAN_HEIGHT - top), 5);
+    }
+
     #[test]
     fn collapsed_pin_shows_items_only_for_starred_units() {
         let unit = |stars: Option<u8>| Unit {

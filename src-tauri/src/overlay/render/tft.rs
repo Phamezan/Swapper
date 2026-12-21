@@ -343,6 +343,8 @@ fn desktop() -> Bounds {
 const WIDTH: i32 = 426;
 /// Stats explorer v2 panel width at 1080p; other tabs keep `WIDTH`.
 pub(super) const EXPLORER_WIDTH: i32 = 728;
+/// Tall enough for five unit rows below a full four rows of traits.
+const PLAN_HEIGHT: i32 = 807;
 const CARD: i32 = 330;
 const BAR: i32 = 44;
 pub(super) const PUCK_IDLE: i32 = 36;
@@ -483,7 +485,7 @@ fn layout_on_mode(
                 + if p.carousel().is_empty() { 0 } else { 38 }
         }
     } else if p.tab == Tab::Plan {
-        ((game.height as f32 * 0.80 / scale) as i32).min(696)
+        ((game.height as f32 * 0.80 / scale) as i32).min(PLAN_HEIGHT)
     } else if p.tab == Tab::Comps && !p.overview && !p.comps_loaded && p.comps.is_empty() {
         492
     } else if p.tab == Tab::Explorer {
