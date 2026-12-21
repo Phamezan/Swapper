@@ -436,6 +436,16 @@ export function relatedComps(comp: Comp, comps: Comp[]) {
 
 export type CompGroup = { comp: Comp; variants: Comp[] };
 
+export function pickGroupLead(members: readonly Comp[]): Comp {
+  return members.reduce((pick, row) =>
+    TIERS.indexOf(tierGroup(row)) < TIERS.indexOf(tierGroup(pick)) ? row : pick);
+}
+
+/** Main version first, followed by the other versions in their existing order. */
+export function orderedVersions(main: Comp, variants: readonly Comp[]): Comp[] {
+  return [main, ...variants.filter(variant => variant.id !== main.id)];
+}
+
 /** One overview row per variant cluster. Best tier wins. A tie keeps source order. */
 export function compGroups(comps: Comp[]): CompGroup[] {
   const claimed = new Set<string>();
@@ -445,16 +455,20 @@ export function compGroups(comps: Comp[]): CompGroup[] {
     const variants = relatedComps(comp, comps);
     const members = variants.length > 0 ? variants : [comp];
     for (const member of members) claimed.add(member.id);
-    const best = members.reduce((pick, row) =>
-      TIERS.indexOf(tierGroup(row)) < TIERS.indexOf(tierGroup(pick)) ? row : pick);
+    const best = pickGroupLead(members);
     groups.push({ comp: best, variants: members });
   }
   return groups;
 }
 
 /** All comp groups for a tier, without default truncation. */
-export function tierGroups(groups: CompGroup[], tier: Tier): CompGroup[] {
+export function tierGroups(groups: readonly CompGroup[], tier: Tier): CompGroup[] {
   return groups.filter(group => tierGroup(group.comp) === tier);
+}
+
+/** Groups in the order the comps page draws them: by tier when tiered without a search. */
+export function drawnCompGroups(groups: readonly CompGroup[], tiered: boolean, searching: boolean): CompGroup[] {
+  return tiered && !searching ? TIERS.flatMap(tier => tierGroups(groups, tier)) : [...groups];
 }
 
 // Comp search ranking. One rule for both surfaces; the overlay's copy is `relevance` in
@@ -527,17 +541,41 @@ export function tierFilterGroups(groups: readonly CompGroup[], tier: Tier | null
   return tier ? groups.filter(group => tierGroup(group.comp) === tier) : [...groups];
 }
 
+export const CLOSED_PREVIEW = "";
+
 export type PreviewSelection = { group: CompGroup; comp: Comp };
 
-/** Keeps the selected comp when it is still visible, else selects the first visible group. */
+/** Keeps the selected comp when it is still visible, stays closed for `CLOSED_PREVIEW`,
+ *  else selects the first visible group. */
 export function previewSelection(groups: readonly CompGroup[], selectedId: string | null): PreviewSelection | null {
-  if (!groups.length) return null;
+  if (selectedId === CLOSED_PREVIEW || !groups.length) return null;
   for (const group of groups) {
     if (selectedId && group.comp.id === selectedId) return { group, comp: group.comp };
     const variant = selectedId ? group.variants.find(row => row.id === selectedId) : undefined;
     if (variant) return { group, comp: variant };
   }
   return { group: groups[0], comp: groups[0].comp };
+}
+
+/** When closing the guide back to Strip view, select the shown version if it belongs to a visible group. */
+export function returnPreviewId(groups: readonly CompGroup[], currentPreviewId: string | null, guideCompId: string): string | null {
+  for (const group of groups) {
+    if (group.variants.some(variant => variant.id === guideCompId)) return guideCompId;
+  }
+  return currentPreviewId;
+}
+
+/** Item-start match and fit level for a specific shown version (never borrowing the lead's note). */
+export function versionFit(
+  comp: Comp,
+  held: Held,
+  assets: Assets | undefined,
+  topScore: number,
+): { fit?: Fit; match?: ItemStartMatch } {
+  if (!Object.keys(held).length) return {};
+  const match = itemStartMatch(comp, held, assets);
+  if (!match) return {};
+  return { fit: topScore > 0 && match.score >= topScore ? "best" : "some", match };
 }
 
 /** The catalog lists board props at cost 0. A unit it does not list yet still shows, as on the board. */

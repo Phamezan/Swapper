@@ -341,6 +341,25 @@ export const scenes = [
   }),
   fullPage("tft-dashboard-lp-hover-right", "?page=TFT%20Dashboard", ".tft-match", ctx => hoverTftLpNode(19)(ctx)),
   fullPage("tft-comps", "?page=TFT%20Comps", ".tft-chip"),
+  {
+    files: ["tft-comps-strip", "tft-comps-strip-variant"],
+    async run(ctx) {
+      await full(ctx);
+      const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'localStorage.setItem("swapper.tft.view", "strip");',
+      });
+      try {
+        await ctx.go(FULL + "?page=TFT%20Comps", ".tft-strip-family[data-open] .tft-preview-board");
+        await ctx.shot("tft-comps-strip");
+        await ctx.page.click('.tft-strip-family[data-open] [role="tab"]:nth-child(2)');
+        await ctx.page.visible('.tft-strip-family[data-open] [role="tab"]:nth-child(2)[aria-selected="true"]');
+        await ctx.shot("tft-comps-strip-variant");
+      } finally {
+        await ctx.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await ctx.page.evaluate('localStorage.removeItem("swapper.tft.view")');
+      }
+    },
+  },
   fullPage("tft-comp-detail", "?page=TFT%20Comps", ".tft-chip", async ctx => {
     await ctx.page.click(".tft-chip");
     await ctx.page.visible(".tft-detail .tft-board-open");

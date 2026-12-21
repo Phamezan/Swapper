@@ -131,15 +131,11 @@ test("guide arrow keys only change sections while focus is inside the guide", ()
   assert.equal(textOf(selected), "Early lane");
 });
 
-test("TFT variant fallback renders its summary as spaced spans", () => {
-  const { VariantDiffChips } = load("./tft/TftStripRow.tsx", {
-    "lucide-react": { Pin: "pin" },
-    react: { useState: init => [typeof init === "function" ? init() : init, () => {}] },
-    "@/components/icons/lucide": { ChevronDown: "chevron-down", ChevronRight: "chevron-right" },
-    "@/components/ui/button": { Button: "button" },
+test("TFT version tabs render fallback summary as spaced spans", () => {
+  const { TftVersionTabs } = load("./tft/TftVersionTabs.tsx", {
+    "lucide-react": { Layers: "layers" },
     "../ui/Tooltip": { Tooltip: ({ children }) => children },
-    "./TftBoard": { Art: "art", CarryLayer: "carry-layer", TierCrest: "tier-crest", TraitChip: "trait-chip" },
-    "./TftCompDetail": { DifficultyChip: "difficulty-chip" },
+    "./TftBoard": { Art: "art" },
     "./model": tftModel,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
   });
@@ -148,9 +144,11 @@ test("TFT variant fallback renders its summary as spaced spans", () => {
     units: ["v", "g", "z", "k", "y"].map(api_name => ({ api_name, stars: null, items: [], board_index: null })),
     traits: [], augments: [], stage_tips: [], style: null, difficulty: null, main_champion: "v", early_units: [], carousel: [],
   };
-  const tree = VariantDiffChips({ base, variant: { ...base, id: "b", name: "Variant", units: base.units.slice(0, 4) } });
-  assert.equal(tree.props.className, "tft-var-note");
-  const parts = tree.props.children.filter(child => child?.type === "span");
+  const variant = { ...base, id: "b", name: "Variant", units: base.units.slice(0, 4) };
+  const tree = TftVersionTabs({ versions: [base, variant], activeId: "a", onPick: () => {} });
+  const summary = nodeList(tree).find(node => node.props?.className === "tft-version-diff tft-version-summary");
+  assert.ok(summary, "renders fallback summary when no units are added");
+  const parts = summary.props.children.filter(child => child?.type === "span");
   assert.deepEqual(parts.map(textOf), ["4 units"]);
-  assert.equal(textOf(tree).includes(","), false);
+  assert.equal(textOf(summary).includes(","), false);
 });

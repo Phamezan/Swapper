@@ -1,42 +1,63 @@
-import { ChevronRight } from "@/components/icons/lucide";
 import { useRetryableSource } from "../../lib/retryReact";
-import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board } from "./TftBoard";
 import {
-  assetName, buildItems, itemHolders, SOURCE_ICONS, syncBeachPopInstruments,
+  assetName, buildItems, itemHolders, SOURCE_ICONS, syncBeachPopInstruments, variantDiff,
   type Assets, type Comp,
 } from "./model";
 import "./tft-comp-preview.css";
 import "./tft-comps.css";
 
-export function CompPreview({ comp, assets, onOpen }: {
+export function CompPreview({ comp, base, assets }: {
   comp: Comp;
+  base?: Comp;
   assets?: Assets;
-  onOpen: (comp: Comp) => void;
 }) {
   const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
   const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
   const holders = itemHolders(comp, assets);
   const sourceIcon = useRetryableSource([SOURCE_ICONS[comp.source]]);
+  const isVariant = Boolean(base && base.id !== comp.id);
+  const addedUnits = isVariant ? variantDiff(base!, comp, assets).addedUnits : [];
+  const removedUnits = isVariant ? variantDiff(comp, base!, assets).addedUnits : [];
+  const addedIds = addedUnits.length ? new Set(addedUnits.map(unit => unit.api_name)) : undefined;
 
-  return <section className="tft-preview" aria-label={`${comp.name} preview`}>
-    <header className="tft-preview-head">
-      <div>
-        <h2>{comp.name}</h2>
-        <span>Final board</span>
+  return <div className="tft-preview">
+    <div className="tft-preview-main">
+      <div className="tft-preview-head">
+        <h3>Final board</h3>
       </div>
-      <Button type="button" className="tft-button tft-preview-open" onClick={() => onOpen(comp)}>
-        <ChevronRight size={15} aria-hidden />
-        Open guide
-      </Button>
-    </header>
-    <div className="tft-preview-board">
-      <Board units={boardUnits} assets={assets} id={comp.id} />
+      <div className="tft-preview-board">
+        <Board units={boardUnits} assets={assets} id={comp.id} added={addedIds} />
+      </div>
+      {(addedUnits.length > 0 || removedUnits.length > 0) && <div className="tft-preview-swap">
+        {addedUnits.length > 0 && <div className="tft-preview-swap-group">
+          <span>Added</span>
+          {addedUnits.map(unit => {
+            const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
+            return <Tooltip key={unit.api_name} label={name}>
+              <span className="tft-preview-swap-unit" role="img" aria-label={name}>
+                <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
+              </span>
+            </Tooltip>;
+          })}
+        </div>}
+        {removedUnits.length > 0 && <div className="tft-preview-swap-group">
+          <span>Removed</span>
+          {removedUnits.map(unit => {
+            const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
+            return <Tooltip key={unit.api_name} label={name}>
+              <span className="tft-preview-swap-unit" role="img" aria-label={name}>
+                <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
+              </span>
+            </Tooltip>;
+          })}
+        </div>}
+      </div>}
     </div>
     <div className="tft-preview-holders">
       <div className="tft-preview-holders-head">
-        <h2>Item holders</h2>
+        <h3>Item holders</h3>
         <span className="tft-preview-source">
           {sourceIcon.src && <img key={sourceIcon.key} src={sourceIcon.src} alt="" draggable={false} onError={sourceIcon.onError} onLoad={sourceIcon.onLoad} />}
           {comp.source}
@@ -65,5 +86,5 @@ export function CompPreview({ comp, assets, onOpen }: {
         </div>
         : <p className="tft-preview-none">No items assigned.</p>}
     </div>
-  </section>;
+  </div>;
 }

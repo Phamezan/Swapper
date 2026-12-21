@@ -8,9 +8,8 @@ function queryFor(available) {
 
 test("comp focus restores the origin control or the lead fallback in card, compact and strip views", () => {
   assert.equal(pickCompControl(".tft-open-card", queryFor([".tft-open-card"])), ".tft-open-card", "card open button");
-  assert.equal(pickCompControl(null, queryFor([".tft-chip"])), ".tft-chip", "single compact chip");
-  assert.equal(pickCompControl(".tft-chip-sub", queryFor([".tft-chip-lead", ".tft-chip"])), ".tft-chip-lead", "collapsed compact variant falls back to lead chip");
-  assert.equal(pickCompControl(".tft-chip-sub", queryFor([".tft-chip-sub"])), ".tft-chip-sub", "compact variant restored when still present");
-  assert.equal(pickCompControl(".tft-guide-subrow", queryFor([".tft-guide-row"])), ".tft-guide-row", "strip variant falls back to its row");
-  assert.equal(pickCompControl(".tft-guide-row", queryFor([".tft-guide-row"])), ".tft-guide-row", "strip row");
+  assert.equal(pickCompControl(null, queryFor([".tft-chip"])), ".tft-chip", "compact chip");
+  assert.equal(pickCompControl(".tft-strip-open", queryFor([".tft-strip-open", ".tft-guide-row"])), ".tft-strip-open", "strip open guide button restored when row is still open");
+  assert.equal(pickCompControl(".tft-strip-open", queryFor([".tft-guide-row"])), ".tft-guide-row", "strip open guide falls back to row toggle when closed");
+  assert.equal(pickCompControl(".tft-guide-row", queryFor([".tft-guide-row"])), ".tft-guide-row", "strip row toggle");
 });
