@@ -354,6 +354,81 @@ impl<'a> Canvas<'a> {
         Ok(())
     }
 
+    pub(super) fn plan_trait_chip(
+        &self,
+        b: Box2,
+        id: &str,
+        label: &str,
+        row: &planner::TraitRow,
+        hot: bool,
+    ) -> Result<(), String> {
+        const HOVER_EDGE: u32 = 0x66ffffff;
+        const INACTIVE_FILL: u32 = 0x0effffff;
+        const PRISMATIC: [u32; 2] = [0xffff91d8, 0xff71d4ff];
+        let [x, y, w, h] = b;
+        let active = row.rank > 0;
+        let tone = if active { planner::metal_tone(row.color) } else { None };
+        let fill = match tone {
+            Some(6) => (mix_rgb(PRISMATIC[0], PRISMATIC[1], 128) & 0x00ffffff) | 0x3d000000,
+            Some(_) => (row.color & 0x00ffffff) | 0x3d000000,
+            None => INACTIVE_FILL,
+        };
+        self.slab(b, 4, fill, hot.then_some(HOVER_EDGE))?;
+        let hex = [x + 4, y + (h - 21) / 2, 19, 21];
+        let icon = 14;
+        let icon_box = [
+            hex[0] + (hex[2] - icon) / 2,
+            hex[1] + (hex[3] - icon) / 2,
+            icon,
+            icon,
+        ];
+        match tone {
+            Some(tone) => {
+                self.metal_hex(hex, tone)?;
+                self.icon_tinted(icon_box, id, RAIL)?;
+            }
+            None => {
+                self.polygon(self.rect(hex), INACTIVE_TRAIT_RIM)?;
+                self.icon_tinted(icon_box, id, INACTIVE_TRAIT_GLYPH)?;
+            }
+        }
+        let count = row.count.to_string();
+        let next = row.next.map(|n| format!("/{n}"));
+        let count_w = self.measure_text(&count, 13, active)?;
+        let next_w = match &next {
+            Some(text) => self.measure_text(text, 12, false)?,
+            None => 0,
+        };
+        let right = x + w - 6;
+        let cluster_left = right - count_w - next_w;
+        let name_x = hex[0] + hex[2] + 5;
+        let name_w = cluster_left - name_x - 4;
+        if name_w > 0 {
+            self.text(
+                [name_x, y, name_w, h],
+                label,
+                13,
+                active,
+                if active { INK } else { MUTED },
+                false,
+            )?;
+        }
+        let ink = if active { INK } else { MUTED };
+        self.text([cluster_left, y, count_w + 1, h], &count, 13, active, ink, false)?;
+        if let Some(text) = &next {
+            let quiet = if active { MUTED } else { TEXT_3 };
+            self.text(
+                [cluster_left + count_w, y, next_w + 1, h],
+                text,
+                12,
+                false,
+                quiet,
+                false,
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) fn trait_chip(&self, b: Box2, id: &str, name: &str, count: Option<&str>, color: u32, hot: bool) -> Result<(), String> {
         let [x,y,w,h] = b;
         self.slab(b, 4, WELL, hot.then_some(SAGE))?;

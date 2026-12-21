@@ -2,7 +2,7 @@ use super::{
     reference::{tier_order, tone},
     *,
 };
-use crate::tft::items::{item_start_match, usable_family_items, ItemFamily};
+use crate::tft::items::{item_start_match, usable_items_by_family, ItemFamily};
 use crate::tft::model::{CompChange, CompChangeKind};
 
 fn grade(c: &Comp) -> &str {
@@ -31,11 +31,16 @@ fn order_comp_rows<'a>(
     if is_tiered_source(provider) {
         if filtering {
             if let Some(catalog) = catalog {
-                rows.sort_by_key(|c| {
-                    let score = item_start_match(c, held, catalog).map_or(0, |m| m.score);
+                let mut scored: Vec<(u32, &'a Comp)> = rows
+                    .iter()
+                    .filter_map(|&c| {
+                        item_start_match(c, held, catalog).map(|m| (m.score, c))
+                    })
+                    .collect();
+                scored.sort_by_key(|&(score, c)| {
                     (std::cmp::Reverse(score), tier_order(grade(c)))
                 });
-                rows.retain(|c| item_start_match(c, held, catalog).is_some());
+                *rows = scored.into_iter().map(|(_, c)| c).collect();
             }
         } else {
             rows.sort_by_key(|c| tier_order(grade(c)));
@@ -48,12 +53,14 @@ fn order_comp_rows<'a>(
         };
         if filtering {
             if let Some(catalog) = catalog {
-                rows.retain(|c| item_start_match(c, held, catalog).is_some());
-                rows.sort_by(|a, b| {
-                    let sa = item_start_match(a, held, catalog).map_or(0, |m| m.score);
-                    let sb = item_start_match(b, held, catalog).map_or(0, |m| m.score);
-                    sb.cmp(&sa).then_with(|| cmp_exp(a, b))
-                });
+                let mut scored: Vec<(u32, &'a Comp)> = rows
+                    .iter()
+                    .filter_map(|&c| {
+                        item_start_match(c, held, catalog).map(|m| (m.score, c))
+                    })
+                    .collect();
+                scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| cmp_exp(a.1, b.1)));
+                *rows = scored.into_iter().map(|(_, c)| c).collect();
             }
         } else {
             rows.sort_by(|a, b| cmp_exp(a, b));
@@ -343,13 +350,8 @@ impl Canvas<'_> {
         let p = self.panel;
         let Some(catalog) = p.catalog.as_ref() else { return Ok(0) };
         let source_comps: Vec<&Comp> = p.comps.iter().filter(|c| c.source == provider).collect();
-        let families: Vec<(ItemFamily, Vec<String>)> = ItemFamily::ALL
-            .into_iter()
-            .filter_map(|family| {
-                let ids = usable_family_items(catalog, &source_comps, family);
-                (!ids.is_empty()).then_some((family, ids))
-            })
-            .collect();
+        let families: Vec<(ItemFamily, Vec<String>)> =
+            usable_items_by_family(catalog, &source_comps);
         if families.is_empty() && p.held_items.is_empty() {
             return Ok(0);
         }
@@ -985,4 +987,153 @@ fn search_reconciles_an_impossible_tier_filter() {
     p.comp_source = Some(Source::Experimental);
     assert!(p.reconcile_comp_tier());
     assert_eq!(p.tier, None);
+}
+
+#[test]
+fn order_comp_rows_scores_held_items_once_in_both_branches() {
+    let catalog: crate::tft::model::Catalog = serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19,
+            "champions": {},
+            "items": {
+                "DA_Component_BFSword": {"name": "B. F. Sword"},
+                "DA_Component_RecurveBow": {"name": "Recurve Bow"},
+                "DA_InfinityEdge": {"name": "Infinity Edge",
+                    "composition": ["DA_Component_BFSword", "DA_Component_RecurveBow"]},
+                "DA_GuinsoosRageblade": {"name": "Guinsoo's Rageblade",
+                    "composition": ["DA_Component_RecurveBow", "DA_Component_RecurveBow"]}
+            },
+            "augments": {}, "wisps": {}, "traits": {}
+        },
+        "champion_traits": {}, "trait_breakpoints": {},
+        "item_traits": {}, "augment_tiers": {}, "legends": []
+    }))
+    .unwrap();
+    let held: crate::tft::items::HeldItems = [
+        ("DA_Component_BFSword".to_string(), 1),
+        ("DA_Component_RecurveBow".to_string(), 1),
+    ]
+    .into_iter()
+    .collect();
+    let mk = |id: &str, name: &str, source: &str, tier: &str, found_at: Option<&str>, item: Option<&str>| -> Comp {
+        let units: Vec<serde_json::Value> = item
+            .into_iter()
+            .map(|item| serde_json::json!({"api_name": "Jhin", "items": [item]}))
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": name, "tier": tier, "source": source,
+            "source_url": "", "units": units, "found_at": found_at
+        }))
+        .unwrap()
+    };
+
+    let tiered = [
+        mk("p2", "Two", "TFTAcademy", "S", None, Some("DA_GuinsoosRageblade")),
+        mk("p1", "One", "TFTAcademy", "S", None, Some("DA_InfinityEdge")),
+        mk("p3", "Three", "TFTAcademy", "S", None, Some("DA_InfinityEdge")),
+        mk("p5", "Five", "TFTAcademy", "A", None, None),
+        mk("p4", "Four", "TFTAcademy", "S+", None, Some("DA_GuinsoosRageblade")),
+    ];
+    let mut rows: Vec<&Comp> = tiered.iter().collect();
+    order_comp_rows(&mut rows, Source::TftAcademy, Some(&catalog), &held);
+    assert_eq!(
+        rows.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        ["p1", "p3", "p4", "p2"]
+    );
+
+    let experimental = [
+        mk("e1", "Beta", "experimental", "X", Some("2026-04-14"), Some("DA_InfinityEdge")),
+        mk("e2", "Alpha", "experimental", "X", Some("2026-04-14"), Some("DA_InfinityEdge")),
+        mk("e3", "Gamma", "experimental", "X", Some("2026-04-14"), Some("DA_GuinsoosRageblade")),
+        mk("e4", "Delta", "experimental", "X", Some("2026-04-15"), Some("DA_GuinsoosRageblade")),
+        mk("e5", "None", "experimental", "X", Some("2026-04-16"), None),
+        mk("e6", "Alpha", "experimental", "X", Some("2026-04-14"), Some("DA_InfinityEdge")),
+    ];
+    let mut rows: Vec<&Comp> = experimental.iter().collect();
+    order_comp_rows(&mut rows, Source::Experimental, Some(&catalog), &held);
+    assert_eq!(
+        rows.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        ["e2", "e6", "e1", "e4", "e3"]
+    );
+}
+
+#[test]
+#[ignore]
+fn timing_drawer_data_and_comp_order_with_400_items_120_comps() {
+    let mut items = serde_json::Map::new();
+    for i in 0..20 {
+        items.insert(
+            format!("DA_Component_C{i:02}"),
+            serde_json::json!({"name": format!("Component {i:02}")}),
+        );
+    }
+    let completed: Vec<String> = (0..180).map(|i| format!("DA_Completed_{i:03}")).collect();
+    for (i, id) in completed.iter().enumerate() {
+        items.insert(
+            id.clone(),
+            serde_json::json!({
+                "name": format!("Completed {i:03}"),
+                "composition": [
+                    format!("DA_Component_C{:02}", i % 20),
+                    format!("DA_Component_C{:02}", (i * 7 + 3) % 20),
+                ]
+            }),
+        );
+    }
+    for i in 0..200 {
+        items.insert(
+            format!("DA_Plain_{i:03}"),
+            serde_json::json!({"name": format!("Plain {i:03}")}),
+        );
+    }
+    let catalog: crate::tft::model::Catalog = serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19, "champions": {}, "items": items, "augments": {},
+            "wisps": {}, "traits": {}
+        },
+        "champion_traits": {}, "trait_breakpoints": {},
+        "item_traits": {}, "augment_tiers": {}, "legends": []
+    }))
+    .unwrap();
+    let comps: Vec<Comp> = (0..120)
+        .map(|ci| {
+            let units: Vec<serde_json::Value> = (0..9)
+                .map(|uj| {
+                    let items: Vec<String> = (0..3)
+                        .map(|k| completed[(ci * 13 + uj * 3 + k) % completed.len()].clone())
+                        .collect();
+                    serde_json::json!({"api_name": format!("U{uj}"), "items": items})
+                })
+                .collect();
+            serde_json::from_value(serde_json::json!({
+                "id": format!("c{ci}"), "name": format!("Comp {ci}"),
+                "tier": ["S", "A", "B"][ci % 3], "source": "TFTAcademy",
+                "source_url": "", "units": units
+            }))
+            .unwrap()
+        })
+        .collect();
+    let held: crate::tft::items::HeldItems = [
+        "DA_Component_C00",
+        "DA_Component_C05",
+        "DA_Component_C11",
+    ]
+    .into_iter()
+    .map(|id| (id.to_owned(), 1))
+    .collect();
+    let source_comps: Vec<&Comp> = comps.iter().collect();
+    let iterations = 20u32;
+    let start = std::time::Instant::now();
+    let mut rows_seen = 0usize;
+    for _ in 0..iterations {
+        let families = usable_items_by_family(&catalog, &source_comps);
+        rows_seen += families.iter().map(|(_, ids)| ids.len()).sum::<usize>();
+        let mut rows: Vec<&Comp> = comps.iter().collect();
+        order_comp_rows(&mut rows, Source::TftAcademy, Some(&catalog), &held);
+        rows_seen += rows.len();
+    }
+    let per_frame = start.elapsed().as_secs_f64() * 1000.0 / f64::from(iterations);
+    println!(
+        "drawer data + order_comp_rows: {per_frame:.3} ms/frame over {iterations} frames ({rows_seen} rows)"
+    );
 }
