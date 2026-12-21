@@ -1107,7 +1107,7 @@ fn timing_drawer_data_and_comp_order_with_400_items_120_comps() {
                 .collect();
             serde_json::from_value(serde_json::json!({
                 "id": format!("c{ci}"), "name": format!("Comp {ci}"),
-                "tier": ["S", "A", "B"][ci % 3], "source": "TFTAcademy",
+                "tier": (["S", "A", "B"][ci % 3]), "source": "TFTAcademy",
                 "source_url": "", "units": units
             }))
             .unwrap()
