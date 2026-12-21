@@ -16,7 +16,9 @@ const HOLD: Duration = Duration::from_millis(300);
 /// An even spend above two gold could be multiple rolls or a roll plus a buy.
 const MIXED_HOLD: Duration = Duration::from_millis(450);
 /// Purchase lines arrive 259–425 ms after the visual buy in the recording.
-const BUY_MATCH: Duration = Duration::from_secs(1);
+const BUY_MATCH: Duration = Duration::from_millis(700);
+/// A drag can hide the visually purchased slot for several seconds.
+const LOG_ONLY_MATCH: Duration = Duration::from_secs(3);
 const BENCH_RECT: [i32; 4] = [27, 71, 48, 10];
 /// The round crop spans both places the stage label takes: left from stage 2 on,
 /// right in stage 1, whose row of rounds is shorter. Units of a 1132 px tall game.
@@ -238,6 +240,7 @@ struct Timeline {
     queue: VecDeque<(Instant, Option<(ShopState, bool)>)>,
     buys: Vec<Instant>,
     unmatched_visual_buys: VecDeque<Instant>,
+    unmatched_log_buys: VecDeque<Instant>,
     previous: Option<ShopState>,
     /// Capture time of the last state that moved the sequence.
     applied: Option<Instant>,
@@ -339,22 +342,30 @@ impl Timeline {
             self.buys.retain(|&buy| buy > at && !(mixed && late_mix(buy)));
             let (_, seen) = self.queue.pop_front().unwrap();
             let found = actions.len();
-            match (&self.previous, &seen, result) {
-                (Some(previous), Some((next, grace)), cheat::Infer::Actions(more)) => {
-                    if more.iter().all(|&action| action == cheat::Action::Buy) {
-                        if let cheat::Infer::Actions(visual) = cheat::infer(previous, next, *grace, 0) {
-                            if visual.iter().all(|&action| action == cheat::Action::Buy) {
-                                let pending = visual.len().saturating_sub(bought);
-                                self.unmatched_visual_buys.extend(std::iter::repeat_n(at, pending));
-                                self.buys.sort_unstable();
-                                self.buys.retain(|&buy| !Self::match_buy(&mut self.unmatched_visual_buys, buy));
-                            }
-                        }
+            if let cheat::Infer::Actions(mut more) = result {
+                let visual = if let (Some(previous), Some((next, grace))) = (&self.previous, &seen) {
+                    match cheat::infer(previous, next, *grace, 0) {
+                        cheat::Infer::Actions(visual) if visual.first() == Some(&cheat::Action::Buy) => visual.len(),
+                        _ => 0,
                     }
-                    actions.extend(more);
+                } else {
+                    0
+                };
+                if visual > 0 {
+                    self.unmatched_log_buys.retain(|&buy| at.saturating_duration_since(buy) <= LOG_ONLY_MATCH);
+                    let matched = visual.min(self.unmatched_log_buys.len());
+                    self.unmatched_log_buys.drain(..matched);
+                    let remaining = visual - matched;
+                    more.truncate(remaining.max(bought));
+                    let pending = remaining.saturating_sub(bought);
+                    self.unmatched_visual_buys.extend(std::iter::repeat_n(at, pending));
+                    self.buys.sort_unstable();
+                    self.buys.retain(|&buy| !Self::match_buy(&mut self.unmatched_visual_buys, buy));
+                } else if !more.contains(&cheat::Action::Roll) {
+                    let log_only = more.iter().filter(|&&action| action == cheat::Action::Buy).count();
+                    self.unmatched_log_buys.extend(std::iter::repeat_n(at, log_only));
                 }
-                (_, _, cheat::Infer::Actions(more)) => actions.extend(more),
-                _ => (),
+                actions.extend(more);
             }
             if actions.len() > found || mixed { self.applied = Some(at); }
             self.previous = seen.map(|(state, _)| state);
@@ -364,9 +375,14 @@ impl Timeline {
         // A buy with no later shop change stands alone.
         if self.queue.is_empty() {
             let waiting = self.buys.len();
-            self.buys.retain(|&buy| !due(buy));
+            self.buys.retain(|&buy| {
+                if !due(buy) { return true; }
+                self.unmatched_log_buys.push_back(buy);
+                false
+            });
             actions.extend(std::iter::repeat_n(cheat::Action::Buy, waiting - self.buys.len()));
         }
+        self.unmatched_log_buys.retain(|&at| now.saturating_duration_since(at) <= LOG_ONLY_MATCH);
         (actions, false)
     }
 }
@@ -1061,6 +1077,23 @@ mod tests {
     }
 
     #[test]
+    fn a_log_only_buy_is_reconciled_when_the_shop_shows_it() {
+        use cheat::Action::Buy;
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let mut line = Timeline::default();
+        line.see(at(0), shop(16, 1, [1, 2, 3, 4, 5]), false);
+        line.buy(at(700));
+        assert_eq!(line.release(at(1000)), (vec![Buy], false));
+        line.see(at(2000), shop(13, 1, [1, 0, 3, 4, 5]), false);
+        assert_eq!(line.release(at(2300)), (vec![], false));
+        line.see(at(2500), shop(11, 1, [1, 0, 0, 4, 5]), false);
+        assert_eq!(line.release(at(2800)), (vec![Buy], false));
+        line.buy(at(2920));
+        assert_eq!(line.release(at(3300)), (vec![], false));
+    }
+
+    #[test]
     fn visual_buys_are_ordered_before_late_purchase_lines() {
         use cheat::Action::{Buy, Roll};
         let zero = Instant::now();
@@ -1082,8 +1115,8 @@ mod tests {
         // A later line outside the visual match window still counts on its own.
         line.see(at(2000), shop(8, 1, [0, 7, 8, 9, 10]), false);
         assert_eq!(line.release(at(2300)), (vec![Buy], false));
-        line.buy(at(3020));
-        assert_eq!(line.release(at(3320)), (vec![Buy], false));
+        line.buy(at(2750));
+        assert_eq!(line.release(at(3050)), (vec![Buy], false));
     }
 
     #[test]
