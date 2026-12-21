@@ -76,6 +76,47 @@ fn slot_signature(crop: &GrayImage) -> Slot {
     }
 }
 
+fn same_title(first: &GrayImage, next: &GrayImage) -> bool {
+    if first.dimensions() != next.dimensions() || first.as_raw().is_empty() { return false; }
+    let ink = |v: u8| f64::from(((i32::from(v) - 110) * 255 / 110).clamp(0, 255));
+    let (mut sum_a, mut sum_b, mut aa, mut bb, mut ab) = (0., 0., 0., 0., 0.);
+    for (&a, &b) in first.as_raw().iter().zip(next.as_raw()) {
+        let (a, b) = (ink(a), ink(b));
+        sum_a += a;
+        sum_b += b;
+        aa += a * a;
+        bb += b * b;
+        ab += a * b;
+    }
+    let count = first.as_raw().len() as f64;
+    let var_a = count * aa - sum_a * sum_a;
+    let var_b = count * bb - sum_b * sum_b;
+    var_a > 0. && var_b > 0.
+        && (count * ab - sum_a * sum_b) / (var_a * var_b).sqrt() >= 0.93
+}
+
+struct Title {
+    crop: GrayImage,
+    slot: Slot,
+}
+
+impl Title {
+    fn new(crop: GrayImage) -> Self {
+        let slot = slot_signature(&crop);
+        Self { crop, slot }
+    }
+
+    fn update(&mut self, crop: GrayImage) {
+        let mut next = Self::new(crop);
+        // Keep the first matching crop so successive small changes cannot drift to another name.
+        if self.slot.occupied && next.slot.occupied {
+            if same_title(&self.crop, &next.crop) { return; }
+            if self.slot == next.slot { next.slot.signature = next.slot.signature.wrapping_add(1); }
+        }
+        *self = next;
+    }
+}
+
 pub(super) fn round_bounds(game: Bounds) -> [i32; 4] {
     let scale = |p| p * game.height / icon::REFERENCE_HEIGHT;
     [game.width / 2 + scale(ROUND_LEFT), game.height * 4 / 1000,
@@ -282,7 +323,7 @@ pub(super) struct Detector {
     absent_since: Option<Instant>,
     stage_cache: Option<(GrayImage, Option<(u8, u8)>)>,
     hud_cache: [Option<(GrayImage, String)>; 3],
-    slot_crops: Option<([GrayImage; 5], Row)>,
+    slot_crops: Option<([Title; 5], Row)>,
     timeline: Timeline,
     grace_until: Option<Instant>,
     last_debug: Option<Instant>,
@@ -405,9 +446,15 @@ impl Detector {
         }
         let crops: [GrayImage; 5] = std::array::from_fn(|i| row.crop(pixels, width, title(i), false).unwrap_or_default());
         if crops.iter().any(|c| c.width() == 0 || c.height() == 0) { return None; }
-        let slots: [Slot; 5] = std::array::from_fn(|i| slot_signature(&crops[i]));
-        self.slot_crops = Some((crops, row));
-        Some(slots)
+        let titles = if let Some((titles, _)) = &mut self.slot_crops {
+            for (title, crop) in titles.iter_mut().zip(crops) {
+                title.update(crop);
+            }
+            titles
+        } else {
+            &mut self.slot_crops.insert((crops.map(Title::new), row)).0
+        };
+        Some(std::array::from_fn(|i| titles[i].slot))
     }
 
     pub(super) fn observe(
