@@ -60,33 +60,6 @@
   text-align: center;
   pointer-events: none;
 }
-.tft-preview-swap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 6px;
-  color: var(--ui-text-2);
-  font-size: 13px;
-}
-.tft-preview-swap-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-.tft-preview-swap-group > span {
-  margin-right: 4px;
-}
-.tft-preview-swap-unit {
-  display: inline-flex;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.tft-preview-swap-unit .tft-art {
-  width: 26px;
-  height: 26px;
-  border-radius: 3px;
-}
 .tft-preview-holders {
   display: grid;
   align-content: start;

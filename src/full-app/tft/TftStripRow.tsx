@@ -63,12 +63,13 @@ export function CompChangeChip({ comp }: { comp: Comp }) {
 }
 
 export function TftStripRow({
-  group, activeComp, assets, pinnedId, busy, fit, fitNote, fitAlt = false,
+  group, activeComp, main = group.comp, assets, pinnedId, busy, fit, fitNote, fitAlt = false,
   expanded = false, rankedTier = false, showTier = true,
   onToggle, onPickVersion, onOpen, onPin,
 }: {
   group: CompGroup;
   activeComp?: Comp;
+  main?: Comp;
   assets?: Assets;
   pinnedId: string | null;
   busy: boolean;
@@ -92,7 +93,7 @@ export function TftStripRow({
   const pinned = pinnedId === comp.id;
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
-  const versions = orderedVersions(group.comp, group.variants);
+  const versions = orderedVersions(main, group.variants);
   const hasVersions = versions.length > 1;
   const planText = planLabel(comp);
   const planTip = styleHint(comp);
@@ -168,6 +169,7 @@ export function TftStripRow({
     {expanded && <div className="tft-strip-panel" id={panelId}>
       {hasVersions && <TftVersionTabs
         versions={versions}
+        main={main}
         activeId={comp.id}
         assets={assets}
         showTier={showTier}
@@ -179,7 +181,7 @@ export function TftStripRow({
       <div className="tft-strip-panel-body" id={bodyId}
         role={hasVersions ? "tabpanel" : undefined}
         aria-labelledby={hasVersions ? versionTabId(tabPrefix, comp.id) : undefined}>
-        <CompPreview comp={comp} base={group.comp} assets={assets} />
+        <CompPreview comp={comp} base={main} assets={assets} />
       </div>
     </div>}
   </article>;

@@ -441,9 +441,15 @@ export function pickGroupLead(members: readonly Comp[]): Comp {
     TIERS.indexOf(tierGroup(row)) < TIERS.indexOf(tierGroup(pick)) ? row : pick);
 }
 
-/** Main version first, followed by the other versions in their existing order. */
+/** Main version first, followed by the other versions in their existing order. A filtered-out main is not added back. */
 export function orderedVersions(main: Comp, variants: readonly Comp[]): Comp[] {
-  return [main, ...variants.filter(variant => variant.id !== main.id)];
+  return [...variants.filter(variant => variant.id === main.id), ...variants.filter(variant => variant.id !== main.id)];
+}
+
+/** The version that In and Out compare against. Search and item-start filters never change it. */
+export function mainVersion(comp: Comp, comps: Comp[]): Comp {
+  const family = relatedComps(comp, comps);
+  return family.length ? pickGroupLead(family) : comp;
 }
 
 /** One overview row per variant cluster. Best tier wins. A tie keeps source order. */
@@ -633,19 +639,32 @@ export function itemsFirst(units: Unit[]): Unit[] {
 
 export type VariantDiff = {
   addedUnits: Unit[];
+  removedUnits: Unit[];
   itemChanges: { unit: Unit; addedItems: string[] }[];
   styleChanged: boolean;
   summary: string[];
 };
 
+/** Champions in `from` beyond the copies `other` fields, item holders first. */
+function extraUnits(from: Comp, other: Comp, assets?: Assets): Unit[] {
+  const copies = new Map<string, number>();
+  for (const unit of other.units) copies.set(unit.api_name, (copies.get(unit.api_name) ?? 0) + 1);
+  return from.units
+    .filter(unit => !isProp(unit.api_name, assets))
+    .filter(unit => {
+      const left = copies.get(unit.api_name) ?? 0;
+      copies.set(unit.api_name, left - 1);
+      return left <= 0;
+    })
+    .sort((a, b) => b.items.length - a.items.length);
+}
+
 /** Concise diff between the family's lead comp and a variant (units, items, style). */
 export function variantDiff(base: Comp, variant: Comp, assets?: Assets): VariantDiff {
-  const baseIds = new Set(base.units.map(unit => unit.api_name));
   const baseById = new Map(base.units.map(unit => [unit.api_name, unit]));
   const realUnits = variant.units.filter(unit => !isProp(unit.api_name, assets));
-  const addedUnits = realUnits
-    .filter(unit => !baseIds.has(unit.api_name))
-    .sort((a, b) => b.items.length - a.items.length);
+  const addedUnits = extraUnits(variant, base, assets);
+  const removedUnits = extraUnits(base, variant, assets);
 
   const itemChanges: { unit: Unit; addedItems: string[] }[] = [];
   for (const unit of realUnits) {
@@ -674,7 +693,7 @@ export function variantDiff(base: Comp, variant: Comp, assets?: Assets): Variant
   if (!parts.length && variant.units.length !== base.units.length) {
     parts.push(`${variant.units.length} units`);
   }
-  return { addedUnits, itemChanges, styleChanged, summary: parts };
+  return { addedUnits, removedUnits, itemChanges, styleChanged, summary: parts };
 }
 
 /** Component id to how many the player holds. */
@@ -866,7 +885,7 @@ export function matchCompGroups(
     if (!best) continue;
     const promoted = bestVariant.id === group.comp.id
       ? group
-      : { comp: bestVariant, variants: [bestVariant, ...group.variants.filter(v => v.id !== bestVariant.id)] };
+      : { ...group, comp: bestVariant };
     entries.push({ group: promoted, match: best });
   }
   entries.sort((a, b) => b.match.score - a.match.score);
