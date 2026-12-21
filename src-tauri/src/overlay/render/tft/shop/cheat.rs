@@ -315,49 +315,50 @@ impl Timeline {
     /// Actions old enough to be final, and whether their order is unknown.
     fn release(&mut self, now: Instant) -> (Vec<cheat::Action>, bool) {
         let due = |at: Instant| now.saturating_duration_since(at) >= HOLD;
-        let (mut actions, mut uncertain) = (Vec::new(), false);
+        let mut actions = Vec::new();
         while self.due(now) {
-            let Some((at, seen)) = self.queue.pop_front() else { break };
-            let waiting = self.buys.len();
-            self.buys.retain(|&buy| buy > at);
-            let bought = waiting - self.buys.len();
+            let Some((at, seen)) = self.queue.front() else { break };
+            let at = *at;
+            let bought = self.buys.iter().filter(|&&buy| buy <= at).count();
             // A late line inside an apparent multi-roll can reveal a mix. Leave
             // lines at or after the next capture for that capture to explain.
-            let waiting = self.buys.len();
-            if self.capture_hold(seen.as_ref()) == MIXED_HOLD {
-                let next_capture = self.queue.front().map(|(at, _)| *at);
-                self.buys.retain(|&buy| buy > at + MIXED_HOLD
-                    || next_capture.is_some_and(|next| buy >= next));
-            }
-            if self.buys.len() < waiting {
-                uncertain = true;
-                self.applied = Some(at);
-                self.previous = seen.map(|(state, _)| state);
-                continue;
-            }
+            let next_capture = self.queue.get(1).map(|(next, _)| *next);
+            let late_mix = |buy| buy > at && buy <= at + MIXED_HOLD
+                && next_capture.is_none_or(|next| buy < next);
+            let mixed = self.capture_hold(seen.as_ref()) == MIXED_HOLD;
+            let mixed = mixed && self.buys.iter().copied().any(late_mix);
+            let result = if mixed {
+                cheat::Infer::Uncertain
+            } else if let (Some(previous), Some((next, grace))) = (&self.previous, seen) {
+                cheat::infer(previous, next, *grace, bought as u8)
+            } else {
+                cheat::Infer::Actions(vec![cheat::Action::Buy; bought])
+            };
+            let uncertain = result == cheat::Infer::Uncertain;
+            if uncertain && !actions.is_empty() { break; }
+            self.buys.retain(|&buy| buy > at && !(mixed && late_mix(buy)));
+            let (_, seen) = self.queue.pop_front().unwrap();
             let found = actions.len();
-            match (&self.previous, &seen) {
-                (Some(previous), Some((next, grace))) => match cheat::infer(previous, next, *grace, bought as u8) {
-                    cheat::Infer::Quiet => (),
-                    cheat::Infer::Actions(more) => {
-                        if more.iter().all(|&action| action == cheat::Action::Buy) {
-                            if let cheat::Infer::Actions(visual) = cheat::infer(previous, next, *grace, 0) {
-                                if visual.iter().all(|&action| action == cheat::Action::Buy) {
-                                    let pending = visual.len().saturating_sub(bought);
-                                    self.unmatched_visual_buys.extend(std::iter::repeat_n(at, pending));
-                                    self.buys.sort_unstable();
-                                    self.buys.retain(|&buy| !Self::match_buy(&mut self.unmatched_visual_buys, buy));
-                                }
+            match (&self.previous, &seen, result) {
+                (Some(previous), Some((next, grace)), cheat::Infer::Actions(more)) => {
+                    if more.iter().all(|&action| action == cheat::Action::Buy) {
+                        if let cheat::Infer::Actions(visual) = cheat::infer(previous, next, *grace, 0) {
+                            if visual.iter().all(|&action| action == cheat::Action::Buy) {
+                                let pending = visual.len().saturating_sub(bought);
+                                self.unmatched_visual_buys.extend(std::iter::repeat_n(at, pending));
+                                self.buys.sort_unstable();
+                                self.buys.retain(|&buy| !Self::match_buy(&mut self.unmatched_visual_buys, buy));
                             }
                         }
-                        actions.extend(more);
                     }
-                    cheat::Infer::Uncertain => uncertain = true,
-                },
-                _ => actions.extend(std::iter::repeat_n(cheat::Action::Buy, bought)),
+                    actions.extend(more);
+                }
+                (_, _, cheat::Infer::Actions(more)) => actions.extend(more),
+                _ => (),
             }
-            if actions.len() > found { self.applied = Some(at); }
+            if actions.len() > found || mixed { self.applied = Some(at); }
             self.previous = seen.map(|(state, _)| state);
+            if uncertain { return (actions, true); }
         }
         self.unmatched_visual_buys.retain(|&at| now.saturating_duration_since(at) <= BUY_MATCH);
         // A buy with no later shop change stands alone.
@@ -366,7 +367,7 @@ impl Timeline {
             self.buys.retain(|&buy| !due(buy));
             actions.extend(std::iter::repeat_n(cheat::Action::Buy, waiting - self.buys.len()));
         }
-        (actions, uncertain)
+        (actions, false)
     }
 }
 
@@ -1037,6 +1038,26 @@ mod tests {
         }
         let flat = GrayImage::from_pixel(40, 10, image::Luma([200]));
         assert!(!same_title(&flat, &flat));
+    }
+
+    #[test]
+    fn release_keeps_actions_and_uncertain_reads_in_order() {
+        use cheat::Action::Buy;
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        for (middle, end, first, second) in [
+            ([1, 0, 3, 4, 5], [1, 0, 3, 4, 5], (vec![Buy], false), (vec![], true)),
+            ([1, 2, 3, 4, 5], [1, 0, 3, 4, 5], (vec![], true), (vec![Buy], false)),
+        ] {
+            let mut line = Timeline::default();
+            line.see(at(0), shop(16, 1, [1, 2, 3, 4, 5]), false);
+            line.see(at(1000), shop(14, 1, middle), false);
+            line.see(at(1100), shop(12, 1, end), false);
+            assert_eq!(line.release(at(1400)), first);
+            assert!(line.due(at(1400)));
+            assert_eq!(line.release(at(1400)), second);
+            assert!(!line.due(at(1400)));
+        }
     }
 
     #[test]
