@@ -62,13 +62,20 @@ impl ItemFamily {
     }
 }
 
+impl Catalog {
+    fn component_ids(&self) -> &BTreeSet<String> {
+        self.component_ids.get_or_init(|| {
+            self.assets
+                .items
+                .values()
+                .flat_map(|item| item.composition.iter().cloned())
+                .collect()
+        })
+    }
+}
+
 fn is_component(id: &str, catalog: &Catalog) -> bool {
-    id.contains("_Component_")
-        || catalog
-            .assets
-            .items
-            .values()
-            .any(|item| item.composition.iter().any(|part| part.as_str() == id))
+    id.contains("_Component_") || catalog.component_ids().contains(id)
 }
 
 fn is_radiant(id: &str) -> bool {
@@ -101,29 +108,12 @@ pub(crate) fn item_family(id: &str, catalog: &Catalog) -> Option<ItemFamily> {
     }
 }
 
-pub(crate) fn family_items(catalog: &Catalog, family: ItemFamily) -> Vec<String> {
-    let mut ids: Vec<_> = catalog
-        .assets
-        .items
-        .keys()
-        .filter(|id| item_family(id, catalog) == Some(family))
-        .cloned()
-        .collect();
-    ids.sort_by_key(|id| {
-        catalog
-            .assets
-            .items
-            .get(id)
-            .map_or_else(String::new, |item| item.name.to_ascii_lowercase())
-    });
-    ids
-}
-
-pub(crate) fn usable_family_items(
+/// Usable items for every non-empty family, in `ItemFamily::ALL` order. Each family's
+/// ids keep `family_items` order: lowercase display name, catalog-key tiebreak.
+pub(crate) fn usable_items_by_family(
     catalog: &Catalog,
     comps: &[&Comp],
-    family: ItemFamily,
-) -> Vec<String> {
+) -> Vec<(ItemFamily, Vec<String>)> {
     let mut used_bases = BTreeSet::new();
     let mut used_parts = BTreeSet::new();
     for comp in comps {
@@ -139,12 +129,26 @@ pub(crate) fn usable_family_items(
             }
         }
     }
-    family_items(catalog, family)
+    let mut by_family: BTreeMap<ItemFamily, Vec<String>> = BTreeMap::new();
+    for id in catalog.assets.items.keys() {
+        let Some(family) = item_family(id, catalog) else { continue };
+        let base = base_item(id, catalog);
+        if used_bases.contains(base) || (is_component(base, catalog) && used_parts.contains(base)) {
+            by_family.entry(family).or_default().push(id.clone());
+        }
+    }
+    for ids in by_family.values_mut() {
+        ids.sort_by_key(|id| {
+            catalog
+                .assets
+                .items
+                .get(id)
+                .map_or_else(String::new, |item| item.name.to_ascii_lowercase())
+        });
+    }
+    ItemFamily::ALL
         .into_iter()
-        .filter(|id| {
-            let base = base_item(id, catalog);
-            used_bases.contains(base) || (is_component(base, catalog) && used_parts.contains(base))
-        })
+        .filter_map(|family| by_family.remove(&family).map(|ids| (family, ids)))
         .collect()
 }
 
@@ -335,6 +339,13 @@ mod tests {
         ids.iter().map(|id| ((*id).into(), 1)).collect()
     }
 
+    fn usable(catalog: &Catalog, comps: &[&Comp], family: ItemFamily) -> Vec<String> {
+        usable_items_by_family(catalog, comps)
+            .into_iter()
+            .find(|(f, _)| *f == family)
+            .map_or_else(Vec::new, |(_, ids)| ids)
+    }
+
     #[test]
     fn thiefs_gloves_is_solo_in_main_and_alt_builds() {
         let mut comps = vec![comp(
@@ -409,14 +420,14 @@ mod tests {
         }
         assert!(item_start_match(&base, &held(&["DA_Component_ChainVest"]), &catalog).is_none());
         let no_artifacts = comp(vec![unit("Jhin", &["DA_InfinityEdge"])], vec![]);
-        assert!(usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Artifacts).is_empty());
-        assert!(usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Emblems).is_empty());
+        assert!(usable(&catalog, &[&no_artifacts], ItemFamily::Artifacts).is_empty());
+        assert!(usable(&catalog, &[&no_artifacts], ItemFamily::Emblems).is_empty());
         assert_eq!(
-            usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Completed),
+            usable(&catalog, &[&no_artifacts], ItemFamily::Completed),
             vec!["DA_InfinityEdge"]
         );
         assert_eq!(
-            usable_family_items(&catalog, &[&no_artifacts], ItemFamily::Components),
+            usable(&catalog, &[&no_artifacts], ItemFamily::Components),
             vec!["DA_Component_BFSword", "DA_Component_RecurveBow"]
         );
         let all = item_start_match(
@@ -426,6 +437,40 @@ mod tests {
         )
         .unwrap();
         assert_eq!(all.score, 2);
+    }
+
+    #[test]
+    fn usable_items_by_family_matches_per_family_queries() {
+        let catalog = catalog();
+        let c = comp(
+            vec![
+                unit(
+                    "Jhin",
+                    &[
+                        "DA_InfinityEdge",
+                        "DA_Artifact_StatikkShiv",
+                        "DA_Jazz19_Emblem",
+                    ],
+                ),
+                unit("Vayne", &["DA_GuinsoosRageblade"]),
+            ],
+            vec![unit("Vayne", &["DA_GuinsoosRagebladeRadiant"])],
+        );
+        assert_eq!(
+            usable_items_by_family(&catalog, &[&c]),
+            vec![
+                (
+                    ItemFamily::Components,
+                    vec!["DA_Component_BFSword", "DA_Component_RecurveBow"]
+                ),
+                (ItemFamily::Completed, vec!["DA_GuinsoosRageblade", "DA_InfinityEdge"]),
+                (ItemFamily::Artifacts, vec!["DA_Artifact_StatikkShiv"]),
+                (ItemFamily::Radiant, vec!["DA_GuinsoosRagebladeRadiant"]),
+                (ItemFamily::Emblems, vec!["DA_Jazz19_Emblem"]),
+            ]
+        );
+        let empty: [&Comp; 0] = [];
+        assert!(usable_items_by_family(&catalog, &empty).is_empty());
     }
 
     #[test]

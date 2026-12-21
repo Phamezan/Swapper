@@ -323,6 +323,9 @@ pub(crate) struct Catalog {
     pub item_traits: BTreeMap<String, String>,
     pub augment_tiers: BTreeMap<String, u8>,
     pub legends: BTreeSet<String>,
+    /// Every component id that appears in an item's recipe, filled on first lookup.
+    #[serde(skip)]
+    pub(crate) component_ids: std::sync::OnceLock<BTreeSet<String>>,
 }
 
 #[derive(Deserialize, Serialize)]
