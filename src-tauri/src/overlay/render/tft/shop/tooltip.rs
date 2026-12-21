@@ -7,7 +7,9 @@ use windows::Media::Ocr::OcrEngine;
 
 pub(super) type Rect = [i32; 4];
 
-const REFERENCE_WIDTH: i32 = 530;
+/// Between the inner edges of the left and right border.
+const REFERENCE_WIDTH: i32 = 524;
+const BORDER: i32 = 7;
 const REFERENCE_HEIGHT: i32 = 1440;
 const MIN_HEIGHT: i32 = 400;
 const MAX_HEIGHT: i32 = 760;
@@ -27,7 +29,8 @@ fn dark(p: u32) -> bool {
     r + g + b <= 135 && r <= 70 && g <= 70 && b <= 70
 }
 
-pub(super) fn find(game: Bounds, pixels: &[u32]) -> Option<Rect> {
+/// The first box that `accept` takes. Other tooltips can share the screen.
+pub(super) fn find(game: Bounds, pixels: &[u32], accept: impl Fn(Rect) -> bool) -> Option<Rect> {
     let (gw, gh) = (game.width, game.height);
     if gw <= 0 || gh <= 0 || pixels.len() != gw as usize * gh as usize { return None; }
     let scale = |n: i32| (n * gh + REFERENCE_HEIGHT / 2) / REFERENCE_HEIGHT;
@@ -37,8 +40,8 @@ pub(super) fn find(game: Bounds, pixels: &[u32]) -> Option<Rect> {
     let min_h = scale(MIN_HEIGHT).max(1);
     let max_h = scale(MAX_HEIGHT).max(min_h + 1);
     let inset = scale(8).max(4);
-    let x_lo = (gw / 4).max(0);
-    let x_hi = (gw * 3 / 4 - w_est).max(x_lo).min(gw - w_min - 1);
+    let x_lo = gw / 8;
+    let x_hi = (gw * 7 / 8 - w_est).max(x_lo).min(gw - w_min - 1);
     let y_lo = (gh / 10).max(0);
     let y_hi = (gh * 9 / 10 - min_h).max(y_lo).min(gh - min_h);
     if x_hi < x_lo || y_hi < y_lo || x_hi + w_min >= gw { return None; }
@@ -80,20 +83,29 @@ pub(super) fn find(game: Bounds, pixels: &[u32]) -> Option<Rect> {
             if dark_at(x + inset, t) && dark_at(x2 - inset, t) { dark_rows += 1; }
             t += step;
         }
-        (checked > 0 && dark_rows * 5 >= checked * 4).then(|| [x, top, x2 - x, h])
+        (checked > 0 && dark_rows * 5 >= checked * 4).then(|| [x - scale(BORDER), top, x2 - x + 2 * scale(BORDER), h])
     };
+    let mut rejected: Vec<Rect> = Vec::new();
     let mut y = y_lo;
     while y <= y_hi {
         let mut x = x_lo;
         while x <= x_hi {
-            if gold_at(x, y) && !gold_at(x - 1, y) && dark_at(x + inset, y)
+            // Inner edges only: the Augments panel touches the box, so outside
+            // its left border there can be more gold.
+            if gold_at(x, y) && !gold_at(x + 1, y) && dark_at(x + inset, y)
             {
                 let rlo = (x + w_min).min(gw - 1);
                 let rhi = (x + w_max).min(gw - 1);
                 let mut x2 = rlo;
                 while x2 <= rhi {
                     if gold_at(x2, y) && !gold_at(x2 - 1, y) && dark_at(x2 - inset, y) {
-                        if let Some(rect) = verify(x, x2, y) { return Some(rect); }
+                        let known = rejected.iter().any(|&[rx, ry, _, rh]| {
+                            (rx - (x - scale(BORDER))).abs() <= 2 && (ry..ry + rh).contains(&y)
+                        });
+                        if let Some(rect) = (!known).then(|| verify(x, x2, y)).flatten() {
+                            if accept(rect) { return Some(rect); }
+                            rejected.push(rect);
+                        }
                     }
                     x2 += 1;
                 }
@@ -165,8 +177,7 @@ pub(super) fn parse(lines: &[String]) -> Option<Vec<Action>> {
 }
 
 pub(super) fn read(engine: &OcrEngine, game: Bounds, pixels: &[u32]) -> Option<Vec<Action>> {
-    let rect = find(game, pixels)?;
-    if !icon_matches(game, pixels, rect) { return None; }
+    let rect = find(game, pixels, |rect| icon_matches(game, pixels, rect))?;
     let img = body(game, pixels, rect)?;
     let result = recognize(engine, &img).ok()?;
     let mut lines = Vec::new();
@@ -230,13 +241,13 @@ mod tests {
             for (px, py) in positions(game) {
                 let mut frame = blank(game);
                 paste(&mut frame, game, &src, px, py);
-                let rect = find(game, &frame).unwrap_or_else(|| panic!("{width}x{height} at {px},{py}"));
+                let rect = find(game, &frame, |_| true).unwrap_or_else(|| panic!("{width}x{height} at {px},{py}"));
                 assert!((rect[0] - px).abs() <= 6, "{width}x{height} left {rect:?}");
                 assert!((rect[1] - py).abs() <= 12, "{width}x{height} top {rect:?}");
                 assert!((rect[2] as f32 - 530. * scale).abs() <= 16., "{width}x{height} width {rect:?}");
                 assert!((rect[3] as f32 - 474. * scale).abs() <= 24., "{width}x{height} height {rect:?}");
             }
-            assert_eq!(find(game, &blank(game)), None);
+            assert_eq!(find(game, &blank(game), |_| true), None);
         }
     }
 
@@ -244,7 +255,7 @@ mod tests {
     fn ocr_reads_fixture_lines_and_maps_them_to_actions() {
         let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
         let src = fixture();
-        let expected = vec![Action::Lvl, Action::Buy, Action::Roll, Action::Sell];
+        let expected = vec![Action::Lvl, Action::Buy, Action::Roll, Action::Sell, Action::Lvl, Action::Buy, Action::Roll];
         for (width, height) in [(1600, 900), (1920, 1080), (2560, 1440)] {
             let game = Bounds { x: 0, y: 0, width, height };
             for (px, py) in positions(game) {
@@ -252,6 +263,30 @@ mod tests {
                 paste(&mut frame, game, &src, px, py);
                 assert_eq!(read(&engine, game, &frame), Some(expected.clone()), "{width}x{height} at {px},{py}");
             }
+        }
+    }
+
+    #[test]
+    fn reads_past_the_touching_augments_panel_and_another_tooltip() {
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+        let src = fixture();
+        let mut other = src.clone();
+        for y in 8..97 {
+            for x in 8..100 { other.put_pixel(x, y, image::Rgba([29, 29, 28, 255])); }
+        }
+        // The panel's right border runs along the whole left side of the box.
+        let panel = RgbaImage::from_fn(60, 484, |x, _| {
+            image::Rgba(if x < 50 { [15, 20, 22, 255] } else { [126, 105, 61, 255] })
+        });
+        for (width, height) in [(1600, 900), (1920, 1080), (2560, 1440)] {
+            let game = Bounds { x: 0, y: 0, width, height };
+            let s = |p: i32| p * height / REFERENCE_HEIGHT;
+            let mut frame = vec![0x00f0d9a8; (width * height) as usize];
+            paste(&mut frame, game, &other, s(500), s(300));
+            let (px, py) = positions(game)[0];
+            paste(&mut frame, game, &src, px, py);
+            paste(&mut frame, game, &panel, px - s(57), py);
+            assert_eq!(read(&engine, game, &frame).map(|code| code.len()), Some(7), "{width}x{height}");
         }
     }
 
@@ -268,7 +303,7 @@ mod tests {
         let mut frame = blank(game);
         let (px, py) = positions(game)[0];
         paste(&mut frame, game, &src, px, py);
-        let rect = find(game, &frame).expect("box border still found");
+        let rect = find(game, &frame, |_| true).expect("box border still found");
         assert!(!icon_matches(game, &frame, rect));
         assert_eq!(read(&engine, game, &frame), None);
     }

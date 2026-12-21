@@ -706,14 +706,15 @@ impl Tracker {
         }
         if let Some(level) = signal.level {
             self.level = Some(level);
+        }
+        // Before a level 10 skip can complete a code that was never dealt.
+        if let Some(code) = &signal.code { self.apply_code(code, now); }
+        if signal.level.is_some() {
             if self.has && !self.round_done && self.complete_at.is_none() {
                 if let Some(code) = self.auto_complete_code() {
                     self.finish(code, now);
                 }
             }
-        }
-        if let Some(code) = signal.code.clone() {
-            self.apply_code(&code, now);
         }
         if signal.uncertain && self.has && self.complete_at.is_none() && !self.round_done {
             self.lost = true;

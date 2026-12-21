@@ -475,7 +475,9 @@ impl Detector {
         if let Some((_, code)) = &self.code_stage {
             signal.code = Some(code.clone());
         } else if let Some(stage) = signal.stage {
-            if matches!(signal.presence, Presence::Present(_)) {
+            // Right after a round change the tooltip can still show the old stage's code.
+            let settled = self.grace_until.is_none_or(|t| now >= t);
+            if settled && matches!(signal.presence, Presence::Present(_)) {
                 if let Some(table) = cheat::table_for_stage(stage).filter(|t| t.codes.len() > 1) {
                     let read = super::tooltip::read(ocr, game, full);
                     if let Some(code) = accept_code(&mut self.code_stage, &mut self.code_pending, stage, read, table) {
