@@ -720,7 +720,17 @@ impl Tracker {
         if !self.has || self.round_done || self.complete_at.is_some() { return; }
         if signal.stage.is_none() && self.stage.is_none() { return; }
         for action in signal.actions {
-            if self.lost && !self.resume(action) { continue; }
+            if self.lost {
+                if !self.resume(action) { continue; }
+            } else if action == Action::Sell && !self.table().is_some_and(|table| {
+                self.cands.iter().any(|c| {
+                    let code = &table.codes[c.code];
+                    code.steps.get(skip_xp(code, c.pos, self.level)) == Some(&action)
+                })
+            }) {
+                // Gold from an orb can look like a sale. Only use a sale that fits a code.
+                continue;
+            }
             self.apply(action, now);
             if self.complete_at.is_some() { break; }
         }
@@ -885,12 +895,12 @@ mod tests {
         t.observe(act(signal(5, 1), &[Action::Lvl, Action::Lvl, Action::Roll, Action::Roll]), now);
         let view = t.view(now).unwrap();
         assert_eq!(view.mode, Mode::Progress { code: 0, pos: 4 });
-        t.observe(act(signal(5, 1), &[Action::Sell]), now);
+        t.observe(act(signal(5, 1), &[Action::Roll]), now);
         let view = t.view(now).unwrap();
         assert_eq!(view.mode, Mode::Progress { code: 0, pos: 0 });
         let reset = view.reset.unwrap();
         assert_eq!(reset.expected, Some(Action::Buy));
-        assert_eq!(reset.actual, Action::Sell);
+        assert_eq!(reset.actual, Action::Roll);
         assert_eq!(reset.start, Action::Lvl);
         assert_eq!(reset.missed, Some(4));
     }
@@ -922,9 +932,9 @@ mod tests {
         t.observe(act(signal(4, 0), &[Action::Buy]), now);
         let view = t.view(now).unwrap();
         assert!(matches!(&view.mode, Mode::Candidates { possible: 2, .. }));
-        t.observe(act(signal(4, 0), &[Action::Sell]), now);
+        t.observe(act(signal(4, 0), &[Action::Lvl]), now);
         let view = t.view(now).unwrap();
-        assert_eq!(view.reset.unwrap().actual, Action::Sell);
+        assert_eq!(view.reset.unwrap().actual, Action::Lvl);
         if let Mode::Candidates { possible, .. } = view.mode {
             assert!(possible <= 2);
         } else {
@@ -1006,7 +1016,7 @@ mod tests {
         let table4 = table_for_stage(4).unwrap();
         let mut t = Tracker::default();
         t.observe(signal(4, 0), now);
-        t.observe(act(signal(4, 0), &[Action::Sell]), now);
+        t.observe(act(signal(4, 0), &[Action::Lvl]), now);
         assert!(t.view(now).unwrap().reset.is_some());
         t.observe(coded(signal(4, 0), &table4.codes[1].steps), now);
         let view = t.view(now).unwrap();
@@ -1016,7 +1026,7 @@ mod tests {
         let table3 = table_for_stage(3).unwrap();
         let mut t = Tracker::default();
         t.observe(signal(3, 1), now);
-        t.observe(act(signal(3, 1), &[Action::Sell]), now);
+        t.observe(act(signal(3, 1), &[Action::Buy]), now);
         assert!(t.view(now).unwrap().reset.is_some());
         t.observe(coded(signal(3, 1), &table3.codes[2].steps), now);
         let view = t.view(now).unwrap();
@@ -1090,6 +1100,18 @@ mod tests {
         assert!(t.view(now).is_some());
         t.observe(absent, now + Duration::from_secs(10));
         assert!(t.view(now + Duration::from_secs(10)).is_none());
+    }
+
+    #[test]
+    fn unexpected_sell_leaves_progress_unchanged() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(act(signal(2, 1), &[Action::Buy]), now);
+        let before = t.view(now).unwrap();
+        t.observe(act(signal(2, 1), &[Action::Sell]), now);
+        assert_eq!(t.view(now).unwrap(), before);
+        t.observe(act(signal(2, 1), &[Action::Lvl, Action::Roll, Action::Sell]), now);
+        assert!(matches!(t.view(now).unwrap().mode, Mode::Complete { code: 0 }));
     }
 
     #[test]
@@ -1251,7 +1273,7 @@ mod tests {
         tracker.observe(act(signal(3, 1), &[Action::Roll]), now);
         let view = tracker.view(now).unwrap();
         paint_view(&view, now);
-        tracker.observe(act(signal(3, 1), &[Action::Sell]), now);
+        tracker.observe(act(signal(3, 1), &[Action::Lvl]), now);
         let view = tracker.view(now).unwrap();
         assert!(view.reset.is_some());
         paint_view(&view, now);
