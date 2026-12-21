@@ -1129,6 +1129,7 @@ fn watch(
         let focused = active();
         if !focused { frame = None; }
         if frame.is_none() { scanner.last = None; }
+        let shop_readable = frame.is_some();
         let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
         // Look as soon as the shop or gold changes, so two actions rarely share
         // one capture, and as soon as a held action is final.
@@ -1222,7 +1223,7 @@ fn watch(
                         match_id: match_id.as_deref(),
                         match_started_at,
                         scouting,
-                        shop_readable: frame.is_some(),
+                        shop_readable,
                     },
                     &augment_offer.ids,
                     || scene.as_ref().and_then(|s| s.icons[0].as_ref()),
