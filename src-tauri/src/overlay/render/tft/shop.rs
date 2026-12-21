@@ -398,13 +398,112 @@ fn high_contrast_field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
     field(engine, &mask)
 }
 
-fn shop_title(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+fn match_roster_name(roster: &[String], text: &str) -> Option<String> {
+    let text_key = shop_ocr_key(&shop_name_key(&normalize(text)));
+    if text_key.is_empty() {
+        return None;
+    }
+    let text_len = text_key.chars().count();
+    let mut best: Option<(usize, Option<String>)> = None;
+    for name in roster {
+        let name_key = shop_ocr_key(&shop_name_key(&normalize(name)));
+        if name_key.is_empty() {
+            continue;
+        }
+        let key_len = name_key.chars().count();
+        let mut occurrences = 0usize;
+        let mut from = 0usize;
+        while let Some(pos) = text_key[from..].find(&name_key) {
+            occurrences += 1;
+            from += pos + name_key.len();
+        }
+        if occurrences < 2 || occurrences * key_len * 5 < text_len * 3 {
+            continue;
+        }
+        match &mut best {
+            Some((best_len, _)) if *best_len > key_len => {}
+            Some((best_len, best_name)) if *best_len == key_len => {
+                if best_name.as_deref() != Some(name.as_str()) {
+                    *best_name = None;
+                }
+            }
+            _ => best = Some((key_len, Some(name.clone()))),
+        }
+    }
+    best.and_then(|(_, name)| name)
+}
+
+fn read_strong_title(engine: &OcrEngine, crop: &GrayImage, roster: &[String]) -> Option<String> {
+    let (width, height) = crop.dimensions();
+    let (mut min_x, mut min_y) = (width, height);
+    let (mut max_x, mut max_y) = (0u32, 0u32);
+    let mut ink = false;
+    for (x, y, pixel) in crop.enumerate_pixels() {
+        if pixel[0] >= 155 {
+            ink = true;
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x + 1);
+            max_y = max_y.max(y + 1);
+        }
+    }
+    if !ink {
+        return None;
+    }
+    let left = min_x.saturating_sub(1);
+    let top = min_y.saturating_sub(1);
+    let right = (max_x + 1).min(width);
+    let bottom = (max_y + 1).min(height);
+    let (w, h) = (right - left, bottom - top);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let band = GrayImage::from_fn(w, h, |x, y| {
+        let v = crop.get_pixel(left + x, top + y)[0] as i32;
+        image::Luma([(((v - 110) * 255 / 110).clamp(0, 255)) as u8])
+    });
+    let scaled_w = ((w * 44 + h / 2) / h).max(1);
+    let scaled = imageops::resize(&band, scaled_w, 44, imageops::FilterType::Triangle);
+    let (pad, gap) = (20u32, 34u32);
+    let mut sheet = GrayImage::new(pad * 2 + scaled_w * 3 + gap * 2, pad * 2 + 44);
+    for i in 0..3 {
+        imageops::replace(
+            &mut sheet,
+            &scaled,
+            (pad + i * (scaled_w + gap)) as i64,
+            pad as i64,
+        );
+    }
+    for p in sheet.as_mut() {
+        *p = 255 - *p;
+    }
+    let text = read(engine, &sheet).ok()?;
+    match_roster_name(roster, &text)
+}
+
+fn shop_title(engine: &OcrEngine, crop: &GrayImage, roster: Option<&[String]>) -> Option<String> {
     if !crop.as_raw().iter().any(|&v| v > 145) {
         return Some(String::new());
     }
+    if let Some(roster) = roster {
+        if let Some(name) = read_strong_title(engine, crop, roster) {
+            return Some(name);
+        }
+    }
+    let gray = field(engine, crop);
+    if let (Some(roster), Some(text)) = (roster, &gray) {
+        if let Some(name) = identify(roster.iter().map(|name| (name.as_str(), name.as_str())), text) {
+            return Some(name.to_owned());
+        }
+    }
+    let contrast = high_contrast_field(engine, crop);
+    if let (Some(roster), Some(text)) = (roster, &contrast) {
+        if let Some(name) = identify(roster.iter().map(|name| (name.as_str(), name.as_str())), text) {
+            return Some(name.to_owned());
+        }
+    }
     // The title well can be bright enough for grayscale OCR to drop all ink.
-    field(engine, crop).filter(|s| !s.trim().is_empty())
-        .or_else(|| high_contrast_field(engine, crop))
+    gray.filter(|s| !s.trim().is_empty()).or(contrast)
 }
 
 fn xp_bar_text(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
@@ -579,7 +678,7 @@ impl Scanner {
             if !marks { return None; }
             if changed[i] {
                 self.cache[4 + i] = titles[i].as_ref().and_then(|crop| {
-                    shop_title(engine, crop).map(|name| (crop.clone(), name))
+                    shop_title(engine, crop, None).map(|name| (crop.clone(), name))
                 });
             }
             self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
@@ -622,7 +721,7 @@ fn live_shop_fields_recover_xp_and_viego() {
     assert_eq!(Hud { level: 5, xp: bar[0], goal: bar[1], gold: 47, buy: true }.cost(), Some(4));
 
     let title = green(include_bytes!("shop/fixtures/live-title-2292.png"));
-    let offer = shop_title(&engine, &title).unwrap();
+    let offer = shop_title(&engine, &title, None).unwrap();
     assert_eq!(identify([("DA_Viego19", "Viego")].into_iter(), &offer), Some("DA_Viego19"));
     let mut panel = Panel::default();
     panel.act(Action::Add("DA_Viego19".into()), Some(1), false);
