@@ -339,6 +339,7 @@ impl Tracker {
         }
         self.closed_observations = self.closed_observations.saturating_add(1);
         if self.closed_observations < 2 {
+            self.last_row = Some(row);
             return None;
         }
         let Some(before) = self.baseline.as_ref() else {
@@ -348,16 +349,19 @@ impl Tracker {
             return None;
         };
         let Some(templates) = templates else {
+            self.last_row = Some(row);
             return None;
         };
-        if let Some((id, slot)) = detect_new_slot(&row, before, &self.pending, &self.picked, templates) {
+        let detected = detect_new_slot(&row, before, &self.pending, &self.picked, templates);
+        // Keep last_row fresh for the next choice without moving this choice's baseline.
+        self.last_row = Some(row);
+        if let Some((id, slot)) = detected {
             if self.candidate.as_ref() == Some(&(id.clone(), slot)) {
                 self.pending.clear();
                 self.open = false;
                 self.pause();
                 self.baseline = None;
                 self.picked.push(id.clone());
-                self.last_row = Some(row);
                 return Some(id);
             }
             self.candidate = Some((id, slot));
@@ -635,5 +639,28 @@ mod tests {
         assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
         assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
         assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
+    }
+
+    #[test]
+    fn missed_pick_updates_baseline_for_next_choice() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let with_cross = test_row_crop(game, &[3]);
+        let with_cross_and_diamond = test_row_crop(game, &[3, 1]);
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        // Choice 1 misses because the player ends up with Cross, which was not in the offer.
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        for _ in 0..3 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross), Some(&*templates), true), None);
+        }
+        // Shop gets covered when choice 2 opens; pause must not erase the gap.
+        tracker.pause();
+        // Choice 2 re-offers Cross; a fresh baseline rejects Cross and detects Diamond.
+        assert_eq!(tracker.observe(&[Some("DA_Cross".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
     }
 }
