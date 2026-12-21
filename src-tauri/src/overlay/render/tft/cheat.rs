@@ -209,35 +209,41 @@ pub(super) enum Infer {
 }
 
 pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchases: u8) -> Infer {
-    let changed: Vec<usize> = (0..5)
-        .filter(|&i| previous.slots[i] != next.slots[i])
-        .collect();
-    let emptied: Vec<usize> = (0..5)
-        .filter(|&i| previous.slots[i].occupied && !next.slots[i].occupied)
-        .collect();
-    let filled: Vec<usize> = (0..5)
-        .filter(|&i| !previous.slots[i].occupied && next.slots[i].occupied)
-        .collect();
-    let different: Vec<usize> = (0..5)
-        .filter(|&i| previous.slots[i].occupied && next.slots[i].occupied
-            && previous.slots[i].signature != next.slots[i].signature)
-        .collect();
+    let mut emptied = 0;
+    let mut filled = 0;
+    let mut different = 0;
+    for (old, new) in previous.slots.iter().zip(next.slots) {
+        match (old.occupied, new.occupied) {
+            (true, false) => emptied += 1,
+            (false, true) => filled += 1,
+            (true, true) if old.signature != new.signature => different += 1,
+            _ => (),
+        }
+    }
+    let new_cards = filled + different;
+    let changed = new_cards + emptied;
     let dgold = next.gold as i64 - previous.gold as i64;
     let dxp = next.total_xp() as i64 - previous.total_xp() as i64;
-    // `purchases` comes from the client log, the only proof of a buy.
+    // A disappearing card costs between one and five gold. A cover cannot
+    // account for the spend, but it can hide more cards than were bought.
+    if dxp == 0 && new_cards == 0 && emptied > 0
+        && (emptied as i64..=5 * emptied as i64).contains(&-dgold)
+    {
+        return Infer::Actions(vec![Action::Buy; emptied.max(usize::from(purchases))]);
+    }
     if purchases > 0 {
         let buys = |n: usize| std::iter::repeat_n(Action::Buy, n);
         let all = usize::from(purchases);
-        if changed.len() == emptied.len() && (grace || (dgold <= 0 && dxp == 0)) {
+        if new_cards == 0 && (grace || (dgold <= 0 && dxp == 0)) {
             return Infer::Actions(buys(all).collect());
         }
         // The buy already showed: slots that only went empty or full carry no
         // information without a different card.
-        if dgold == 0 && dxp == 0 && different.is_empty() {
+        if dgold == 0 && dxp == 0 && different == 0 {
             return Infer::Actions(buys(all).collect());
         }
         // Shop untouched: the buy already showed in the previous state.
-        if changed.is_empty() {
+        if changed == 0 {
             return match infer(previous, next, grace, 0) {
                 Infer::Quiet => Infer::Actions(buys(all).collect()),
                 Infer::Actions(more) => Infer::Actions(buys(all).chain(more).collect()),
@@ -246,7 +252,7 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         }
         // Buy and roll inside one capture gap. An empty slot in the new shop
         // was bought after the roll.
-        if changed.len() >= 4 && dxp == 0 && (-2 - 5 * all as i64..=-2).contains(&dgold) {
+        if new_cards >= 2 && dxp == 0 && (2 + all as i64..=2 + 5 * all as i64).contains(&-dgold) {
             let after = next.slots.iter().filter(|slot| !slot.occupied).count().min(all);
             return Infer::Actions(buys(all - after).chain([Action::Roll]).chain(buys(after)).collect());
         }
@@ -263,33 +269,18 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
     if grace && dgold >= 0 && dxp >= 0 {
         return Infer::Quiet;
     }
-    // Gold up with no new card: a sell if the bench moved. Slots that only went
-    // empty or full carry no information here.
-    if dxp == 0 && dgold > 0 && different.is_empty() {
-        if next.bench != previous.bench {
-            return Infer::Actions(vec![Action::Sell]);
-        }
-        return Infer::Uncertain;
+    // The bench can move before the gold read changes, and its animation
+    // also changes the hash without a sale. Round income is filtered above.
+    if dxp == 0 && dgold > 0 && different == 0 {
+        return Infer::Actions(vec![Action::Sell]);
     }
-    // Slots that only emptied prove nothing either way: the log reports buys.
-    if !emptied.is_empty() && changed.len() == emptied.len() && dxp == 0
-        && (-5 * emptied.len() as i64..=0).contains(&dgold)
-    {
+    if new_cards >= 2 && dxp == 0 && (2..=40).contains(&-dgold) && dgold % 2 == 0 {
+        return Infer::Actions(vec![Action::Roll; (-dgold / 2) as usize]);
+    }
+    if different >= 4 && emptied == 0 && filled == 0 && dxp == 0 && dgold >= 0 {
         return Infer::Quiet;
     }
-    if changed.len() >= 4 {
-        if emptied.is_empty() && dxp == 0 && dgold < 0 && (-dgold) % 2 == 0 {
-            let rolls = (-dgold) / 2;
-            if (1..=20).contains(&rolls) {
-                return Infer::Actions(vec![Action::Roll; rolls as usize]);
-            }
-        }
-        if emptied.is_empty() && filled.is_empty() && dxp == 0 && dgold >= 0 {
-            return Infer::Quiet;
-        }
-        return Infer::Uncertain;
-    }
-    if changed.is_empty() && filled.is_empty() && dxp > 0 && dxp % 4 == 0 && dgold < 0
+    if changed == 0 && dxp > 0 && dxp % 4 == 0 && dgold < 0
         && dgold == -dxp && dxp <= 80
     {
         return Infer::Actions(vec![Action::Lvl; (dxp / 4) as usize]);
@@ -1312,7 +1303,9 @@ mod tests {
             ..base.clone()
         };
         assert_eq!(infer(&base, &roll, false, 0), Infer::Actions(vec![Action::Roll]));
-        assert_eq!(infer(&base, &roll, false, 1), Infer::Actions(vec![Action::Buy, Action::Roll]));
+        assert_eq!(infer(&base, &roll, false, 1), Infer::Uncertain);
+        let buy_then_roll = ShopState { gold: 17, ..roll.clone() };
+        assert_eq!(infer(&base, &buy_then_roll, false, 1), Infer::Actions(vec![Action::Buy, Action::Roll]));
         let mut after = roll.clone();
         after.slots[2] = Slot { occupied: false, signature: 0 };
         after.gold -= 1;
@@ -1325,7 +1318,7 @@ mod tests {
             }),
             ..base.clone()
         };
-        assert_eq!(infer(&base, &buy, false, 0), Infer::Quiet);
+        assert_eq!(infer(&base, &buy, false, 0), Infer::Actions(vec![Action::Buy]));
         assert_eq!(infer(&base, &buy, false, 1), Infer::Actions(vec![Action::Buy]));
         assert_eq!(infer(&base, &base, false, 1), Infer::Actions(vec![Action::Buy]));
         let two = ShopState {
@@ -1333,9 +1326,8 @@ mod tests {
             slots: std::array::from_fn(|i| if i > 1 { base.slots[i] } else { Slot { occupied: false, signature: 0 } }),
             ..base.clone()
         };
-        assert_eq!(infer(&base, &two, false, 0), Infer::Quiet);
-        // The second buy's line can still be on its way.
-        assert_eq!(infer(&base, &two, false, 1), Infer::Actions(vec![Action::Buy]));
+        assert_eq!(infer(&base, &two, false, 0), Infer::Actions(vec![Action::Buy; 2]));
+        assert_eq!(infer(&base, &two, false, 1), Infer::Actions(vec![Action::Buy; 2]));
         let lvl = ShopState {
             gold: 12,
             level: 5,

@@ -11,9 +11,10 @@ use windows::Media::Ocr::OcrEngine;
 use std::{collections::VecDeque, sync::OnceLock};
 
 const MAX_ROUND_DELAY_MS: u64 = 1500;
-/// A buy's log line lands up to 241 ms after the buy (measured), so nothing is
-/// applied until it is this old and every earlier line has arrived.
+/// Short reorder buffer for captures and log-only buys.
 const HOLD: Duration = Duration::from_millis(300);
+/// Purchase lines arrive 259–425 ms after the visual buy in the recording.
+const BUY_MATCH: Duration = Duration::from_secs(1);
 const BENCH_RECT: [i32; 4] = [27, 71, 48, 10];
 /// The round crop spans both places the stage label takes: left from stage 2 on,
 /// right in stage 1, whose row of rounds is shorter. Units of a 1132 px tall game.
@@ -227,12 +228,13 @@ fn stable_value<T: Clone + PartialEq>(raw: Option<T>, previous: &mut Option<Opti
     false
 }
 
-/// Shop changes (by capture time) and log buys (by line time), applied in order.
+/// Order actions by capture time, using line time for buys with no visual match.
 #[derive(Default)]
 struct Timeline {
     /// `None` breaks the chain: the next state has nothing to compare with.
     queue: VecDeque<(Instant, Option<(ShopState, bool)>)>,
     buys: Vec<Instant>,
+    unmatched_visual_buys: VecDeque<Instant>,
     previous: Option<ShopState>,
     /// Capture time of the last state that moved the sequence.
     applied: Option<Instant>,
@@ -271,8 +273,21 @@ impl Timeline {
     }
 
     fn buy(&mut self, at: Instant) {
-        // A line too late to be put in order is dropped, never applied out of it.
+        if Self::match_buy(&mut self.unmatched_visual_buys, at) { return; }
+        // An older unmatched line cannot be put back in order.
         if self.applied.is_none_or(|applied| at >= applied) { self.buys.push(at); }
+    }
+
+    fn match_buy(visual: &mut VecDeque<Instant>, logged: Instant) -> bool {
+        while visual.front().is_some_and(|&seen| logged.saturating_duration_since(seen) > BUY_MATCH) {
+            visual.pop_front();
+        }
+        if visual.front().is_some_and(|&seen| logged >= seen) {
+            visual.pop_front();
+            true
+        } else {
+            false
+        }
     }
 
     fn due(&self, now: Instant) -> bool {
@@ -296,7 +311,19 @@ impl Timeline {
             match (&self.previous, &seen) {
                 (Some(previous), Some((next, grace))) => match cheat::infer(previous, next, *grace, bought as u8) {
                     cheat::Infer::Quiet => (),
-                    cheat::Infer::Actions(more) => actions.extend(more),
+                    cheat::Infer::Actions(more) => {
+                        if more.iter().all(|&action| action == cheat::Action::Buy) {
+                            if let cheat::Infer::Actions(visual) = cheat::infer(previous, next, *grace, 0) {
+                                if visual.iter().all(|&action| action == cheat::Action::Buy) {
+                                    let pending = visual.len().saturating_sub(bought);
+                                    self.unmatched_visual_buys.extend(std::iter::repeat_n(at, pending));
+                                    self.buys.sort_unstable();
+                                    self.buys.retain(|&buy| !Self::match_buy(&mut self.unmatched_visual_buys, buy));
+                                }
+                            }
+                        }
+                        actions.extend(more);
+                    }
                     cheat::Infer::Uncertain => uncertain = true,
                 },
                 _ => actions.extend(std::iter::repeat_n(cheat::Action::Buy, bought)),
@@ -304,6 +331,7 @@ impl Timeline {
             if actions.len() > found { self.applied = Some(at); }
             self.previous = seen.map(|(state, _)| state);
         }
+        self.unmatched_visual_buys.retain(|&at| now.saturating_duration_since(at) <= BUY_MATCH);
         // A buy with no later shop change stands alone.
         if self.queue.is_empty() {
             let waiting = self.buys.len();
@@ -807,17 +835,16 @@ mod tests {
         let bought = [1, 0, 3, 4, 5];
         let rolled = [6, 7, 8, 9, 10];
 
-        // Buy, then a drag sell (no states while covered); the line lands after
-        // both. Its time may fall just before or just after the capture.
-        for (logged, first, second) in [(990, vec![Buy], vec![Sell]), (1010, vec![], vec![Buy, Sell])] {
+        // Either line timestamp is reconciled with the visual buy.
+        for logged in [990, 1010] {
             let mut line = Timeline::default();
             line.see(at(0), shop(10, 1, full), false);
             line.see(at(1000), shop(8, 1, bought), false);
             line.see(at(1150), shop(9, 2, bought), false);
             line.buy(at(logged));
             assert_eq!(line.release(at(1200)), (vec![], false));
-            assert_eq!(line.release(at(1310)), (first, false));
-            assert_eq!(line.release(at(1450)), (second, false));
+            assert_eq!(line.release(at(1310)), (vec![Buy], false));
+            assert_eq!(line.release(at(1450)), (vec![Sell], false));
         }
 
         // Buy and roll between two captures, and roll then buy.
