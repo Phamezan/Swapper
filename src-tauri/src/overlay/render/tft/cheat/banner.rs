@@ -755,6 +755,12 @@ fn scaled_banner_targets_match_the_visible_controls_and_tiles() {
     let candidate = candidates[1];
     let mut single = view.clone();
     single.mode = Mode::Progress { code: candidate.code, pos: candidate.pos };
+    tracker.observe(super::Signal { stage: Some(5), ..Default::default() }, now);
+    let mut stage_five = tracker.view(now).unwrap();
+    let Mode::Candidates { candidates, .. } = &mut stage_five.mode else { panic!("stage 5 must have choices") };
+    assert!(super::table_for_stage(5).unwrap().codes[candidates[1].code].steps.len() >= 11);
+    candidates[1].pos = 6;
+    let scrolled_code = candidates[1].code;
     for scale in [1., 1.37] {
         let bounds = Bounds { x: -700, y: 33, width: scaled(FULL_WIDTH, scale), height: 200 };
         let point = |x, y| (bounds.x + scaled(x, scale), bounds.y + scaled(y, scale));
@@ -767,6 +773,12 @@ fn scaled_banner_targets_match_the_visible_controls_and_tiles() {
         assert_eq!(hit_at(&hits, point(29, 72)), None);
         assert_eq!(hit_at(&hits, point(120, 17)), None);
         assert_eq!(hit_at(&hits, point(200, 190)), None);
+        let hits = targets(bounds, scale, false, Some(&stage_five));
+        for (x, pos) in [(53, 4), (106, 5)] {
+            let expected = Candidate { code: scrolled_code, pos };
+            assert_eq!(hit_at(&hits, point(x, 72)), Some(Target::Step { stage: 5, tier: 0, candidate: expected }));
+        }
+        assert_eq!(hit_at(&hits, point(100, 72)), None);
         let hits = targets(bounds, scale, false, Some(&single));
         assert_eq!(hit_at(&hits, point(17, 47)), step(0));
         assert_eq!(hit_at(&hits, point(17, 93)), None);
