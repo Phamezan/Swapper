@@ -5102,7 +5102,7 @@ fn planner_traits_preview_probe() {
 
 // Mirrors the fielded-trait counting in paint/planner.rs `all_traits` to pick a preview team.
 #[cfg(feature = "d2d")]
-fn preview_plan_team(p: &Panel) -> Vec<Unit> {
+fn preview_plan_team(p: &Panel) -> Vec<crate::tft::model::Unit> {
     use std::collections::BTreeMap;
     let c = p.catalog.as_ref().expect("preview catalog");
     let states = |team: &[String]| -> Vec<(u16, u8)> {
@@ -5174,9 +5174,9 @@ fn preview_plan_team(p: &Panel) -> Vec<Unit> {
         beam = next.into_iter().map(|(_, team)| team).collect();
     }
     assert_eq!(best_score, 4, "need gold, silver, bronze and inactive traits");
-    let mut team: Vec<Unit> = best
+    let mut team: Vec<crate::tft::model::Unit> = best
         .into_iter()
-        .map(|api_name| Unit { api_name, stars: Some(2), items: vec![], board_index: None })
+        .map(|api_name| crate::tft::model::Unit { api_name, stars: Some(2), items: vec![], board_index: None })
         .collect();
     crate::tft::auto_place(&mut team, None, Some(c));
     team

@@ -280,7 +280,7 @@ fn pool_flyout_is_recorded_as_pass_through() {
     let trigger = [53, 300, 40, 40];
     let rect = [432, 300, 320, 200];
     record_pass_flyout(&mut slot, trigger, rect, Some(Add("a".into())));
-    let flyout = slot.expect("pool flyout recorded");
+    let flyout = slot.as_ref().expect("pool flyout recorded");
     assert_eq!(flyout.trigger, trigger);
     assert_eq!(flyout.rect, rect);
     assert_eq!(flyout.action, Add("a".into()));
