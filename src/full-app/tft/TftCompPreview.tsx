@@ -1,6 +1,6 @@
 import { useRetryableSource } from "../../lib/retryReact";
 import { Tooltip } from "../ui/Tooltip";
-import { Board } from "./TftBoard";
+import { Art, Board } from "./TftBoard";
 import {
   assetName, buildItems, itemHolders, SOURCE_ICONS, syncBeachPopInstruments, variantDiff,
   type Assets, type Comp,
