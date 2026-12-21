@@ -436,6 +436,16 @@ export function relatedComps(comp: Comp, comps: Comp[]) {
 
 export type CompGroup = { comp: Comp; variants: Comp[] };
 
+export function pickGroupLead(members: readonly Comp[]): Comp {
+  return members.reduce((pick, row) =>
+    TIERS.indexOf(tierGroup(row)) < TIERS.indexOf(tierGroup(pick)) ? row : pick);
+}
+
+/** Main version first, followed by the other versions in their existing order. */
+export function orderedVersions(main: Comp, variants: readonly Comp[]): Comp[] {
+  return [main, ...variants.filter(variant => variant.id !== main.id)];
+}
+
 /** One overview row per variant cluster. Best tier wins. A tie keeps source order. */
 export function compGroups(comps: Comp[]): CompGroup[] {
   const claimed = new Set<string>();
@@ -445,8 +455,7 @@ export function compGroups(comps: Comp[]): CompGroup[] {
     const variants = relatedComps(comp, comps);
     const members = variants.length > 0 ? variants : [comp];
     for (const member of members) claimed.add(member.id);
-    const best = members.reduce((pick, row) =>
-      TIERS.indexOf(tierGroup(row)) < TIERS.indexOf(tierGroup(pick)) ? row : pick);
+    const best = pickGroupLead(members);
     groups.push({ comp: best, variants: members });
   }
   return groups;
@@ -527,11 +536,14 @@ export function tierFilterGroups(groups: readonly CompGroup[], tier: Tier | null
   return tier ? groups.filter(group => tierGroup(group.comp) === tier) : [...groups];
 }
 
+export const CLOSED_PREVIEW = "";
+
 export type PreviewSelection = { group: CompGroup; comp: Comp };
 
-/** Keeps the selected comp when it is still visible, else selects the first visible group. */
+/** Keeps the selected comp when it is still visible, stays closed for `CLOSED_PREVIEW`,
+ *  else selects the first visible group. */
 export function previewSelection(groups: readonly CompGroup[], selectedId: string | null): PreviewSelection | null {
-  if (!groups.length) return null;
+  if (selectedId === CLOSED_PREVIEW || !groups.length) return null;
   for (const group of groups) {
     if (selectedId && group.comp.id === selectedId) return { group, comp: group.comp };
     const variant = selectedId ? group.variants.find(row => row.id === selectedId) : undefined;

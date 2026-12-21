@@ -11,6 +11,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
+import { TftVersionTabs } from "./TftVersionTabs";
 import {
   AUGMENT_RATING_SOURCES, groupCompAugments, TOP_AUGMENTS, topCompAugments, totalCompAugments,
   type AugmentRatingSource, type CompAugment, type CompAugmentGroup,
@@ -20,7 +21,7 @@ import {
   bambooColumns, bambooRows, bambooTipSubject, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
 } from "./bambooModel";
 import {
-  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
+  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
   type Asset, type Assets, type BambooChampionItems, type BambooGuide, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
@@ -449,6 +450,10 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
   );
   const hasBamboo = ownBamboo
     || (guideStatus === "ready" && (bambooRows(bambooCols).length > 0 || visibleBambooTips.length > 0));
+  const versions = useMemo(
+    () => variants.length > 1 ? orderedVersions(pickGroupLead(variants), variants) : [],
+    [variants],
+  );
   const showTabs = hasAugments || hasBamboo;
   const tabs: { id: "plan" | "augments" | "items"; label: string }[] = [
     { id: "plan", label: "Board and plan" },
@@ -506,15 +511,10 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onBack, 
     </div> : tab === "items" && hasBamboo ? <div id={`${tabBase}-items`} role="tabpanel" aria-labelledby={`${tabBase}-items-tab`}>
       <BambooItemsPanel comp={comp} assets={assets} columns={bambooCols} tips={guideTips} tipsStatus={guideStatus} onError={onError} />
     </div> : <div id={showTabs ? `${tabBase}-plan` : undefined} role={showTabs ? "tabpanel" : undefined} aria-labelledby={showTabs ? `${tabBase}-plan-tab` : undefined}>
-    {variants.length > 1 && <div className="tft-variants" role="group" aria-label="Board variations">
-      {variants.map(variant => {
-        const letter = tierGroup(variant);
-        return <Button key={variant.id} type="button" variant="ghost" className="tft-button tft-variant" data-tier={letter}
-          aria-pressed={variant.id === comp.id} onClick={() => { if (variant.id !== comp.id) onOpen(variant); }}>
-          <i data-tier={letter} aria-label={tierLabel(letter, variant.source)}>{letter}</i>{variant.name}
-        </Button>;
-      })}
-    </div>}
+    {versions.length > 1 && <TftVersionTabs className="tft-detail-versions"
+      versions={versions} activeId={comp.id} assets={assets}
+      showTier={isTieredSource(comp.source)} label="Board variations"
+      onPick={variant => { if (variant.id !== comp.id) onOpen(variant); }} />}
     <div className="tft-meta tft-detail-meta"><PlanIcons comp={comp} hideLevelPlan={hideLevelPlan} /></div>
     <div className="tft-detail-grid">
       <div className="tft-detail-column">

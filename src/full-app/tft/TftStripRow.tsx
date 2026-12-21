@@ -1,13 +1,14 @@
-import { Pin } from "lucide-react";
-import { useState } from "react";
-import { ChevronDown, ChevronRight } from "@/components/icons/lucide";
+import { ChevronRight, Pin } from "lucide-react";
+import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "../ui/Tooltip";
-import { Art, CarryLayer, TierCrest, TraitChip } from "./TftBoard";
+import { CarryLayer, TierCrest, TraitChip } from "./TftBoard";
 import { DifficultyChip } from "./TftCompDetail";
+import { CompPreview } from "./TftCompPreview";
+import { TftVersionTabs, VersionCount } from "./TftVersionTabs";
 import {
   tierGroup, tierLabel,
-  assetName, carries, compChangeChip, planLabel, styleHint, styleIcon, traitRows, variantDiff,
+  carries, compChangeChip, orderedVersions, planLabel, styleIcon, traitRows,
   type Assets, type Comp, type CompGroup, type Fit,
 } from "./model";
 
@@ -61,96 +62,79 @@ export function CompChangeChip({ comp }: { comp: Comp }) {
   </span>;
 }
 
-export function VariantDiffChips({ base, variant, assets }: { base: Comp; variant: Comp; assets?: Assets }) {
-  const diff = variantDiff(base, variant, assets);
-  const plan = diff.styleChanged ? planLabel(variant) : null;
-  if (!diff.addedUnits.length && !diff.itemChanges.length && !plan) {
-    return diff.summary.length ? <span className="tft-var-note">{diff.summary.map((part, i) => <span key={i}>{part}</span>)}</span> : null;
-  }
-  return <span className="tft-var-diffs">
-    {diff.addedUnits.slice(0, 3).map(unit => {
-      const name = assetName(unit.api_name, assets?.champions[unit.api_name]);
-      return <span className="tft-var-chip" key={unit.api_name}>
-        <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
-        <span>+{name}</span>
-      </span>;
-    })}
-    {diff.addedUnits.length === 0 && diff.itemChanges.slice(0, 2).map(({ unit, addedItems }) => {
-      const champ = assetName(unit.api_name, assets?.champions[unit.api_name]);
-      return <span className="tft-var-chip" key={unit.api_name}>
-        <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} />
-        <span>{champ}</span>
-        {addedItems.slice(0, 2).map((id, idx) => <Art key={idx} id={id} asset={assets?.items[id]} />)}
-      </span>;
-    })}
-    {plan && <span className="tft-var-tag">{plan}</span>}
-  </span>;
-}
-
-function StripPlan({ comp }: { comp: Comp }) {
-  const text = planLabel(comp);
-  const tip = styleHint(comp);
-  if (!text || !tip) return null;
-  return <Tooltip label={tip}>
-    <span className="tft-strip-plan-text" tabIndex={0}>
-      <img src={styleIcon(comp)} alt="" />
-      {text}
-    </span>
-  </Tooltip>;
-}
-
-export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, fitAlt = false, selected = false, rankedTier = false, onSelect, onOpen, onPin }: {
+export function TftStripRow({
+  group, activeComp, assets, pinnedId, busy, fit, fitNote, fitAlt = false,
+  expanded = false, rankedTier = false, showTier = true,
+  onToggle, onPickVersion, onOpen, onPin,
+}: {
   group: CompGroup;
+  activeComp?: Comp;
   assets?: Assets;
-  pinned: boolean;
+  pinnedId: string | null;
   busy: boolean;
   fit?: Fit;
   fitNote?: string;
   fitAlt?: boolean;
-  selected?: boolean;
+  expanded?: boolean;
   rankedTier?: boolean;
-  onSelect: (comp: Comp) => void;
+  showTier?: boolean;
+  onToggle: (group: CompGroup) => void;
+  onPickVersion: (group: CompGroup, comp: Comp) => void;
   onOpen: (comp: Comp) => void;
   onPin: (id: string) => void;
 }) {
-  const [variantsOpen, setVariantsOpen] = useState(false);
-  const comp = group.comp;
+  const baseId = useId();
+  const panelId = `${baseId}-panel`;
+  const bodyId = `${baseId}-body`;
+  const comp = expanded && activeComp ? activeComp : group.comp;
+  const pinned = pinnedId === comp.id;
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
-  const extraVariants = group.variants.filter(variant => variant.id !== comp.id);
+  const versions = orderedVersions(group.comp, group.variants);
+  const planText = planLabel(comp);
 
-  return <article className="tft-strip-family" data-pinned={pinned} data-selected={selected} data-open={variantsOpen || undefined}
-    data-tft-group={comp.id} data-fit={fit}>
-    <div className="tft-guide-row" role="option" aria-selected={selected} tabIndex={selected ? 0 : -1}
-      data-tft-row={comp.id} onClick={() => onSelect(comp)} onDoubleClick={() => onOpen(comp)}>
-      <div className="tft-strip-carries" aria-hidden={featured.length === 0 || undefined}>
-        <CarryLayer units={featured} assets={assets} />
-      </div>
-      <div className="tft-strip-body">
-        <div className="tft-strip-title">
-          {rankedTier && <RankedTier comp={comp} />}
-          <h3 className="tft-strip-name">{comp.name}</h3>
-          <CompChangeChip comp={comp} />
-          {extraVariants.length > 0 && <button type="button" className="tft-var-toggle"
-            aria-expanded={variantsOpen}
-            aria-label={variantsOpen ? "Hide variants" : `Show ${extraVariants.length} ${extraVariants.length === 1 ? "variant" : "variants"}`}
-            onClick={event => { event.stopPropagation(); setVariantsOpen(open => !open); }}>
-            <span>+{extraVariants.length}</span>
-            <ChevronDown size={11} aria-hidden />
-          </button>}
-        </div>
-        <div className="tft-strip-plan">
-          <StripPlan comp={comp} />
-          <DifficultyChip difficulty={comp.difficulty} className="tft-strip-tag" iconSize={13} />
-          {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
-          {fitAlt && <span className="tft-alt-tag">Alt</span>}
-        </div>
-      </div>
+  return <article className="tft-strip-family" data-open={expanded || undefined} data-pinned={pinned || undefined}
+    data-tft-group={group.comp.id} data-fit={fit}>
+    <div className="tft-strip-head" onClick={event => {
+      if ((event.target as Element).closest("button, a, [tabindex], [data-tooltip], .tft-trait")) return;
+      onToggle(group);
+    }}>
+      <button type="button" className="tft-guide-row"
+        aria-expanded={expanded}
+        aria-controls={expanded ? panelId : undefined}
+        data-tft-row={group.comp.id}
+        onClick={event => { event.stopPropagation(); onToggle(group); }}>
+        <ChevronRight className="tft-strip-chev" size={16} aria-hidden />
+        <span className="tft-strip-carries" aria-hidden={featured.length === 0 || undefined}>
+          <CarryLayer units={featured} assets={assets} />
+        </span>
+        <span className="tft-strip-body">
+          <span className="tft-strip-title">
+            {rankedTier && <RankedTier comp={comp} />}
+            <span className="tft-strip-name">{comp.name}</span>
+            <CompChangeChip comp={comp} />
+          </span>
+          <span className="tft-strip-plan">
+            {planText && <span className="tft-strip-plan-text">
+              <img src={styleIcon(comp)} alt="" />
+              {planText}
+            </span>}
+            <DifficultyChip difficulty={comp.difficulty} className="tft-strip-tag" iconSize={13} />
+            {fitNote && <span className="tft-strip-tag tft-fit-note">{fitNote}</span>}
+            {fitAlt && <span className="tft-alt-tag">Alt</span>}
+            {!expanded && <VersionCount count={versions.length} />}
+          </span>
+        </span>
+      </button>
       {traits.length > 0 && <div className="tft-strip-traits">
         {traits.map(row => <TraitChip compact key={row.id} row={row} asset={assets?.traits[row.id]} assets={assets} />)}
       </div>}
       <StripStats comp={comp} />
       <div className="tft-strip-actions">
+        {expanded && <Button type="button" variant="outline" className="tft-button tft-strip-open"
+          onClick={event => { event.stopPropagation(); onOpen(comp); }}>
+          Open guide
+        </Button>}
         <Tooltip label={pinned ? "Pinned for next game" : "Pin to overlay"}>
           <Button type="button" variant="ghost"
             className={`tft-button tft-strip-pin ${pinned ? "is-pinned" : ""}`}
@@ -162,16 +146,19 @@ export function TftStripRow({ group, assets, pinned, busy, fit, fitNote, fitAlt 
       </div>
     </div>
 
-    {variantsOpen && extraVariants.length > 0 && <div className="tft-strip-variants" role="group" aria-label={`${comp.name} variants`}>
-      {extraVariants.map(variant => <button key={variant.id} type="button" className="tft-guide-subrow"
-        onClick={() => onSelect(variant)}
-        onKeyDown={event => {
-          if (event.key === "Enter") { event.preventDefault(); onOpen(variant); }
-        }}>
-        <span className="tft-guide-subrow-name">{variant.name}<CompChangeChip comp={variant} /></span>
-        <VariantDiffChips base={comp} variant={variant} assets={assets} />
-        <ChevronRight size={13} aria-hidden />
-      </button>)}
+    {expanded && <div className="tft-strip-panel" id={panelId}>
+      {versions.length > 1 && <TftVersionTabs
+        versions={versions}
+        activeId={comp.id}
+        assets={assets}
+        showTier={showTier}
+        label={`${group.comp.name} versions`}
+        panelId={bodyId}
+        onPick={variant => onPickVersion(group, variant)}
+      />}
+      <div className="tft-strip-panel-body" id={bodyId}>
+        <CompPreview comp={comp} base={group.comp} assets={assets} />
+      </div>
     </div>}
   </article>;
 }

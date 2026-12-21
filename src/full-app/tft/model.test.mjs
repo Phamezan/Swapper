@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, compChangeChip, compGroups, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, orderedVersions, rankGroups, searchRank, isTieredSource, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -568,19 +568,33 @@ test("item holders put the main carry first, most items next, keep order on ties
   assert.deepEqual(itemHolders({ ...row, main_champion: null }, assets).map(unit => unit.api_name), ["tank-two", "side-one", "main", "side-two"]);
 });
 
-test("preview selection keeps a visible comp or variant and falls back to the first visible group", () => {
+test("preview selection distinguishes explicit closed state from default first comp, tracks variants and hidden filters", () => {
   const a = comp("a", "Alpha", "A", unit("v"));
   const b = { ...comp("b", "Beta", "B", unit("v")), variant_group: "beta", variant_order: 0 };
   const bAlt = { ...comp("b-alt", "Beta Alt", "B", unit("v")), variant_group: "beta", variant_order: 1 };
   const groups = compGroups([a, b, bAlt]);
   assert.equal(previewSelection(groups, null).comp.id, "a");
+  assert.equal(previewSelection(groups, CLOSED_PREVIEW), null);
   assert.equal(previewSelection(groups, "b-alt").comp.id, "b-alt");
   assert.equal(previewSelection(groups, "b-alt").group.comp.id, "b");
 
   const filtered = tierFilterGroups(groups, "B");
   assert.deepEqual(filtered.map(group => group.comp.id), ["b"]);
   assert.equal(previewSelection(filtered, "a").comp.id, "b");
+  assert.equal(previewSelection(filtered, CLOSED_PREVIEW), null);
   assert.equal(previewSelection([], "a"), null);
+});
+
+test("orderedVersions puts the main version first and variantDiff reports added and removed units", () => {
+  const v1 = { ...comp("v1", "Base A", "A", unit("v", "a", "b")), variant_group: "g", variant_order: 0 };
+  const v2 = { ...comp("v2", "Lead S", "S", unit("v", "a", "c")), variant_group: "g", variant_order: 1 };
+  const v3 = { ...comp("v3", "Alt B", "B", unit("v", "d", "e")), variant_group: "g", variant_order: 2 };
+  const lead = pickGroupLead([v1, v2, v3]);
+  assert.equal(lead.id, "v2");
+  assert.deepEqual(orderedVersions(lead, [v1, v2, v3]).map(c => c.id), ["v2", "v1", "v3"]);
+
+  assert.deepEqual(variantDiff(v2, v1).addedUnits.map(u => u.api_name), ["b"]);
+  assert.deepEqual(variantDiff(v1, v2).addedUnits.map(u => u.api_name), ["c"]);
 });
 
 test("tier filter options follow present groups in tier order and a vanished selection falls back to All", () => {
