@@ -13,6 +13,8 @@ use std::{collections::VecDeque, sync::OnceLock};
 const MAX_ROUND_DELAY_MS: u64 = 1500;
 /// Short reorder buffer for captures and log-only buys.
 const HOLD: Duration = Duration::from_millis(300);
+/// An even spend above two gold could be multiple rolls or a roll plus a buy.
+const MIXED_HOLD: Duration = Duration::from_millis(450);
 /// Purchase lines arrive 259–425 ms after the visual buy in the recording.
 const BUY_MATCH: Duration = Duration::from_secs(1);
 const BENCH_RECT: [i32; 4] = [27, 71, 48, 10];
@@ -282,7 +284,7 @@ impl Timeline {
         while visual.front().is_some_and(|&seen| logged.saturating_duration_since(seen) > BUY_MATCH) {
             visual.pop_front();
         }
-        if visual.front().is_some_and(|&seen| logged >= seen) {
+        if visual.front().is_some_and(|&seen| seen.saturating_duration_since(logged) <= HOLD) {
             visual.pop_front();
             true
         } else {
@@ -290,11 +292,22 @@ impl Timeline {
         }
     }
 
+    fn capture_hold(&self, seen: Option<&(ShopState, bool)>) -> Duration {
+        if let (Some(old), Some((new, grace))) = (&self.previous, seen) {
+            if old.gold.saturating_sub(new.gold) >= 4
+                && matches!(cheat::infer(old, new, *grace, 0), cheat::Infer::Actions(actions)
+                    if actions.first() == Some(&cheat::Action::Roll))
+            {
+                return MIXED_HOLD;
+            }
+        }
+        HOLD
+    }
+
     fn due(&self, now: Instant) -> bool {
-        let due = |at: Instant| now.saturating_duration_since(at) >= HOLD;
         match self.queue.front() {
-            Some(&(at, _)) => due(at),
-            None => self.buys.iter().any(|&at| due(at)),
+            Some((at, seen)) => now.saturating_duration_since(*at) >= self.capture_hold(seen.as_ref()),
+            None => self.buys.iter().any(|&at| now.saturating_duration_since(at) >= HOLD),
         }
     }
 
@@ -302,11 +315,25 @@ impl Timeline {
     fn release(&mut self, now: Instant) -> (Vec<cheat::Action>, bool) {
         let due = |at: Instant| now.saturating_duration_since(at) >= HOLD;
         let (mut actions, mut uncertain) = (Vec::new(), false);
-        while self.queue.front().is_some_and(|&(at, _)| due(at)) {
+        while self.due(now) {
             let Some((at, seen)) = self.queue.pop_front() else { break };
             let waiting = self.buys.len();
             self.buys.retain(|&buy| buy > at);
             let bought = waiting - self.buys.len();
+            // A late line inside an apparent multi-roll can reveal a mix. Leave
+            // lines at or after the next capture for that capture to explain.
+            let waiting = self.buys.len();
+            if self.capture_hold(seen.as_ref()) == MIXED_HOLD {
+                let next_capture = self.queue.front().map(|(at, _)| *at);
+                self.buys.retain(|&buy| buy > at + MIXED_HOLD
+                    || next_capture.is_some_and(|next| buy >= next));
+            }
+            if self.buys.len() < waiting {
+                uncertain = true;
+                self.applied = Some(at);
+                self.previous = seen.map(|(state, _)| state);
+                continue;
+            }
             let found = actions.len();
             match (&self.previous, &seen) {
                 (Some(previous), Some((next, grace))) => match cheat::infer(previous, next, *grace, bought as u8) {
@@ -972,6 +999,180 @@ mod tests {
         assert_eq!(pending, None);
         assert_eq!(stored, None);
         assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(first), table), None);
+    }
+
+    #[test]
+    fn titles_keep_the_same_signature_across_backgrounds() {
+        let roster: Vec<[String; 2]> = serde_json::from_str(include_str!("fixtures/set19-shop-roster.json")).unwrap();
+        let mut names: Vec<_> = roster.iter().map(|[_, name]| name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        let sheet = image::load_from_memory(include_bytes!("fixtures/shop-title-sheet.png")).unwrap().to_luma8();
+        assert_eq!(names.len() as u32 * 35, sheet.height());
+        for (x, w, h) in [(0, 201, 35), (201, 149, 26), (350, 126, 22)] {
+            let crop = |name| {
+                let row = names.binary_search(&name).unwrap() as u32;
+                imageops::crop_imm(&sheet, x, row * 35, w, h).to_image()
+            };
+            for (name, different) in [("Alune", "Annie"), ("Kayle", "Kayn")] {
+                let first = crop(name);
+                let mut background = first.clone();
+                for pixel in background.pixels_mut().filter(|p| p[0] <= 110) {
+                    pixel[0] = 110 - pixel[0];
+                }
+                // Also flip a dark pixel across the old hash threshold.
+                let pixel = background.pixels_mut().find(|p| p[0] <= 110).unwrap();
+                pixel[0] = 146;
+                let mut title = Title::new(first.clone());
+                let original = title.slot;
+                assert_ne!(slot_signature(&background), original);
+                title.update(background);
+                assert_eq!(title.slot, original, "{name} at width {w}");
+                assert_eq!(title.crop, first, "matching crops keep the original reference");
+                title.update(crop(different));
+                assert!(title.slot.occupied && title.slot != original, "{name} vs {different} at width {w}");
+            }
+        }
+        let flat = GrayImage::from_pixel(40, 10, image::Luma([200]));
+        assert!(!same_title(&flat, &flat));
+    }
+
+    #[test]
+    fn visual_buys_are_ordered_before_late_purchase_lines() {
+        use cheat::Action::{Buy, Roll};
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let full = [1, 2, 3, 4, 5];
+        let first = [1, 0, 3, 4, 5];
+        let second = [1, 0, 0, 4, 5];
+        let mut line = Timeline::default();
+        line.see(at(0), shop(16, 1, full), false);
+        line.see(at(1000), shop(13, 1, first), false);
+        line.see(at(1100), shop(11, 1, second), false);
+        line.see(at(1150), shop(9, 1, [6, 7, 8, 9, 10]), false);
+        assert_eq!(line.release(at(1300)), (vec![Buy], false));
+        line.buy(at(1425));
+        assert_eq!(line.release(at(1450)), (vec![Buy, Roll], false));
+        line.buy(at(1525));
+        assert_eq!(line.release(at(1850)), (vec![], false));
+
+        // A later line outside the visual match window still counts on its own.
+        line.see(at(2000), shop(8, 1, [0, 7, 8, 9, 10]), false);
+        assert_eq!(line.release(at(2300)), (vec![Buy], false));
+        line.buy(at(3020));
+        assert_eq!(line.release(at(3320)), (vec![Buy], false));
+    }
+
+    #[test]
+    fn a_late_purchase_line_prevents_a_false_multi_roll() {
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let mut line = Timeline::default();
+        line.see(at(0), shop(16, 1, [1, 2, 3, 4, 5]), false);
+        line.see(at(1000), shop(12, 1, [6, 7, 0, 9, 10]), false);
+        assert_eq!(line.release(at(1300)), (vec![], false));
+        line.buy(at(1425));
+        assert_eq!(line.release(at(1450)), (vec![], true));
+        assert_eq!(line.release(at(2000)), (vec![], false));
+
+        let mut line = Timeline::default();
+        line.see(at(0), shop(16, 1, [1, 2, 3, 4, 5]), false);
+        line.see(at(1000), shop(12, 1, [6, 7, 0, 9, 10]), false);
+        assert_eq!(line.release(at(1450)), (vec![cheat::Action::Roll; 2], false));
+    }
+
+    type MatchRead = (u64, usize, usize, usize, usize, &'static str);
+
+    fn replay_match(stage: u8, code: &[cheat::Action], reads: &[MatchRead], logs: &[u64],
+        rewards: &[(u64, usize)])
+    {
+        let mut signatures = std::collections::HashMap::new();
+        let mut events = Vec::new();
+        let mut previous: Option<ShopState> = None;
+        for &(ms, level, xp, goal, gold, names) in reads {
+            let cards: Vec<_> = names.split_whitespace().map(|name| {
+                let id = signatures.len() as u64 + 1;
+                if name == "-" { 0 } else { *signatures.entry(name).or_insert(id) }
+            }).collect();
+            let bench = ms + 1;
+            if let Some(old) = previous {
+                // In the recording the bench often moved before the HUD balance did.
+                events.push((ms - 70, Some(ShopState { bench, ..old }), false));
+            }
+            let state = ShopState { level, xp, goal, ..shop(gold, bench, cards.try_into().unwrap()) };
+            events.push((ms, Some(state.clone()), false));
+            events.push((ms + HOLD.as_millis() as u64, None, false));
+            previous = Some(state);
+        }
+        for &ms in logs {
+            events.push((ms, None, true));
+            events.push((ms + HOLD.as_millis() as u64, None, false));
+        }
+        let last = previous.unwrap();
+        for &(ms, gold) in rewards {
+            events.push((ms, Some(ShopState { gold, ..last.clone() }), false));
+            events.push((ms + HOLD.as_millis() as u64, None, false));
+        }
+        events.sort_by_key(|event| event.0);
+
+        let zero = Instant::now();
+        let mut tracker = cheat::Tracker::default();
+        let mut line = Timeline::default();
+        let dealt = Signal { stage: Some(stage), presence: Presence::Present(2),
+            code: Some(code.to_vec()), ..Signal::default() };
+        let dealt_index = cheat::table_for_stage(stage).unwrap().codes.iter()
+            .position(|candidate| candidate.steps.as_slice() == code).expect("recorded code in table");
+        tracker.observe(dealt.clone(), zero);
+        let mut tracked = Vec::new();
+        let mut completed = None;
+        for (ms, read, logged) in events {
+            let now = zero + Duration::from_millis(ms);
+            let level = read.as_ref().map(|state| state.level);
+            if let Some(state) = read { line.see(now, state, false); }
+            if logged { line.buy(now); }
+            let (actions, uncertain) = line.release(now);
+            assert!(!uncertain, "stage {stage} at {ms} ms");
+            if completed.is_none() { tracked.extend_from_slice(&actions); }
+            tracker.observe(Signal { actions, level, ..dealt.clone() }, now);
+            let view = tracker.view(now).unwrap();
+            if let Some(at) = completed { assert_eq!(view.complete_at, Some(at)); }
+            completed = view.complete_at;
+        }
+        assert_eq!(tracked, code, "stage {stage}");
+        let at = completed.unwrap_or_else(|| panic!("stage {stage} did not complete"));
+        assert_eq!(tracker.view(at).unwrap().mode, cheat::Mode::Complete { code: dealt_index });
+    }
+
+    #[test]
+    fn all_three_codes_complete_in_recorded_match() {
+        use cheat::Action::{Buy, Lvl, Roll, Sell};
+        replay_match(2, &[Buy, Lvl, Roll, Sell], &[
+            (0, 4, 6, 10, 16, "Sett Draven Gnar Katarina Lillia"),
+            (3679, 4, 6, 10, 13, "Sett - Gnar Katarina Lillia"),
+            (7349, 5, 0, 20, 9, "Sett - Gnar Katarina Lillia"),
+            (9043, 5, 0, 20, 7, "Taric Zoe Zoe Kennen Draven"),
+            (9926, 5, 0, 20, 9, "Taric Zoe Zoe Kennen Draven"),
+        ], &[3970], &[]);
+        replay_match(3, &[Roll, Buy, Roll, Buy, Roll, Roll, Sell], &[
+            (0, 7, 4, 60, 44, "Kayn Elise - Swain Varus"),
+            (3947, 7, 4, 60, 42, "Karthus Galio Draven Annie Zoe"),
+            (5279, 7, 4, 60, 40, "Karthus Galio Draven - Zoe"),
+            (8262, 7, 4, 60, 38, "Olaf - TwistedFate Viego Galio"),
+            (15189, 7, 4, 60, 33, "Olaf - - Viego Galio"),
+            (17176, 7, 4, 60, 31, "Ezreal Senna Ahri Taric Renekton"),
+            (18652, 7, 4, 60, 29, "Yunara Camille RenataGlasc Bard Illaoi"),
+            (19735, 7, 4, 60, 31, "Yunara Camille RenataGlasc Bard Illaoi"),
+        ], &[5701, 15574], &[]);
+        replay_match(4, &[Buy, Buy, Lvl, Lvl, Sell, Sell, Roll], &[
+            (0, 7, 10, 60, 84, "Briar Malzahar Lucian DrMundo Gwen"),
+            (1056, 7, 10, 60, 82, "Briar Malzahar - DrMundo Gwen"),
+            (5234, 7, 10, 60, 77, "Briar Malzahar - DrMundo -"),
+            (6897, 7, 14, 60, 73, "Briar Malzahar - DrMundo -"),
+            (9508, 7, 18, 60, 69, "Briar Malzahar - DrMundo -"),
+            (16735, 7, 18, 60, 72, "Briar Malzahar - DrMundo -"),
+            (16978, 7, 18, 60, 75, "Briar Malzahar - DrMundo -"),
+            (17651, 7, 18, 60, 73, "Neeko RenataGlasc Yone DrMundo Kaisa"),
+        ], &[1435, 5493], &[(17920, 74), (18190, 76), (18460, 80), (18730, 82), (19200, 83)]);
     }
 
     #[test]

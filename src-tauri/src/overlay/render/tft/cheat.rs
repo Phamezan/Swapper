@@ -1108,6 +1108,30 @@ mod tests {
     }
 
     #[test]
+    fn lost_tracking_keeps_matching_candidates_and_ignores_absent_steps() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.observe(Signal { uncertain: true, ..signal(3, 1) }, now);
+        t.observe(act(signal(3, 1), &[Action::Buy]), now);
+        let view = t.view(now).unwrap();
+        assert!(!view.lost);
+        let Mode::Candidates { candidates, .. } = view.mode else { panic!("expected multiple codes") };
+        assert_eq!(candidates, [
+            Candidate { code: 0, pos: 2 },
+            Candidate { code: 1, pos: 2 },
+            Candidate { code: 2, pos: 3 },
+        ]);
+
+        let dealt = table_for_stage(3).unwrap().codes[2].steps.clone();
+        t.observe(Signal { code: Some(dealt), uncertain: true, ..signal(3, 1) }, now);
+        t.observe(act(signal(3, 1), &[Action::Sell]), now);
+        let view = t.view(now).unwrap();
+        assert!(view.lost);
+        assert!(matches!(view.mode, Mode::Progress { code: 2, pos: 3 }));
+    }
+
+    #[test]
     fn absent_holds_for_ten_seconds_and_present_or_pause_restarts_it() {
         let zero = Instant::now();
         let at = |secs: u64| zero + Duration::from_secs(secs);
