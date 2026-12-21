@@ -1148,7 +1148,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-strip-family[data-open] {
   grid-column: 1 / -1;
 }
-.tft-strip-main .tft-strip-family[data-fit="best"]:not([data-open]) { background: var(--ui-surface-2); }
 .tft-strip-main .tft-strip-family[data-fit="best"] .tft-strip-name { color: var(--ui-text-1); }
 
 .tft-strip-head {
