@@ -980,7 +980,7 @@ fn watch(
                         started_at: match_started_at,
                     }).is_err() { break; }
                 }
-                let signal = detector.observe(&engine, game, &scene, strip, &pixels, start, &log);
+                let signal = detector.observe(&engine, game, &scene, strip, &pixels, &full, start, &log);
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
                     eprintln!("TFT vision timing: capture={:.2}ms shop={:.2}ms scene={:.2}ms stage={:?} presence={:?}",

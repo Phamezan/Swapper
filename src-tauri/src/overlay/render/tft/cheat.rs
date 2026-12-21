@@ -311,6 +311,8 @@ pub(super) struct Signal {
     pub actions: Vec<Action>,
     pub level: Option<usize>,
     pub uncertain: bool,
+    #[serde(default)]
+    pub code: Option<Vec<Action>>,
 }
 
 impl Default for Signal {
@@ -321,6 +323,7 @@ impl Default for Signal {
             actions: vec![],
             level: None,
             uncertain: false,
+            code: None,
         }
     }
 }

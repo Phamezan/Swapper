@@ -286,6 +286,35 @@ pub(super) struct Detector {
     timeline: Timeline,
     grace_until: Option<Instant>,
     last_debug: Option<Instant>,
+    code_stage: Option<(u8, Vec<cheat::Action>)>,
+    code_pending: Option<(u8, Vec<cheat::Action>)>,
+}
+
+fn accept_code(
+    stored: &mut Option<(u8, Vec<cheat::Action>)>,
+    pending: &mut Option<(u8, Vec<cheat::Action>)>,
+    stage: u8,
+    read: Option<Vec<cheat::Action>>,
+    table: &cheat::StageTable,
+) -> Option<Vec<cheat::Action>> {
+    let valid = read.filter(|code| table.codes.iter().any(|c| &c.steps == code));
+    match valid {
+        Some(code) => {
+            let agreed = pending.as_ref().is_some_and(|(s, c)| *s == stage && c == &code);
+            if agreed {
+                *stored = Some((stage, code.clone()));
+                *pending = None;
+                Some(code)
+            } else {
+                *pending = Some((stage, code));
+                None
+            }
+        }
+        None => {
+            *pending = None;
+            None
+        }
+    }
 }
 
 impl Detector {
@@ -295,6 +324,7 @@ impl Detector {
         self.raw_presence = None;
         self.absent_since = None;
         self.raw_round = None;
+        self.code_pending = None;
     }
 
     /// Something held is now old enough to apply.
@@ -387,6 +417,7 @@ impl Detector {
         scene: &Scene,
         strip: Bounds,
         strip_pixels: &[u32],
+        full: &[u32],
         now: Instant,
         log: &Observation,
     ) -> Signal {
@@ -437,6 +468,22 @@ impl Detector {
             Some(None) => Presence::Absent,
             None => Presence::Unknown,
         };
+        if let Some(stage) = signal.stage {
+            if self.code_stage.as_ref().is_some_and(|(s, _)| *s != stage) { self.code_stage = None; }
+            if self.code_pending.as_ref().is_some_and(|(s, _)| *s != stage) { self.code_pending = None; }
+        }
+        if let Some((_, code)) = &self.code_stage {
+            signal.code = Some(code.clone());
+        } else if let Some(stage) = signal.stage {
+            if matches!(signal.presence, Presence::Present(_)) {
+                if let Some(table) = cheat::table_for_stage(stage).filter(|t| t.codes.len() > 1) {
+                    let read = super::tooltip::read(ocr, game, full);
+                    if let Some(code) = accept_code(&mut self.code_stage, &mut self.code_pending, stage, read, table) {
+                        signal.code = Some(code);
+                    }
+                }
+            }
+        }
         let grace = self.grace_until.is_some_and(|t| now < t);
         let row = Row::find(strip_pixels, strip.width as usize);
         if let Some(row) = row {
@@ -647,7 +694,7 @@ mod tests {
         let shown = Scene::sample(game, &frame).unwrap();
         let (engine, mut detector, zero) = (OnceLock::new(), Detector::default(), Instant::now());
         let mut see = |ms, scene: &Scene| detector.observe(&engine, game, scene, strip, &blank,
-            zero + Duration::from_millis(ms), &Observation::default()).presence;
+            &frame, zero + Duration::from_millis(ms), &Observation::default()).presence;
         see(0, &shown);
         assert_eq!(see(250, &shown), Presence::Present(2));
         for ms in [500, 750, 5_500] { assert_eq!(see(ms, &gone), Presence::Present(2), "{ms}"); }
@@ -678,7 +725,7 @@ mod tests {
                 let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true, true).unwrap().1;
                 if tick > 0 { assert!(reading.hud.is_some()); }
                 let shop_ms = start.elapsed().as_secs_f64() * 1000.;
-                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, start, &Observation::default());
+                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, &frame, start, &Observation::default());
                 let total_ms = start.elapsed().as_secs_f64() * 1000.;
                 if tick > 0 { assert_eq!(signal.presence, Presence::Present(2)); }
                 println!("{width}x{height} tick={tick} shop={shop_ms:.2}ms cheat={:.2}ms total={total_ms:.2}ms", total_ms - shop_ms);
@@ -828,6 +875,27 @@ mod tests {
         assert_eq!(line.release(at(1310)), (vec![Buy], false));
         line.see(at(1500), shop(12, 1, [1, 2, 3, 4, 0]), false);
         assert_eq!(line.release(at(1900)), (vec![], false));
+    }
+
+    #[test]
+    fn code_is_accepted_only_after_two_identical_full_matches() {
+        let table = cheat::table_for_stage(3).unwrap();
+        let first = table.codes[0].steps.clone();
+        let second = table.codes[1].steps.clone();
+        let (mut stored, mut pending) = (None, None);
+        assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(first.clone()), table), None);
+        assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(second.clone()), table), None);
+        assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(first.clone()), table), None);
+        assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(first.clone()), table), Some(first.clone()));
+        assert_eq!(stored, Some((3, first.clone())));
+        assert_eq!(pending, None);
+
+        let (mut stored, mut pending) = (None, None);
+        assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(first.clone()), table), None);
+        assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(vec![cheat::Action::Roll]), table), None);
+        assert_eq!(pending, None);
+        assert_eq!(stored, None);
+        assert_eq!(accept_code(&mut stored, &mut pending, 3, Some(first), table), None);
     }
 
     #[test]

@@ -230,7 +230,7 @@ fn run(root: &Path, out: Option<&Path>) -> Vec<serde_json::Value> {
             let round = image(&dir, "round").map(|img| img.to_luma8());
             cheat::Scene { bench, icons, round }
         });
-        let signal = scene.as_ref().map(|scene| detector.observe(&engine, game, scene, strip, &packed, now, &meta.log));
+        let signal = scene.as_ref().map(|scene| detector.observe(&engine, game, scene, strip, &packed, &[], now, &meta.log));
         let round = scene.as_ref().and_then(|_| detector.round_label());
         if let Some(signal) = &signal { tracker.observe(signal.clone(), now); }
         tracker.expire(now);
