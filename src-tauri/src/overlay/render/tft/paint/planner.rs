@@ -25,8 +25,46 @@ pub(super) fn metal_tone(color: u32) -> Option<u8> {
     }
 }
 
-/// Active traits of `units` as (rank, fielded count, id, metal colour), strongest first.
-pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iterator<Item = &'a Unit>) -> Vec<(u8, u16, String, u32)> {
+/// A fielded trait with its reached metal and next breakpoint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct TraitRow {
+    /// Metal rank; 0 when inactive.
+    pub(super) rank: u8,
+    pub(super) count: u16,
+    pub(super) id: String,
+    /// Metal colour; 0 when inactive.
+    pub(super) color: u32,
+    /// First breakpoint above the fielded count.
+    pub(super) next: Option<u8>,
+}
+
+const PLAN_TRAIT_MAX: usize = 12;
+
+fn trait_breaks_and_colors<'a>(
+    c: &'a crate::tft::model::Catalog,
+    id: &str,
+) -> (&'a [u8], &'a [u8]) {
+    let fallback = c.assets.set == 19
+        && id == super::plan::BEACH_POP_TRAIT
+        && c.trait_breakpoints
+            .get(id)
+            .is_none_or(|b| b.iter().all(|&need| need == 0));
+    if fallback {
+        (&super::plan::BEACH_POP_BREAKPOINTS, &super::plan::BEACH_POP_COLORS)
+    } else {
+        (
+            c.trait_breakpoints.get(id).map_or(&[], Vec::as_slice),
+            c.assets.trait_colors.get(id).map_or(&[], Vec::as_slice),
+        )
+    }
+}
+
+/// Every trait fielded by `units`: active first (metal rank, then count, strongest first),
+/// then inactive by fewest missing units to the first breakpoint, higher count, then name.
+pub(super) fn all_traits<'a>(
+    c: &crate::tft::model::Catalog,
+    units: impl Iterator<Item = &'a Unit>,
+) -> Vec<TraitRow> {
     let mut totals = BTreeMap::new();
     for u in units {
         let mut rows = c
@@ -41,40 +79,66 @@ pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iter
             *totals.entry(id).or_insert(0u16) += n as u16;
         }
     }
-    let mut rows: Vec<_> = totals
-        .into_iter()
-        .filter_map(|(id, n)| {
-            let mut reached = 0;
-            let mut tone = 0;
-            let fallback = c.assets.set == 19
-                && id == super::plan::BEACH_POP_TRAIT
-                && c.trait_breakpoints
-                    .get(&id)
-                    .is_none_or(|b| b.iter().all(|&need| need == 0));
-            let breaks: &[u8] = if fallback {
-                &super::plan::BEACH_POP_BREAKPOINTS
-            } else {
-                c.trait_breakpoints.get(&id).map_or(&[], Vec::as_slice)
-            };
-            let colors: &[u8] = if fallback {
-                &super::plan::BEACH_POP_COLORS
-            } else {
-                c.assets.trait_colors.get(&id).map_or(&[], Vec::as_slice)
-            };
-            for (i, &need) in breaks.iter().enumerate() {
-                if need > reached && need as u16 <= n {
-                    reached = need;
-                    tone = colors
-                        .get(i)
-                        .copied()
-                        .unwrap_or([1, 3, 5, 6][i.min(3)]);
-                }
+    let mut active = Vec::new();
+    let mut inactive = Vec::new();
+    for (id, count) in totals {
+        let (breaks, colors) = trait_breaks_and_colors(c, &id);
+        let mut reached = 0u8;
+        let mut tone = 0u8;
+        for (i, &need) in breaks.iter().enumerate() {
+            if need > reached && u16::from(need) <= count {
+                reached = need;
+                tone = colors.get(i).copied().unwrap_or([1, 3, 5, 6][i.min(3)]);
             }
+        }
+        let next = breaks
+            .iter()
+            .copied()
+            .filter(|&need| need > 0 && u16::from(need) > count)
+            .min();
+        if reached > 0 {
             let (rank, color) = metal(tone);
-            (reached > 0).then_some((rank, n, id, color))
-        })
-        .collect();
-    rows.sort_by_key(|(rank, n, _, _)| std::cmp::Reverse((*rank, *n)));
+            active.push(TraitRow { rank, count, id, color, next });
+        } else {
+            let first = breaks.iter().copied().filter(|&need| need > 0).min();
+            let missing = first.map_or(u16::MAX, |need| u16::from(need).saturating_sub(count));
+            let label = c
+                .assets
+                .traits
+                .get(&id)
+                .map_or_else(|| id.clone(), |a| a.name.clone());
+            inactive.push((
+                missing,
+                std::cmp::Reverse(count),
+                label,
+                TraitRow { rank: 0, count, id, color: 0, next },
+            ));
+        }
+    }
+    active.sort_by_key(|row| std::cmp::Reverse((row.rank, row.count)));
+    inactive.sort_by(|a, b| (a.0, a.1, &a.2, &a.3.id).cmp(&(b.0, b.1, &b.2, &b.3.id)));
+    active
+        .into_iter()
+        .chain(inactive.into_iter().map(|(_, _, _, row)| row))
+        .collect()
+}
+
+/// Active traits as (rank, fielded count, id, metal colour), strongest first.
+pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iterator<Item = &'a Unit>) -> Vec<(u8, u16, String, u32)> {
+    all_traits(c, units)
+        .into_iter()
+        .filter(|row| row.rank > 0)
+        .map(|row| (row.rank, row.count, row.id, row.color))
+        .collect()
+}
+
+fn plan_board_rows<'a>(
+    c: &crate::tft::model::Catalog,
+    units: impl Iterator<Item = &'a Unit>,
+    limit: usize,
+) -> Vec<TraitRow> {
+    let mut rows = all_traits(c, units);
+    rows.truncate(limit.min(PLAN_TRAIT_MAX));
     rows
 }
 
@@ -817,6 +881,123 @@ mod tests {
         let mut tones = [1, 3, 4, 5, 6];
         tones.sort_by_key(|&t| std::cmp::Reverse(metal(t).0));
         assert_eq!(tones, [6, 5, 4, 3, 1]);
+    }
+
+    fn test_catalog() -> crate::tft::model::Catalog {
+        serde_json::from_value(serde_json::json!({
+            "assets": {"set": 19, "champions": {}, "items": {}, "traits": {}, "augments": {}, "wisps": {}},
+            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [],
+            "augment_tiers": {}
+        })).unwrap()
+    }
+
+    fn add_trait(
+        c: &mut crate::tft::model::Catalog,
+        id: &str,
+        name: &str,
+        breaks: &[u8],
+        colors: &[u8],
+        count: u8,
+    ) {
+        c.assets.traits.insert(
+            id.to_owned(),
+            serde_json::from_value(serde_json::json!({"name": name})).unwrap(),
+        );
+        c.trait_breakpoints.insert(id.to_owned(), breaks.to_vec());
+        c.assets.trait_colors.insert(id.to_owned(), colors.to_vec());
+        c.champion_traits
+            .entry("u".to_owned())
+            .or_default()
+            .insert(id.to_owned(), count);
+    }
+
+    fn trait_unit() -> Unit {
+        Unit { api_name: "u".into(), items: vec![], stars: None, board_index: None }
+    }
+
+    fn ordered_catalog() -> crate::tft::model::Catalog {
+        let mut c = test_catalog();
+        add_trait(&mut c, "Bruiser", "Bruiser", &[2, 3], &[1, 5], 3);
+        add_trait(&mut c, "Guild", "Guild", &[2, 4, 6], &[1, 3, 5], 4);
+        add_trait(&mut c, "Duelist", "Duelist", &[3, 5], &[1, 5], 3);
+        add_trait(&mut c, "Arcanist", "Arcanist", &[2, 4], &[1, 5], 2);
+        add_trait(&mut c, "Mage", "Mage", &[2], &[1], 2);
+        add_trait(&mut c, "Hunter", "Hunter", &[5, 7], &[1, 5], 4);
+        add_trait(&mut c, "ZZ_ALPHA", "Alpha", &[4], &[3], 3);
+        add_trait(&mut c, "AA_BETA", "Beta", &[4], &[3], 3);
+        add_trait(&mut c, "SL", "Slayer", &[4, 6], &[1, 5], 3);
+        add_trait(&mut c, "Warden", "Warden", &[6], &[1], 4);
+        add_trait(&mut c, "NL", "Only One", &[], &[], 2);
+        add_trait(&mut c, "ZL", "Zero", &[0], &[1], 1);
+        c
+    }
+
+    #[test]
+    fn all_traits_order_active_then_inactive_with_next_breakpoint() {
+        let c = ordered_catalog();
+        let unit = trait_unit();
+        let rows = all_traits(&c, std::iter::once(&unit));
+        let actual: Vec<_> = rows
+            .iter()
+            .map(|r| (r.id.as_str(), r.rank, r.count, r.color, r.next))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("Bruiser", 4, 3, metal(5).1, None),
+                ("Guild", 2, 4, metal(3).1, Some(6)),
+                ("Duelist", 1, 3, metal(1).1, Some(5)),
+                ("Arcanist", 1, 2, metal(1).1, Some(4)),
+                ("Mage", 1, 2, metal(1).1, None),
+                ("Hunter", 0, 4, 0, Some(5)),
+                ("ZZ_ALPHA", 0, 3, 0, Some(4)),
+                ("AA_BETA", 0, 3, 0, Some(4)),
+                ("SL", 0, 3, 0, Some(4)),
+                ("Warden", 0, 4, 0, Some(6)),
+                ("NL", 0, 2, 0, None),
+                ("ZL", 0, 1, 0, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn active_traits_keep_the_old_order_and_skip_inactive() {
+        let c = ordered_catalog();
+        let unit = trait_unit();
+        assert_eq!(
+            active_traits(&c, std::iter::once(&unit)),
+            [
+                (4, 3, "Bruiser".to_owned(), metal(5).1),
+                (2, 4, "Guild".to_owned(), metal(3).1),
+                (1, 3, "Duelist".to_owned(), metal(1).1),
+                (1, 2, "Arcanist".to_owned(), metal(1).1),
+                (1, 2, "Mage".to_owned(), metal(1).1),
+            ]
+        );
+    }
+
+    #[test]
+    fn plan_board_rows_caps_at_twelve_and_keeps_every_active_trait() {
+        let mut c = test_catalog();
+        add_trait(&mut c, "Gold", "Gold", &[2], &[5], 2);
+        add_trait(&mut c, "Silver", "Silver", &[2], &[3], 2);
+        add_trait(&mut c, "Bronze", "Bronze", &[2], &[1], 2);
+        for i in 1..=11 {
+            let id = format!("I{i:02}");
+            add_trait(&mut c, &id, &id, &[4], &[1], 1);
+        }
+        let unit = trait_unit();
+        let all = all_traits(&c, std::iter::once(&unit));
+        assert_eq!(all.len(), 14);
+        let rows = plan_board_rows(&c, std::iter::once(&unit), 99);
+        assert_eq!(rows.len(), 12);
+        assert_eq!(
+            rows.iter().take(3).map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["Gold", "Silver", "Bronze"]
+        );
+        assert!(rows[3..].iter().all(|r| r.rank == 0));
+        assert!(rows[3..].iter().all(|r| r.id != "I10" && r.id != "I11"));
+        assert_eq!(plan_board_rows(&c, std::iter::once(&unit), 6).len(), 6);
     }
     #[test]
     fn collapsed_pin_shows_items_only_for_starred_units() {
