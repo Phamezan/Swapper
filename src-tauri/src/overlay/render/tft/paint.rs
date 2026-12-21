@@ -915,6 +915,7 @@ fn full_colour_augment_art_renders_untinted_over_the_backdrop() {
     }
 }
 
+#[cfg(test)]
 pub(super) fn cheat_layer(
     surface: Target<'_>,
     panel: &Panel,
@@ -922,6 +923,18 @@ pub(super) fn cheat_layer(
     scale: f32,
     now: Instant,
     reduced: bool,
+) -> Result<(), String> {
+    cheat_layer_with_camera(surface, panel, view, scale, now, reduced, None)
+}
+
+pub(super) fn cheat_layer_with_camera(
+    surface: Target<'_>,
+    panel: &Panel,
+    view: &super::cheat::View,
+    scale: f32,
+    now: Instant,
+    reduced: bool,
+    camera_seconds: Option<u64>,
 ) -> Result<(), String> {
     if let Target::Gdi(s) = surface {
         unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
@@ -943,5 +956,5 @@ pub(super) fn cheat_layer(
         drag: None,
         flyout: None,
     };
-    canvas.cheat_banner(view, now, reduced)
+    canvas.cheat_banner(view, now, reduced, camera_seconds)
 }

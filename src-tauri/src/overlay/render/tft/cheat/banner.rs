@@ -1,36 +1,128 @@
 //! Cheat Code banner layout, hit testing and drag input.
 use super::super::{Bounds, Layout, PARTS};
+use super::{Candidate, Mode, View};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GetCursorPos, HTCLIENT, HTTRANSPARENT, IDC_SIZEALL, LoadCursorW,
+    DefWindowProcW, GetCursorPos, GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TRANSPARENT, HTCLIENT, HTTRANSPARENT, IDC_HAND, IDC_SIZEALL, LoadCursorW,
     MA_NOACTIVATE, SetCursor, WM_ACTIVATE, WM_CAPTURECHANGED, WM_KILLFOCUS, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_SETCURSOR,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_SETCURSOR,
 };
 
 /// Logical grip rectangle over the drag dots at the banner's left edge.
 const GRIP: [i32; 4] = [4, 6, 16, 20];
+pub(in crate::overlay::render::tft) const FULL_WIDTH: i32 = 426;
+pub(in crate::overlay::render::tft) const COLLAPSED_WIDTH: i32 = 230;
+pub(in crate::overlay::render::tft) const HEADER_HEIGHT: i32 = 33;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Target {
+    Grip,
+    Chevron,
+    Camera,
+    Step { stage: u8, tier: u8, candidate: Candidate },
+}
+
+type Hit = ([i32; 4], Target);
+
+pub(in crate::overlay::render::tft) fn chevron_rect(width: i32) -> [i32; 4] {
+    [width - 30, 6, 22, 20]
+}
+
+pub(in crate::overlay::render::tft) fn camera_rect(width: i32) -> [i32; 4] {
+    [width - 56, 6, 22, 20]
+}
+
+fn hit_at(hits: &[Hit], (x, y): (i32, i32)) -> Option<Target> {
+    hits.iter().find_map(|&([left, top, right, bottom], target)| {
+        (x >= left && x < right && y >= top && y < bottom).then_some(target)
+    })
+}
+
+fn click_through(target: Option<Target>, pressed: bool) -> bool {
+    target.is_none() && !pressed
+}
+
+pub(super) fn sync_mouse_style(hwnd: HWND, pressed: bool) {
+    let target = cursor().and_then(|point| hit_at(&shared().hits, point));
+    let flag = WS_EX_TRANSPARENT as isize;
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next = if click_through(target, pressed) { style | flag } else { style & !flag };
+        if next != style {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+        }
+    }
+}
+
+#[test]
+fn banner_only_receives_mouse_input_over_a_target_or_during_a_press() {
+    assert!(click_through(None, false));
+    assert!(!click_through(Some(Target::Grip), false));
+    assert!(!click_through(Some(Target::Camera), false));
+    assert!(!click_through(None, true));
+}
+
+fn moved(from: (i32, i32), to: (i32, i32)) -> bool {
+    from.0.abs_diff(to.0) >= 4 || from.1.abs_diff(to.1) >= 4
+}
 
 struct Shared {
-    grip: Option<[i32; 4]>,
+    hits: Vec<Hit>,
+    origin: Option<(i32, i32)>,
+    moved: bool,
     dragging: bool,
     press: Option<(i32, i32)>,
     released: bool,
+    release_point: Option<(i32, i32)>,
+    release_target: Option<Target>,
     lost: bool,
 }
 
 impl Shared {
     const fn new() -> Self {
         Self {
-            grip: None,
+            hits: Vec::new(),
+            origin: None,
+            moved: false,
             dragging: false,
             press: None,
             released: false,
+            release_point: None,
+            release_target: None,
             lost: false,
         }
     }
+
+    fn motion(&mut self, point: (i32, i32)) {
+        self.moved |= self.origin.is_some_and(|origin| moved(origin, point));
+    }
+
+    fn release(&mut self, point: Option<(i32, i32)>) {
+        if let Some(point) = point {
+            self.motion(point);
+        }
+        self.origin = None;
+        self.release_point = point;
+        self.release_target = point.and_then(|point| hit_at(&self.hits, point));
+        self.released = true;
+    }
+
+    fn take_frame(&mut self, cursor: (i32, i32), button_down: bool) -> Frame {
+        Frame {
+            press: self.press.take(),
+            released: std::mem::take(&mut self.released),
+            release_target: self.release_target.take(),
+            lost: std::mem::take(&mut self.lost),
+            button_down,
+            moved: self.moved,
+            cursor: self.release_point.take().unwrap_or(cursor),
+        }
+    }
+
 }
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared::new());
@@ -50,16 +142,20 @@ fn release_capture() {
 
 pub(super) fn clear() {
     let mut state = shared();
-    state.grip = None;
+    state.hits.clear();
+    state.origin = None;
+    state.moved = false;
     state.dragging = false;
     state.press = None;
     state.released = false;
+    state.release_point = None;
+    state.release_target = None;
     state.lost = false;
 }
 
-pub(super) fn set_hit(grip: Option<[i32; 4]>, dragging: bool) {
+fn set_hits(hits: Vec<Hit>, dragging: bool) {
     let mut state = shared();
-    state.grip = grip;
+    state.hits = hits;
     state.dragging = dragging;
 }
 
@@ -74,10 +170,7 @@ pub(crate) unsafe extern "system" fn window_proc(
             let (x, y) = (l as i16 as i32, (l >> 16) as i16 as i32);
             let hit = {
                 let state = shared();
-                state.dragging
-                    || state.grip.is_some_and(|[left, top, right, bottom]| {
-                        x >= left && x < right && y >= top && y < bottom
-                    })
+                state.dragging || hit_at(&state.hits, (x, y)).is_some()
             };
             if hit {
                 HTCLIENT as LRESULT
@@ -87,24 +180,42 @@ pub(crate) unsafe extern "system" fn window_proc(
         }
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_SETCURSOR => {
-            SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_SIZEALL));
-            1
+            let target = cursor().and_then(|point| {
+                let state = shared();
+                if state.dragging { Some(Target::Grip) } else { hit_at(&state.hits, point) }
+            });
+            match target {
+                Some(target) => {
+                    let icon = if target == Target::Grip { IDC_SIZEALL } else { IDC_HAND };
+                    SetCursor(LoadCursorW(std::ptr::null_mut(), icon));
+                    1
+                }
+                None => DefWindowProcW(hwnd, message, w, l),
+            }
         }
         WM_LBUTTONDOWN => {
-            let mut point = POINT::default();
-            if GetCursorPos(&mut point) != 0 {
+            if let Some(point) = message_point(hwnd, l) {
                 let mut state = shared();
-                if !state.dragging && state.press.is_none() {
-                    state.press = Some((point.x, point.y));
+                if state.origin.is_none() && !state.released && hit_at(&state.hits, point).is_some() {
+                    state.press = Some(point);
+                    state.origin = Some(point);
+                    state.moved = false;
+                    drop(state);
+                    CAPTURED.store(true, Ordering::SeqCst);
+                    SetCapture(hwnd);
                 }
-                drop(state);
-                CAPTURED.store(true, Ordering::SeqCst);
-                SetCapture(hwnd);
+            }
+            0
+        }
+        WM_MOUSEMOVE => {
+            if let Some(point) = message_point(hwnd, l) {
+                shared().motion(point);
             }
             0
         }
         WM_LBUTTONUP => {
-            shared().released = true;
+            shared().release(message_point(hwnd, l));
+            release_capture();
             0
         }
         WM_CAPTURECHANGED => {
@@ -129,16 +240,64 @@ pub(crate) unsafe extern "system" fn window_proc(
     }
 }
 
+fn message_point(hwnd: HWND, l: LPARAM) -> Option<(i32, i32)> {
+    let mut point = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
+    (unsafe { ClientToScreen(hwnd, &mut point) } != 0).then_some((point.x, point.y))
+}
+
 fn scaled(value: i32, scale: f32) -> i32 {
     (value as f32 * scale).round() as i32
 }
 
-pub(super) fn grip_rect(bounds: Bounds, scale: f32) -> [i32; 4] {
-    let left = bounds.x + scaled(GRIP[0], scale);
-    let top = bounds.y + scaled(GRIP[1], scale);
-    let right = bounds.x + scaled(GRIP[0] + GRIP[2], scale);
-    let bottom = bounds.y + scaled(GRIP[1] + GRIP[3], scale);
-    [left, top, right, bottom]
+fn screen_rect(bounds: Bounds, scale: f32, [x, y, w, h]: [i32; 4]) -> [i32; 4] {
+    [bounds.x + scaled(x, scale), bounds.y + scaled(y, scale),
+        bounds.x + scaled(x + w, scale), bounds.y + scaled(y + h, scale)]
+}
+
+// Paint and hit testing use the same visible range and exact tile rectangles.
+pub(in crate::overlay::render::tft) fn step_tiles(
+    len: usize, pos: usize, row: Option<usize>,
+) -> impl Iterator<Item = (usize, [i32; 4])> {
+    let (x, y, width, height, max, before) = match row {
+        Some(row) => (50, 44 + row as i32 * 25, 361, 22, 7, 2),
+        None => (15, 45, 396, 44, 10, 4),
+    };
+    let shown = len.min(max);
+    let start = pos.saturating_sub(before).min(len.saturating_sub(max));
+    let cell = (width - 3 * (shown as i32 - 1)) / shown.max(1) as i32;
+    (0..shown).map(move |j| (start + j, [x + j as i32 * (cell + 3), y, cell, height]))
+}
+
+fn targets(bounds: Bounds, scale: f32, collapsed: bool, view: Option<&View>) -> Vec<Hit> {
+    let width = if collapsed { COLLAPSED_WIDTH } else { FULL_WIDTH };
+    let mut hits = vec![
+        (screen_rect(bounds, scale, GRIP), Target::Grip),
+        (screen_rect(bounds, scale, camera_rect(width)), Target::Camera),
+        (screen_rect(bounds, scale, chevron_rect(width)), Target::Chevron),
+    ];
+    let Some(view) = view.filter(|_| !collapsed) else { return hits };
+    let Some(table) = super::table_for_stage(view.stage) else { return hits };
+    let mut add_steps = |candidate: Candidate, row| {
+        let Some(code) = table.codes.get(candidate.code) else { return };
+        hits.extend(step_tiles(code.steps.len(), candidate.pos, row).map(|(pos, rect)| {
+            let target = Target::Step {
+                stage: view.stage,
+                tier: view.tier,
+                candidate: Candidate { pos, ..candidate },
+            };
+            (screen_rect(bounds, scale, rect), target)
+        }));
+    };
+    match &view.mode {
+        Mode::Candidates { candidates, .. } => {
+            for (row, &candidate) in candidates.iter().enumerate() {
+                add_steps(candidate, Some(row));
+            }
+        }
+        Mode::Progress { code, pos } => add_steps(Candidate { code: *code, pos: *pos }, None),
+        Mode::Complete { .. } => {}
+    }
+    hits
 }
 
 pub(super) fn cursor() -> Option<(i32, i32)> {
@@ -158,20 +317,15 @@ pub(super) fn left_button_down() -> bool {
 pub(super) struct Frame {
     press: Option<(i32, i32)>,
     released: bool,
+    release_target: Option<Target>,
     lost: bool,
     button_down: bool,
+    moved: bool,
     cursor: (i32, i32),
 }
 
 pub(super) fn take_frame(cursor: (i32, i32), button_down: bool) -> Frame {
-    let mut state = shared();
-    Frame {
-        press: state.press.take(),
-        released: std::mem::take(&mut state.released),
-        lost: std::mem::take(&mut state.lost),
-        button_down,
-        cursor,
-    }
+    shared().take_frame(cursor, button_down)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,17 +338,14 @@ struct Drag {
 #[derive(Default)]
 pub(super) struct Input {
     drag: Option<Drag>,
+    click: Option<(Target, (i32, i32))>,
 }
 
 #[derive(Default)]
 pub(super) struct Update {
     pub position: Option<(i32, i32)>,
     pub save: bool,
-}
-
-fn inside(bounds: Bounds, point: (i32, i32)) -> bool {
-    (bounds.x..bounds.x + bounds.width).contains(&point.0)
-        && (bounds.y..bounds.y + bounds.height).contains(&point.1)
+    pub click: Option<Target>,
 }
 
 impl Input {
@@ -202,25 +353,35 @@ impl Input {
         self.drag.is_some()
     }
 
-    pub(super) fn update(
+    pub(super) fn busy(&self) -> bool {
+        self.drag.is_some() || self.click.is_some()
+    }
+
+    fn update(
         &mut self,
         frame: Frame,
-        bounds: Bounds,
+        hits: &[Hit],
         base: (i32, i32),
         game: Bounds,
         size: (i32, i32),
     ) -> Update {
         let mut update = Update::default();
-        if self.drag.is_none() {
-            if let Some(at) = frame.press {
-                if inside(bounds, at) {
-                    self.drag = Some(Drag {
-                        from: at,
-                        start: base,
-                        moved: false,
-                    });
-                }
+        if let Some((at, target)) = frame.press.and_then(|at| hit_at(hits, at).map(|target| (at, target))) {
+            if target == Target::Grip {
+                self.drag = Some(Drag { from: at, start: base, moved: false });
+            } else {
+                self.click = Some((target, at));
             }
+        }
+        if let Some((target, origin)) = self.click {
+            let dragged = frame.moved || (!frame.released && moved(origin, frame.cursor));
+            if frame.released && !frame.lost && !dragged && frame.release_target == Some(target) {
+                update.click = Some(target);
+            }
+            if frame.released || frame.lost || !frame.button_down || dragged {
+                self.end();
+            }
+            return update;
         }
         if self.drag.is_none() {
             return update;
@@ -245,6 +406,8 @@ impl Input {
 
     pub(super) fn end(&mut self) -> bool {
         let moved = self.drag.take().is_some_and(|drag| drag.moved);
+        self.click = None;
+        shared().origin = None;
         release_capture();
         moved
     }
@@ -268,20 +431,23 @@ pub(super) fn move_banner(
     game: Bounds,
     layout: &Layout,
     size: (i32, i32),
-    scale: f32,
     shift_px: i32,
-) -> (Bounds, bool) {
+) -> (Bounds, bool, Option<Target>) {
     let mut bounds = banner_bounds(game, panel, layout, size, shift_px);
     let base = banner_bounds(game, panel, layout, size, 0);
     let cursor = cursor().unwrap_or((bounds.x, bounds.y));
     let frame = take_frame(cursor, left_button_down());
-    let update = input.update(frame, bounds, (base.x, base.y), game, size);
-    if let Some((x, y)) = update.position {
+    let hits = shared().hits.clone();
+    let update = input.update(frame, &hits, (base.x, base.y), game, size);
+    if let Some((x, y)) = update.position.filter(|point| *point != (base.x, base.y)) {
         panel.settings.cheat_banner = Some(super::super::position(game, x, y));
         bounds = banner_bounds(game, panel, layout, size, shift_px);
     }
-    set_hit(Some(grip_rect(bounds, scale)), input.dragging());
-    (bounds, update.save)
+    (bounds, update.save, update.click)
+}
+
+pub(super) fn publish_hits(bounds: Bounds, scale: f32, collapsed: bool, view: &View, dragging: bool) {
+    set_hits(targets(bounds, scale, collapsed, Some(view)), dragging);
 }
 
 pub(super) fn banner_scale(game: Bounds, panel: &super::super::plan::Panel) -> f32 {
@@ -331,7 +497,12 @@ pub(super) fn banner_bounds(
     let (width, height) = size;
     let (x, y) = match panel.settings.cheat_banner {
         Some(offset) => from_offset(game, offset),
-        None => default_banner_pos(game, panel, layout, width),
+        None => {
+            // Reserve the expanded footprint when docking, even for the short header.
+            let expanded = scaled(FULL_WIDTH, banner_scale(game, panel));
+            let (x, y) = default_banner_pos(game, panel, layout, expanded);
+            (x.min((game.x + game.width - expanded).max(game.x)), y)
+        }
     };
     let max_x = (game.x + game.width - width).max(game.x);
     let max_y = (game.y + game.height - height).max(game.y);
@@ -379,6 +550,10 @@ fn cheat_banner_default_sits_beside_panel_on_both_sides() {
                 assert_eq!(bounds.x + bounds.width, panel_bounds.x - 14);
             }
         }
+        panel.settings.cheat_banner_collapsed = true;
+        let collapsed = banner_bounds(game, &panel, &layout, (scaled(COLLAPSED_WIDTH, scale), HEADER_HEIGHT), 0);
+        assert_eq!((collapsed.x, collapsed.y), (bounds.x, bounds.y));
+        assert_eq!(panel.settings.cheat_banner, None);
     }
 }
 
@@ -413,8 +588,12 @@ fn saved_cheat_banner_position_is_clamped_inside_the_game_window() {
 }
 
 #[cfg(test)]
+static INPUT_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
 #[test]
 fn drag_starts_only_from_press_on_banner() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
     let bounds = Bounds {
         x: 100,
         y: 50,
@@ -427,37 +606,44 @@ fn drag_starts_only_from_press_on_banner() {
         width: 1920,
         height: 1080,
     };
+    let hits = targets(bounds, 1., false, None);
     let base = (bounds.x, bounds.y);
     let size = (bounds.width, bounds.height);
     let mut input = Input::default();
     let held = Frame {
         press: None,
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (200, 100),
     };
-    let update = input.update(held, bounds, base, game, size);
+    let update = input.update(held, &hits, base, game, size);
     assert!(!input.dragging());
     assert_eq!(update.position, None);
     let outside = Frame {
         press: Some((10, 10)),
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (10, 10),
     };
-    let update = input.update(outside, bounds, base, game, size);
+    let update = input.update(outside, &hits, base, game, size);
     assert!(!input.dragging());
     assert_eq!(update.position, None);
     let inside = Frame {
         press: Some((110, 60)),
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (110, 60),
     };
-    let update = input.update(inside, bounds, base, game, size);
+    let update = input.update(inside, &hits, base, game, size);
     assert!(input.dragging());
     assert_eq!(update.position, Some(base));
 }
@@ -465,6 +651,7 @@ fn drag_starts_only_from_press_on_banner() {
 #[cfg(test)]
 #[test]
 fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
     let bounds = Bounds {
         x: 100,
         y: 50,
@@ -477,59 +664,68 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
         width: 1920,
         height: 1080,
     };
+    let hits = targets(bounds, 1., false, None);
     let base = (bounds.x, bounds.y);
     let size = (bounds.width, bounds.height);
     let press = Frame {
         press: Some((110, 60)),
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (110, 60),
     };
     let moved = Frame {
         press: None,
         released: false,
+        release_target: None,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (140, 80),
     };
     // Expiry or hide ends an unmoved drag without saving, and still releases capture.
     CAPTURED.store(true, Ordering::SeqCst);
     let mut input = Input::default();
-    input.update(press, bounds, base, game, size);
+    input.update(press, &hits, base, game, size);
     assert!(!input.end());
     assert!(!input.dragging());
     assert!(!CAPTURED.load(Ordering::SeqCst));
     // Capture lost and focus loss end a moved drag and save it.
     CAPTURED.store(true, Ordering::SeqCst);
     let mut input = Input::default();
-    input.update(press, bounds, base, game, size);
-    let update = input.update(moved, bounds, base, game, size);
+    input.update(press, &hits, base, game, size);
+    let update = input.update(moved, &hits, base, game, size);
     assert_eq!(update.position, Some((130, 70)));
     let lost = Frame {
         press: None,
         released: false,
+        release_target: None,
         lost: true,
         button_down: true,
+        moved: false,
         cursor: (140, 80),
     };
-    let update = input.update(lost, bounds, base, game, size);
+    let update = input.update(lost, &hits, base, game, size);
     assert!(update.save);
     assert!(!input.dragging());
     assert!(!CAPTURED.load(Ordering::SeqCst));
     // Releasing a moved drag also saves and releases capture.
     CAPTURED.store(true, Ordering::SeqCst);
     let mut input = Input::default();
-    input.update(press, bounds, base, game, size);
-    input.update(moved, bounds, base, game, size);
+    input.update(press, &hits, base, game, size);
+    input.update(moved, &hits, base, game, size);
     let released = Frame {
         press: None,
         released: true,
+        release_target: None,
         lost: false,
         button_down: false,
+        moved: false,
         cursor: (140, 80),
     };
-    let update = input.update(released, bounds, base, game, size);
+    let update = input.update(released, &hits, base, game, size);
     assert!(update.save);
     assert!(!input.dragging());
     assert!(!CAPTURED.load(Ordering::SeqCst));
@@ -537,8 +733,8 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
     CAPTURED.store(true, Ordering::SeqCst);
     {
         let mut input = Input::default();
-        input.update(press, bounds, base, game, size);
-        input.update(moved, bounds, base, game, size);
+        input.update(press, &hits, base, game, size);
+        input.update(moved, &hits, base, game, size);
         assert!(input.dragging());
     }
     assert!(!CAPTURED.load(Ordering::SeqCst));
@@ -546,7 +742,97 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
 
 #[cfg(test)]
 #[test]
-#[ignore = "Off-screen preview of the Cheat Code banner beside the panel, docked left and right"]
+fn scaled_banner_targets_match_the_visible_controls_and_tiles() {
+    let mut tracker = super::Tracker::default();
+    let now = std::time::Instant::now();
+    tracker.observe(super::Signal {
+        stage: Some(4),
+        presence: super::Presence::Present(0),
+        ..Default::default()
+    }, now);
+    let view = tracker.view(now).unwrap();
+    let Mode::Candidates { candidates, .. } = &view.mode else { panic!("stage 4 must have choices") };
+    let candidate = candidates[1];
+    let mut single = view.clone();
+    single.mode = Mode::Progress { code: candidate.code, pos: candidate.pos };
+    tracker.observe(super::Signal { stage: Some(5), ..Default::default() }, now);
+    let mut stage_five = tracker.view(now).unwrap();
+    let Mode::Candidates { candidates, .. } = &mut stage_five.mode else { panic!("stage 5 must have choices") };
+    assert!(super::table_for_stage(5).unwrap().codes[candidates[1].code].steps.len() >= 11);
+    candidates[1].pos = 6;
+    let scrolled_code = candidates[1].code;
+    for scale in [1., 1.37] {
+        let bounds = Bounds { x: -700, y: 33, width: scaled(FULL_WIDTH, scale), height: 200 };
+        let point = |x, y| (bounds.x + scaled(x, scale), bounds.y + scaled(y, scale));
+        let step = |pos| Some(Target::Step { stage: 4, tier: 0, candidate: Candidate { pos, ..candidate } });
+        let hits = targets(bounds, scale, false, Some(&view));
+        assert_eq!(hit_at(&hits, point(10, 14)), Some(Target::Grip));
+        assert_eq!(hit_at(&hits, point(FULL_WIDTH - 45, 15)), Some(Target::Camera));
+        assert_eq!(hit_at(&hits, point(FULL_WIDTH - 19, 15)), Some(Target::Chevron));
+        assert_eq!(hit_at(&hits, point(53, 72)), step(0));
+        assert_eq!(hit_at(&hits, point(29, 72)), None);
+        assert_eq!(hit_at(&hits, point(120, 17)), None);
+        assert_eq!(hit_at(&hits, point(200, 190)), None);
+        let hits = targets(bounds, scale, false, Some(&stage_five));
+        for (x, pos) in [(53, 4), (106, 5)] {
+            let expected = Candidate { code: scrolled_code, pos };
+            assert_eq!(hit_at(&hits, point(x, 72)), Some(Target::Step { stage: 5, tier: 0, candidate: expected }));
+        }
+        assert_eq!(hit_at(&hits, point(100, 72)), None);
+        let hits = targets(bounds, scale, false, Some(&single));
+        assert_eq!(hit_at(&hits, point(17, 47)), step(0));
+        assert_eq!(hit_at(&hits, point(17, 93)), None);
+        let hits = targets(bounds, scale, true, Some(&single));
+        assert_eq!(hit_at(&hits, point(COLLAPSED_WIDTH - 45, 15)), Some(Target::Camera));
+        assert_eq!(hit_at(&hits, point(COLLAPSED_WIDTH - 19, 15)), Some(Target::Chevron));
+        assert_eq!(hit_at(&hits, point(17, 47)), None);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_drag_or_release_outside_the_target_cannot_activate_a_button() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
+    let bounds = Bounds { x: 100, y: 50, width: FULL_WIDTH, height: 140 };
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let hits = targets(bounds, 1., false, None);
+    let base = (bounds.x, bounds.y);
+    let size = (bounds.width, bounds.height);
+    let cursor = (bounds.x + FULL_WIDTH - 45, bounds.y + 15);
+    let press = Frame { press: Some(cursor), released: false, release_target: None, lost: false, button_down: true, moved: false, cursor };
+    let release = Frame { press: None, released: true, release_target: Some(Target::Camera), button_down: false, ..press };
+    let mut input = Input::default();
+    input.update(press, &hits, base, game, size);
+    assert_eq!(input.update(release, &hits, base, game, size).click, Some(Target::Camera));
+    input.update(press, &hits, base, game, size);
+    assert_eq!(input.update(Frame { moved: true, ..release }, &hits, base, game, size).click, None);
+    input.update(press, &hits, base, game, size);
+    assert_eq!(input.update(Frame { release_target: None, cursor: (0, 0), ..release }, &hits, base, game, size).click, None);
+}
+
+#[cfg(test)]
+#[test]
+fn movement_after_mouse_up_does_not_cancel_the_click() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
+    let bounds = Bounds { x: 100, y: 50, width: FULL_WIDTH, height: 140 };
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let point = (bounds.x + FULL_WIDTH - 45, bounds.y + 15);
+    let after = (point.0 + 4, point.1);
+    let mut events = Shared::new();
+    events.hits = targets(bounds, 1., false, None);
+    events.origin = Some(point);
+    events.press = Some(point);
+    events.release(Some(point));
+    events.motion(after);
+    let frame = events.take_frame(after, false);
+    assert!(!frame.moved);
+    let update = Input::default().update(frame, &events.hits, (bounds.x, bounds.y), game, (bounds.width, bounds.height));
+    assert_eq!(update.click, Some(Target::Camera));
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Off-screen previews of the Cheat Code banner and its live states"]
 fn cheat_banner_preview_probe() {
     use super::super::super::{Renderer, Surface};
     use super::super::plan::{Action, Panel, Tab};
@@ -567,15 +853,44 @@ fn cheat_banner_preview_probe() {
         height: 1080,
     };
     let now = std::time::Instant::now();
-    super::super::simulate_cheat_code(Some(1), Some(2), None).unwrap();
-    let mut live = super::Live::default();
-    let _ = live.drain_sim(now);
-    let view = live.tracker.view(now).expect("simulated Cheat Code view");
+    let pick = |stage, tier| {
+        let mut tracker = super::Tracker::default();
+        tracker.observe(super::Signal {
+            stage: Some(stage), presence: super::Presence::Present(tier), ..Default::default()
+        }, now);
+        tracker
+    };
+    let mut tracker = pick(4, 1);
+    let candidates = tracker.view(now).unwrap();
+    let mut lost = candidates.clone();
+    lost.lost = true;
+    let mut reset = candidates.clone();
+    reset.reset = Some(super::Reset {
+        expected: Some(super::Action::Buy),
+        actual: super::Action::Lvl,
+        start: super::Action::Buy,
+        missed: Some(0),
+    });
+    assert!(tracker.correct_step(Candidate { code: 0, pos: 2 }));
+    let single = tracker.view(now).unwrap();
+    let mut single_reset = single.clone();
+    single_reset.reset = reset.reset.clone();
+    tracker.finish(0, now - std::time::Duration::from_millis(650));
+    let completion = tracker.view(now).unwrap();
+    let mut longest = pick(5, 2);
+    assert!(longest.correct_step(Candidate { code: 0, pos: 2 }));
+    let longest = longest.view(now).unwrap();
+    let component = pick(2, 1).view(now).unwrap();
     let mut icons = Vec::new();
     for (id, bytes) in [
         ("cheat_xp", &include_bytes!("../../../../../../src/full-app/tft/cheatIcons/buy-xp.png")[..]),
         ("cheat_buy", &include_bytes!("../../../../../../src/full-app/tft/cheatIcons/buy-champion.png")[..]),
         ("cheat_roll", &include_bytes!("../../../../../../src/full-app/tft/cheatIcons/roll.png")[..]),
+        ("assistgivegold", &include_bytes!("../../../../../../src/assets/tft/DA_GoldCoin.png")[..]),
+        ("doubleup_assistarmory_champ_3c", &include_bytes!("../../../../../../src/assets/tft/DA_ThreeCost.png")[..]),
+        ("doubleup_assistarmory_champ_4c", &include_bytes!("../../../../../../src/assets/tft/DA_FourCost.png")[..]),
+        ("doubleup_assistarmory_champ_5c", &include_bytes!("../../../../../../src/assets/tft/DA_FiveCost.png")[..]),
+        ("assistrandomcomponent", &include_bytes!("../loot/RandomComponent.webp")[..]),
         ("DA_CheatCode", &include_bytes!("../loot/DA_CheatCode.webp")[..]),
         ("DA_CheatCodeGold", &include_bytes!("../loot/DA_CheatCodeGold.webp")[..]),
         ("DA_CheatCodePrismatic", &include_bytes!("../loot/DA_CheatCodePrismatic.webp")[..]),
@@ -590,13 +905,27 @@ fn cheat_banner_preview_probe() {
         icons.push((id.to_string(), pixels));
     }
     let bg = super::super::probe::stand_in_background(game, None);
-    for (side, name) in [(TftSide::Left, "left"), (TftSide::Right, "right")] {
+    for (side, name, view, collapsed, camera_seconds) in [
+        (TftSide::Left, "left", &component, false, None),
+        (TftSide::Right, "right", &component, false, None),
+        (TftSide::Left, "candidates", &candidates, false, None),
+        (TftSide::Left, "single", &single, false, None),
+        (TftSide::Left, "lost", &lost, false, None),
+        (TftSide::Left, "reset", &reset, false, None),
+        (TftSide::Left, "single-reset", &single_reset, false, None),
+        (TftSide::Left, "completion", &completion, false, None),
+        (TftSide::Left, "collapsed", &single, true, None),
+        (TftSide::Left, "collapsed-completion", &completion, true, None),
+        (TftSide::Left, "camera-active", &single, false, Some(10)),
+        (TftSide::Left, "longest-reward", &longest, false, None),
+    ] {
         let mut p = Panel::default();
         p.configure(TftSettings {
             enabled: true,
             opacity: 100,
             side,
             scale: 100,
+            cheat_banner_collapsed: collapsed,
             ..Default::default()
         });
         p.icons.extend(icons.clone());
@@ -607,12 +936,12 @@ fn cheat_banner_preview_probe() {
         let mut input = super::super::Input::default();
         super::super::paint_panel(super::super::paint::Target::Gdi(s), &p, &mut input, &layout).unwrap();
         let scale = banner_scale(game, &p);
-        let width = (426. * scale).round() as i32;
-        let height = (super::banner_height(&view) as f32 * scale).round() as i32;
+        let width = scaled(if collapsed { COLLAPSED_WIDTH } else { FULL_WIDTH }, scale);
+        let height = scaled(if collapsed { HEADER_HEIGHT } else { super::banner_height(view) }, scale);
         let bounds = banner_bounds(game, &p, &layout, (width, height), 0);
         let mut banner_r = Renderer::new().unwrap();
         let bs = super::super::layer_surface(&mut banner_r, bounds).unwrap();
-        super::super::paint::cheat_layer(super::super::paint::Target::Gdi(bs), &p, &view, scale, now, false).unwrap();
+        super::super::paint::cheat_layer_with_camera(super::super::paint::Target::Gdi(bs), &p, view, scale, now, false, camera_seconds).unwrap();
         let copy = Surface::new(game.width, game.height).unwrap();
         unsafe {
             let src = bg.surface.as_ref().unwrap();

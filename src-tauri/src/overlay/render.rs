@@ -145,7 +145,7 @@ impl Renderer {
             } else { style };
             renderer.hwnd = CreateWindowExW(
                 style
-                    | (if interactive || clickable { 0 } else { WS_EX_TRANSPARENT })
+                    | (if interactive { 0 } else { WS_EX_TRANSPARENT })
                     | WS_EX_TOPMOST
                     | WS_EX_NOACTIVATE
                     | WS_EX_TOOLWINDOW,
@@ -169,11 +169,22 @@ impl Renderer {
                 renderer.gpu = Some(tft::gpu::Gpu::new(renderer.hwnd).map_err(|e| e.to_string())?);
             }
             // Keep the overlay out of captures used by both HUD finders.
-            if !(interactive && tft::PREVIEW) {
-                SetWindowDisplayAffinity(renderer.hwnd, WDA_EXCLUDEFROMCAPTURE);
-            }
+            let excluded = if interactive && tft::PREVIEW { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE };
+            tft::capture_mode::register(renderer.hwnd, excluded)?;
         }
         std::result::Result::Ok(renderer)
+    }
+
+    fn capture_invalid(&self) -> bool {
+        tft::capture_mode::invalid(self.hwnd)
+    }
+
+    fn discard_capture_invalid(layer: &mut Option<Self>) -> bool {
+        if layer.as_ref().is_some_and(Self::capture_invalid) {
+            *layer = None;
+            return true;
+        }
+        false
     }
 
     pub fn pump(&self) {
@@ -280,6 +291,7 @@ impl Drop for Renderer {
         self.surface.take();
         unsafe {
             if !self.hwnd.is_null() {
+                tft::capture_mode::unregister(self.hwnd);
                 tft::clear_painted(self.hwnd);
                 DestroyWindow(self.hwnd);
             }

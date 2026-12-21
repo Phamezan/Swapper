@@ -111,6 +111,7 @@ pub struct TftSettings {
     pub position: Option<[u16; 2]>,
     /// Where the player dragged the Cheat Code banner, in 1/10000 of the game window. `None` sits beside the panel.
     pub cheat_banner: Option<[u16; 2]>,
+    pub cheat_banner_collapsed: bool,
     /// Collapsed to the 36x36 brand socket puck (R19-A).
     pub minimized: bool,
 }
@@ -133,6 +134,7 @@ impl Default for TftSettings {
             vision_recording: cfg!(debug_assertions),
             position: None,
             cheat_banner: None,
+            cheat_banner_collapsed: false,
             minimized: false,
         }
     }
@@ -153,7 +155,7 @@ impl TftSettings {
     fn with_position(self, saved: Self, reset: bool) -> Self {
         let position = saved.position.filter(|_| !reset && self.side == saved.side);
         let cheat_banner = saved.cheat_banner;
-        Self { position, cheat_banner, minimized: saved.minimized, ..self }
+        Self { position, cheat_banner, cheat_banner_collapsed: saved.cheat_banner_collapsed, minimized: saved.minimized, ..self }
     }
 
     fn validate(self) -> Result<(), String> {
@@ -370,17 +372,24 @@ fn save_tft_position(position: Option<[u16; 2]>) {
     });
 }
 
-/// Saves where the Cheat Code banner was dropped, off the overlay's input loop.
-fn save_tft_cheat_banner(position: Option<[u16; 2]>) {
+/// Saves the Cheat Code banner position and collapsed state, off the overlay's input loop.
+fn save_tft_cheat_banner(settings: TftSettings) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static REVISION: AtomicU64 = AtomicU64::new(0);
+
     let Some(app) = APP.get() else { return };
+    let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<crate::AppState>();
         let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
+        // A later click or drop may already have scheduled a newer save.
+        if REVISION.load(Ordering::Acquire) != revision { return; }
         let mut saved = config.clone();
-        saved.overlay.tft.cheat_banner = position;
+        saved.overlay.tft.cheat_banner = settings.cheat_banner;
+        saved.overlay.tft.cheat_banner_collapsed = settings.cheat_banner_collapsed;
         match crate::vault::save(&saved) {
             Ok(_) => *config = saved,
-            Err(e) => eprintln!("TFT cheat banner position: {e}"),
+            Err(e) => eprintln!("TFT cheat banner settings: {e}"),
         }
     });
 }
@@ -887,23 +896,28 @@ mod tests {
         let old: TftSettings =
             serde_json::from_str(r#"{"enabled":true,"side":"right","opacity":85}"#).unwrap();
         assert_eq!((old.side, old.opacity, old.position), (TftSide::Right, 85, None));
-        let saved = TftSettings { position: Some([2_500, 400]), cheat_banner: Some([7_000, 600]), minimized: true, ..old };
+        assert!(!old.cheat_banner_collapsed);
+        let saved = TftSettings { position: Some([2_500, 400]), cheat_banner: Some([7_000, 600]), cheat_banner_collapsed: true, minimized: true, ..old };
         let text = serde_json::to_string(&saved).unwrap();
         assert_eq!(serde_json::from_str::<TftSettings>(&text).unwrap(), saved);
         // The settings page never sends a position, banner position or minimized state, or sends an old one.
         let page = TftSettings { opacity: 60, ..old };
         assert_eq!(page.with_position(saved, false).position, saved.position);
         assert_eq!(page.with_position(saved, false).cheat_banner, saved.cheat_banner);
+        assert!(page.with_position(saved, false).cheat_banner_collapsed);
         assert!(page.with_position(saved, false).minimized);
         assert_eq!(saved.with_position(old, false).position, None);
         assert_eq!(saved.with_position(old, false).cheat_banner, None);
+        assert!(!saved.with_position(old, false).cheat_banner_collapsed);
         assert!(!saved.with_position(old, false).minimized);
         assert_eq!(page.with_position(saved, true).position, None);
         assert_eq!(page.with_position(saved, true).cheat_banner, saved.cheat_banner);
+        assert!(page.with_position(saved, true).cheat_banner_collapsed);
         assert!(page.with_position(saved, true).minimized);
         let left = TftSettings { side: TftSide::Left, ..page };
         assert_eq!(left.with_position(saved, false).position, None);
         assert!(left.with_position(saved, false).minimized);
+        assert!(left.with_position(saved, false).cheat_banner_collapsed);
     }
 
     #[test]

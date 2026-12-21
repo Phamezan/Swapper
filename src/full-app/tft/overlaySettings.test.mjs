@@ -10,6 +10,11 @@ test("a settings file with no TFT section uses the defaults", () => {
   assert.equal(readTft({}).enabled, false);
 });
 
+test("Cheat Code banner collapse survives the settings model", () => {
+  assert.equal(readTft({}).cheatBannerCollapsed, false);
+  assert.equal(readTft({ cheatBannerCollapsed: true }).cheatBannerCollapsed, true);
+});
+
 test("bad scale, side, and hotkey fall back without dropping the rest", () => {
   const read = readTft({ scale: 90, side: "top", foldKey: 1, opacity: 85, shopMarks: false });
   assert.equal(read.scale, 100);
