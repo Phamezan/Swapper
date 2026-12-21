@@ -1550,7 +1550,7 @@ impl Live {
 
     pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout, capture: &mut super::capture_mode::CaptureMode) -> bool {
         let now = Instant::now();
-        self.tracker.expire(now);
+        if !capture.reads_paused() { self.tracker.expire(now); }
         let (Some(game), Some(mut view)) = (game, self.tracker.view(now)) else {
             let save = banner::stop(&mut self.input);
             self.drawn = None;
@@ -1562,7 +1562,7 @@ impl Live {
         let mut collapsed = panel.settings.cheat_banner_collapsed;
         let reduced = reduced_motion();
         let complete = matches!(view.mode, Mode::Complete { .. });
-        let (alpha, shift, frame_ms) = if complete && !collapsed {
+        let (alpha, shift, frame_ms) = if complete && !collapsed && !capture.reads_paused() {
             if let Some(at) = view.complete_at {
                 let elapsed = now.duration_since(at).as_secs_f32() * 1000.;
                 let total = COMPLETE_MS as f32;
@@ -1638,6 +1638,12 @@ impl Live {
             }
         }
         let camera_seconds = capture.seconds_left(now);
+        // Keep a completion badge readable for the screenshot if the camera was clicked mid-animation.
+        let paint_at = if capture.reads_paused() {
+            view.complete_at.map_or(now, |at| at + Duration::from_millis(650))
+        } else {
+            now
+        };
         if let Some((old_view, old_alpha, old_bounds, old_frame, old_seconds)) = &self.drawn {
             if old_view == &view && *old_alpha == alpha && *old_bounds == bounds
                 && *old_seconds == camera_seconds && (!complete || *old_frame == frame_ms)
@@ -1649,7 +1655,7 @@ impl Live {
         let result = (|| {
             let layer = self.layer.as_mut().ok_or("TFT cheat window unavailable")?;
             let surface = super::layer_surface(layer, bounds)?;
-            super::paint::cheat_layer_with_camera(super::paint::Target::Gdi(surface), panel, &view, scale, now, reduced, camera_seconds)?;
+            super::paint::cheat_layer_with_camera(super::paint::Target::Gdi(surface), panel, &view, scale, paint_at, reduced, camera_seconds)?;
             super::show_layer_alpha(layer, bounds, alpha)
         })();
         match result {

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_NONE};
+use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
 
 #[derive(Default)]
 struct Windows {
@@ -30,6 +30,21 @@ pub(in crate::overlay::render) fn register(hwnd: HWND, excluded: u32) {
 
 pub(in crate::overlay::render) fn unregister(hwnd: HWND) {
     WINDOWS.with(|windows| windows.borrow_mut().handles.retain(|(handle, _)| *handle != hwnd));
+}
+
+/// A dev panel can be captured on the desktop, but a real match still needs clean vision.
+pub(super) fn set_preview_panel(hwnd: HWND, in_match: bool) -> bool {
+    WINDOWS.with(|windows| {
+        let mut windows = windows.borrow_mut();
+        let visible = windows.visible;
+        let Some((_, excluded)) = windows.handles.iter_mut().find(|(handle, _)| *handle == hwnd)
+            else { return false };
+        let affinity = if in_match { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+        if *excluded == affinity { return true; }
+        if !visible && unsafe { SetWindowDisplayAffinity(hwnd, affinity) } == 0 { return false; }
+        *excluded = affinity;
+        true
+    })
 }
 
 fn set_visible(visible: bool) -> bool {

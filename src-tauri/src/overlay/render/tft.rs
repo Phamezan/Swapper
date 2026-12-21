@@ -1895,7 +1895,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
             shop_clear = shop::clear_of_panel(game, &l);
         }
-        if !capture.reads_paused() {
+        let clean_preview = !PREVIEW || capture_mode::set_preview_panel(r.hwnd, window.verified.is_some());
+        if !capture.reads_paused() && clean_preview {
             let target = active.zip(window.verified);
             let record_vision = vision_allowed(settings.vision_recording, cfg!(debug_assertions));
             if let Some((_, (_, pid))) = target.filter(|_| record_vision) {
