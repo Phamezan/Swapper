@@ -1777,7 +1777,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             shop = shop::Live::default();
-            if cheat.reset() {
+            if cheat.pause() {
                 crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
             }
             if let Some(r) = renderer.as_mut() {

@@ -175,6 +175,7 @@ pub(super) fn augment_icon(tier: u8) -> &'static str {
 }
 
 pub(super) const COMPLETE_MS: u128 = 2000;
+const ABSENT_HOLD: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Slot {
@@ -217,6 +218,10 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
     let filled: Vec<usize> = (0..5)
         .filter(|&i| !previous.slots[i].occupied && next.slots[i].occupied)
         .collect();
+    let different: Vec<usize> = (0..5)
+        .filter(|&i| previous.slots[i].occupied && next.slots[i].occupied
+            && previous.slots[i].signature != next.slots[i].signature)
+        .collect();
     let dgold = next.gold as i64 - previous.gold as i64;
     let dxp = next.total_xp() as i64 - previous.total_xp() as i64;
     // `purchases` comes from the client log, the only proof of a buy.
@@ -224,6 +229,11 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         let buys = |n: usize| std::iter::repeat_n(Action::Buy, n);
         let all = usize::from(purchases);
         if changed.len() == emptied.len() && (grace || (dgold <= 0 && dxp == 0)) {
+            return Infer::Actions(buys(all).collect());
+        }
+        // The buy already showed: slots that only went empty or full carry no
+        // information without a different card.
+        if dgold == 0 && dxp == 0 && different.is_empty() {
             return Infer::Actions(buys(all).collect());
         }
         // Shop untouched: the buy already showed in the previous state.
@@ -243,8 +253,23 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         // Any other mix has an unknown order.
         return Infer::Uncertain;
     }
-    if changed.is_empty() && dgold == 0 && dxp == 0 {
+    if dgold == 0 && dxp == 0 {
         return Infer::Quiet;
+    }
+    // Round income pays 5 gold and passive XP gives 2: no purchase is needed.
+    if dgold >= 0 && dxp == 2 {
+        return Infer::Quiet;
+    }
+    if grace && dgold >= 0 && dxp >= 0 {
+        return Infer::Quiet;
+    }
+    // Gold up with no new card: a sell if the bench moved. Slots that only went
+    // empty or full carry no information here.
+    if dxp == 0 && dgold > 0 && different.is_empty() {
+        if next.bench != previous.bench {
+            return Infer::Actions(vec![Action::Sell]);
+        }
+        return Infer::Uncertain;
     }
     // Slots that only emptied prove nothing either way: the log reports buys.
     if !emptied.is_empty() && changed.len() == emptied.len() && dxp == 0
@@ -268,18 +293,6 @@ pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchas
         && dgold == -dxp && dxp <= 80
     {
         return Infer::Actions(vec![Action::Lvl; (dxp / 4) as usize]);
-    }
-    if changed.is_empty() && filled.is_empty() && dxp == 0 && dgold > 0 {
-        if grace {
-            return Infer::Quiet;
-        }
-        if next.bench != previous.bench {
-            return Infer::Actions(vec![Action::Sell]);
-        }
-        return Infer::Uncertain;
-    }
-    if grace && dgold >= 0 && dxp >= 0 {
-        return Infer::Quiet;
     }
     Infer::Uncertain
 }
@@ -339,6 +352,7 @@ pub(super) struct View {
     pub tier: u8,
     pub mode: Mode,
     pub reset: Option<Reset>,
+    pub lost: bool,
     pub complete_at: Option<Instant>,
     pub reward: Vec<RewardToken>,
 }
@@ -424,7 +438,8 @@ pub(super) struct Tracker {
     complete_at: Option<Instant>,
     complete_code: Option<usize>,
     round_done: bool,
-    halted: bool,
+    lost: bool,
+    absent_since: Option<Instant>,
     level: Option<usize>,
     /// Test pick from the app: deal one code per stage like the game does.
     sim: bool,
@@ -455,7 +470,7 @@ impl Tracker {
         self.complete_at = None;
         self.complete_code = None;
         self.round_done = false;
-        self.halted = false;
+        self.lost = false;
         if !self.has { return; }
         let Some(stage) = self.stage else { return };
         let Some(table) = table_for_stage(stage) else { return };
@@ -494,8 +509,42 @@ impl Tracker {
         self.cands.clear();
         self.recent.clear();
         self.reset = None;
+        self.lost = false;
         self.complete_code = Some(code);
         self.complete_at = Some(now);
+    }
+
+    fn restart_candidates(&mut self) {
+        let Some(table) = self.table() else {
+            self.cands.clear();
+            return;
+        };
+        let mut kept: Vec<Candidate> = Vec::new();
+        for c in &self.cands {
+            if kept.iter().any(|k| k.code == c.code) { continue; }
+            let code = &table.codes[c.code];
+            let pos = skip_xp(code, 0, self.level);
+            if pos < code.steps.len() {
+                kept.push(Candidate { code: c.code, pos });
+            }
+        }
+        self.cands = kept;
+    }
+
+    fn drop_presence(&mut self) {
+        self.has = false;
+        self.cands.clear();
+        self.recent.clear();
+        self.reset = None;
+        self.complete_at = None;
+        self.complete_code = None;
+        self.round_done = false;
+        self.lost = false;
+        self.absent_since = None;
+    }
+
+    pub(super) fn pause(&mut self) {
+        self.absent_since = None;
     }
 
     fn apply(&mut self, action: Action, now: Instant) {
@@ -550,21 +599,26 @@ impl Tracker {
     pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
         if let Some(stage) = signal.stage {
             if self.stage != Some(stage) {
+                // Stages only go back in a new match: its augments are unknown.
+                if self.stage.is_some_and(|old| stage < old) { self.drop_presence(); }
                 self.stage = Some(stage);
                 self.start_stage();
             }
         }
         match signal.presence {
             Presence::Absent => {
-                self.has = false;
-                self.cands.clear();
-                self.reset = None;
-                self.complete_at = None;
-                self.complete_code = None;
-                self.round_done = false;
-                self.halted = false;
+                if !self.has {
+                    self.drop_presence();
+                } else if self.absent_since.is_none() {
+                    self.absent_since = Some(now);
+                } else if self.absent_since.is_some_and(|since| {
+                    now.saturating_duration_since(since) >= ABSENT_HOLD
+                }) {
+                    self.drop_presence();
+                }
             }
             Presence::Present(tier) => {
+                self.absent_since = None;
                 if !self.has || self.tier != tier {
                     self.has = true;
                     self.tier = tier;
@@ -581,14 +635,26 @@ impl Tracker {
                 }
             }
         }
-        if signal.uncertain && self.has {
-            self.halted = true;
-            self.complete_at = None;
-            self.complete_code = None;
+        if signal.uncertain && self.has && self.complete_at.is_none() && !self.round_done {
+            self.lost = true;
+            self.recent.clear();
+            self.reset = None;
+            self.restart_candidates();
+            return;
         }
-        if self.halted || !self.has || self.round_done || self.complete_at.is_some() { return; }
+        if !self.has || self.round_done || self.complete_at.is_some() { return; }
         if signal.stage.is_none() && self.stage.is_none() { return; }
         for action in signal.actions {
+            if self.lost {
+                let Some(table) = self.table() else { break; };
+                let matches = self.cands.iter().any(|c| {
+                    let code = &table.codes[c.code];
+                    let pos = skip_xp(code, c.pos, self.level);
+                    code.steps.get(pos) == Some(&action)
+                });
+                if !matches { continue; }
+                self.lost = false;
+            }
             self.apply(action, now);
             if self.complete_at.is_some() { break; }
         }
@@ -603,7 +669,7 @@ impl Tracker {
     }
 
     pub(super) fn view(&self, _now: Instant) -> Option<View> {
-        if !self.has || self.halted || self.round_done { return None; }
+        if !self.has || self.round_done { return None; }
         let stage = self.stage?;
         let table = table_for_stage(stage)?;
         let reward = table.rewards[self.tier.min(2) as usize].clone();
@@ -613,6 +679,7 @@ impl Tracker {
                 tier: self.tier,
                 mode: Mode::Complete { code: self.complete_code.unwrap_or(0) },
                 reset: None,
+                lost: false,
                 complete_at: Some(at),
                 reward,
             });
@@ -631,6 +698,7 @@ impl Tracker {
             tier: self.tier,
             mode,
             reset: self.reset.clone(),
+            lost: self.lost,
             complete_at: None,
             reward,
         })
@@ -677,7 +745,7 @@ mod tests {
         assert!(matches!(live.tracker.view(now).unwrap().mode, Mode::Progress { pos: 0, .. }));
         live.observe(Signal { stage: Some(5), uncertain: true, ..Signal::default() }, now);
         assert_eq!(live.tracker.stage, Some(2));
-        assert!(!live.tracker.halted);
+        assert!(!live.tracker.lost);
         let first = table_for_stage(2).unwrap().codes[0].steps[0];
         queue_sim(Sim::Act(first));
         live.drain_sim(now);
@@ -809,18 +877,128 @@ mod tests {
     }
 
     #[test]
-    fn absent_or_uncertain_never_shows_progress() {
+    fn uncertain_keeps_banner_lost_until_a_right_first_step() {
         let now = Instant::now();
         let mut t = Tracker::default();
         t.observe(signal(2, 1), now);
         t.observe(act(signal(2, 1), &[Action::Buy]), now);
         assert!(t.view(now).is_some());
+        let first = table_for_stage(2).unwrap().codes[0].steps[0];
         let mut s = signal(2, 1);
         s.uncertain = true;
+        s.actions = vec![first];
         t.observe(s, now);
+        let view = t.view(now).expect("uncertain keeps the banner");
+        assert!(view.lost);
+        assert!(matches!(view.mode, Mode::Progress { code: 0, pos: 0 }));
+        let wrong = [Action::Lvl, Action::Buy, Action::Roll, Action::Sell]
+            .into_iter().find(|a| *a != first).unwrap();
+        t.observe(act(signal(2, 1), &[wrong]), now);
+        let view = t.view(now).unwrap();
+        assert!(view.lost);
+        assert!(view.reset.is_none());
+        t.observe(act(signal(2, 1), &[first]), now);
+        let view = t.view(now).unwrap();
+        assert!(!view.lost);
+        assert!(matches!(view.mode, Mode::Progress { pos: 1, .. }));
+        let absent = Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() };
+        t.observe(absent.clone(), now);
+        assert!(t.view(now).is_some());
+        t.observe(absent, now + Duration::from_secs(10));
+        assert!(t.view(now + Duration::from_secs(10)).is_none());
+    }
+
+    #[test]
+    fn absent_holds_for_ten_seconds_and_present_or_pause_restarts_it() {
+        let zero = Instant::now();
+        let at = |secs: u64| zero + Duration::from_secs(secs);
+        let absent = Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() };
+        let mut fresh = Tracker::default();
+        fresh.observe(absent.clone(), at(0));
+        assert!(fresh.view(at(0)).is_none());
+        let mut t = Tracker::default();
+        t.observe(signal(2, 1), zero);
+        t.observe(absent.clone(), at(0));
+        t.observe(Signal { presence: Presence::Unknown, ..Default::default() }, at(5));
+        assert!(t.view(at(9)).is_some());
+        t.observe(absent.clone(), at(9));
+        assert!(t.view(at(9)).is_some());
+        t.observe(absent.clone(), at(10));
+        assert!(t.view(at(10)).is_none());
+        let mut t = Tracker::default();
+        t.observe(signal(2, 1), zero);
+        t.observe(absent.clone(), at(0));
+        t.observe(signal(2, 1), at(5));
+        t.observe(absent.clone(), at(6));
+        t.observe(absent.clone(), at(15));
+        assert!(t.view(at(15)).is_some());
+        t.observe(absent.clone(), at(16));
+        assert!(t.view(at(16)).is_none());
+        let mut t = Tracker::default();
+        t.observe(signal(2, 1), zero);
+        t.observe(absent.clone(), at(0));
+        t.observe(absent.clone(), at(9));
+        t.pause();
+        t.observe(absent.clone(), at(10));
+        t.observe(absent.clone(), at(19));
+        assert!(t.view(at(19)).is_some());
+        t.observe(absent, at(20));
+        assert!(t.view(at(20)).is_none());
+    }
+
+    #[test]
+    fn uncertain_ignored_during_complete_and_after_finished_code() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.observe(act(signal(3, 1), &[Action::Roll]), now);
+        t.observe(act(signal(3, 1), &[Action::Buy, Action::Roll, Action::Buy, Action::Roll, Action::Roll, Action::Sell]), now);
+        assert!(matches!(t.view(now).unwrap().mode, Mode::Complete { code: 0 }));
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        t.observe(s.clone(), now);
+        let view = t.view(now).expect("complete view finishes");
+        assert!(!view.lost);
+        assert!(matches!(view.mode, Mode::Complete { code: 0 }));
+        let later = now + Duration::from_millis(COMPLETE_MS as u64);
+        t.expire(later);
+        assert!(t.view(later).is_none());
+        t.observe(s, later);
+        assert!(t.view(later).is_none());
+    }
+
+    #[test]
+    fn a_new_match_forgets_the_augment() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(signal(5, 1), now);
+        assert!(t.view(now).is_some());
+        t.pause();
+        t.observe(Signal { stage: Some(2), ..Signal::default() }, now);
         assert!(t.view(now).is_none());
-        t.observe(Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() }, now);
-        assert!(t.view(now).is_none());
+        t.observe(signal(2, 0), now);
+        assert_eq!(t.view(now).unwrap().tier, 0);
+    }
+
+    #[test]
+    fn lost_clears_on_a_new_stage_or_tier() {
+        let now = Instant::now();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        t.observe(s.clone(), now);
+        assert!(t.view(now).unwrap().lost);
+        t.observe(signal(4, 1), now);
+        let view = t.view(now).unwrap();
+        assert_eq!(view.stage, 4);
+        assert!(!view.lost);
+        t.observe(s, now);
+        assert!(t.view(now).unwrap().lost);
+        t.observe(signal(4, 2), now);
+        let view = t.view(now).unwrap();
+        assert_eq!(view.tier, 2);
+        assert!(!view.lost);
     }
 
     #[test]
@@ -853,6 +1031,64 @@ mod tests {
         let view = tracker.view(now).unwrap();
         assert!(matches!(view.mode, Mode::Complete { .. }));
         paint_view(&view, now + Duration::from_millis(500));
+    }
+
+    #[test]
+    fn banner_paints_lost_note_in_candidates_and_progress() {
+        let now = Instant::now();
+        let mut layer = Renderer::new().unwrap();
+        let mut paint_view = |view: &View, at: Instant| {
+            let height = banner_height(view);
+            let b = Bounds { x: -20000, y: -20000, width: 426, height };
+            let s = super::super::layer_surface(&mut layer, b).unwrap();
+            super::super::paint::cheat_layer(super::super::paint::Target::Gdi(s), &super::super::plan::Panel::default(), view, 1., at, false).unwrap();
+            let mut color = 0u32;
+            unsafe {
+                windows_sys::Win32::Graphics::GdiPlus::GdipBitmapGetPixel(s.image, 20, 20, &mut color);
+            }
+            assert_ne!(color >> 24, 0);
+        };
+        let mut candidates = Tracker::default();
+        candidates.observe(signal(3, 1), now);
+        let normal = candidates.view(now).unwrap();
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        candidates.observe(s, now);
+        let view = candidates.view(now).unwrap();
+        assert!(view.lost);
+        assert!(matches!(&view.mode, Mode::Candidates { possible: 3, .. }));
+        assert_eq!(banner_height(&view), banner_height(&normal) + 18);
+        paint_view(&view, now);
+        let mut progress = Tracker::default();
+        progress.observe(signal(3, 1), now);
+        progress.observe(act(signal(3, 1), &[Action::Roll]), now);
+        let narrowed = progress.view(now).unwrap();
+        assert!(matches!(&narrowed.mode, Mode::Progress { .. }));
+        let mut s = signal(3, 1);
+        s.uncertain = true;
+        progress.observe(s, now);
+        let view = progress.view(now).unwrap();
+        assert!(view.lost);
+        assert!(matches!(&view.mode, Mode::Progress { code: 0, pos: 0 }));
+        assert_eq!(banner_height(&view), banner_height(&narrowed) + 18);
+        paint_view(&view, now);
+    }
+
+    #[test]
+    fn pause_keeps_tracker_and_test_pick_while_end_game_clears_them() {
+        let now = Instant::now();
+        let mut live = Live::default();
+        live.sim = Some(1);
+        live.tracker.observe(signal(2, 1), now);
+        assert!(live.tracker.view(now).is_some());
+        assert!(live.sim.is_some());
+        live.pause();
+        assert!(live.tracker.view(now).is_some());
+        assert!(live.sim.is_some());
+        assert!(live.drawn.is_none());
+        live.end_game();
+        assert!(live.tracker.view(now).is_none());
+        assert!(live.sim.is_none());
     }
 
     #[test]
@@ -911,6 +1147,38 @@ mod tests {
         let ambiguous = ShopState { gold: 16, bench: 2, ..base.clone() };
         assert_eq!(infer(&base, &ambiguous, false, 0), Infer::Uncertain);
     }
+
+    #[test]
+    fn rolling_into_a_bought_out_shop_is_a_roll() {
+        let base = ShopState {
+            level: 4,
+            xp: 2,
+            goal: 10,
+            gold: 20,
+            slots: std::array::from_fn(|i| Slot { occupied: true, signature: 10 + i as u64 }),
+            bench: 1,
+        };
+        let all_empty = ShopState {
+            gold: 18,
+            slots: std::array::from_fn(|_| Slot { occupied: false, signature: 0 }),
+            ..base.clone()
+        };
+        let partial = ShopState {
+            gold: 18,
+            slots: std::array::from_fn(|i| Slot {
+                occupied: i % 2 == 0,
+                signature: if i % 2 == 0 { 10 + i as u64 } else { 0 },
+            }),
+            ..base.clone()
+        };
+        let rolled = ShopState {
+            gold: 16,
+            slots: std::array::from_fn(|i| Slot { occupied: true, signature: 50 + i as u64 }),
+            ..base.clone()
+        };
+        assert_eq!(infer(&all_empty, &rolled, false, 0), Infer::Actions(vec![Action::Roll]));
+        assert_eq!(infer(&partial, &rolled, false, 0), Infer::Actions(vec![Action::Roll]));
+    }
 }
 
 #[cfg(test)]
@@ -919,7 +1187,7 @@ pub(super) fn stage_table_label(stage: u8) -> String {
 }
 
 pub(super) fn banner_height(view: &View) -> i32 {
-    let note = if view.reset.is_some() { 18 } else { 0 };
+    let note = if view.reset.is_some() || view.lost { 18 } else { 0 };
     match &view.mode {
         Mode::Complete { .. } => 89,
         Mode::Progress { .. } => 103 + note,
@@ -973,14 +1241,18 @@ impl Live {
     pub(super) fn dragging(&self) -> bool {
         self.input.dragging()
     }
-    pub(super) fn reset(&mut self) -> bool {
-        self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
+    pub(super) fn pause(&mut self) -> bool {
+        self.tracker.pause();
         self.drawn = None;
         let save = banner::stop(&mut self.input);
         if let Some(layer) = &mut self.layer {
             layer.hide();
         }
         save
+    }
+    pub(super) fn reset(&mut self) -> bool {
+        self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
+        self.pause()
     }
     pub(super) fn end_game(&mut self) -> bool {
         self.sim = None;

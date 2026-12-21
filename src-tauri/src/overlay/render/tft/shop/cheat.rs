@@ -205,8 +205,17 @@ impl Timeline {
         }
     }
 
-    fn see(&mut self, at: Instant, next: ShopState, grace: bool) {
+    fn see(&mut self, at: Instant, mut next: ShopState, grace: bool) {
         if let Some(latest) = self.latest() {
+            // A buy always costs gold, so with gold not down an occupied slot
+            // that reads empty is only covered: keep its last known card.
+            if next.gold >= latest.gold {
+                for i in 0..5 {
+                    if latest.slots[i].occupied && !next.slots[i].occupied {
+                        next.slots[i] = latest.slots[i];
+                    }
+                }
+            }
             // Only the bench moves all the time: keep it current without queueing.
             if (ShopState { bench: latest.bench, ..next.clone() }) == *latest {
                 latest.bench = next.bench;
@@ -757,6 +766,68 @@ mod tests {
         line.gap(at(3000));
         line.see(at(4000), shop(16, 4, cards), false);
         assert_eq!(line.release(at(4500)), (vec![], false));
+    }
+
+    #[test]
+    fn shop_cover_and_uncover_with_same_gold_and_xp_is_quiet() {
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let full = [1, 2, 3, 4, 5];
+        let empty = [0; 5];
+        let mut line = Timeline::default();
+        line.see(at(0), shop(5, 1, full), false);
+        line.see(at(1000), shop(5, 2, empty), false);
+        line.see(at(2000), shop(5, 3, full), false);
+        line.see(at(3000), shop(5, 4, empty), false);
+        line.see(at(4000), shop(5, 5, full), false);
+        assert_eq!(line.release(at(5000)), (vec![], false));
+        let full_state = shop(5, 1, full);
+        let empty_state = shop(5, 2, empty);
+        assert_eq!(cheat::infer(&full_state, &empty_state, false, 0), cheat::Infer::Quiet);
+        assert_eq!(cheat::infer(&empty_state, &full_state, false, 0), cheat::Infer::Quiet);
+    }
+
+    #[test]
+    fn selling_while_the_shop_is_covered_is_a_sell() {
+        use cheat::Action::Sell;
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let cards = [1, 2, 3, 4, 5];
+        let mut line = Timeline::default();
+        line.see(at(0), shop(5, 1, cards), false);
+        assert_eq!(line.release(at(400)), (vec![], false));
+        line.see(at(1000), shop(7, 2, [0; 5]), false);
+        assert_eq!(line.release(at(1310)), (vec![Sell], false));
+        line.see(at(1500), shop(7, 3, cards), false);
+        assert_eq!(line.release(at(1900)), (vec![], false));
+    }
+
+    #[test]
+    fn round_income_with_two_xp_and_new_cards_is_quiet() {
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let previous = shop(10, 1, [1, 2, 3, 4, 5]);
+        let next = ShopState { xp: 4, ..shop(16, 1, [6, 7, 8, 9, 10]) };
+        assert_eq!(cheat::infer(&previous, &next, false, 0), cheat::Infer::Quiet);
+        let mut line = Timeline::default();
+        line.see(at(0), previous, false);
+        line.see(at(1000), next, false);
+        assert_eq!(line.release(at(1400)), (vec![], false));
+    }
+
+    #[test]
+    fn a_buy_while_the_shop_is_covered_counts_once() {
+        use cheat::Action::Buy;
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let mut line = Timeline::default();
+        line.see(at(0), shop(16, 1, [1, 2, 3, 4, 5]), false);
+        assert_eq!(line.release(at(400)), (vec![], false));
+        line.buy(at(950));
+        line.see(at(1000), shop(12, 1, [0; 5]), false);
+        assert_eq!(line.release(at(1310)), (vec![Buy], false));
+        line.see(at(1500), shop(12, 1, [1, 2, 3, 4, 0]), false);
+        assert_eq!(line.release(at(1900)), (vec![], false));
     }
 
     #[test]
