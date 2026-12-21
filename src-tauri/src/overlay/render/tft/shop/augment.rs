@@ -116,6 +116,7 @@ impl Live {
     }
 
     pub(super) fn poll(&mut self, game: Bounds, panel: &Panel, hidden: bool) -> Result<(), String> {
+        if Renderer::discard_capture_invalid(&mut self.layer) { self.drawn = None; }
         let now = Instant::now();
         if hidden || self.at.is_none_or(|t| now.duration_since(t) > Duration::from_millis(650))
             || self.offer.ids.iter().all(Option::is_none)

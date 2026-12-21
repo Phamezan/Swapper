@@ -1550,6 +1550,10 @@ impl Live {
 
     pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout, capture: &mut super::capture_mode::CaptureMode) -> bool {
         let now = Instant::now();
+        if Renderer::discard_capture_invalid(&mut self.layer) {
+            self.drawn = None;
+            banner::stop(&mut self.input);
+        }
         if !capture.reads_paused() { self.tracker.expire(now); }
         let (Some(game), Some(mut view)) = (game, self.tracker.view(now)) else {
             let save = banner::stop(&mut self.input);
@@ -1619,7 +1623,6 @@ impl Live {
         if click == Some(banner::Target::Camera) {
             self.tracker.pause();
             capture.request();
-            capture.poll(now, false);
         }
         if click == Some(banner::Target::Chevron) {
             collapsed = !collapsed;

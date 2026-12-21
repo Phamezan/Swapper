@@ -92,6 +92,7 @@ impl Live {
     }
 
     pub(super) fn poll(&mut self, game: Bounds, panel: &Panel, hidden: bool) -> Result<(), String> {
+        if Renderer::discard_capture_invalid(&mut self.layer) { self.drawn = None; }
         let mut grades = if hidden || self.at.is_none_or(|t| t.elapsed() > Duration::from_millis(650)) {
             Vec::new()
         } else { grades(panel, game, &self.offer) };

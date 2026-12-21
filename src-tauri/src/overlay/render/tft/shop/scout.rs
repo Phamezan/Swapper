@@ -231,6 +231,7 @@ impl Live {
     }
 
     pub(super) fn poll(&mut self, game: Bounds, hidden: bool) -> Result<(), String> {
+        if Renderer::discard_capture_invalid(&mut self.layer) { self.drawn = None; }
         let fresh = !hidden && self.at.is_some_and(|at| at.elapsed() <= FRESH);
         let Some((bounds, list)) = fresh.then(|| plates(game, &self.marks)).flatten() else {
             if self.drawn.take().is_some() {

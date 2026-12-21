@@ -4,32 +4,44 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, ShowWindow, SW_HIDE};
 
 #[derive(Default)]
 struct Windows {
     scoped: bool,
     visible: bool,
     handles: Vec<(HWND, u32)>,
+    invalid: Vec<HWND>,
 }
 
 thread_local! {
     static WINDOWS: RefCell<Windows> = RefCell::new(Windows::default());
 }
 
-pub(in crate::overlay::render) fn register(hwnd: HWND, excluded: u32) {
+pub(in crate::overlay::render) fn register(hwnd: HWND, excluded: u32) -> Result<(), String> {
     WINDOWS.with(|windows| {
         let mut windows = windows.borrow_mut();
+        let affinity = if windows.visible { WDA_NONE } else { excluded };
+        if unsafe { SetWindowDisplayAffinity(hwnd, affinity) } == 0 {
+            return Err("Could not set overlay window capture affinity".into());
+        }
         if windows.scoped {
             windows.handles.push((hwnd, excluded));
         }
-        let affinity = if windows.visible { WDA_NONE } else { excluded };
-        unsafe { SetWindowDisplayAffinity(hwnd, affinity); }
-    });
+        Ok(())
+    })
 }
 
 pub(in crate::overlay::render) fn unregister(hwnd: HWND) {
-    WINDOWS.with(|windows| windows.borrow_mut().handles.retain(|(handle, _)| *handle != hwnd));
+    WINDOWS.with(|windows| {
+        let mut windows = windows.borrow_mut();
+        windows.handles.retain(|(handle, _)| *handle != hwnd);
+        windows.invalid.retain(|handle| *handle != hwnd);
+    });
+}
+
+pub(in crate::overlay::render) fn invalid(hwnd: HWND) -> bool {
+    WINDOWS.with(|windows| windows.borrow().invalid.contains(&hwnd))
 }
 
 /// A dev panel can be captured on the desktop, but a real match still needs clean vision.
@@ -51,12 +63,23 @@ fn set_visible(visible: bool) -> bool {
     WINDOWS.with(|windows| {
         let mut windows = windows.borrow_mut();
         windows.visible = visible;
-        let mut ok = true;
+        let mut failed = Vec::new();
         for &(hwnd, excluded) in &windows.handles {
             let affinity = if visible { WDA_NONE } else { excluded };
-            ok &= unsafe { SetWindowDisplayAffinity(hwnd, affinity) != 0 };
+            if unsafe { SetWindowDisplayAffinity(hwnd, affinity) } == 0 {
+                failed.push(hwnd);
+            }
         }
-        ok
+        if visible {
+            return failed.is_empty();
+        }
+        // An unprotected window must stay hidden even after vision resumes.
+        for hwnd in failed {
+            unsafe { ShowWindow(hwnd, SW_HIDE); }
+            windows.handles.retain(|(handle, _)| *handle != hwnd);
+            windows.invalid.push(hwnd);
+        }
+        true
     })
 }
 

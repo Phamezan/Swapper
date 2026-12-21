@@ -1260,6 +1260,10 @@ impl Live {
         }
         let (Some(requests), Some(results)) = (&self.requests, &self.results) else { return };
         let mut changed = dirty;
+        if Renderer::discard_capture_invalid(&mut self.layer) {
+            self.drawn = None;
+            changed = true;
+        }
         changed |= self.scouting != update.scouting;
         self.scouting = update.scouting;
         self.observed.choosing = update.choosing;

@@ -170,9 +170,21 @@ impl Renderer {
             }
             // Keep the overlay out of captures used by both HUD finders.
             let excluded = if interactive && tft::PREVIEW { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE };
-            tft::capture_mode::register(renderer.hwnd, excluded);
+            tft::capture_mode::register(renderer.hwnd, excluded)?;
         }
         std::result::Result::Ok(renderer)
+    }
+
+    fn capture_invalid(&self) -> bool {
+        tft::capture_mode::invalid(self.hwnd)
+    }
+
+    fn discard_capture_invalid(layer: &mut Option<Self>) -> bool {
+        if layer.as_ref().is_some_and(Self::capture_invalid) {
+            *layer = None;
+            return true;
+        }
+        false
     }
 
     pub fn pump(&self) {

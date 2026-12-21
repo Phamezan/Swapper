@@ -1825,6 +1825,12 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             saved_plan = Some(panel.plan_snapshot());
             dirty = true;
         }
+        if renderer.as_ref().is_some_and(Renderer::capture_invalid) {
+            if let Ok(replacement) = Renderer::create(true) {
+                renderer = Some(replacement);
+                last = None;
+            }
+        }
         let current = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
         if current != revision {
             if let Ok(pin) = crate::tft::tft_pinned_comp_get() {
@@ -1889,13 +1895,13 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             dirty |= gpu.animating();
         }
         dirty |= panel.stats.sync(!panel.minimized && !panel.folded && panel.tab == Tab::Explorer);
-        if dirty || last != Some(game) {
+        if !r.capture_invalid() && (dirty || last != Some(game)) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
             shop_clear = shop::clear_of_panel(game, &l);
         }
-        let clean_preview = !PREVIEW || capture_mode::set_preview_panel(r.hwnd, window.verified.is_some());
+        let clean_preview = !PREVIEW || r.capture_invalid() || capture_mode::set_preview_panel(r.hwnd, window.verified.is_some());
         if !capture.reads_paused() && clean_preview {
             let target = active.zip(window.verified);
             let record_vision = vision_allowed(settings.vision_recording, cfg!(debug_assertions));
