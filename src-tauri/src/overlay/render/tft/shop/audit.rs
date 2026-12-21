@@ -22,7 +22,8 @@ struct Frame {
 fn live_yone_title_resolves_to_the_catalog() {
     let crop = image::load_from_memory(include_bytes!("fixtures/live-yone-title.png")).unwrap().to_luma8();
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
-    let text = shop_title(&engine, &crop).unwrap();
+    let names = fixture_roster_names();
+    let text = shop_title(&engine, &crop, Some(&names)).unwrap();
     let roster: Vec<(String, String)> =
         serde_json::from_slice(include_bytes!("fixtures/set19-shop-roster.json")).unwrap();
     assert_eq!(identify(roster.iter().map(|(id, name)| (id.as_str(), name.as_str())), &text), Some("DA_Yone19"));
@@ -78,6 +79,10 @@ fn shop_roster_audit() {
             for slot in 0..5 {
                 let Some(crop) = row.crop(&pixels, width, title(slot), false) else { continue };
                 frame.ink[slot] = crop.as_raw().iter().map(|&v| u8::from(v > 145)).collect();
+                let mut roster_names = Vec::new();
+                for (_, name) in &meta.context.roster {
+                    if !roster_names.contains(name) { roster_names.push(name.clone()); }
+                }
                 let [before, after] = cache.entry((meta.context.roster.is_empty(), crop.width(), crop.as_raw().clone())).or_insert_with(|| {
                     let old = field(&engine, &crop).and_then(|text| {
                         let text = normalize(&text);
@@ -85,7 +90,7 @@ fn shop_roster_audit() {
                         let (id, _) = matches.next()?;
                         matches.next().is_none().then(|| id.clone())
                     });
-                    let new = shop_title(&engine, &crop).and_then(|text| {
+                    let new = shop_title(&engine, &crop, Some(&roster_names)).and_then(|text| {
                         identify(meta.context.roster.iter().map(|(id,n)| (id.as_str(), n.as_str())), &text).map(str::to_owned)
                     });
                     [old, new]

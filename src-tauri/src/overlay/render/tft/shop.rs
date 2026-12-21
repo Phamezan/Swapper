@@ -50,15 +50,17 @@ enum Mark {
     Veil,
 }
 
-fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
-    let Some(id) = offer else { return Mark::None };
+fn mark(panel: &Panel, offers: &[&str], own_stars: Option<u8>) -> Mark {
+    if offers.is_empty() { return Mark::None; }
     if !panel.settings.shop_marks || panel.units.is_empty() {
         return Mark::None;
     }
-    if let Some(unit) = panel.units.iter().find(|u| u.api_name == id) {
-        if !panel.reached(unit) && !own_stars.is_some_and(|s| s >= star_target(unit) && s <= 3) {
-            return Mark::Pin;
-        }
+    if panel.units.iter().any(|unit| {
+        offers.contains(&unit.api_name.as_str())
+            && !panel.reached(unit)
+            && !own_stars.is_some_and(|s| s >= star_target(unit) && s <= 3)
+    }) {
+        return Mark::Pin;
     }
     if panel.settings.shop_veil {
         Mark::Veil
@@ -67,11 +69,15 @@ fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
     }
 }
 
-fn identify<'a>(names: impl Iterator<Item = (&'a str, &'a str)>, text: &str) -> Option<&'a str> {
+fn shop_title_key(text: &str) -> String {
     let text = normalize(text);
     let title = text.rsplit_once(' ').filter(|(_, cost)| matches!(*cost, "1" | "2" | "3" | "4" | "5" | "6" | "7"))
         .map_or(text.as_str(), |(name, _)| name);
-    let key = shop_name_key(title);
+    shop_name_key(title)
+}
+
+fn identify<'a>(names: impl Iterator<Item = (&'a str, &'a str)>, text: &str) -> Option<&'a str> {
+    let key = shop_title_key(text);
     if key.is_empty() { return None; }
     let mut exact = None;
     let mut exact_count = 0;
@@ -103,6 +109,18 @@ fn shop_ocr_key(text: &str) -> String {
     text.chars().map(|ch| match ch { 'i' | 'l' | '1' => 'i', 'o' | '0' => 'o', _ => ch }).collect()
 }
 
+fn offered_ids<'a>(names: &[(&'a str, &'a str)], text: &str) -> Vec<&'a str> {
+    if let Some(id) = identify(names.iter().copied(), text) {
+        return vec![id];
+    }
+    let key = shop_title_key(text);
+    if key.is_empty() { return Vec::new(); }
+    names.iter()
+        .filter(|(_, name)| shop_name_key(&normalize(name)) == key)
+        .map(|(id, _)| *id)
+        .collect()
+}
+
 #[test]
 fn set19_shop_roster_matches_ocr_without_guessing_neighbours() {
     let roster: Vec<(String, String)> =
@@ -129,6 +147,55 @@ fn set19_shop_roster_matches_ocr_without_guessing_neighbours() {
     assert_eq!(read("Akali"), None);
     assert_eq!(identify([("cho", "Cho'Gath")].into_iter(), "Cho Gath 3"), Some("cho"));
     assert_eq!(identify([("a", "Lo"), ("b", "Io")].into_iter(), "10"), None);
+}
+
+#[cfg(test)]
+fn fixture_roster() -> Vec<(String, String)> {
+    serde_json::from_slice(include_bytes!("shop/fixtures/set19-shop-roster.json")).unwrap()
+}
+
+#[cfg(test)]
+fn fixture_roster_names() -> Vec<String> {
+    let mut names: Vec<String> = fixture_roster().into_iter().map(|(_, name)| name).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[test]
+fn roster_text_matching_requires_two_copies_and_prefers_longest() {
+    let roster = fixture_roster_names();
+    assert_eq!(match_roster_name(&roster, "Viego Viego Viego"), Some("Viego".into()));
+    assert_eq!(match_roster_name(&roster, "Viego Viego Jax"), Some("Viego".into()));
+    assert_eq!(match_roster_name(&roster, "viegvieg viego"), None);
+    assert_eq!(match_roster_name(&roster, "Vi Vi Viego"), None);
+    assert_eq!(match_roster_name(&roster, "Vi Vi Vi"), Some("Vi".into()));
+    assert_eq!(match_roster_name(&roster, "Viego"), None);
+    assert_eq!(match_roster_name(&roster, ""), None);
+}
+
+#[test]
+fn shop_title_sheet_reads_every_drawn_name() {
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+    let sheet = image::load_from_memory(include_bytes!("shop/fixtures/shop-title-sheet.png")).unwrap().to_luma8();
+    assert_eq!(sheet.dimensions(), (476, 3255));
+    let roster = fixture_roster_names();
+    assert_eq!(roster.len(), 93);
+    let mut wrong = Vec::new();
+    let mut misses = Vec::new();
+    for (row, name) in roster.iter().enumerate() {
+        let y = row as u32 * 35;
+        for (x, w, h) in [(0u32, 201u32, 35u32), (201, 149, 26), (350, 126, 22)] {
+            let crop = imageops::crop_imm(&sheet, x, y, w, h).to_image();
+            match shop_title(&engine, &crop, Some(&roster)) {
+                Some(got) if &got == name => {}
+                Some(got) if roster.contains(&got) => wrong.push(format!("{name}: got {got}")),
+                other => misses.push(format!("{name} at x={x}: {other:?}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "wrong: {wrong:?}");
+    assert!(misses.len() <= 2, "{} misses: {misses:?}", misses.len());
 }
 
 // Compare the entire star strip, including the spaces beside it. Templates
@@ -191,25 +258,25 @@ fn targets_require_direct_evidence_and_respect_corrections() {
     let mut p = Panel::default();
     assert!(p.settings.xp_helper && p.settings.shop_marks && !p.settings.shop_veil);
     p.act(Action::Add("a".into()), Some(1), false);
-    assert_eq!(mark(&p, Some("b"), None), Mark::None);
+    assert_eq!(mark(&p, &["b"], None), Mark::None);
     p.settings.shop_veil = true;
-    assert_eq!(mark(&p, None, None), Mark::None);
-    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
-    assert_eq!(mark(&p, Some("b"), None), Mark::Veil);
-    assert_eq!(mark(&p, Some("a"), Some(2)), Mark::Veil);
+    assert_eq!(mark(&p, &[], None), Mark::None);
+    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
+    assert_eq!(mark(&p, &["b"], None), Mark::Veil);
+    assert_eq!(mark(&p, &["a"], Some(2)), Mark::Veil);
     p.act(Action::Cell(1), None, false);
-    assert_eq!(mark(&p, Some("a"), Some(2)), Mark::Pin);
-    assert_eq!(mark(&p, Some("a"), Some(3)), Mark::Veil);
+    assert_eq!(mark(&p, &["a"], Some(2)), Mark::Pin);
+    assert_eq!(mark(&p, &["a"], Some(3)), Mark::Veil);
     // The client's star-up counts once it meets the target (3 here).
     assert!(p.log_stars(false, &[("a".into(), 2)]));
-    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
+    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
     p.log_stars(false, &[("a".into(), 3)]);
-    assert_eq!(mark(&p, Some("a"), None), Mark::Veil);
+    assert_eq!(mark(&p, &["a"], None), Mark::Veil);
     assert!(super::Panel::reached(&p, &p.units[0]));
     p.log_stars(true, &[]);
-    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
+    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
     p.settings.shop_marks = false;
-    assert_eq!(mark(&p, Some("a"), None), Mark::None);
+    assert_eq!(mark(&p, &["a"], None), Mark::None);
 }
 
 #[test]
@@ -398,13 +465,111 @@ fn high_contrast_field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
     field(engine, &mask)
 }
 
-fn shop_title(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
+/// A name seen in at least two of the three copies that explains most of the text.
+fn match_roster_name(roster: &[String], text: &str) -> Option<String> {
+    let text = shop_ocr_key(&shop_name_key(&normalize(text)));
+    let mut seen: Vec<(String, usize, &String)> = roster.iter().filter_map(|name| {
+        let key = shop_ocr_key(&shop_name_key(&normalize(name)));
+        let count = if key.is_empty() { 0 } else { text.matches(&key).count() };
+        (count > 0).then_some((key, count, name))
+    }).collect();
+    seen.sort_by_key(|(key, _, _)| std::cmp::Reverse(key.len()));
+    let (key, _, name) = seen.iter().find(|(key, count, _)| *count >= 2 && count * key.len() * 5 >= text.len() * 3)?;
+    // "Vi" is inside "Viego": one longer name around it, or a tie, proves nothing.
+    let unclear = seen.iter().any(|(other, count, other_name)| other_name != name
+        && ((other.len() > key.len() && other.contains(key.as_str())) || (other.len() == key.len() && *count >= 2)));
+    (!unclear).then(|| (*name).clone())
+}
+
+fn read_strong_title(engine: &OcrEngine, crop: &GrayImage, roster: &[String]) -> Option<String> {
+    let (width, height) = crop.dimensions();
+    let (mut min_x, mut min_y) = (width, height);
+    let (mut max_x, mut max_y) = (0u32, 0u32);
+    let mut ink = false;
+    for (x, y, pixel) in crop.enumerate_pixels() {
+        if pixel[0] >= 155 {
+            ink = true;
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x + 1);
+            max_y = max_y.max(y + 1);
+        }
+    }
+    if !ink {
+        return None;
+    }
+    let left = min_x.saturating_sub(1);
+    let top = min_y.saturating_sub(1);
+    let right = (max_x + 1).min(width);
+    let bottom = (max_y + 1).min(height);
+    let (w, h) = (right - left, bottom - top);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let band = GrayImage::from_fn(w, h, |x, y| {
+        let v = crop.get_pixel(left + x, top + y)[0] as i32;
+        image::Luma([(((v - 110) * 255 / 110).clamp(0, 255)) as u8])
+    });
+    let scaled_w = ((w * 44 + h / 2) / h).max(1);
+    let scaled = imageops::resize(&band, scaled_w, 44, imageops::FilterType::Triangle);
+    let (pad, gap) = (20u32, 34u32);
+    let mut sheet = GrayImage::new(pad * 2 + scaled_w * 3 + gap * 2, pad * 2 + 44);
+    for i in 0..3 {
+        imageops::replace(
+            &mut sheet,
+            &scaled,
+            (pad + i * (scaled_w + gap)) as i64,
+            pad as i64,
+        );
+    }
+    for p in sheet.as_mut() {
+        *p = 255 - *p;
+    }
+    let text = read(engine, &sheet).ok()?;
+    match_roster_name(roster, &text)
+}
+
+type Cached = Option<(GrayImage, Option<String>, u8)>;
+
+/// A retry keeps the crop its slot was first read from: replacing it lets an
+/// animated background drift into a "new" card and restart the count forever.
+fn store_title(slot: &mut Cached, changed: bool, crop: &GrayImage, text: Option<String>) {
+    let (crop, reads) = match slot.take() {
+        Some((old, _, reads)) if !changed => (old, reads.saturating_add(1)),
+        _ => (crop.clone(), 1),
+    };
+    *slot = Some((crop, text, reads));
+}
+
+#[test]
+fn retries_keep_the_first_crop_and_a_new_card_starts_over() {
+    let crop = |v| GrayImage::from_pixel(1, 1, image::Luma([v]));
+    let mut slot = None;
+    for (v, changed) in [(1, true), (2, false), (3, false)] {
+        store_title(&mut slot, changed, &crop(v), Some("?".into()));
+    }
+    assert_eq!(slot, Some((crop(1), Some("?".into()), 3)));
+    store_title(&mut slot, true, &crop(4), Some("Jinx".into()));
+    assert_eq!(slot, Some((crop(4), Some("Jinx".into()), 1)));
+}
+
+fn shop_title(engine: &OcrEngine, crop: &GrayImage, roster: Option<&[String]>) -> Option<String> {
     if !crop.as_raw().iter().any(|&v| v > 145) {
         return Some(String::new());
     }
     // The title well can be bright enough for grayscale OCR to drop all ink.
-    field(engine, crop).filter(|s| !s.trim().is_empty())
-        .or_else(|| high_contrast_field(engine, crop))
+    let Some(roster) = roster else {
+        return field(engine, crop).filter(|s| !s.trim().is_empty())
+            .or_else(|| high_contrast_field(engine, crop));
+    };
+    if let Some(name) = read_strong_title(engine, crop, roster) { return Some(name); }
+    let known = |text: &Option<String>| {
+        identify(roster.iter().map(|name| (name.as_str(), name.as_str())), text.as_deref()?).map(str::to_owned)
+    };
+    let gray = field(engine, crop);
+    if let Some(name) = known(&gray) { return Some(name); }
+    let contrast = high_contrast_field(engine, crop);
+    known(&contrast).or_else(|| gray.filter(|s| !s.trim().is_empty())).or(contrast)
 }
 
 fn xp_bar_text(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
@@ -509,7 +674,8 @@ struct Scanner {
     last: Option<Row>,
     previous: Reading,
     confirmed_hud: Option<Hud>,
-    cache: [Option<(GrayImage, String)>; 9],
+    cache: [Cached; 9],
+    roster: Option<std::sync::Arc<Vec<String>>>,
     /// Where the HUD last read in full, for when the cards are covered.
     held: Option<(Row, Hud)>,
 }
@@ -532,12 +698,24 @@ impl Scanner {
         let titles: [_; 5] = std::array::from_fn(|i| marks.then(|| row.crop(pixels, width, title(i), false)).flatten());
         let changed = std::array::from_fn(|i| {
             if moved || !marks { return true; }
-            let Some((old, _)) = &self.cache[4 + i] else { return true };
+            let Some((old, _, _)) = &self.cache[4 + i] else { return true };
             let Some(now) = &titles[i] else { return true };
             // Ignore small brightness changes on animated card backgrounds.
             old.as_raw().iter().zip(now.as_raw()).filter(|(a, b)| {
                 (**a > 145) != (**b > 145) && a.abs_diff(**b) > 40
             }).take(4).count() >= 4
+        });
+        let roster = self.roster.clone();
+        let roster_slice = roster.as_deref().map(Vec::as_slice);
+        let reread: [bool; 5] = std::array::from_fn(|i| {
+            if changed[i] { return true; }
+            let Some(crop) = titles[i].as_ref() else { return false };
+            let Some((_, name, reads)) = self.cache[4 + i].as_ref() else { return false };
+            let Some(roster) = &roster else { return name.is_none() };
+            if *reads >= 3 { return false; }
+            let matched = name.as_deref().is_some_and(|name| roster.iter().any(|n| n == name));
+            let ink = crop.as_raw().iter().any(|&v| v > 145);
+            ink && !matched
         });
         if changed.iter().any(|&v| v) && self.previous.names.iter().any(Option::is_some) {
             for (i, clear) in changed.iter().enumerate() {
@@ -547,7 +725,7 @@ impl Scanner {
         }
         let mut get = |i: usize, rect, numeric| {
             let crop = row.crop(pixels, width, rect, i == 2)?;
-            if let Some((old, text)) = &self.cache[i] {
+            if let Some((old, Some(text), _)) = &self.cache[i] {
                 if old == &crop { return Some(text.clone()); }
             }
             let text = if numeric {
@@ -557,7 +735,7 @@ impl Scanner {
             } else {
                 field(engine, &crop)?
             };
-            self.cache[i] = Some((crop, text.clone()));
+            self.cache[i] = Some((crop, Some(text.clone()), 0));
             Some(text)
         };
         let room = row.x + self.inset >= row.hint_space();
@@ -577,12 +755,14 @@ impl Scanner {
         self.decision = d;
         let names = std::array::from_fn(|i| {
             if !marks { return None; }
-            if changed[i] {
-                self.cache[4 + i] = titles[i].as_ref().and_then(|crop| {
-                    shop_title(engine, crop).map(|name| (crop.clone(), name))
-                });
+            if reread[i] {
+                match &titles[i] {
+                    Some(crop) => store_title(&mut self.cache[4 + i], changed[i], crop, shop_title(engine, crop, roster_slice)),
+                    None => self.cache[4 + i] = None,
+                }
             }
-            self.cache[4 + i].as_ref().and_then(|(_, name)| (!name.is_empty()).then(|| name.clone()))
+            self.cache[4 + i].as_ref().and_then(|(_, name, _)| name.as_deref())
+                .filter(|name| !name.is_empty()).map(str::to_owned)
         });
         self.previous.names.clone_from(&names);
         if let Some(hud) = self.confirmed_hud { self.held = Some((row, hud)); }
@@ -622,15 +802,16 @@ fn live_shop_fields_recover_xp_and_viego() {
     assert_eq!(Hud { level: 5, xp: bar[0], goal: bar[1], gold: 47, buy: true }.cost(), Some(4));
 
     let title = green(include_bytes!("shop/fixtures/live-title-2292.png"));
-    let offer = shop_title(&engine, &title).unwrap();
+    let roster = fixture_roster_names();
+    let offer = shop_title(&engine, &title, Some(&roster)).unwrap();
     assert_eq!(identify([("DA_Viego19", "Viego")].into_iter(), &offer), Some("DA_Viego19"));
     let mut panel = Panel::default();
     panel.act(Action::Add("DA_Viego19".into()), Some(1), false);
     panel.units[0].stars = Some(3);
     panel.log_stars(false, &[("DA_Viego19".into(), 2)]);
-    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::Pin);
+    assert_eq!(mark(&panel, &["DA_Viego19"], None), Mark::Pin);
     panel.log_stars(false, &[("DA_Viego19".into(), 3)]);
-    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::None);
+    assert_eq!(mark(&panel, &["DA_Viego19"], None), Mark::None);
 }
 
 fn parse_bar(text: &str) -> Option<[usize; 2]> {
@@ -756,6 +937,7 @@ pub(super) struct Live {
     pick_build: Option<mpsc::Receiver<std::sync::Arc<pick::Templates>>>,
     pick_signature: (u32, usize),
     item_names: Option<choice::Names>,
+    roster: Option<std::sync::Arc<Vec<String>>>,
     item_grades: armory::Live,
     scout_marks: scout::Live,
 }
@@ -773,13 +955,22 @@ struct Job {
     match_id: Option<String>,
     match_started_at: u64,
     item_names: Option<choice::Names>,
+    roster: Option<std::sync::Arc<Vec<String>>>,
     scout: bool,
 }
 
-fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
-    let c = panel.catalog.as_ref()?;
-    identify(c.assets.champions.iter().filter(|(id, _)| c.shop_champion(id))
-        .map(|(id, a)| (id.as_str(), a.name.as_str())), name)
+fn update_roster(scanner: &mut Scanner, roster: Option<std::sync::Arc<Vec<String>>>) {
+    if scanner.roster.is_none() && roster.is_some() {
+        scanner.cache[4..].fill(None);
+    }
+    scanner.roster = roster;
+}
+
+fn shop_ids<'a>(panel: &'a Panel, name: &str) -> Vec<&'a str> {
+    let Some(c) = panel.catalog.as_ref() else { return Vec::new() };
+    let names = c.assets.champions.iter().filter(|(id, _)| c.shop_champion(id))
+        .map(|(id, a)| (id.as_str(), a.name.as_str())).collect::<Vec<_>>();
+    offered_ids(&names, name)
 }
 
 fn read_frame(
@@ -845,11 +1036,12 @@ fn watch(
     let mut last_scout: Option<Instant> = None;
     while let Ok(Job {
         marks, xp, record, mut log, scan, rescan, scouting, augment_names, pick_templates,
-        match_id, match_started_at, item_names, scout,
+        match_id, match_started_at, item_names, roster, scout,
     }) = jobs.recv() {
         let start = Instant::now();
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
+        update_roster(&mut scanner, roster);
         delays.append(&mut log.delays);
         if record.is_none() { delays.clear(); }
         // Another player's board and augments are on screen while scouting.
@@ -1076,6 +1268,17 @@ impl Live {
             }
         }
         if self.item_names.is_none() { self.item_names = armory::names(panel); }
+        if self.roster.is_none() {
+            self.roster = panel.catalog.as_ref().and_then(|c| {
+                let mut names = Vec::new();
+                for (id, asset) in &c.assets.champions {
+                    if c.shop_champion(id) && !names.contains(&asset.name) {
+                        names.push(asset.name.clone());
+                    }
+                }
+                (!names.is_empty()).then(|| std::sync::Arc::new(names))
+            });
+        }
         self.observed.delays.extend(update.delays);
         self.scan |= update.scan_scene;
         for purchase in update.purchases {
@@ -1088,7 +1291,7 @@ impl Live {
             if let (Some((_, reading)), Some(unit)) = (&mut self.reading, unit_id.as_deref()) {
                 // Which copy was bought is unknown: clear them all, the rescan restores the rest.
                 for name in &mut reading.names {
-                    if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit) {
+                    if name.as_deref().is_some_and(|name| shop_ids(panel, name).contains(&unit)) {
                         *name = None;
                         changed = true;
                     }
@@ -1147,10 +1350,11 @@ impl Live {
             let match_id = panel.match_id.clone();
             let match_started_at = panel.match_started_at;
             let item_names = self.item_names.clone();
+            let roster = self.roster.clone();
             let scout = panel.settings.opponent_marks;
             self.pending = requests.send(Job {
                 marks, xp, record, log, scan, rescan, scouting, augment_names, pick_templates,
-                match_id, match_started_at, item_names, scout,
+                match_id, match_started_at, item_names, roster, scout,
             }).is_ok();
             self.sent = Some(Instant::now());
         }
@@ -1292,6 +1496,72 @@ fn a_logged_buy_clears_the_pin_and_scouting_reaches_the_worker() {
     assert!(job.scouting && !job.rescan && job.log.buys.is_empty());
 }
 
+#[test]
+fn roster_arrival_clears_cached_titles() {
+    let mut scanner = Scanner::default();
+    scanner.cache[4] = Some((GrayImage::new(1, 1), Some("Zoe".into()), 1));
+    let roster = std::sync::Arc::new(vec!["Zoe".to_string()]);
+    update_roster(&mut scanner, Some(roster.clone()));
+    assert!(scanner.roster.is_some());
+    assert!(scanner.cache[4].is_none());
+    scanner.cache[5] = Some((GrayImage::new(1, 1), Some("Zoe".into()), 1));
+    update_roster(&mut scanner, Some(roster));
+    assert!(scanner.cache[5].is_some());
+}
+
+#[test]
+fn shared_name_akali_pins_any_version_and_clears_on_buy() {
+    let make_panel = || {
+        let mut panel = Panel::default();
+        panel.settings.shop_veil = true;
+        panel.act(Action::Add("other".into()), Some(1), false);
+        panel.catalog = Some(serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19,
+                "champions": {
+                    "DA_AkaliKDA19": {"name": "Akali"},
+                    "DA_Akali_TrueDamage19": {"name": "Akali"},
+                    "other": {"name": "Zoe"}
+                },
+                "champion_costs": {"DA_AkaliKDA19": 4, "DA_Akali_TrueDamage19": 4, "other": 1},
+                "traits": {"t": {"name": "Trait"}}, "items": {}, "augments": {}, "wisps": {}
+            },
+            "champion_traits": {"DA_AkaliKDA19": {"t": 1}, "DA_Akali_TrueDamage19": {"t": 1}, "other": {"t": 1}},
+            "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+        })).unwrap());
+        panel
+    };
+    let row = Row { x: 0, y: 0, span: 837 };
+    let reading = Reading { names: [Some("Akali".into()), None, None, None, None], hud: None };
+    let panel = make_panel();
+    assert_eq!(Display::new(row, &reading, &panel).unwrap().marks[0], Mark::Veil);
+    for id in ["DA_AkaliKDA19", "DA_Akali_TrueDamage19"] {
+        let mut panel = make_panel();
+        panel.act(Action::Add(id.into()), Some(1), false);
+        assert_eq!(Display::new(row, &reading, &panel).unwrap().marks[0], Mark::Pin, "{id}");
+    }
+
+    let mut panel = make_panel();
+    panel.act(Action::Add("DA_AkaliKDA19".into()), Some(1), false);
+    let (requests, _jobs) = mpsc::channel();
+    let (tx, results) = mpsc::channel();
+    let names = [Some("Akali".to_string()), Some("Zoe".to_string()), None, None, None];
+    let live_reading = Reading { names, hud: None };
+    let mut live = Live {
+        requests: Some(requests),
+        results: Some(results),
+        pending: true,
+        sent: Some(Instant::now()),
+        reading: Some((row, live_reading)),
+        ..Default::default()
+    };
+    let bought = client_log::ClientLog::fake(&[client_log::line(0, &client_log::buy("DA_AkaliKDA19"))]).poll();
+    live.poll_inner(None, &panel, false, false, None, bought);
+    let names = live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref());
+    assert_eq!(names, [None, Some("Zoe"), None, None, None]);
+    drop(tx);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Hint {
     cost: usize,
@@ -1315,8 +1585,8 @@ struct Display {
 impl Display {
     fn new(row: Row, reading: &Reading, panel: &Panel) -> Option<Self> {
         let marks = reading.names.each_ref().map(|name| {
-            let id = name.as_ref().and_then(|name| shop_id(panel, name));
-            mark(panel, id, None)
+            let ids = name.as_ref().map_or(Vec::new(), |name| shop_ids(panel, name));
+            mark(panel, &ids, None)
         });
         let hint = reading.hud.filter(|_| panel.settings.xp_helper).and_then(Hint::from_hud);
         (marks != [Mark::None; 5] || hint.is_some()).then_some(Self { row, marks, hint })
