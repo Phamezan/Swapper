@@ -254,7 +254,7 @@ export function cardWidth(entry: TftEntry, unit: boolean): number {
     const pair = line.before.length + line.after.length + 5;
     return unit ? Math.max(pair, (line.label?.length ?? 0) + button) : pair + (line.label?.length ?? 0);
   });
-  return Math.min(Math.max(Math.round(Math.max(0, ...chars) * 7) + 30 + (lines.length - 1) * 12, 250), 520);
+  return Math.min(Math.max(Math.round(Math.max(0, ...chars) * 7.6) + 30 + (lines.length - 1) * 12, 250), 520);
 }
 
 /** Flex bases that break a run of cards into the fewest, most even lines, so no card is left stretched on its own. */

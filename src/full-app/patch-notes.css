@@ -38,7 +38,7 @@
 .pn-ability-icon { flex: none; width: 28px; height: 28px; object-fit: cover; border: 1px solid var(--ui-line-2); border-radius: 5px; }
 .pn-group ul { display: grid; gap: 20px; list-style: none; padding: 0; margin: 0; }
 .pn-line { display: block; font-size: 17px; line-height: 1.65; white-space: normal; overflow-wrap: anywhere; }
-.pn-line-label { display: block; margin-bottom: 4px; color: var(--ui-text-3); font-size: 13px; line-height: 1.5; }
+.pn-line-label { display: block; margin-bottom: 4px; color: var(--ui-text-1); font-size: 15px; line-height: 1.5; }
 .pn-change { font-variant-numeric: tabular-nums; }
 .pn-before { color: var(--ui-text-3); }
 .pn-arrow { margin-inline: 11px; color: var(--ui-text-3); }
@@ -46,7 +46,7 @@
 .pn-line-note { color: var(--ui-text-3); font-size: .92em; }
 .pn-number.is-buff { color: var(--ui-win); font-weight: 650; }
 .pn-number.is-nerf { color: var(--ui-loss); font-weight: 650; }
-.pn-line-text { color: var(--ui-text-2); }
+.pn-line-text { color: var(--ui-text-1); }
 .pn-page .pn-prose, .pn-page .pn-note { margin: 0 0 16px; max-width: 68ch; color: var(--ui-text-2); font-size: 16px; line-height: 1.7; }
 .pn-extra { margin-top: 20px; color: var(--ui-text-3); font-size: 13px; }
 .pn-extra summary { cursor: pointer; padding-block: 4px; }
@@ -54,7 +54,7 @@
 .pn-bugfixes { margin-top: 32px; border-block: 1px solid var(--ui-line-1); scroll-margin-top: 24px; }
 .pn-bugfixes > summary { padding-block: 18px; color: var(--ui-text-2); cursor: pointer; font-size: 14px; }
 .pn-bugfix-list { display: grid; gap: 10px; padding: 0 0 18px; margin: 0; list-style: none; }
-.pn-bugfix-list li { display: flex; align-items: flex-start; gap: 10px; color: var(--ui-text-2); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.pn-bugfix-list li { display: flex; align-items: flex-start; gap: 10px; color: var(--ui-text-1); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
 .pn-bugfix-list li > :first-child { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 4px; }
 .pn-bugfix-wrench { color: var(--ui-text-3); }
 .pn-page .pn-end { margin: 30px 0 4px; color: var(--ui-text-2); font-size: 13px; }
