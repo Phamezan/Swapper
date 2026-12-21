@@ -445,6 +445,7 @@ pub(super) struct Tracker {
     complete_at: Option<Instant>,
     complete_code: Option<usize>,
     round_done: bool,
+    manual_code: bool,
     lost: bool,
     absent_since: Option<Instant>,
     level: Option<usize>,
@@ -471,6 +472,7 @@ impl Tracker {
     }
 
     fn start_stage(&mut self) {
+        self.manual_code = false;
         self.cands.clear();
         self.recent.clear();
         self.reset = None;
@@ -547,7 +549,7 @@ impl Tracker {
     }
 
     fn apply_code(&mut self, code: &[Action], now: Instant) {
-        if self.sim || !self.has { return; }
+        if self.sim || self.manual_code || !self.has { return; }
         let Some(table) = self.table() else { return };
         let Some(index) = table.codes.iter().position(|c| c.steps.as_slice() == code) else { return };
         if self.complete_at.is_some() {
@@ -675,6 +677,22 @@ impl Tracker {
         if self.cands.is_empty() { return; }
         let start = table.codes[self.cands[0].code].steps[0];
         self.reset = Some(Reset { expected, actual: action, start, missed });
+    }
+
+    fn correct_step(&mut self, step: Candidate) -> bool {
+        let Some(code) = self.table().and_then(|table| table.codes.get(step.code)) else { return false };
+        if !self.cands.iter().any(|candidate| candidate.code == step.code) || step.pos >= code.steps.len() {
+            return false;
+        }
+        self.cands = vec![step];
+        self.manual_code = true;
+        // Keep the accepted prefix so the next observed action uses the same reset rules.
+        self.recent = code.steps[..step.pos].iter().copied()
+            .filter(|&action| action != Action::Lvl || self.level.is_none_or(|level| level < 10))
+            .collect();
+        self.reset = None;
+        self.lost = false;
+        true
     }
 
     pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
@@ -806,6 +824,32 @@ mod tests {
             presence: Presence::Present(tier),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn correcting_a_step_selects_the_code_and_clears_lost_and_reset() {
+        let now = Instant::now();
+        let mut tracker = Tracker::default();
+        tracker.observe(Signal { stage: Some(4), presence: Presence::Present(0), ..Signal::default() }, now);
+        assert!(tracker.cands.len() > 1);
+        tracker.lost = true;
+        tracker.reset = Some(Reset { expected: Some(Action::Buy), actual: Action::Roll, start: Action::Lvl, missed: Some(0) });
+
+        assert!(!tracker.correct_step(Candidate { code: 1, pos: usize::MAX }));
+        let step = Candidate { code: 1, pos: 2 };
+        assert!(tracker.correct_step(step));
+        let view = tracker.view(now).unwrap();
+        assert_eq!(view.mode, Mode::Progress { code: 1, pos: 2 });
+        assert!(!view.lost);
+        assert!(view.reset.is_none());
+        let code = &table_for_stage(4).unwrap().codes[step.code];
+        assert_eq!(tracker.recent, code.steps[..step.pos]);
+        tracker.observe(Signal {
+            code: Some(table_for_stage(4).unwrap().codes[0].steps.clone()),
+            actions: vec![code.steps[step.pos]],
+            ..Signal::default()
+        }, now);
+        assert_eq!(tracker.view(now).unwrap().mode, Mode::Progress { code: 1, pos: 3 });
     }
 
     #[test]
@@ -1453,6 +1497,10 @@ pub(super) struct Live {
 }
 
 impl Live {
+    pub(super) fn refresh_art(&mut self) {
+        self.drawn = None;
+    }
+
     pub(super) fn dragging(&self) -> bool {
         self.input.busy()
     }
@@ -1503,7 +1551,7 @@ impl Live {
     pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout, capture: &mut super::capture_mode::CaptureMode) -> bool {
         let now = Instant::now();
         self.tracker.expire(now);
-        let (Some(game), Some(view)) = (game, self.tracker.view(now)) else {
+        let (Some(game), Some(mut view)) = (game, self.tracker.view(now)) else {
             let save = banner::stop(&mut self.input);
             self.drawn = None;
             if let Some(layer) = &mut self.layer {
@@ -1549,11 +1597,11 @@ impl Live {
             return save;
         }
         let scale = banner::banner_scale(game, panel);
-        let size = |collapsed| {
+        let size = |view: &View, collapsed| {
             let (w, h) = if collapsed {
                 (banner::COLLAPSED_WIDTH, banner::HEADER_HEIGHT)
             } else {
-                (banner::FULL_WIDTH, banner_height(&view))
+                (banner::FULL_WIDTH, banner_height(view))
             };
             ((w as f32 * scale).round() as i32, (h as f32 * scale).round() as i32)
         };
@@ -1567,7 +1615,7 @@ impl Live {
                 }
             }
         }
-        let (mut bounds, mut save, click) = banner::move_banner(&mut self.input, panel, game, layout, size(collapsed), shift_px);
+        let (mut bounds, mut save, click) = banner::move_banner(&mut self.input, panel, game, layout, size(&view, collapsed), shift_px);
         if click == Some(banner::Target::Camera) {
             self.tracker.pause();
             capture.request();
@@ -1577,16 +1625,24 @@ impl Live {
             collapsed = !collapsed;
             panel.settings.cheat_banner_collapsed = collapsed;
             panel.settings.cheat_banner = Some(super::position(game, bounds.x, bounds.y));
-            bounds = banner::banner_bounds(game, panel, layout, size(collapsed), 0);
+            bounds = banner::banner_bounds(game, panel, layout, size(&view, collapsed), 0);
             self.drawn = None;
             save = true;
+        }
+        if let Some(banner::Target::Step { stage, tier, candidate }) = click {
+            if view.stage == stage && view.tier == tier && self.tracker.correct_step(candidate) {
+                if let Some(corrected) = self.tracker.view(now) {
+                    view = corrected;
+                    bounds = banner::banner_bounds(game, panel, layout, size(&view, collapsed), 0);
+                }
+            }
         }
         let camera_seconds = capture.seconds_left(now);
         if let Some((old_view, old_alpha, old_bounds, old_frame, old_seconds)) = &self.drawn {
             if old_view == &view && *old_alpha == alpha && *old_bounds == bounds
                 && *old_seconds == camera_seconds && (!complete || *old_frame == frame_ms)
             {
-                banner::publish_hits(bounds, scale, collapsed, self.input.dragging());
+                banner::publish_hits(bounds, scale, collapsed, &view, self.input.dragging());
                 return save;
             }
         }
@@ -1598,7 +1654,7 @@ impl Live {
         })();
         match result {
             Ok(()) => {
-                banner::publish_hits(bounds, scale, collapsed, self.input.dragging());
+                banner::publish_hits(bounds, scale, collapsed, &view, self.input.dragging());
                 self.drawn = Some((view, alpha, bounds, frame_ms, camera_seconds));
             }
             Err(e) => {

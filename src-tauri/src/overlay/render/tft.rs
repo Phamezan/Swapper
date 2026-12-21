@@ -1837,6 +1837,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             }
         }
         for change in updates.try_iter() {
+            if matches!(change, data::Update::Icons(_)) { cheat.refresh_art(); }
             dirty = true;
             panel.receive(change);
         }

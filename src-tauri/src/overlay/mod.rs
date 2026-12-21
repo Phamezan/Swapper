@@ -374,10 +374,16 @@ fn save_tft_position(position: Option<[u16; 2]>) {
 
 /// Saves the Cheat Code banner position and collapsed state, off the overlay's input loop.
 fn save_tft_cheat_banner(settings: TftSettings) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static REVISION: AtomicU64 = AtomicU64::new(0);
+
     let Some(app) = APP.get() else { return };
+    let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<crate::AppState>();
         let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
+        // A later click or drop may already have scheduled a newer save.
+        if REVISION.load(Ordering::Acquire) != revision { return; }
         let mut saved = config.clone();
         saved.overlay.tft.cheat_banner = settings.cheat_banner;
         saved.overlay.tft.cheat_banner_collapsed = settings.cheat_banner_collapsed;

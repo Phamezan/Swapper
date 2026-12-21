@@ -1,8 +1,10 @@
 //! Cheat Code banner layout, hit testing and drag input.
 use super::super::{Bounds, Layout, PARTS};
+use super::{Candidate, Mode, View};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, GetCursorPos, HTCLIENT, HTTRANSPARENT, IDC_HAND, IDC_SIZEALL, LoadCursorW,
@@ -21,6 +23,7 @@ pub(super) enum Target {
     Grip,
     Chevron,
     Camera,
+    Step { stage: u8, tier: u8, candidate: Candidate },
 }
 
 type Hit = ([i32; 4], Target);
@@ -50,6 +53,7 @@ struct Shared {
     dragging: bool,
     press: Option<(i32, i32)>,
     released: bool,
+    release_point: Option<(i32, i32)>,
     lost: bool,
 }
 
@@ -62,6 +66,7 @@ impl Shared {
             dragging: false,
             press: None,
             released: false,
+            release_point: None,
             lost: false,
         }
     }
@@ -90,6 +95,7 @@ pub(super) fn clear() {
     state.dragging = false;
     state.press = None;
     state.released = false;
+    state.release_point = None;
     state.lost = false;
 }
 
@@ -134,7 +140,7 @@ pub(crate) unsafe extern "system" fn window_proc(
             }
         }
         WM_LBUTTONDOWN => {
-            if let Some(point) = cursor() {
+            if let Some(point) = message_point(hwnd, l) {
                 let mut state = shared();
                 if state.origin.is_none() && hit_at(&state.hits, point).is_some() {
                     state.press = Some(point);
@@ -148,14 +154,17 @@ pub(crate) unsafe extern "system" fn window_proc(
             0
         }
         WM_MOUSEMOVE => {
-            if let Some(point) = cursor() {
+            if let Some(point) = message_point(hwnd, l) {
                 let mut state = shared();
                 state.moved |= state.origin.is_some_and(|origin| moved(origin, point));
             }
             0
         }
         WM_LBUTTONUP => {
-            shared().released = true;
+            let release_point = message_point(hwnd, l);
+            let mut state = shared();
+            state.release_point = release_point;
+            state.released = true;
             0
         }
         WM_CAPTURECHANGED => {
@@ -180,6 +189,11 @@ pub(crate) unsafe extern "system" fn window_proc(
     }
 }
 
+fn message_point(hwnd: HWND, l: LPARAM) -> Option<(i32, i32)> {
+    let mut point = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
+    (unsafe { ClientToScreen(hwnd, &mut point) } != 0).then_some((point.x, point.y))
+}
+
 fn scaled(value: i32, scale: f32) -> i32 {
     (value as f32 * scale).round() as i32
 }
@@ -189,13 +203,50 @@ fn screen_rect(bounds: Bounds, scale: f32, [x, y, w, h]: [i32; 4]) -> [i32; 4] {
         bounds.x + scaled(x + w, scale), bounds.y + scaled(y + h, scale)]
 }
 
-fn targets(bounds: Bounds, scale: f32, collapsed: bool) -> Vec<Hit> {
+// Paint and hit testing use the same visible range and exact tile rectangles.
+pub(in crate::overlay::render::tft) fn step_tiles(
+    len: usize, pos: usize, row: Option<usize>,
+) -> impl Iterator<Item = (usize, [i32; 4])> {
+    let (x, y, width, height, max, before) = match row {
+        Some(row) => (50, 44 + row as i32 * 25, 361, 22, 7, 2),
+        None => (15, 45, 396, 44, 10, 4),
+    };
+    let shown = len.min(max);
+    let start = pos.saturating_sub(before).min(len.saturating_sub(max));
+    let cell = (width - 3 * (shown as i32 - 1)) / shown.max(1) as i32;
+    (0..shown).map(move |j| (start + j, [x + j as i32 * (cell + 3), y, cell, height]))
+}
+
+fn targets(bounds: Bounds, scale: f32, collapsed: bool, view: Option<&View>) -> Vec<Hit> {
     let width = if collapsed { COLLAPSED_WIDTH } else { FULL_WIDTH };
-    vec![
+    let mut hits = vec![
         (screen_rect(bounds, scale, GRIP), Target::Grip),
         (screen_rect(bounds, scale, camera_rect(width)), Target::Camera),
         (screen_rect(bounds, scale, chevron_rect(width)), Target::Chevron),
-    ]
+    ];
+    let Some(view) = view.filter(|_| !collapsed) else { return hits };
+    let Some(table) = super::table_for_stage(view.stage) else { return hits };
+    let mut add_steps = |candidate: Candidate, row| {
+        let Some(code) = table.codes.get(candidate.code) else { return };
+        hits.extend(step_tiles(code.steps.len(), candidate.pos, row).map(|(pos, rect)| {
+            let target = Target::Step {
+                stage: view.stage,
+                tier: view.tier,
+                candidate: Candidate { pos, ..candidate },
+            };
+            (screen_rect(bounds, scale, rect), target)
+        }));
+    };
+    match &view.mode {
+        Mode::Candidates { candidates, .. } => {
+            for (row, &candidate) in candidates.iter().enumerate() {
+                add_steps(candidate, Some(row));
+            }
+        }
+        Mode::Progress { code, pos } => add_steps(Candidate { code: *code, pos: *pos }, None),
+        Mode::Complete { .. } => {}
+    }
+    hits
 }
 
 pub(super) fn cursor() -> Option<(i32, i32)> {
@@ -229,7 +280,7 @@ pub(super) fn take_frame(cursor: (i32, i32), button_down: bool) -> Frame {
         lost: std::mem::take(&mut state.lost),
         button_down,
         moved: state.moved,
-        cursor,
+        cursor: state.release_point.take().unwrap_or(cursor),
     }
 }
 
@@ -344,15 +395,15 @@ pub(super) fn move_banner(
     let frame = take_frame(cursor, left_button_down());
     let hits = shared().hits.clone();
     let update = input.update(frame, &hits, (base.x, base.y), game, size);
-    if let Some((x, y)) = update.position {
+    if let Some((x, y)) = update.position.filter(|point| *point != (base.x, base.y)) {
         panel.settings.cheat_banner = Some(super::super::position(game, x, y));
         bounds = banner_bounds(game, panel, layout, size, shift_px);
     }
     (bounds, update.save, update.click)
 }
 
-pub(super) fn publish_hits(bounds: Bounds, scale: f32, collapsed: bool, dragging: bool) {
-    set_hits(targets(bounds, scale, collapsed), dragging);
+pub(super) fn publish_hits(bounds: Bounds, scale: f32, collapsed: bool, view: &View, dragging: bool) {
+    set_hits(targets(bounds, scale, collapsed, Some(view)), dragging);
 }
 
 pub(super) fn banner_scale(game: Bounds, panel: &super::super::plan::Panel) -> f32 {
@@ -484,8 +535,12 @@ fn saved_cheat_banner_position_is_clamped_inside_the_game_window() {
 }
 
 #[cfg(test)]
+static INPUT_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
 #[test]
 fn drag_starts_only_from_press_on_banner() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
     let bounds = Bounds {
         x: 100,
         y: 50,
@@ -498,7 +553,7 @@ fn drag_starts_only_from_press_on_banner() {
         width: 1920,
         height: 1080,
     };
-    let hits = targets(bounds, 1., false);
+    let hits = targets(bounds, 1., false, None);
     let base = (bounds.x, bounds.y);
     let size = (bounds.width, bounds.height);
     let mut input = Input::default();
@@ -540,6 +595,7 @@ fn drag_starts_only_from_press_on_banner() {
 #[cfg(test)]
 #[test]
 fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
     let bounds = Bounds {
         x: 100,
         y: 50,
@@ -552,7 +608,7 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
         width: 1920,
         height: 1080,
     };
-    let hits = targets(bounds, 1., false);
+    let hits = targets(bounds, 1., false, None);
     let base = (bounds.x, bounds.y);
     let size = (bounds.width, bounds.height);
     let press = Frame {
@@ -626,7 +682,65 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
 
 #[cfg(test)]
 #[test]
-#[ignore = "Off-screen preview of the Cheat Code banner beside the panel, docked left and right"]
+fn scaled_banner_targets_match_the_visible_controls_and_tiles() {
+    let mut tracker = super::Tracker::default();
+    let now = std::time::Instant::now();
+    tracker.observe(super::Signal {
+        stage: Some(4),
+        presence: super::Presence::Present(0),
+        ..Default::default()
+    }, now);
+    let view = tracker.view(now).unwrap();
+    let Mode::Candidates { candidates, .. } = &view.mode else { panic!("stage 4 must have choices") };
+    let candidate = candidates[1];
+    let mut single = view.clone();
+    single.mode = Mode::Progress { code: candidate.code, pos: candidate.pos };
+    for scale in [1., 1.37] {
+        let bounds = Bounds { x: -700, y: 33, width: scaled(FULL_WIDTH, scale), height: 200 };
+        let point = |x, y| (bounds.x + scaled(x, scale), bounds.y + scaled(y, scale));
+        let step = |pos| Some(Target::Step { stage: 4, tier: 0, candidate: Candidate { pos, ..candidate } });
+        let hits = targets(bounds, scale, false, Some(&view));
+        assert_eq!(hit_at(&hits, point(10, 14)), Some(Target::Grip));
+        assert_eq!(hit_at(&hits, point(FULL_WIDTH - 45, 15)), Some(Target::Camera));
+        assert_eq!(hit_at(&hits, point(FULL_WIDTH - 19, 15)), Some(Target::Chevron));
+        assert_eq!(hit_at(&hits, point(53, 72)), step(0));
+        assert_eq!(hit_at(&hits, point(29, 72)), None);
+        assert_eq!(hit_at(&hits, point(120, 17)), None);
+        assert_eq!(hit_at(&hits, point(200, 190)), None);
+        let hits = targets(bounds, scale, false, Some(&single));
+        assert_eq!(hit_at(&hits, point(17, 47)), step(0));
+        assert_eq!(hit_at(&hits, point(17, 93)), None);
+        let hits = targets(bounds, scale, true, Some(&single));
+        assert_eq!(hit_at(&hits, point(COLLAPSED_WIDTH - 45, 15)), Some(Target::Camera));
+        assert_eq!(hit_at(&hits, point(COLLAPSED_WIDTH - 19, 15)), Some(Target::Chevron));
+        assert_eq!(hit_at(&hits, point(17, 47)), None);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_drag_or_release_outside_the_target_cannot_activate_a_button() {
+    let _input = INPUT_TEST_LOCK.lock().unwrap();
+    let bounds = Bounds { x: 100, y: 50, width: FULL_WIDTH, height: 140 };
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let hits = targets(bounds, 1., false, None);
+    let base = (bounds.x, bounds.y);
+    let size = (bounds.width, bounds.height);
+    let cursor = (bounds.x + FULL_WIDTH - 45, bounds.y + 15);
+    let press = Frame { press: Some(cursor), released: false, lost: false, button_down: true, moved: false, cursor };
+    let release = Frame { press: None, released: true, button_down: false, ..press };
+    let mut input = Input::default();
+    input.update(press, &hits, base, game, size);
+    assert_eq!(input.update(release, &hits, base, game, size).click, Some(Target::Camera));
+    input.update(press, &hits, base, game, size);
+    assert_eq!(input.update(Frame { moved: true, ..release }, &hits, base, game, size).click, None);
+    input.update(press, &hits, base, game, size);
+    assert_eq!(input.update(Frame { cursor: (0, 0), ..release }, &hits, base, game, size).click, None);
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Off-screen previews of the Cheat Code banner and its live states"]
 fn cheat_banner_preview_probe() {
     use super::super::super::{Renderer, Surface};
     use super::super::plan::{Action, Panel, Tab};
@@ -647,15 +761,44 @@ fn cheat_banner_preview_probe() {
         height: 1080,
     };
     let now = std::time::Instant::now();
-    super::super::simulate_cheat_code(Some(1), Some(2), None).unwrap();
-    let mut live = super::Live::default();
-    let _ = live.drain_sim(now);
-    let view = live.tracker.view(now).expect("simulated Cheat Code view");
+    let pick = |stage, tier| {
+        let mut tracker = super::Tracker::default();
+        tracker.observe(super::Signal {
+            stage: Some(stage), presence: super::Presence::Present(tier), ..Default::default()
+        }, now);
+        tracker
+    };
+    let mut tracker = pick(4, 1);
+    let candidates = tracker.view(now).unwrap();
+    let mut lost = candidates.clone();
+    lost.lost = true;
+    let mut reset = candidates.clone();
+    reset.reset = Some(super::Reset {
+        expected: Some(super::Action::Buy),
+        actual: super::Action::Lvl,
+        start: super::Action::Buy,
+        missed: Some(0),
+    });
+    assert!(tracker.correct_step(Candidate { code: 0, pos: 2 }));
+    let single = tracker.view(now).unwrap();
+    let mut single_reset = single.clone();
+    single_reset.reset = reset.reset.clone();
+    tracker.finish(0, now - std::time::Duration::from_millis(650));
+    let completion = tracker.view(now).unwrap();
+    let mut longest = pick(5, 2);
+    assert!(longest.correct_step(Candidate { code: 0, pos: 2 }));
+    let longest = longest.view(now).unwrap();
+    let component = pick(2, 1).view(now).unwrap();
     let mut icons = Vec::new();
     for (id, bytes) in [
         ("cheat_xp", &include_bytes!("../../../../../../src/full-app/tft/cheatIcons/buy-xp.png")[..]),
         ("cheat_buy", &include_bytes!("../../../../../../src/full-app/tft/cheatIcons/buy-champion.png")[..]),
         ("cheat_roll", &include_bytes!("../../../../../../src/full-app/tft/cheatIcons/roll.png")[..]),
+        ("assistgivegold", &include_bytes!("../../../../../../src/assets/tft/DA_GoldCoin.png")[..]),
+        ("doubleup_assistarmory_champ_3c", &include_bytes!("../../../../../../src/assets/tft/DA_ThreeCost.png")[..]),
+        ("doubleup_assistarmory_champ_4c", &include_bytes!("../../../../../../src/assets/tft/DA_FourCost.png")[..]),
+        ("doubleup_assistarmory_champ_5c", &include_bytes!("../../../../../../src/assets/tft/DA_FiveCost.png")[..]),
+        ("assistrandomcomponent", &include_bytes!("../loot/RandomComponent.webp")[..]),
         ("DA_CheatCode", &include_bytes!("../loot/DA_CheatCode.webp")[..]),
         ("DA_CheatCodeGold", &include_bytes!("../loot/DA_CheatCodeGold.webp")[..]),
         ("DA_CheatCodePrismatic", &include_bytes!("../loot/DA_CheatCodePrismatic.webp")[..]),
@@ -670,13 +813,27 @@ fn cheat_banner_preview_probe() {
         icons.push((id.to_string(), pixels));
     }
     let bg = super::super::probe::stand_in_background(game, None);
-    for (side, name) in [(TftSide::Left, "left"), (TftSide::Right, "right")] {
+    for (side, name, view, collapsed, camera_seconds) in [
+        (TftSide::Left, "left", &component, false, None),
+        (TftSide::Right, "right", &component, false, None),
+        (TftSide::Left, "candidates", &candidates, false, None),
+        (TftSide::Left, "single", &single, false, None),
+        (TftSide::Left, "lost", &lost, false, None),
+        (TftSide::Left, "reset", &reset, false, None),
+        (TftSide::Left, "single-reset", &single_reset, false, None),
+        (TftSide::Left, "completion", &completion, false, None),
+        (TftSide::Left, "collapsed", &single, true, None),
+        (TftSide::Left, "collapsed-completion", &completion, true, None),
+        (TftSide::Left, "camera-active", &single, false, Some(10)),
+        (TftSide::Left, "longest-reward", &longest, false, None),
+    ] {
         let mut p = Panel::default();
         p.configure(TftSettings {
             enabled: true,
             opacity: 100,
             side,
             scale: 100,
+            cheat_banner_collapsed: collapsed,
             ..Default::default()
         });
         p.icons.extend(icons.clone());
@@ -687,12 +844,12 @@ fn cheat_banner_preview_probe() {
         let mut input = super::super::Input::default();
         super::super::paint_panel(super::super::paint::Target::Gdi(s), &p, &mut input, &layout).unwrap();
         let scale = banner_scale(game, &p);
-        let width = (426. * scale).round() as i32;
-        let height = (super::banner_height(&view) as f32 * scale).round() as i32;
+        let width = scaled(if collapsed { COLLAPSED_WIDTH } else { FULL_WIDTH }, scale);
+        let height = scaled(if collapsed { HEADER_HEIGHT } else { super::banner_height(view) }, scale);
         let bounds = banner_bounds(game, &p, &layout, (width, height), 0);
         let mut banner_r = Renderer::new().unwrap();
         let bs = super::super::layer_surface(&mut banner_r, bounds).unwrap();
-        super::super::paint::cheat_layer(super::super::paint::Target::Gdi(bs), &p, &view, scale, now, false).unwrap();
+        super::super::paint::cheat_layer_with_camera(super::super::paint::Target::Gdi(bs), &p, view, scale, now, false, camera_seconds).unwrap();
         let copy = Surface::new(game.width, game.height).unwrap();
         unsafe {
             let src = bg.surface.as_ref().unwrap();

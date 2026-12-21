@@ -3,7 +3,7 @@
 use super::*;
 use super::super::cheat::{self, Action, Mode, Reset, RewardToken, View};
 
-use cheat::banner::{camera_rect, chevron_rect, COLLAPSED_WIDTH, FULL_WIDTH as BANNER_W, HEADER_HEIGHT};
+use cheat::banner::{camera_rect, chevron_rect, step_tiles, COLLAPSED_WIDTH, FULL_WIDTH as BANNER_W, HEADER_HEIGHT};
 const OVERLAY: u32 = 0xee111114;
 const SURFACE1: u32 = 0xff131316;
 const MATTE: u32 = 0xff111114;
@@ -37,7 +37,7 @@ fn reset_message(reset: &Reset) -> String {
 impl Canvas<'_> {
     pub(super) fn measure_text(&self, text: &str, size: i32, strong: bool) -> Result<i32, String> {
         let w = self.font()?.measure(text, self.px(size), strong).map_err(|e| e.to_string())?;
-        Ok((w / self.scale).ceil() as i32)
+        Ok((w / self.scale).ceil() as i32 + 1)
     }
 
     fn banner_pill(&self, x: i32, y: i32, text: &str, fill: u32, edge: u32, ink: u32) -> Result<i32, String> {
@@ -283,16 +283,8 @@ impl Canvas<'_> {
                     let code = table.codes.get(cand.code).ok_or("Cheat Code candidate missing")?;
                     let ry = 40 + 4 + row as i32 * 25;
                     self.text([15, ry, 30, 22], &code.odds, 12, true, TEXT_3, false)?;
-                    let steps_area = [50, ry, 361, 22];
-                    let len = code.steps.len();
-                    let start = if len <= 7 { 0 } else { cand.pos.saturating_sub(2).min(len - 7) };
-                    let shown = len.min(7);
-                    let cell_w = (steps_area[2] - 3 * (shown as i32 - 1)) / shown as i32;
-                    for j in 0..shown {
-                        let idx = start + j;
+                    for (idx, chip @ [cx, _, cell_w, _]) in step_tiles(code.steps.len(), cand.pos, Some(row)) {
                         let action = code.steps[idx];
-                        let cx = steps_area[0] + j as i32 * (cell_w + 3);
-                        let chip = [cx, ry, cell_w, 22];
                         let state = if idx < cand.pos { 0 } else if idx == cand.pos { 1 } else { 2 };
                         let (fill, edge) = match state {
                             0 => (mix_rgb(RAISED, DEEP_WELL, 80), None),
@@ -330,18 +322,9 @@ impl Canvas<'_> {
             }
             Mode::Progress { code, pos } => {
                 let step_code = table.codes.get(*code).ok_or("Cheat Code progress missing")?;
-                let len = step_code.steps.len();
-                let shown = len.min(10);
-                let start = if len <= 10 { 0 } else { pos.saturating_sub(4).min(len - 10) };
                 self.slab([10, 40, 406, 54], 6, DEEP_WELL, Some(LINE_1))?;
-                let inner_w = 396;
-                let gap = 3;
-                let tile_w = (inner_w - gap * (shown as i32 - 1)) / shown as i32;
-                for j in 0..shown {
-                    let idx = start + j;
+                for (idx, tile @ [x, y, tile_w, _]) in step_tiles(step_code.steps.len(), *pos, None) {
                     let action = step_code.steps[idx];
-                    let x = 15 + j as i32 * (tile_w + gap);
-                    let y = 45;
                     let missed = view.reset.as_ref().and_then(|r| r.missed) == Some(idx) && idx != *pos;
                     let done = idx < *pos;
                     let now_step = idx == *pos;
@@ -354,7 +337,6 @@ impl Canvas<'_> {
                     } else {
                         (RAISED, Some(LINE_1))
                     };
-                    let tile = [x, y, tile_w, 44];
                     self.slab(tile, 5, fill, edge)?;
                     if now_step {
                         let cx = x + tile_w / 2;
@@ -436,7 +418,7 @@ mod tests {
         let font = super::super::super::text::Type::new().unwrap();
         for scale in [0.82_f32, 1., 1.25, 1.75] {
             let measure = |text: &str, strong| {
-                (font.measure(text, 12. * scale, strong).unwrap() / scale).ceil() as i32
+                (font.measure(text, (12. * scale).max(12.), strong).unwrap() / scale).ceil() as i32 + 1
             };
             for table in cheat::tables() {
                 for (tier, tokens) in table.rewards.iter().enumerate() {
