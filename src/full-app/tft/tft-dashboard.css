@@ -255,6 +255,7 @@
 .tft-dash .tft-match:hover { background: var(--ui-surface-2); }
 .tft-dash .tft-match:active { transform: scale(.985); }
 .tft-dash .tft-match[aria-expanded="true"] { background: var(--ui-surface-3); }
+.tft-dash .tft-match:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; box-shadow: none; }
 .tft-dash [data-tone="1"] { --tft-place-tone: var(--ui-place-1); }
 .tft-dash [data-tone="2"] { --tft-place-tone: var(--ui-place-2); }
 .tft-dash [data-tone="3"] { --tft-place-tone: var(--ui-place-3); }

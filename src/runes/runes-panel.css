@@ -255,7 +255,7 @@
 .preset-build-tabs > button.is-active:last-child .preset-tab-icon { color: var(--text-primary); }
 .preset-build-tabs > button.is-active:last-child em { background: var(--text-primary); color: var(--surface-base); }
 .preset-build-tabs > button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
-.preset-build-tabs > button:focus-visible { outline: 2px solid var(--positive); outline-offset: 2px; }
+.preset-build-tabs > button:focus-visible { outline: 2px solid var(--ui-focus-color, var(--focus)); outline-offset: 2px; }
 .rune-preset.is-highest-win { border-color: color-mix(in srgb, var(--positive) 35%, var(--line-subtle)); }
 
 .runes-source {

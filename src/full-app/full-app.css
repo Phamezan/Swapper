@@ -114,7 +114,8 @@ body { background: var(--ui-surface-0); }
 .fa-frame[data-look] .md-header.is-loss { --ui-card-accent: var(--ui-loss); }
 .fa-frame[data-look] .cs-build-grid { --ui-card-accent: var(--ui-brand); }
 .fa-frame[data-look] .dashboard-shell .cs-build-list { box-shadow: var(--ui-inner-hi); }
-.fa-frame[data-look] .dashboard-shell .cs-build-entries > button[aria-pressed="true"] { border-color: var(--ui-line-3); box-shadow: inset 2px 0 var(--ui-text-1); }
+.fa-frame[data-look] .dashboard-shell .cs-build-entries > button:hover { background: var(--ui-surface-3); }
+.fa-frame[data-look] .dashboard-shell .cs-build-entries > button[aria-pressed="true"] { border-color: transparent; background: var(--ui-brand-tint); box-shadow: none; }
 .fa-frame[data-look] .dashboard-shell .champion-hero .fa-seg { background: var(--ui-control-on-art); }
 .fa-frame[data-look] .dashboard-shell .role-strip > .is-empty { opacity: 1; }
 .fa-frame[data-look] .dashboard-shell .role-strip > .is-empty :is(svg, img) { opacity: .4; }
