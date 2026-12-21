@@ -1336,7 +1336,7 @@ fn planner_pool_card_never_captures_hover_or_clicks() {
     input.hits = vec![
         ([13, 300, 40, 40], Action::Add("a".into())),
         ([93, 300, 40, 40], Action::Add("b".into())),
-        ([440, 310, 40, 40], Action::Add("under".into())),
+        ([333, 300, 40, 40], Action::Add("under".into())),
     ];
     let flyout = Flyout {
         trigger: [13, 300, 40, 40],
@@ -1344,10 +1344,11 @@ fn planner_pool_card_never_captures_hover_or_clicks() {
         action: Action::Add("a".into()),
         pass_through: true,
     };
-    input.flyout = Some(flyout.clone());
+    // Without a gutter, a clamped card can still reach the first pool row.
+    input.flyout = Some(Flyout { rect: [53, 130, 320, 200], ..flyout.clone() });
     // Over the card area, the champion beneath resolves to itself.
     assert_eq!(
-        (input.resolve_at(450, 320).0, input.resolve_at(450, 320).1),
+        (input.resolve_at(350, 310).0, input.resolve_at(350, 310).1),
         (Some(2), Some(Action::Add("under".into())))
     );
     // A champion in the trigger row between trigger and card resolves to itself, not the trigger.
@@ -1365,7 +1366,7 @@ fn planner_pool_card_never_captures_hover_or_clicks() {
     };
     // Clicks pass through to the champion in the gap row and to the one under the card.
     assert_eq!(input.click_at(&l, at(100, 310).0, at(100, 310).1), (false, Some(Action::Add("b".into()))));
-    assert_eq!(input.click_at(&l, at(450, 320).0, at(450, 320).1), (false, Some(Action::Add("under".into()))));
+    assert_eq!(input.click_at(&l, at(350, 310).0, at(350, 310).1), (false, Some(Action::Add("under".into()))));
     // The card still marks the gutter as part of the window region.
     let region = hit_region(&p, &l, &input.hits, Some(&flyout));
     let px = |n: i32| (n as f32 * l.scale).round() as i32;

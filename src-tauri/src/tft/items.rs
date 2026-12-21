@@ -456,8 +456,13 @@ mod tests {
             ],
             vec![unit("Vayne", &["DA_GuinsoosRagebladeRadiant"])],
         );
+        let grouped = usable_items_by_family(&catalog, &[&c]);
+        let grouped: Vec<(ItemFamily, Vec<&str>)> = grouped
+            .iter()
+            .map(|(family, ids)| (*family, ids.iter().map(String::as_str).collect()))
+            .collect();
         assert_eq!(
-            usable_items_by_family(&catalog, &[&c]),
+            grouped,
             vec![
                 (
                     ItemFamily::Components,
