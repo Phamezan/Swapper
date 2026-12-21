@@ -54,8 +54,7 @@
 @media (max-width: 1100px) { .cp-members, .cp-roster.wide .cp-members { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cp-roster { grid-template-columns: 1fr; } }
 .cp-mem { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 76px; padding: 8px 8px 8px 12px; border: 1px solid transparent; border-bottom-color: var(--ui-line-1); border-radius: var(--ui-radius-sm); background: transparent; transition: border-color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease); }
 .cp-mem:hover { border-color: transparent; background: var(--ui-surface-2); }
-.cp-mem.on { border-color: transparent; background: var(--ui-surface-3); }
-.cp-mem.on:hover { border-color: transparent; background: var(--ui-brand-tint); }
+.cp-mem.on { border-color: transparent; background: var(--ui-brand-tint); }
 .cp-mem.full { opacity: .52; }
 .cp-mem.editing { border-color: var(--ui-text-2); }
 .cp-mem-toggle { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
