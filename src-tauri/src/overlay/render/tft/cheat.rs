@@ -517,6 +517,80 @@ impl Tracker {
         self.complete_at = Some(now);
     }
 
+    fn start_code(&mut self, code: usize, now: Instant) {
+        let Some(table) = self.table() else { return };
+        let steps = &table.codes[code].steps;
+        let pos = skip_xp(&table.codes[code], 0, self.level);
+        if pos >= steps.len() {
+            self.finish(code, now);
+        } else {
+            self.cands = vec![Candidate { code, pos }];
+        }
+    }
+
+    fn keep_fitting_reset(&mut self) {
+        let Some(reset) = self.reset.clone() else { return };
+        let fits = (|| -> Option<bool> {
+            let table = self.table()?;
+            let first = self.cands.first()?;
+            let code = table.codes.get(first.code)?;
+            let start = code.steps.first().copied()?;
+            let expected = unique_next(table, &self.cands, self.level);
+            Some(reset.start == start && reset.expected == expected
+                && reset.missed.is_none_or(|missed| missed < code.steps.len()))
+        })().unwrap_or(false);
+        if !fits { self.reset = None; }
+    }
+
+    fn apply_code(&mut self, code: &[Action], now: Instant) {
+        if self.sim || !self.has { return; }
+        let Some(table) = self.table() else { return };
+        let Some(index) = table.codes.iter().position(|c| c.steps.as_slice() == code) else { return };
+        if self.complete_at.is_some() {
+            if self.complete_code == Some(index) { return; }
+            self.complete_at = None;
+            self.complete_code = None;
+            self.round_done = false;
+            self.lost = false;
+            self.reset = None;
+            self.recent.clear();
+            self.start_code(index, now);
+            return;
+        }
+        if self.round_done {
+            if self.complete_code == Some(index) { return; }
+            self.round_done = false;
+            self.complete_code = None;
+            self.lost = false;
+            self.reset = None;
+            self.recent.clear();
+            self.start_code(index, now);
+            return;
+        }
+        if self.cands.len() == 1 && self.cands[0].code == index {
+            self.keep_fitting_reset();
+            return;
+        }
+        if let Some(pos) = self.cands.iter().find(|c| c.code == index).map(|c| c.pos) {
+            self.cands = vec![Candidate { code: index, pos }];
+            self.keep_fitting_reset();
+            return;
+        }
+        let allowed = [Candidate { code: index, pos: 0 }];
+        let (suffix, cands, completed) = reset_match(table, &allowed, &self.recent, self.level);
+        self.recent = suffix;
+        if let Some(done) = completed {
+            self.finish(done, now);
+            return;
+        }
+        self.cands = cands;
+        if self.cands.is_empty() {
+            self.start_code(index, now);
+            return;
+        }
+        self.keep_fitting_reset();
+    }
+
     fn restart_candidates(&mut self) {
         let Some(table) = self.table() else {
             self.cands.clear();
@@ -638,6 +712,9 @@ impl Tracker {
                 }
             }
         }
+        if let Some(code) = signal.code.clone() {
+            self.apply_code(&code, now);
+        }
         if signal.uncertain && self.has && self.complete_at.is_none() && !self.round_done {
             self.lost = true;
             self.recent.clear();
@@ -666,7 +743,6 @@ impl Tracker {
     pub(super) fn expire(&mut self, now: Instant) {
         if self.complete_at.is_some_and(|t| now.duration_since(t) >= Duration::from_millis(COMPLETE_MS as u64)) {
             self.complete_at = None;
-            self.complete_code = None;
             self.round_done = true;
         }
     }
@@ -760,6 +836,11 @@ mod tests {
 
     fn act(mut s: Signal, actions: &[Action]) -> Signal {
         s.actions = actions.to_vec();
+        s
+    }
+
+    fn coded(mut s: Signal, code: &[Action]) -> Signal {
+        s.code = Some(code.to_vec());
         s
     }
 
@@ -863,6 +944,125 @@ mod tests {
         } else {
             panic!("expected narrowed candidates after restart");
         }
+    }
+
+    #[test]
+    fn known_code_keeps_its_candidate_position_and_is_idempotent() {
+        let now = Instant::now();
+        let table = table_for_stage(3).unwrap();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        let first = table.codes[1].steps[0];
+        t.observe(act(signal(3, 1), &[first]), now);
+        assert!(matches!(&t.view(now).unwrap().mode, Mode::Candidates { possible: 2, .. }));
+        t.observe(coded(signal(3, 1), &table.codes[1].steps), now);
+        assert_eq!(t.view(now).unwrap().mode, Mode::Progress { code: 1, pos: 1 });
+        t.observe(coded(signal(3, 1), &table.codes[1].steps), now);
+        assert_eq!(t.view(now).unwrap().mode, Mode::Progress { code: 1, pos: 1 });
+    }
+
+    #[test]
+    fn known_code_ruled_out_returns_with_recent_progress_or_step_one() {
+        let now = Instant::now();
+        let table = table_for_stage(3).unwrap();
+        let right = 2;
+        let first = table.codes[right].steps[0];
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.cands = vec![Candidate { code: 1, pos: 2 }];
+        t.recent = vec![first];
+        t.observe(coded(signal(3, 1), &table.codes[right].steps), now);
+        assert_eq!(t.view(now).unwrap().mode, Mode::Progress { code: right, pos: 1 });
+
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.cands = vec![Candidate { code: 1, pos: 2 }];
+        t.recent = vec![Action::Sell];
+        t.observe(coded(signal(3, 1), &table.codes[right].steps), now);
+        assert_eq!(t.view(now).unwrap().mode, Mode::Progress { code: right, pos: 0 });
+    }
+
+    #[test]
+    fn known_code_undoes_a_wrong_complete_or_finished_code() {
+        let now = Instant::now();
+        let table = table_for_stage(3).unwrap();
+        let later = now + Duration::from_millis(COMPLETE_MS as u64);
+
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.finish(0, now);
+        assert!(matches!(t.view(now).unwrap().mode, Mode::Complete { code: 0 }));
+        t.observe(coded(signal(3, 1), &table.codes[1].steps), now);
+        assert_eq!(t.view(now).unwrap().mode, Mode::Progress { code: 1, pos: 0 });
+
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.finish(0, now);
+        t.expire(later);
+        assert!(t.view(later).is_none());
+        t.observe(coded(signal(3, 1), &table.codes[1].steps), later);
+        assert_eq!(t.view(later).unwrap().mode, Mode::Progress { code: 1, pos: 0 });
+
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.finish(1, now);
+        t.observe(coded(signal(3, 1), &table.codes[1].steps), now);
+        assert!(matches!(t.view(now).unwrap().mode, Mode::Complete { code: 1 }));
+        let later = now + Duration::from_millis(COMPLETE_MS as u64);
+        t.expire(later);
+        t.observe(coded(signal(3, 1), &table.codes[1].steps), later);
+        assert!(t.view(later).is_none());
+    }
+
+    #[test]
+    fn known_code_clears_a_reset_note_only_when_it_no_longer_fits() {
+        let now = Instant::now();
+        let table4 = table_for_stage(4).unwrap();
+        let mut t = Tracker::default();
+        t.observe(signal(4, 0), now);
+        t.observe(act(signal(4, 0), &[Action::Sell]), now);
+        assert!(t.view(now).unwrap().reset.is_some());
+        t.observe(coded(signal(4, 0), &table4.codes[1].steps), now);
+        let view = t.view(now).unwrap();
+        assert_eq!(view.mode, Mode::Progress { code: 1, pos: 0 });
+        assert!(view.reset.is_some());
+
+        let table3 = table_for_stage(3).unwrap();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.observe(act(signal(3, 1), &[Action::Sell]), now);
+        assert!(t.view(now).unwrap().reset.is_some());
+        t.observe(coded(signal(3, 1), &table3.codes[2].steps), now);
+        let view = t.view(now).unwrap();
+        assert_eq!(view.mode, Mode::Progress { code: 2, pos: 0 });
+        assert!(view.reset.is_none());
+    }
+
+    #[test]
+    fn wrong_actions_after_code_known_never_bring_other_codes_back() {
+        let now = Instant::now();
+        let table = table_for_stage(3).unwrap();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.observe(coded(signal(3, 1), &table.codes[2].steps), now);
+        t.observe(act(signal(3, 1), &[Action::Sell, Action::Sell, Action::Buy]), now);
+        let view = t.view(now).unwrap();
+        assert!(matches!(view.mode, Mode::Progress { code: 2, .. }));
+        t.observe(act(signal(3, 1), &[Action::Lvl, Action::Roll, Action::Buy]), now);
+        let view = t.view(now).unwrap();
+        assert!(matches!(view.mode, Mode::Progress { code: 2, .. }));
+    }
+
+    #[test]
+    fn stage_change_drops_known_code_progress() {
+        let now = Instant::now();
+        let table = table_for_stage(3).unwrap();
+        let mut t = Tracker::default();
+        t.observe(signal(3, 1), now);
+        t.observe(coded(signal(3, 1), &table.codes[2].steps), now);
+        assert_eq!(t.view(now).unwrap().mode, Mode::Progress { code: 2, pos: 0 });
+        t.observe(signal(4, 1), now);
+        assert!(matches!(&t.view(now).unwrap().mode, Mode::Candidates { possible: 2, .. }));
     }
 
     #[test]
