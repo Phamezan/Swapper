@@ -659,7 +659,7 @@ enum Update {
     Clear([bool; 5]),
     Frame(Option<(Row, Reading)>),
     CapturePaused,
-    Cheat(super::cheat::Signal),
+    Cheat { epoch: u64, signal: super::cheat::Signal },
     Augments(augment::Offer),
     AugmentPick { id: String, match_id: Option<String>, started_at: u64 },
     Armory(armory::Offer),
@@ -1209,7 +1209,7 @@ fn watch(
                     sample.meta.log = log.clone();
                     sample.scene = Some(corpus::mask_scene(game, scene, detector.verified_round()));
                 }
-                if tx.send(Update::Cheat(signal)).is_err() { break; }
+                if tx.send(Update::Cheat { epoch, signal }).is_err() { break; }
             }
         }
         if let Some((recorder, mut sample)) = recording {
@@ -1353,8 +1353,8 @@ impl Live {
                     self.pending = false;
                     self.stale = false;
                 }
-                Update::Cheat(signal) => {
-                    self.cheat.push(signal);
+                Update::Cheat { epoch, signal } => {
+                    if epoch == self.vision.epoch() { self.cheat.push(signal); }
                 }
                 Update::Augments(offer) => self.augment_marks.update(offer),
                 Update::AugmentPick { id, match_id, started_at } => {
