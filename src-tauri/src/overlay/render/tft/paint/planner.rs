@@ -82,6 +82,9 @@ pub(super) fn all_traits<'a>(
     let mut active = Vec::new();
     let mut inactive = Vec::new();
     for (id, count) in totals {
+        if count == 0 {
+            continue;
+        }
         let (breaks, colors) = trait_breaks_and_colors(c, &id);
         let mut reached = 0u8;
         let mut tone = 0u8;
@@ -979,6 +982,7 @@ mod tests {
         add_trait(&mut c, "Warden", "Warden", &[6], &[1], 4);
         add_trait(&mut c, "NL", "Only One", &[], &[], 2);
         add_trait(&mut c, "ZL", "Zero", &[0], &[1], 1);
+        add_trait(&mut c, "ZERO_COUNT", "Zero Count", &[2], &[1], 0);
         c
     }
 
