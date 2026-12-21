@@ -175,6 +175,7 @@ pub(super) fn augment_icon(tier: u8) -> &'static str {
 }
 
 pub(super) const COMPLETE_MS: u128 = 2000;
+const ABSENT_HOLD: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Slot {
@@ -438,6 +439,7 @@ pub(super) struct Tracker {
     complete_code: Option<usize>,
     round_done: bool,
     lost: bool,
+    absent_since: Option<Instant>,
     level: Option<usize>,
     /// Test pick from the app: deal one code per stage like the game does.
     sim: bool,
@@ -529,6 +531,22 @@ impl Tracker {
         self.cands = kept;
     }
 
+    fn drop_presence(&mut self) {
+        self.has = false;
+        self.cands.clear();
+        self.recent.clear();
+        self.reset = None;
+        self.complete_at = None;
+        self.complete_code = None;
+        self.round_done = false;
+        self.lost = false;
+        self.absent_since = None;
+    }
+
+    pub(super) fn pause(&mut self) {
+        self.absent_since = None;
+    }
+
     fn apply(&mut self, action: Action, now: Instant) {
         let Some(table) = self.table() else { return };
         if self.cands.is_empty() { return; }
@@ -587,15 +605,18 @@ impl Tracker {
         }
         match signal.presence {
             Presence::Absent => {
-                self.has = false;
-                self.cands.clear();
-                self.reset = None;
-                self.complete_at = None;
-                self.complete_code = None;
-                self.round_done = false;
-                self.lost = false;
+                if !self.has {
+                    self.drop_presence();
+                } else if self.absent_since.is_none() {
+                    self.absent_since = Some(now);
+                } else if self.absent_since.is_some_and(|since| {
+                    now.saturating_duration_since(since) >= ABSENT_HOLD
+                }) {
+                    self.drop_presence();
+                }
             }
             Presence::Present(tier) => {
+                self.absent_since = None;
                 if !self.has || self.tier != tier {
                     self.has = true;
                     self.tier = tier;
@@ -878,8 +899,49 @@ mod tests {
         let view = t.view(now).unwrap();
         assert!(!view.lost);
         assert!(matches!(view.mode, Mode::Progress { pos: 1, .. }));
-        t.observe(Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() }, now);
-        assert!(t.view(now).is_none());
+        let absent = Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() };
+        t.observe(absent.clone(), now);
+        assert!(t.view(now).is_some());
+        t.observe(absent, now + Duration::from_secs(10));
+        assert!(t.view(now + Duration::from_secs(10)).is_none());
+    }
+
+    #[test]
+    fn absent_holds_for_ten_seconds_and_present_or_pause_restarts_it() {
+        let zero = Instant::now();
+        let at = |secs: u64| zero + Duration::from_secs(secs);
+        let absent = Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() };
+        let mut fresh = Tracker::default();
+        fresh.observe(absent.clone(), at(0));
+        assert!(fresh.view(at(0)).is_none());
+        let mut t = Tracker::default();
+        t.observe(signal(2, 1), zero);
+        t.observe(absent.clone(), at(0));
+        t.observe(Signal { presence: Presence::Unknown, ..Default::default() }, at(5));
+        assert!(t.view(at(9)).is_some());
+        t.observe(absent.clone(), at(9));
+        assert!(t.view(at(9)).is_some());
+        t.observe(absent.clone(), at(10));
+        assert!(t.view(at(10)).is_none());
+        let mut t = Tracker::default();
+        t.observe(signal(2, 1), zero);
+        t.observe(absent.clone(), at(0));
+        t.observe(signal(2, 1), at(5));
+        t.observe(absent.clone(), at(6));
+        t.observe(absent.clone(), at(15));
+        assert!(t.view(at(15)).is_some());
+        t.observe(absent.clone(), at(16));
+        assert!(t.view(at(16)).is_none());
+        let mut t = Tracker::default();
+        t.observe(signal(2, 1), zero);
+        t.observe(absent.clone(), at(0));
+        t.observe(absent.clone(), at(9));
+        t.pause();
+        t.observe(absent.clone(), at(10));
+        t.observe(absent.clone(), at(19));
+        assert!(t.view(at(19)).is_some());
+        t.observe(absent, at(20));
+        assert!(t.view(at(20)).is_none());
     }
 
     #[test]
@@ -995,6 +1057,23 @@ mod tests {
         assert!(matches!(&view.mode, Mode::Progress { code: 0, pos: 0 }));
         assert_eq!(banner_height(&view), banner_height(&narrowed) + 18);
         paint_view(&view, now);
+    }
+
+    #[test]
+    fn pause_keeps_tracker_and_test_pick_while_end_game_clears_them() {
+        let now = Instant::now();
+        let mut live = Live::default();
+        live.sim = Some(1);
+        live.tracker.observe(signal(2, 1), now);
+        assert!(live.tracker.view(now).is_some());
+        assert!(live.sim.is_some());
+        live.pause();
+        assert!(live.tracker.view(now).is_some());
+        assert!(live.sim.is_some());
+        assert!(live.drawn.is_none());
+        live.end_game();
+        assert!(live.tracker.view(now).is_none());
+        assert!(live.sim.is_none());
     }
 
     #[test]
@@ -1147,14 +1226,18 @@ impl Live {
     pub(super) fn dragging(&self) -> bool {
         self.input.dragging()
     }
-    pub(super) fn reset(&mut self) -> bool {
-        self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
+    pub(super) fn pause(&mut self) -> bool {
+        self.tracker.pause();
         self.drawn = None;
         let save = banner::stop(&mut self.input);
         if let Some(layer) = &mut self.layer {
             layer.hide();
         }
         save
+    }
+    pub(super) fn reset(&mut self) -> bool {
+        self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
+        self.pause()
     }
     pub(super) fn end_game(&mut self) -> bool {
         self.sim = None;
