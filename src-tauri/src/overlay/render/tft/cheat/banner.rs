@@ -497,7 +497,12 @@ pub(super) fn banner_bounds(
     let (width, height) = size;
     let (x, y) = match panel.settings.cheat_banner {
         Some(offset) => from_offset(game, offset),
-        None => default_banner_pos(game, panel, layout, width),
+        None => {
+            // Reserve the expanded footprint when docking, even for the short header.
+            let expanded = scaled(FULL_WIDTH, banner_scale(game, panel));
+            let (x, y) = default_banner_pos(game, panel, layout, expanded);
+            (x.min((game.x + game.width - expanded).max(game.x)), y)
+        }
     };
     let max_x = (game.x + game.width - width).max(game.x);
     let max_y = (game.y + game.height - height).max(game.y);
@@ -545,6 +550,10 @@ fn cheat_banner_default_sits_beside_panel_on_both_sides() {
                 assert_eq!(bounds.x + bounds.width, panel_bounds.x - 14);
             }
         }
+        panel.settings.cheat_banner_collapsed = true;
+        let collapsed = banner_bounds(game, &panel, &layout, (scaled(COLLAPSED_WIDTH, scale), HEADER_HEIGHT), 0);
+        assert_eq!((collapsed.x, collapsed.y), (bounds.x, bounds.y));
+        assert_eq!(panel.settings.cheat_banner, None);
     }
 }
 

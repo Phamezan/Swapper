@@ -1627,7 +1627,9 @@ impl Live {
         if click == Some(banner::Target::Chevron) {
             collapsed = !collapsed;
             panel.settings.cheat_banner_collapsed = collapsed;
-            panel.settings.cheat_banner = Some(super::position(game, bounds.x, bounds.y));
+            if panel.settings.cheat_banner.is_some() {
+                panel.settings.cheat_banner = Some(super::position(game, bounds.x, bounds.y));
+            }
             bounds = banner::banner_bounds(game, panel, layout, size(&view, collapsed), 0);
             self.drawn = None;
             save = true;
