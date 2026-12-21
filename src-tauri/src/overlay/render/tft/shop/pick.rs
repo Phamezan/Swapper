@@ -1,5 +1,5 @@
 //! Matches a new picked-augment HUD slot against the confirmed offer.
-use super::{Duration, Instant, Panel};
+use super::Panel;
 use image::{imageops, GrayImage, RgbImage, RgbaImage};
 use std::{
     collections::BTreeMap,
@@ -11,21 +11,22 @@ const WIDTH: u32 = 80;
 const HEIGHT: u32 = 40;
 const GRID: usize = 12;
 const POINTS: usize = GRID * GRID;
-const SIZES: RangeInclusive<usize> = 18..=22;
+// Sizes up to 24 lift real in-game icon matches from ~0.70 to ~0.74.
+const SIZES: RangeInclusive<usize> = 18..=24;
 const OFFSET: i32 = 2;
 const SLOT_Y: i32 = 20;
 /// Rightmost slot centres for a row of 1, 2 or 3 augments (half reference px).
 const SLOT_CENTERS: [i32; 3] = [40, 50, 60];
 /// Every possible occupied slot centre in a row of up to three augments.
 const ROW_CENTERS: [i32; 5] = [20, 30, 40, 50, 60];
-const MIN_SHAPE: f32 = 0.55;
+// 0.62 avoids random board-like false matches (~0.4% at 0.55) while staying below ~0.74.
+const MIN_SHAPE: f32 = 0.62;
 /// An icon already in the row matches its own template more tightly than a
 /// different offered icon can.
 const OLD_SHAPE: f32 = 0.80;
 const MIN_MARGIN: f32 = 0.03;
 const MIN_SLOT_DIFF: f32 = 10.0;
 const MIN_ALPHA: u8 = 32;
-const ABSENT_HOLD: Duration = Duration::from_secs(3);
 
 #[derive(Clone)]
 struct Template {
@@ -204,12 +205,15 @@ fn slot_diff(after: &Row, before: &Row, cx: i32) -> f32 {
 fn detect_new_slot(
     after: &Row,
     before: &Row,
-    offered: &[Option<String>; 3],
+    offered: &[String],
+    picked: &[String],
     templates: &Templates,
 ) -> Option<(String, i32)> {
     let mut scores: Vec<(f32, &str, i32)> = Vec::new();
-    for id in offered.iter().flatten() {
-        if scores.iter().any(|&(_, seen, _)| seen == id.as_str()) {
+    for id in offered {
+        if picked.iter().any(|seen| seen == id)
+            || scores.iter().any(|&(_, seen, _)| seen == id.as_str())
+        {
             continue;
         }
         let Some(art) = templates.art.get(id) else { continue };
@@ -251,18 +255,47 @@ fn detect_new_slot(
 
 #[derive(Default)]
 pub(super) struct Tracker {
+    match_key: Option<(Option<String>, u64)>,
     last_row: Option<Row>,
-    pending: Option<[Option<String>; 3]>,
+    /// Every augment confirmed in any slot since the current choice opened.
+    pending: Vec<String>,
+    /// Picks already emitted in this match, never recorded twice.
+    picked: Vec<String>,
     open: bool,
     closed_observations: u8,
-    closed_at: Option<Instant>,
+    /// Readable frames without an offer since the last offer frame. Not reset by
+    /// `pause()`, because a new choice opens right after the shop gets covered.
+    absent_reads: u8,
     baseline: Option<Row>,
     candidate: Option<(String, i32)>,
 }
 
 impl Tracker {
-    pub(super) fn clear(&mut self) {
+    fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    /// Pauses confirmation without dropping the pending offer or pre-offer row.
+    pub(super) fn pause(&mut self) {
+        self.closed_observations = 0;
+        self.candidate = None;
+    }
+
+    /// Resets state when a new match starts, keeping it when a UUID arrives for
+    /// the current in-progress match.
+    pub(super) fn sync_match(&mut self, match_id: Option<&str>, match_started_at: u64) {
+        let new_match = self.match_key.as_ref().is_some_and(|(prev_id, prev_start)| {
+            match (prev_id.as_deref(), match_id) {
+                (Some(a), Some(b)) => a != b,
+                (Some(_), None) => true,
+                (None, Some(_)) => false,
+                (None, None) => *prev_start != 0 && match_started_at != 0 && *prev_start != match_started_at,
+            }
+        });
+        if new_match {
+            self.clear();
+        }
+        self.match_key = Some((match_id.map(str::to_owned), match_started_at));
     }
 
     pub(super) fn observe(
@@ -271,159 +304,153 @@ impl Tracker {
         crop: Option<&RgbImage>,
         templates: Option<&Templates>,
         own_view: bool,
-        now: Instant,
     ) -> Option<String> {
-        if !own_view {
-            self.clear();
-            return None;
-        }
-        let row = crop.and_then(scale_crop);
-        if offered.iter().any(Option::is_some) {
-            if !self.open {
-                self.open = true;
-                self.closed_observations = 0;
-                self.closed_at = None;
-                self.candidate = None;
+        let has_offer = offered.iter().any(Option::is_some);
+        let row = if own_view { crop.and_then(scale_crop) } else { None };
+        if has_offer {
+            if self.pending.is_empty() || self.absent_reads >= 2 {
+                self.pending.clear();
                 self.baseline = self.last_row.clone().or_else(|| row.clone());
-            } else {
-                self.closed_observations = 0;
-                self.closed_at = None;
-                self.candidate = None;
             }
-            self.pending = Some(offered.clone());
+            self.open = true;
+            self.absent_reads = 0;
+            self.pause();
+            for id in offered.iter().flatten() {
+                if !self.pending.contains(id) {
+                    self.pending.push(id.clone());
+                }
+            }
             return None;
         }
+        if !own_view {
+            self.pause();
+            return None;
+        }
+        let Some(row) = row else {
+            self.pause();
+            return None;
+        };
+        self.absent_reads = self.absent_reads.saturating_add(1);
         if self.open {
             self.open = false;
-            self.closed_observations = 0;
-            self.closed_at = Some(now);
-            self.candidate = None;
+            self.pause();
         }
-        if self.pending.is_none() {
-            if row.is_some() {
-                self.last_row = row;
-            }
+        if self.pending.is_empty() {
+            self.last_row = Some(row);
             return None;
         }
         self.closed_observations = self.closed_observations.saturating_add(1);
         if self.closed_observations < 2 {
+            self.last_row = Some(row);
             return None;
         }
-        let Some(pending) = self.pending.clone() else { return None };
-        let baseline = self.baseline.clone();
-        let (Some(after), Some(before), Some(templates)) = (row.as_ref(), baseline.as_ref(), templates) else {
-            self.pending = None;
-            self.baseline = None;
-            self.candidate = None;
-            self.last_row = row.clone();
+        let Some(before) = self.baseline.as_ref() else {
+            self.pending.clear();
+            self.pause();
+            self.last_row = Some(row);
             return None;
         };
-        if let Some((id, slot)) = detect_new_slot(after, before, &pending, templates) {
+        let Some(templates) = templates else {
+            self.last_row = Some(row);
+            return None;
+        };
+        let detected = detect_new_slot(&row, before, &self.pending, &self.picked, templates);
+        // Keep last_row fresh for the next choice without moving this choice's baseline.
+        self.last_row = Some(row);
+        if let Some((id, slot)) = detected {
             if self.candidate.as_ref() == Some(&(id.clone(), slot)) {
-                self.pending = None;
+                self.pending.clear();
                 self.open = false;
-                self.closed_observations = 0;
-                self.closed_at = None;
-                self.candidate = None;
+                self.pause();
                 self.baseline = None;
-                self.last_row = row.clone();
+                self.picked.push(id.clone());
                 return Some(id);
             }
             self.candidate = Some((id, slot));
         } else {
             self.candidate = None;
         }
-        if self.closed_at.is_some_and(|closed| now.duration_since(closed) >= ABSENT_HOLD) {
-            self.pending = None;
-            self.baseline = None;
-            self.candidate = None;
-            self.last_row = row.clone();
-        }
         None
     }
+}
+
+#[cfg(test)]
+fn test_pattern(kind: usize) -> RgbaImage {
+    use image::Rgba;
+    RgbaImage::from_fn(64, 64, |x, y| {
+        let (x, y) = (x as i32 - 32, y as i32 - 32);
+        let on = match kind {
+            0 => x > -24 && x < 24 && y > -24 && y < -6, // bar
+            1 => (x + y) > -18 && (x + y) < 18 && (x - y).abs() < 22, // diamond
+            2 => (x - 18).abs() + y.abs() < 18 || (x + 18).abs() + y.abs() < 18, // two dots
+            _ => x > -24 && x < 24 && y > 6 && y < 24, // bottom bar
+        };
+        if on { Rgba([235, 225, 190, 255]) } else { Rgba([18, 20, 24, 255]) }
+    })
+}
+
+#[cfg(test)]
+pub(super) fn test_panel() -> Panel {
+    let mut panel = Panel::default();
+    panel.catalog = Some(serde_json::from_value(serde_json::json!({
+        "assets": {
+            "set": 19, "champions": {}, "traits": {}, "items": {}, "wisps": {},
+            "augments": {
+                "DA_Bar": {"name": "Bar"},
+                "DA_Diamond": {"name": "Diamond"},
+                "DA_Dots": {"name": "Dots"},
+                "DA_Cross": {"name": "Cross"}
+            }
+        },
+        "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {},
+        "augment_tiers": {}, "legends": []
+    })).unwrap());
+    for (i, id) in ["DA_Bar", "DA_Diamond", "DA_Dots", "DA_Cross"].into_iter().enumerate() {
+        panel.icons.insert(id.into(), Some(test_pattern(i)));
+    }
+    panel
+}
+
+#[cfg(test)]
+pub(super) fn test_row_crop(game: super::Bounds, kinds: &[usize]) -> RgbImage {
+    use image::Rgba;
+    let (width, height) = (game.width, game.height);
+    let scale = |p: i32| (p * height + 566) / 1132;
+    let mut frame = RgbaImage::from_pixel(width as u32, height as u32, Rgba([25, 27, 29, 255]));
+    let n = kinds.len() as i32;
+    for (i, &kind) in kinds.iter().enumerate() {
+        let center = -470 + (2 * i as i32 - (n - 1)) * 20;
+        let scaled = imageops::resize(&test_pattern(kind), scale(40) as u32, scale(40) as u32, imageops::FilterType::Triangle);
+        imageops::replace(&mut frame, &scaled, i64::from(width / 2 + scale(center - 20)), i64::from(scale(238)));
+    }
+    let packed: Vec<u32> = frame.pixels().map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])).collect();
+    super::cheat::Scene::sample(game, &packed)
+        .and_then(|scene| scene.icons[0].clone())
+        .expect("board HUD crop")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::overlay::render::Bounds;
-    use image::{Rgba, RgbaImage};
-    use serde_json::json;
 
-    fn pattern(kind: usize) -> RgbaImage {
-        RgbaImage::from_fn(64, 64, |x, y| {
-            let (x, y) = (x as i32 - 32, y as i32 - 32);
-            let on = match kind {
-                0 => x > -24 && x < 24 && y > -24 && y < -6, // bar
-                1 => (x + y) > -18 && (x + y) < 18 && (x - y).abs() < 22, // diamond
-                _ => (x - 18).abs() + y.abs() < 18 || (x + 18).abs() + y.abs() < 18, // two dots
-            };
-            if on { Rgba([235, 225, 190, 255]) } else { Rgba([18, 20, 24, 255]) }
-        })
-    }
-
-    fn panel() -> Panel {
-        let mut panel = Panel::default();
-        panel.catalog = Some(serde_json::from_value(json!({
-            "assets": {
-                "set": 19, "champions": {}, "traits": {}, "items": {}, "wisps": {},
-                "augments": {
-                    "DA_Bar": {"name": "Bar"},
-                    "DA_Diamond": {"name": "Diamond"},
-                    "DA_Dots": {"name": "Dots"}
-                }
-            },
-            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {},
-            "augment_tiers": {}, "legends": []
-        })).unwrap());
-        for (i, id) in ["DA_Bar", "DA_Diamond", "DA_Dots"].into_iter().enumerate() {
-            panel.icons.insert(id.into(), Some(pattern(i)));
-        }
-        panel
-    }
-
-    fn paste(frame: &mut RgbaImage, art: &RgbaImage, left: i32, top: i32, size: i32) {
-        let scaled = imageops::resize(art, size as u32, size as u32, imageops::FilterType::Triangle);
-        imageops::replace(frame, &scaled, i64::from(left), i64::from(top));
-    }
-
-    fn packed(frame: &RgbaImage) -> Vec<u32> {
-        frame.pixels().map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])).collect()
-    }
-
-    fn row_crop(game: Bounds, kinds: &[usize]) -> RgbImage {
-        let (width, height) = (game.width, game.height);
-        let scale = |p: i32| (p * height + 566) / 1132;
-        let mut frame = RgbaImage::from_pixel(width as u32, height as u32, Rgba([25, 27, 29, 255]));
-        let n = kinds.len() as i32;
-        for (i, &kind) in kinds.iter().enumerate() {
-            let center = -470 + (2 * i as i32 - (n - 1)) * 20;
-            paste(
-                &mut frame,
-                &pattern(kind),
-                width / 2 + scale(center - 20),
-                scale(238),
-                scale(40),
-            );
-        }
-        super::super::cheat::Scene::sample(game, &packed(&frame))
-            .and_then(|scene| scene.icons[0].clone())
-            .expect("board HUD crop")
+    fn offered_ids(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|id| (*id).to_owned()).collect()
     }
 
     #[test]
     fn pick_matches_through_real_crop_mask_at_common_aspects() {
-        let templates = Templates::new(&panel()).unwrap();
-        let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+        let templates = Templates::new(&test_panel()).unwrap();
+        let offered = offered_ids(&["DA_Bar", "DA_Diamond", "DA_Dots"]);
         for (width, height) in [(1920, 1080), (1920, 1200), (1440, 1080)] {
             let game = Bounds { x: -2560, y: 0, width, height };
-            let before = row_crop(game, &[]);
-            let after = row_crop(game, &[1]);
+            let before = test_row_crop(game, &[]);
+            let after = test_row_crop(game, &[1]);
             let row = scale_crop(&after).unwrap();
             let prior = scale_crop(&before).unwrap();
             assert!(slot_diff(&row, &prior, 40) >= MIN_SLOT_DIFF, "{width}x{height}");
             assert_eq!(
-                detect_new_slot(&row, &prior, &offered, &*templates).map(|(id, _)| id).as_deref(),
+                detect_new_slot(&row, &prior, &offered, &[], &*templates).map(|(id, _)| id).as_deref(),
                 Some("DA_Diamond"),
                 "{width}x{height}",
             );
@@ -432,49 +459,213 @@ mod tests {
 
     #[test]
     fn three_picks_in_a_row_keep_earlier_icons_and_pick_the_new_slot() {
-        let templates = Templates::new(&panel()).unwrap();
+        let templates = Templates::new(&test_panel()).unwrap();
         let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
         let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
         let mut tracker = Tracker::default();
-        let zero = Instant::now();
-        let blank = row_crop(game, &[]);
-        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true, zero), None);
+        let blank = test_row_crop(game, &[]);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
 
         let mut kinds: Vec<usize> = Vec::new();
         for (i, expected) in ["DA_Bar", "DA_Diamond", "DA_Dots"].into_iter().enumerate() {
-            let before = row_crop(game, &kinds);
-            assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), true, zero), None);
+            let before = test_row_crop(game, &kinds);
+            assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), true), None);
             kinds.push(i);
-            let after = row_crop(game, &kinds);
+            let after = test_row_crop(game, &kinds);
             // First empty sample only counts; the second verifies the close, the
             // third confirms the same new slot is stable.
-            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
-            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
             assert_eq!(
-                tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero).as_deref(),
+                tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true).as_deref(),
                 Some(expected),
                 "pick {}",
                 i + 1,
             );
-            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
         }
     }
 
     #[test]
-    fn one_off_close_and_opponent_view_never_record() {
-        let templates = Templates::new(&panel()).unwrap();
+    fn one_off_close_does_not_record_and_paused_offer_survives_unreadable_shop() {
+        let templates = Templates::new(&test_panel()).unwrap();
         let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
         let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
-        let before = row_crop(game, &[]);
-        let after = row_crop(game, &[0]);
+        let before = test_row_crop(game, &[]);
+        let after = test_row_crop(game, &[0]);
         let mut tracker = Tracker::default();
-        let zero = Instant::now();
-        assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), true, zero), None);
-        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
-        assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), true, zero), None);
-        assert_eq!(tracker.observe(&offered, Some(&before), Some(&*templates), false, zero), None);
-        for _ in 0..4 {
-            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true, zero), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&before), Some(&*templates), true), None);
+        // Opening with shop unreadable keeps the pre-offer baseline.
+        assert_eq!(tracker.observe(&offered, None, Some(&*templates), false), None);
+        // A one-off close followed by the offer still showing does not confirm.
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&offered, None, Some(&*templates), false), None);
+        // Confirming again after the pause still records the pick once.
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true).as_deref(), Some("DA_Bar"));
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+    }
+
+    #[test]
+    fn rerolls_and_partial_reads_keep_every_confirmed_augment_in_choice() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let after_diamond = test_row_crop(game, &[1]);
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        // First read shows Bar, Diamond, Dots; a partial read drops Diamond; a reroll swaps slot 1 to Cross.
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), None, Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Cross".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        // Player actually picked Diamond before the reroll/partial read finished.
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
+    }
+
+    #[test]
+    fn late_appearing_icon_is_found_without_timeout_and_never_twice() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let after = test_row_crop(game, &[2]);
+        let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&offered, None, Some(&*templates), false), None);
+        // Camera moves hide the new icon for many frames (far past the old 3s window).
+        for _ in 0..40 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
         }
+        // Pause (e.g. screenshot mode) also preserves the pending offer and baseline.
+        tracker.pause();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true).as_deref(), Some("DA_Dots"));
+        // Even if the next choice somehow re-offers the same ID, it is never recorded twice.
+        assert_eq!(tracker.observe(&offered, None, Some(&*templates), false), None);
+        for _ in 0..4 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        }
+    }
+
+    #[test]
+    fn dimmed_choice_screen_crop_does_not_overwrite_pre_offer_baseline() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let before = test_row_crop(game, &[0]);
+        let after = test_row_crop(game, &[0, 1]);
+        let covered = RgbImage::from_pixel(before.width(), before.height(), image::Rgb([0, 0, 0]));
+        let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&before), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&offered, Some(&covered), Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
+    }
+
+    #[test]
+    fn new_match_resets_offer_and_row_but_uuid_reconciliation_keeps_them() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let after_bar = test_row_crop(game, &[0]);
+        let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+        let mut tracker = Tracker::default();
+
+        // Fallback start followed by UUID reconciliation keeps the pending offer.
+        tracker.sync_match(None, 1_000);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&offered, None, Some(&*templates), false), None);
+        tracker.sync_match(Some("match-1"), 1_200);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_bar), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_bar), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_bar), Some(&*templates), true).as_deref(), Some("DA_Bar"));
+
+        // An unresolved offer in match-1 must not leak into match-2.
+        assert_eq!(tracker.observe(&offered, None, Some(&*templates), false), None);
+        tracker.sync_match(Some("match-2"), 2_000);
+        for _ in 0..4 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&after_bar), Some(&*templates), true), None);
+        }
+        // Nor does match-1's picked list block DA_Bar in match-2.
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&offered, None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_bar), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_bar), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_bar), Some(&*templates), true).as_deref(), Some("DA_Bar"));
+    }
+
+    #[test]
+    fn missing_templates_or_missing_baseline_are_safe() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let after = test_row_crop(game, &[0]);
+        let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+
+        // Waiting for templates keeps the offer alive.
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), None, true), None);
+        assert_eq!(tracker.observe(&offered, None, None, false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), None, true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), None, true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after), Some(&*templates), true).as_deref(), Some("DA_Bar"));
+
+        // No pre-offer row at all never guesses an already-owned icon.
+        let mut mid_game = Tracker::default();
+        assert_eq!(mid_game.observe(&offered, None, Some(&*templates), false), None);
+        for _ in 0..4 {
+            assert_eq!(mid_game.observe(&[None, None, None], Some(&after), Some(&*templates), true), None);
+        }
+    }
+
+    #[test]
+    fn heading_flicker_keeps_earlier_offer_and_pause_preserves_gap() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let after_diamond = test_row_crop(game, &[1]);
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        // Offer opens, then heading flickers out for one readable frame and pauses once.
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        tracker.pause();
+        // Returning offer with a different slot continues the same choice and keeps DA_Diamond.
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Cross".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&after_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
+    }
+
+    #[test]
+    fn missed_pick_updates_baseline_for_next_choice() {
+        let templates = Templates::new(&test_panel()).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let blank = test_row_crop(game, &[]);
+        let with_cross = test_row_crop(game, &[3]);
+        let with_cross_and_diamond = test_row_crop(game, &[3, 1]);
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.observe(&[None, None, None], Some(&blank), Some(&*templates), true), None);
+        // Choice 1 misses because the player ends up with Cross, which was not in the offer.
+        assert_eq!(tracker.observe(&[Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        for _ in 0..3 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross), Some(&*templates), true), None);
+        }
+        // Shop gets covered when choice 2 opens; pause must not erase the gap.
+        tracker.pause();
+        // Choice 2 re-offers Cross; a fresh baseline rejects Cross and detects Diamond.
+        assert_eq!(tracker.observe(&[Some("DA_Cross".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())], None, Some(&*templates), false), None);
+        // Diamond is not on screen yet. A stale empty baseline would record the owned Cross here.
+        for _ in 0..3 {
+            assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross), Some(&*templates), true), None);
+        }
+        assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true), None);
+        assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
     }
 }
