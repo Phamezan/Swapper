@@ -3,7 +3,7 @@
 use super::*;
 use super::super::cheat::{self, Action, Mode, Reset, RewardToken, View};
 
-const BANNER_W: i32 = 426;
+use cheat::banner::{chevron_rect, COLLAPSED_WIDTH, FULL_WIDTH as BANNER_W, HEADER_HEIGHT};
 const OVERLAY: u32 = 0xee111114;
 const SURFACE1: u32 = 0xff131316;
 const MATTE: u32 = 0xff111114;
@@ -116,14 +116,16 @@ impl Canvas<'_> {
     }
 
     pub(super) fn cheat_banner(&mut self, view: &View, now: Instant, reduced: bool) -> Result<(), String> {
-        let h = cheat::banner_height(view);
+        let collapsed = self.panel.settings.cheat_banner_collapsed;
+        let width = if collapsed { COLLAPSED_WIDTH } else { BANNER_W };
+        let h = if collapsed { HEADER_HEIGHT } else { cheat::banner_height(view) };
         let table = cheat::table_for_stage(view.stage).ok_or("Cheat Code stage unavailable")?;
         let err = view.reset.is_some();
 
         // Outer matte slab and header.
-        self.slab([0, 0, BANNER_W, h], 8, OVERLAY, None)?;
-        self.slab([1, 1, BANNER_W - 2, 31], 7, SURFACE1, None)?;
-        self.fill([1, 32, BANNER_W - 2, 1], LINE_1)?;
+        self.slab([0, 0, width, h], 8, OVERLAY, None)?;
+        self.slab([1, 1, width - 2, 31], 7, SURFACE1, None)?;
+        if !collapsed { self.fill([1, 32, width - 2, 1], LINE_1)?; }
         if err {
             self.fill([1, 2, 3, h - 4], LOSS)?;
         }
@@ -146,7 +148,7 @@ impl Canvas<'_> {
         };
         let pill = match &view.mode {
             Mode::Candidates { possible, .. } => {
-                let text = if view.reset.is_some() {
+                let text = if view.reset.is_some() && !collapsed {
                     format!("Reset, {} possible", possible)
                 } else {
                     format!("{} possible", possible)
@@ -159,7 +161,7 @@ impl Canvas<'_> {
                 self.banner_pill(px, 7, &text, fill, edge, ink)?
             }
             Mode::Progress { pos, .. } => {
-                let text = if view.reset.is_some() {
+                let text = if view.reset.is_some() && !collapsed {
                     format!("Reset, {} / {}", pos, code_len)
                 } else {
                     format!("{} / {}", (pos + 1).min(code_len.max(1)), code_len)
@@ -179,11 +181,22 @@ impl Canvas<'_> {
             }
         };
         let _ = pill;
+        let button = chevron_rect(width);
+        self.slab(button, 4, RAISED, Some(LINE_1))?;
+        let (x, y) = (button[0] + 8, button[1] + 7);
+        for i in 0..4 {
+            let dy = if collapsed { i } else { 3 - i };
+            self.fill([x + i, y + dy, 2, 2], MUTED)?;
+            self.fill([x + 6 - i, y + dy, 2, 2], MUTED)?;
+        }
+        if collapsed {
+            let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
+            self.slab([0, 0, width, h], 8, 0, Some(edge))?;
+            return self.flush();
+        }
 
         match &view.mode {
             Mode::Complete { code } => {
-                let tw = self.measure_text("Reward claimed", 12, false)?;
-                self.text([416 - tw, 1, tw, 30], "Reward claimed", 12, false, SAGE, false)?;
                 let elapsed = view.complete_at.map_or(COMPLETE_MS_MS, |at| now.duration_since(at).as_secs_f32() * 1000.);
                 let enter = ease_out(elapsed / 240.);
                 let body = [1, 32, BANNER_W - 2, 54];

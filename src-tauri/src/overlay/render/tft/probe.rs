@@ -102,15 +102,17 @@ fn settings_snapshot_keeps_live_cheat_banner() {
         cheat_banner: Some([100, 200]),
         ..Default::default()
     };
-    let live = super::keep_live_banner(incoming, Some([300, 400]));
+    let live_settings = TftSettings { cheat_banner: Some([300, 400]), cheat_banner_collapsed: true, ..Default::default() };
+    let live = super::keep_live_banner(incoming, live_settings);
+    assert!(live.cheat_banner_collapsed);
     assert_eq!(live.cheat_banner, Some([300, 400]));
-    let saved = super::keep_live_banner(incoming, None);
+    let saved = super::keep_live_banner(incoming, TftSettings::default());
     assert_eq!(saved.cheat_banner, Some([100, 200]));
     let empty = TftSettings {
         cheat_banner: None,
         ..Default::default()
     };
-    let from_live = super::keep_live_banner(empty, Some([300, 400]));
+    let from_live = super::keep_live_banner(empty, live_settings);
     assert_eq!(from_live.cheat_banner, Some([300, 400]));
 }
 

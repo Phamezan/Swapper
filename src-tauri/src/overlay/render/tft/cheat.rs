@@ -1454,7 +1454,7 @@ pub(super) struct Live {
 
 impl Live {
     pub(super) fn dragging(&self) -> bool {
-        self.input.dragging()
+        self.input.busy()
     }
     pub(super) fn pause(&mut self) -> bool {
         self.tracker.pause();
@@ -1511,9 +1511,10 @@ impl Live {
             }
             return save;
         };
+        let mut collapsed = panel.settings.cheat_banner_collapsed;
         let reduced = reduced_motion();
         let complete = matches!(view.mode, Mode::Complete { .. });
-        let (alpha, shift, frame_ms) = if complete {
+        let (alpha, shift, frame_ms) = if complete && !collapsed {
             if let Some(at) = view.complete_at {
                 let elapsed = now.duration_since(at).as_secs_f32() * 1000.;
                 let total = COMPLETE_MS as f32;
@@ -1548,8 +1549,14 @@ impl Live {
             return save;
         }
         let scale = banner::banner_scale(game, panel);
-        let width = (426. as f32 * scale).round() as i32;
-        let height = (banner_height(&view) as f32 * scale).round() as i32;
+        let size = |collapsed| {
+            let (w, h) = if collapsed {
+                (banner::COLLAPSED_WIDTH, banner::HEADER_HEIGHT)
+            } else {
+                (banner::FULL_WIDTH, banner_height(&view))
+            };
+            ((w as f32 * scale).round() as i32, (h as f32 * scale).round() as i32)
+        };
         let shift_px = (shift * scale).round() as i32;
         if self.layer.is_none() {
             match Renderer::new_clickable() {
@@ -1560,11 +1567,20 @@ impl Live {
                 }
             }
         }
-        let (bounds, save) = banner::move_banner(&mut self.input, panel, game, layout, (width, height), scale, shift_px);
+        let (mut bounds, mut save, click) = banner::move_banner(&mut self.input, panel, game, layout, size(collapsed), shift_px);
+        if click == Some(banner::Target::Chevron) {
+            collapsed = !collapsed;
+            panel.settings.cheat_banner_collapsed = collapsed;
+            panel.settings.cheat_banner = Some(super::position(game, bounds.x, bounds.y));
+            bounds = banner::banner_bounds(game, panel, layout, size(collapsed), 0);
+            self.drawn = None;
+            save = true;
+        }
         if let Some((old_view, old_alpha, old_bounds, old_frame)) = &self.drawn {
             if old_view == &view && *old_alpha == alpha && *old_bounds == bounds
                 && (!complete || *old_frame == frame_ms)
             {
+                banner::publish_hits(bounds, scale, collapsed, self.input.dragging());
                 return save;
             }
         }
@@ -1575,9 +1591,13 @@ impl Live {
             super::show_layer_alpha(layer, bounds, alpha)
         })();
         match result {
-            Ok(()) => self.drawn = Some((view, alpha, bounds, frame_ms)),
+            Ok(()) => {
+                banner::publish_hits(bounds, scale, collapsed, self.input.dragging());
+                self.drawn = Some((view, alpha, bounds, frame_ms));
+            }
             Err(e) => {
                 eprintln!("TFT cheat layer: {e}");
+                save |= banner::stop(&mut self.input);
                 self.layer = None;
                 self.drawn = None;
             }

@@ -5,16 +5,43 @@ use std::sync::{Mutex, MutexGuard};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GetCursorPos, HTCLIENT, HTTRANSPARENT, IDC_SIZEALL, LoadCursorW,
+    DefWindowProcW, GetCursorPos, HTCLIENT, HTTRANSPARENT, IDC_HAND, IDC_SIZEALL, LoadCursorW,
     MA_NOACTIVATE, SetCursor, WM_ACTIVATE, WM_CAPTURECHANGED, WM_KILLFOCUS, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_SETCURSOR,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_SETCURSOR,
 };
 
 /// Logical grip rectangle over the drag dots at the banner's left edge.
 const GRIP: [i32; 4] = [4, 6, 16, 20];
+pub(in crate::overlay::render::tft) const FULL_WIDTH: i32 = 426;
+pub(in crate::overlay::render::tft) const COLLAPSED_WIDTH: i32 = 230;
+pub(in crate::overlay::render::tft) const HEADER_HEIGHT: i32 = 33;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Target {
+    Grip,
+    Chevron,
+}
+
+type Hit = ([i32; 4], Target);
+
+pub(in crate::overlay::render::tft) fn chevron_rect(width: i32) -> [i32; 4] {
+    [width - 30, 6, 22, 20]
+}
+
+fn hit_at(hits: &[Hit], (x, y): (i32, i32)) -> Option<Target> {
+    hits.iter().find_map(|&([left, top, right, bottom], target)| {
+        (x >= left && x < right && y >= top && y < bottom).then_some(target)
+    })
+}
+
+fn moved(from: (i32, i32), to: (i32, i32)) -> bool {
+    from.0.abs_diff(to.0) >= 4 || from.1.abs_diff(to.1) >= 4
+}
 
 struct Shared {
-    grip: Option<[i32; 4]>,
+    hits: Vec<Hit>,
+    origin: Option<(i32, i32)>,
+    moved: bool,
     dragging: bool,
     press: Option<(i32, i32)>,
     released: bool,
@@ -24,7 +51,9 @@ struct Shared {
 impl Shared {
     const fn new() -> Self {
         Self {
-            grip: None,
+            hits: Vec::new(),
+            origin: None,
+            moved: false,
             dragging: false,
             press: None,
             released: false,
@@ -50,16 +79,18 @@ fn release_capture() {
 
 pub(super) fn clear() {
     let mut state = shared();
-    state.grip = None;
+    state.hits.clear();
+    state.origin = None;
+    state.moved = false;
     state.dragging = false;
     state.press = None;
     state.released = false;
     state.lost = false;
 }
 
-pub(super) fn set_hit(grip: Option<[i32; 4]>, dragging: bool) {
+fn set_hits(hits: Vec<Hit>, dragging: bool) {
     let mut state = shared();
-    state.grip = grip;
+    state.hits = hits;
     state.dragging = dragging;
 }
 
@@ -74,10 +105,7 @@ pub(crate) unsafe extern "system" fn window_proc(
             let (x, y) = (l as i16 as i32, (l >> 16) as i16 as i32);
             let hit = {
                 let state = shared();
-                state.dragging
-                    || state.grip.is_some_and(|[left, top, right, bottom]| {
-                        x >= left && x < right && y >= top && y < bottom
-                    })
+                state.dragging || hit_at(&state.hits, (x, y)).is_some()
             };
             if hit {
                 HTCLIENT as LRESULT
@@ -87,19 +115,37 @@ pub(crate) unsafe extern "system" fn window_proc(
         }
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_SETCURSOR => {
-            SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_SIZEALL));
-            1
+            let target = cursor().and_then(|point| {
+                let state = shared();
+                if state.dragging { Some(Target::Grip) } else { hit_at(&state.hits, point) }
+            });
+            match target {
+                Some(target) => {
+                    let icon = if target == Target::Grip { IDC_SIZEALL } else { IDC_HAND };
+                    SetCursor(LoadCursorW(std::ptr::null_mut(), icon));
+                    1
+                }
+                None => DefWindowProcW(hwnd, message, w, l),
+            }
         }
         WM_LBUTTONDOWN => {
-            let mut point = POINT::default();
-            if GetCursorPos(&mut point) != 0 {
+            if let Some(point) = cursor() {
                 let mut state = shared();
-                if !state.dragging && state.press.is_none() {
-                    state.press = Some((point.x, point.y));
+                if state.origin.is_none() && hit_at(&state.hits, point).is_some() {
+                    state.press = Some(point);
+                    state.origin = Some(point);
+                    state.moved = false;
+                    drop(state);
+                    CAPTURED.store(true, Ordering::SeqCst);
+                    SetCapture(hwnd);
                 }
-                drop(state);
-                CAPTURED.store(true, Ordering::SeqCst);
-                SetCapture(hwnd);
+            }
+            0
+        }
+        WM_MOUSEMOVE => {
+            if let Some(point) = cursor() {
+                let mut state = shared();
+                state.moved |= state.origin.is_some_and(|origin| moved(origin, point));
             }
             0
         }
@@ -133,12 +179,17 @@ fn scaled(value: i32, scale: f32) -> i32 {
     (value as f32 * scale).round() as i32
 }
 
-pub(super) fn grip_rect(bounds: Bounds, scale: f32) -> [i32; 4] {
-    let left = bounds.x + scaled(GRIP[0], scale);
-    let top = bounds.y + scaled(GRIP[1], scale);
-    let right = bounds.x + scaled(GRIP[0] + GRIP[2], scale);
-    let bottom = bounds.y + scaled(GRIP[1] + GRIP[3], scale);
-    [left, top, right, bottom]
+fn screen_rect(bounds: Bounds, scale: f32, [x, y, w, h]: [i32; 4]) -> [i32; 4] {
+    [bounds.x + scaled(x, scale), bounds.y + scaled(y, scale),
+        bounds.x + scaled(x + w, scale), bounds.y + scaled(y + h, scale)]
+}
+
+fn targets(bounds: Bounds, scale: f32, collapsed: bool) -> Vec<Hit> {
+    let width = if collapsed { COLLAPSED_WIDTH } else { FULL_WIDTH };
+    vec![
+        (screen_rect(bounds, scale, GRIP), Target::Grip),
+        (screen_rect(bounds, scale, chevron_rect(width)), Target::Chevron),
+    ]
 }
 
 pub(super) fn cursor() -> Option<(i32, i32)> {
@@ -160,6 +211,7 @@ pub(super) struct Frame {
     released: bool,
     lost: bool,
     button_down: bool,
+    moved: bool,
     cursor: (i32, i32),
 }
 
@@ -170,6 +222,7 @@ pub(super) fn take_frame(cursor: (i32, i32), button_down: bool) -> Frame {
         released: std::mem::take(&mut state.released),
         lost: std::mem::take(&mut state.lost),
         button_down,
+        moved: state.moved,
         cursor,
     }
 }
@@ -184,17 +237,14 @@ struct Drag {
 #[derive(Default)]
 pub(super) struct Input {
     drag: Option<Drag>,
+    click: Option<(Target, (i32, i32))>,
 }
 
 #[derive(Default)]
 pub(super) struct Update {
     pub position: Option<(i32, i32)>,
     pub save: bool,
-}
-
-fn inside(bounds: Bounds, point: (i32, i32)) -> bool {
-    (bounds.x..bounds.x + bounds.width).contains(&point.0)
-        && (bounds.y..bounds.y + bounds.height).contains(&point.1)
+    pub click: Option<Target>,
 }
 
 impl Input {
@@ -202,25 +252,35 @@ impl Input {
         self.drag.is_some()
     }
 
-    pub(super) fn update(
+    pub(super) fn busy(&self) -> bool {
+        self.drag.is_some() || self.click.is_some()
+    }
+
+    fn update(
         &mut self,
         frame: Frame,
-        bounds: Bounds,
+        hits: &[Hit],
         base: (i32, i32),
         game: Bounds,
         size: (i32, i32),
     ) -> Update {
         let mut update = Update::default();
-        if self.drag.is_none() {
-            if let Some(at) = frame.press {
-                if inside(bounds, at) {
-                    self.drag = Some(Drag {
-                        from: at,
-                        start: base,
-                        moved: false,
-                    });
-                }
+        if let Some((at, target)) = frame.press.and_then(|at| hit_at(hits, at).map(|target| (at, target))) {
+            if target == Target::Grip {
+                self.drag = Some(Drag { from: at, start: base, moved: false });
+            } else {
+                self.click = Some((target, at));
             }
+        }
+        if let Some((target, origin)) = self.click {
+            let dragged = frame.moved || moved(origin, frame.cursor);
+            if frame.released && !frame.lost && !dragged && hit_at(hits, frame.cursor) == Some(target) {
+                update.click = Some(target);
+            }
+            if frame.released || frame.lost || !frame.button_down || dragged {
+                self.end();
+            }
+            return update;
         }
         if self.drag.is_none() {
             return update;
@@ -245,6 +305,8 @@ impl Input {
 
     pub(super) fn end(&mut self) -> bool {
         let moved = self.drag.take().is_some_and(|drag| drag.moved);
+        self.click = None;
+        shared().origin = None;
         release_capture();
         moved
     }
@@ -268,20 +330,23 @@ pub(super) fn move_banner(
     game: Bounds,
     layout: &Layout,
     size: (i32, i32),
-    scale: f32,
     shift_px: i32,
-) -> (Bounds, bool) {
+) -> (Bounds, bool, Option<Target>) {
     let mut bounds = banner_bounds(game, panel, layout, size, shift_px);
     let base = banner_bounds(game, panel, layout, size, 0);
     let cursor = cursor().unwrap_or((bounds.x, bounds.y));
     let frame = take_frame(cursor, left_button_down());
-    let update = input.update(frame, bounds, (base.x, base.y), game, size);
+    let hits = shared().hits.clone();
+    let update = input.update(frame, &hits, (base.x, base.y), game, size);
     if let Some((x, y)) = update.position {
         panel.settings.cheat_banner = Some(super::super::position(game, x, y));
         bounds = banner_bounds(game, panel, layout, size, shift_px);
     }
-    set_hit(Some(grip_rect(bounds, scale)), input.dragging());
-    (bounds, update.save)
+    (bounds, update.save, update.click)
+}
+
+pub(super) fn publish_hits(bounds: Bounds, scale: f32, collapsed: bool, dragging: bool) {
+    set_hits(targets(bounds, scale, collapsed), dragging);
 }
 
 pub(super) fn banner_scale(game: Bounds, panel: &super::super::plan::Panel) -> f32 {
@@ -427,6 +492,7 @@ fn drag_starts_only_from_press_on_banner() {
         width: 1920,
         height: 1080,
     };
+    let hits = targets(bounds, 1., false);
     let base = (bounds.x, bounds.y);
     let size = (bounds.width, bounds.height);
     let mut input = Input::default();
@@ -435,9 +501,10 @@ fn drag_starts_only_from_press_on_banner() {
         released: false,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (200, 100),
     };
-    let update = input.update(held, bounds, base, game, size);
+    let update = input.update(held, &hits, base, game, size);
     assert!(!input.dragging());
     assert_eq!(update.position, None);
     let outside = Frame {
@@ -445,9 +512,10 @@ fn drag_starts_only_from_press_on_banner() {
         released: false,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (10, 10),
     };
-    let update = input.update(outside, bounds, base, game, size);
+    let update = input.update(outside, &hits, base, game, size);
     assert!(!input.dragging());
     assert_eq!(update.position, None);
     let inside = Frame {
@@ -455,9 +523,10 @@ fn drag_starts_only_from_press_on_banner() {
         released: false,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (110, 60),
     };
-    let update = input.update(inside, bounds, base, game, size);
+    let update = input.update(inside, &hits, base, game, size);
     assert!(input.dragging());
     assert_eq!(update.position, Some(base));
 }
@@ -477,6 +546,7 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
         width: 1920,
         height: 1080,
     };
+    let hits = targets(bounds, 1., false);
     let base = (bounds.x, bounds.y);
     let size = (bounds.width, bounds.height);
     let press = Frame {
@@ -484,6 +554,7 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
         released: false,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (110, 60),
     };
     let moved = Frame {
@@ -491,45 +562,48 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
         released: false,
         lost: false,
         button_down: true,
+        moved: false,
         cursor: (140, 80),
     };
     // Expiry or hide ends an unmoved drag without saving, and still releases capture.
     CAPTURED.store(true, Ordering::SeqCst);
     let mut input = Input::default();
-    input.update(press, bounds, base, game, size);
+    input.update(press, &hits, base, game, size);
     assert!(!input.end());
     assert!(!input.dragging());
     assert!(!CAPTURED.load(Ordering::SeqCst));
     // Capture lost and focus loss end a moved drag and save it.
     CAPTURED.store(true, Ordering::SeqCst);
     let mut input = Input::default();
-    input.update(press, bounds, base, game, size);
-    let update = input.update(moved, bounds, base, game, size);
+    input.update(press, &hits, base, game, size);
+    let update = input.update(moved, &hits, base, game, size);
     assert_eq!(update.position, Some((130, 70)));
     let lost = Frame {
         press: None,
         released: false,
         lost: true,
         button_down: true,
+        moved: false,
         cursor: (140, 80),
     };
-    let update = input.update(lost, bounds, base, game, size);
+    let update = input.update(lost, &hits, base, game, size);
     assert!(update.save);
     assert!(!input.dragging());
     assert!(!CAPTURED.load(Ordering::SeqCst));
     // Releasing a moved drag also saves and releases capture.
     CAPTURED.store(true, Ordering::SeqCst);
     let mut input = Input::default();
-    input.update(press, bounds, base, game, size);
-    input.update(moved, bounds, base, game, size);
+    input.update(press, &hits, base, game, size);
+    input.update(moved, &hits, base, game, size);
     let released = Frame {
         press: None,
         released: true,
         lost: false,
         button_down: false,
+        moved: false,
         cursor: (140, 80),
     };
-    let update = input.update(released, bounds, base, game, size);
+    let update = input.update(released, &hits, base, game, size);
     assert!(update.save);
     assert!(!input.dragging());
     assert!(!CAPTURED.load(Ordering::SeqCst));
@@ -537,8 +611,8 @@ fn drag_releases_capture_on_every_exit_and_saves_only_after_movement() {
     CAPTURED.store(true, Ordering::SeqCst);
     {
         let mut input = Input::default();
-        input.update(press, bounds, base, game, size);
-        input.update(moved, bounds, base, game, size);
+        input.update(press, &hits, base, game, size);
+        input.update(moved, &hits, base, game, size);
         assert!(input.dragging());
     }
     assert!(!CAPTURED.load(Ordering::SeqCst));

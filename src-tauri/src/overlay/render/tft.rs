@@ -1729,8 +1729,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         let mut dirty = false;
         match rx.recv_timeout(delay) {
             Ok(s) => {
-                let live_banner = panel.settings.cheat_banner;
-                settings = keep_live_banner(s, live_banner);
+                settings = keep_live_banner(s, settings);
                 panel.configure(settings);
                 input.release();
                 dirty = true;
@@ -1770,7 +1769,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             saved_plan = None;
             renderer = None;
             if cheat.end_game() {
-                crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+                crate::overlay::save_tft_cheat_banner(panel.settings);
             }
             recorder = None;
             input = Input::default();
@@ -1780,7 +1779,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             shop = shop::Live::default();
             if cheat.pause() {
-                crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+                crate::overlay::save_tft_cheat_banner(panel.settings);
             }
             if let Some(r) = renderer.as_mut() {
                 Renderer::hide(r);
@@ -1899,14 +1898,15 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             cheat.observe(signal, Instant::now());
         }
         if cheat.drain_sim(Instant::now()) {
-            crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+            crate::overlay::save_tft_cheat_banner(panel.settings);
         }
         let layout = layout_for(game, &panel, input.puck_expanded(&panel));
         if cheat.poll(Some(game), &mut panel, &layout) {
-            crate::overlay::save_tft_cheat_banner(panel.settings.cheat_banner);
+            crate::overlay::save_tft_cheat_banner(panel.settings);
         }
         settings.position = panel.settings.position;
         settings.cheat_banner = panel.settings.cheat_banner;
+        settings.cheat_banner_collapsed = panel.settings.cheat_banner_collapsed;
         settings.minimized = panel.minimized;
         if input.moving.is_some() || cheat.dragging() {
             delay = Duration::from_millis(5);
@@ -1925,10 +1925,9 @@ fn vision_allowed(record: bool, debug_build: bool) -> bool {
     debug_build && record
 }
 
-fn keep_live_banner(mut incoming: TftSettings, live: Option<[u16; 2]>) -> TftSettings {
-    if live.is_some() {
-        incoming.cheat_banner = live;
-    }
+fn keep_live_banner(mut incoming: TftSettings, live: TftSettings) -> TftSettings {
+    incoming.cheat_banner = live.cheat_banner.or(incoming.cheat_banner);
+    incoming.cheat_banner_collapsed = live.cheat_banner_collapsed;
     incoming
 }
 
