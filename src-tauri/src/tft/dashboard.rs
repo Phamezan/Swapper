@@ -732,7 +732,7 @@ fn meta_matches(body: &Value, who: &Who, set: u32) -> Result<Vec<SavedGame>, Str
         let mut game = parse_game(&serde_json::json!({
             "gameId": row["riot_match_id"],
             "queueId": row["queue_id"],
-            "gameCreatedAt": row["match_timestamp"],
+            "gameEndTimestamp": row["match_timestamp"],
             "gameLength": row["game_duration"],
             "set": set,
             "participants": [player],
@@ -1039,7 +1039,7 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
                 let remote = parse_metatft(body, set);
                 useful(&remote).then_some(remote).ok_or_else(|| "Rank profile had no rank".into())
             }),
-            providers(path("matches-lolchess"), path("matches-metatft"), fetch_dak_matches(shard, &who, set), async {
+            providers(path("matches-lolchess"), path("matches-metatft-v2"), fetch_dak_matches(shard, &who, set), async {
                 let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
                 let games = meta_matches(body, &who, set)?;
                 if games.is_empty() {
@@ -1326,11 +1326,61 @@ mod tests {
             }],
         }), &who(), 19).unwrap();
         assert_eq!(fallback[0].id, prim[0].id);
+        assert_eq!(fallback[0].ended_at, Some(1_796_000_000_000));
+        assert_eq!(fallback[0].at, Some(1_796_000_000_000));
+        assert_eq!(tracked_game_start(&fallback[0]), Some(1_795_998_800_000));
         assert_eq!(fallback[0].level, Some(9));
         assert_eq!(fallback[0].units, prim[0].units);
         assert_eq!(fallback[0].traits[0].api_name, "DA_Arcanist19");
         assert_eq!(fallback[0].augments, ["FixtureAugment"]);
         assert!(fallback[0].lobby.is_empty());
+        assert_ne!(
+            cache_name("matches-metatft-v2", "euw1", "Ada-EUW", 19),
+            cache_name("matches-metatft", "euw1", "Ada-EUW", 19),
+        );
+    }
+
+    #[test]
+    fn metatft_end_time_attaches_saved_picks_after_merge() {
+        let end_ms = 1_796_002_000_000_i64;
+        let duration_s = 1997_u32;
+        let start_ms = end_ms - i64::from(duration_s) * 1000;
+        let mut local = client_game();
+        local.duration = Some(duration_s);
+        local.ended_at = None;
+        local.augments.clear();
+        for player in &mut local.lobby {
+            player.augments.clear();
+        }
+        let remote = meta_matches(&json!({
+            "matches": [{
+                "riot_match_id": format!("EUW1_{}", local.id),
+                "queue_id": DOUBLE_UP,
+                "tft_set": "TFTSet19",
+                "placement": local.placement,
+                "match_timestamp": end_ms,
+                "game_duration": duration_s,
+                "summary": { "level": 8, "units": [] },
+            }],
+        }), &who(), 19).unwrap();
+        assert_eq!(remote[0].ended_at, Some(end_ms));
+        assert_eq!(tracked_game_start(&remote[0]), Some(start_ms));
+
+        let mut games = merge_games(vec![local], remote);
+        assert_eq!(games[0].ended_at, Some(end_ms));
+        assert_eq!(tracked_game_start(&games[0]), Some(start_ms));
+
+        let root = std::env::temp_dir().join(format!("swapper-metatft-picks-{}", uuid::Uuid::new_v4()));
+        super::super::augment_picks::record_at(&root, "Ada#EUW", None, (start_ms + 3_000) as u64, "~DA_PickOne19");
+        let store = super::super::augment_picks::load_at(&root);
+        apply_tracked_augments(&mut games, &store, "ada#euw");
+        assert_eq!(games[0].augments, ["~DA_PickOne19"]);
+        let me = games[0].lobby.iter().find(|player| player.me).unwrap();
+        assert_eq!(me.augments, ["~DA_PickOne19"]);
+        for player in games[0].lobby.iter().filter(|player| !player.me) {
+            assert!(player.augments.is_empty());
+        }
+        let _ = fs::remove_dir_all(root);
     }
 
     #[tokio::test]

@@ -1007,6 +1007,45 @@ fn capture_strip(game: Bounds) -> Bounds {
     Bounds { x: game.x + (game.width - width) / 2, y: game.y + game.height - height, width, height }
 }
 
+#[derive(Clone, Copy)]
+struct PickContext<'a> {
+    match_id: Option<&'a str>,
+    match_started_at: u64,
+    scouting: bool,
+    shop_readable: bool,
+}
+
+/// A level/XP strip alone does not prove the shop is uncovered.
+fn shop_cards_readable(frame: bool, cards: bool) -> bool {
+    frame && cards
+}
+
+/// Pause/observe decision for augment pick tracking, shared by `watch` and tests.
+/// An offer anchored by "Choose One" is remembered even when the shop strip is
+/// covered, while the HUD row is only read when the player's own shop is readable
+/// and not scouting.
+fn observe_pick<'a>(
+    picker: &mut pick::Tracker,
+    ctx: PickContext<'_>,
+    offered: &[Option<String>; 3],
+    crop: impl FnOnce() -> Option<&'a image::RgbImage>,
+    templates: Option<&pick::Templates>,
+) -> Option<String> {
+    picker.sync_match(ctx.match_id, ctx.match_started_at);
+    if ctx.scouting {
+        picker.pause();
+        return None;
+    }
+    let own_view = ctx.shop_readable;
+    let has_offer = offered.iter().any(Option::is_some);
+    if !has_offer && !own_view {
+        picker.pause();
+        return None;
+    }
+    let row_crop = if own_view { crop() } else { None };
+    picker.observe(offered, row_crop, templates, own_view)
+}
+
 fn watch(
     game: Bounds,
     hwnd: HWND,
@@ -1055,7 +1094,7 @@ fn watch(
             augment_reader.clear();
             item_reader.clear();
             augment_offer = augment::Offer::default();
-            picker.clear();
+            picker.pause();
             scout_reader = scout::Reader::default();
             last_choices = None;
             last_scout = None;
@@ -1074,7 +1113,7 @@ fn watch(
             augment_reader.clear();
             item_reader.clear();
             augment_offer = augment::Offer::default();
-            picker.clear();
+            picker.pause();
             last_choices = None;
         }
         let captured = (|| {
@@ -1085,6 +1124,7 @@ fn watch(
         })();
         let Some(pixels) = captured else {
             scanner.last = None;
+            picker.pause();
             if tx.send(Update::Frame(None)).is_err() { break; }
             continue;
         };
@@ -1094,9 +1134,7 @@ fn watch(
         let focused = active();
         if !focused { frame = None; }
         if frame.is_none() { scanner.last = None; }
-        // Positive own-view proof at capture time: the user's own shop HUD strip
-        // is readable and the log does not say scouting. Otherwise skip.
-        let own_view = frame.is_some() && !scouting;
+        let shop_readable = shop_cards_readable(frame.is_some(), scanner.last.is_some());
         let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
         // Look as soon as the shop or gold changes, so two actions rarely share
         // one capture, and as soon as a held action is final.
@@ -1142,7 +1180,10 @@ fn watch(
             });
         // The shop result is ready before the augment and round work starts.
         if tx.send(Update::Frame(frame)).is_err() { break; }
-        if !focused { continue; }
+        if !focused {
+            picker.pause();
+            continue;
+        }
         // The scoreboard stays on screen while scouting, so this does not pause.
         if scout && last_scout.is_none_or(|last| start.duration_since(last) >= SCENE_POLL) {
             last_scout = Some(start);
@@ -1180,15 +1221,18 @@ fn watch(
                         record.swords = swords::sample(game, &full);
                     }
                 }
-                let Some(scene) = cheat::Scene::sample(game, &full) else { continue };
-                if !own_view {
-                    picker.clear();
-                } else if let Some(id) = picker.observe(
+                let scene = cheat::Scene::sample(game, &full);
+                if let Some(id) = observe_pick(
+                    &mut picker,
+                    PickContext {
+                        match_id: match_id.as_deref(),
+                        match_started_at,
+                        scouting,
+                        shop_readable,
+                    },
                     &augment_offer.ids,
-                    scene.icons[0].as_ref(),
+                    || scene.as_ref().and_then(|s| s.icons[0].as_ref()),
                     pick_templates.as_deref(),
-                    own_view,
-                    start,
                 ) {
                     if tx.send(Update::AugmentPick {
                         id,
@@ -1196,6 +1240,7 @@ fn watch(
                         started_at: match_started_at,
                     }).is_err() { break; }
                 }
+                let Some(scene) = scene else { continue };
                 let signal = detector.observe(&engine, game, &scene, strip, &pixels, &full, start, &log);
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
@@ -1597,6 +1642,82 @@ fn shared_name_akali_pins_any_version_and_clears_on_buy() {
     let names = live.reading.as_ref().unwrap().1.names.each_ref().map(|n| n.as_deref());
     assert_eq!(names, [None, Some("Zoe"), None, None, None]);
     drop(tx);
+}
+
+#[test]
+fn observe_pick_remembers_offer_with_unreadable_shop_and_pauses_on_scouting() {
+    let templates = pick::Templates::new(&pick::test_panel()).unwrap();
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let blank = pick::test_row_crop(game, &[]);
+    let after = pick::test_row_crop(game, &[1]);
+    let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+    let empty = [None, None, None];
+    let mut tracker = pick::Tracker::default();
+    let ctx = |scouting, shop_readable| PickContext {
+        match_id: Some("match-1"),
+        match_started_at: 1_000,
+        scouting,
+        shop_readable,
+    };
+
+    // Baseline captured while the player's own shop is readable.
+    assert_eq!(observe_pick(&mut tracker, ctx(false, true), &empty, || Some(&blank), Some(&*templates)), None);
+    // TFT covers the shop while the choice screen is open: the row crop must not be read.
+    assert_eq!(observe_pick(&mut tracker, ctx(false, false), &offered, || panic!("must not read covered row"), Some(&*templates)), None);
+    // Opponent choice screen while scouting must never be read or recorded.
+    assert_eq!(observe_pick(&mut tracker, ctx(true, false), &offered, || panic!("must not read while scouting"), Some(&*templates)), None);
+    // Choice closes, first own-view sample counts.
+    assert_eq!(observe_pick(&mut tracker, ctx(false, true), &empty, || Some(&after), Some(&*templates)), None);
+    // Player scouts right after picking: pause without losing the pending offer or baseline.
+    assert_eq!(observe_pick(&mut tracker, ctx(true, true), &empty, || panic!("must not read while scouting"), Some(&*templates)), None);
+    // Returning to own board still confirms the pick after two fresh reads.
+    assert_eq!(observe_pick(&mut tracker, ctx(false, true), &empty, || Some(&after), Some(&*templates)), None);
+    assert_eq!(observe_pick(&mut tracker, ctx(false, true), &empty, || Some(&after), Some(&*templates)), None);
+    assert_eq!(
+        observe_pick(&mut tracker, ctx(false, true), &empty, || Some(&after), Some(&*templates)).as_deref(),
+        Some("DA_Diamond"),
+    );
+
+    // An offer seen only while scouting is never recorded.
+    let mut opponent_only = pick::Tracker::default();
+    assert_eq!(observe_pick(&mut opponent_only, ctx(false, true), &empty, || Some(&blank), Some(&*templates)), None);
+    assert_eq!(observe_pick(&mut opponent_only, ctx(true, false), &offered, || panic!("must not read while scouting"), Some(&*templates)), None);
+    for _ in 0..4 {
+        assert_eq!(observe_pick(&mut opponent_only, ctx(false, true), &empty, || Some(&after), Some(&*templates)), None);
+    }
+
+    // Switching matches resets an unresolved offer.
+    let mut switched = pick::Tracker::default();
+    assert_eq!(observe_pick(&mut switched, ctx(false, true), &empty, || Some(&blank), Some(&*templates)), None);
+    assert_eq!(observe_pick(&mut switched, ctx(false, false), &offered, || panic!("must not read covered row"), Some(&*templates)), None);
+    let next = PickContext { match_id: Some("match-2"), match_started_at: 2_000, scouting: false, shop_readable: true };
+    for _ in 0..4 {
+        assert_eq!(observe_pick(&mut switched, next, &empty, || Some(&after), Some(&*templates)), None);
+    }
+}
+
+#[test]
+fn covered_cards_are_not_readable_for_pick_tracking() {
+    assert!(shop_cards_readable(true, true));
+    assert!(!shop_cards_readable(true, false));
+    assert!(!shop_cards_readable(false, true));
+    assert!(!shop_cards_readable(false, false));
+
+    let templates = pick::Templates::new(&pick::test_panel()).unwrap();
+    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+    let blank = pick::test_row_crop(game, &[]);
+    let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
+    let empty = [None, None, None];
+    let mut tracker = pick::Tracker::default();
+    let ctx = |shop_readable| PickContext {
+        match_id: Some("match-1"),
+        match_started_at: 1_000,
+        scouting: false,
+        shop_readable,
+    };
+    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, true)), &empty, || Some(&blank), Some(&*templates)), None);
+    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, false)), &offered, || panic!("must not read while cards are covered"), Some(&*templates)), None);
+    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, false)), &empty, || panic!("must not read while cards are covered"), Some(&*templates)), None);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
