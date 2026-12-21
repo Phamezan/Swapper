@@ -582,21 +582,21 @@ impl Tracker {
         self.keep_fitting_reset();
     }
 
-    fn restart_candidates(&mut self) {
-        let Some(table) = self.table() else {
-            self.cands.clear();
-            return;
-        };
-        let mut kept: Vec<Candidate> = Vec::new();
-        for c in &self.cands {
-            if kept.iter().any(|k| k.code == c.code) { continue; }
-            let code = &table.codes[c.code];
-            let pos = skip_xp(code, 0, self.level);
-            if pos < code.steps.len() {
-                kept.push(Candidate { code: c.code, pos });
-            }
-        }
-        self.cands = kept;
+    fn resume(&mut self, action: Action) -> bool {
+        let Some(table) = self.table() else { return false };
+        if action == Action::Lvl && self.level.is_some_and(|level| level >= 10) { return false; }
+        let resumed: Vec<_> = self.cands.iter().filter_map(|c| {
+            let steps = &table.codes[c.code].steps;
+            let pos = (c.pos..steps.len()).chain(0..c.pos)
+                .find(|&pos| steps.get(pos) == Some(&action))?;
+            Some(Candidate { code: c.code, pos })
+        }).collect();
+        if resumed.is_empty() { return false; }
+        self.cands = resumed;
+        // The actions before the missed read are no longer a contiguous suffix.
+        self.recent.clear();
+        self.lost = false;
+        true
     }
 
     fn drop_presence(&mut self) {
@@ -709,24 +709,13 @@ impl Tracker {
         }
         if signal.uncertain && self.has && self.complete_at.is_none() && !self.round_done {
             self.lost = true;
-            self.recent.clear();
             self.reset = None;
-            self.restart_candidates();
             return;
         }
         if !self.has || self.round_done || self.complete_at.is_some() { return; }
         if signal.stage.is_none() && self.stage.is_none() { return; }
         for action in signal.actions {
-            if self.lost {
-                let Some(table) = self.table() else { break; };
-                let matches = self.cands.iter().any(|c| {
-                    let code = &table.codes[c.code];
-                    let pos = skip_xp(code, c.pos, self.level);
-                    code.steps.get(pos) == Some(&action)
-                });
-                if !matches { continue; }
-                self.lost = false;
-            }
+            if self.lost && !self.resume(action) { continue; }
             self.apply(action, now);
             if self.complete_at.is_some() { break; }
         }
@@ -1072,7 +1061,7 @@ mod tests {
     }
 
     #[test]
-    fn uncertain_keeps_banner_lost_until_a_right_first_step() {
+    fn uncertain_keeps_position_and_the_next_step_continues() {
         let now = Instant::now();
         let mut t = Tracker::default();
         t.observe(signal(2, 1), now);
@@ -1085,22 +1074,37 @@ mod tests {
         t.observe(s, now);
         let view = t.view(now).expect("uncertain keeps the banner");
         assert!(view.lost);
-        assert!(matches!(view.mode, Mode::Progress { code: 0, pos: 0 }));
-        let wrong = [Action::Lvl, Action::Buy, Action::Roll, Action::Sell]
-            .into_iter().find(|a| *a != first).unwrap();
-        t.observe(act(signal(2, 1), &[wrong]), now);
-        let view = t.view(now).unwrap();
-        assert!(view.lost);
+        assert!(matches!(view.mode, Mode::Progress { code: 0, pos: 1 }));
         assert!(view.reset.is_none());
-        t.observe(act(signal(2, 1), &[first]), now);
+        t.observe(act(signal(2, 1), &[Action::Lvl]), now);
         let view = t.view(now).unwrap();
         assert!(!view.lost);
-        assert!(matches!(view.mode, Mode::Progress { pos: 1, .. }));
+        assert!(matches!(view.mode, Mode::Progress { pos: 2, .. }));
         let absent = Signal { stage: Some(2), presence: Presence::Absent, ..Default::default() };
         t.observe(absent.clone(), now);
         assert!(t.view(now).is_some());
         t.observe(absent, now + Duration::from_secs(10));
         assert!(t.view(now + Duration::from_secs(10)).is_none());
+    }
+
+    #[test]
+    fn lost_tracking_can_skip_a_step_or_wrap_to_the_start() {
+        let now = Instant::now();
+        for (next, pos) in [(Action::Roll, 3), (Action::Buy, 1)] {
+            let mut t = Tracker::default();
+            t.observe(act(signal(2, 1), &[Action::Buy]), now);
+            t.observe(Signal { uncertain: true, ..signal(2, 1) }, now);
+            t.observe(act(signal(2, 1), &[next]), now);
+            let view = t.view(now).unwrap();
+            assert!(!view.lost);
+            assert!(matches!(view.mode, Mode::Progress { code: 0, pos: p } if p == pos));
+        }
+
+        let mut t = Tracker::default();
+        t.observe(act(signal(2, 1), &[Action::Buy]), now);
+        t.observe(Signal { uncertain: true, ..signal(2, 1) }, now);
+        t.observe(act(signal(2, 1), &[Action::Sell]), now);
+        assert!(matches!(t.view(now).unwrap().mode, Mode::Complete { code: 0 }));
     }
 
     #[test]
@@ -1265,7 +1269,7 @@ mod tests {
         progress.observe(s, now);
         let view = progress.view(now).unwrap();
         assert!(view.lost);
-        assert!(matches!(&view.mode, Mode::Progress { code: 0, pos: 0 }));
+        assert_eq!(view.mode, narrowed.mode);
         assert_eq!(banner_height(&view), banner_height(&narrowed) + 18);
         paint_view(&view, now);
     }

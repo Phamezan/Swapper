@@ -23,7 +23,7 @@ fn ease_out(t: f32) -> f32 {
     1. - x * x * x
 }
 
-const LOST_NOTE: &str = "Lost track, start the code again";
+const LOST_NOTE: &str = "Missed a move, keep going with the code";
 const HOVER_NOTE: &str = "Hover the augment to see your code";
 const LOST_HOVER_NOTE: &str = "Lost track, hover the augment to see your code";
 
