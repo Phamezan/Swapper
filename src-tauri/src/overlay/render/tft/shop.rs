@@ -50,15 +50,17 @@ enum Mark {
     Veil,
 }
 
-fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
-    let Some(id) = offer else { return Mark::None };
+fn mark(panel: &Panel, offers: &[&str], own_stars: Option<u8>) -> Mark {
+    if offers.is_empty() { return Mark::None; }
     if !panel.settings.shop_marks || panel.units.is_empty() {
         return Mark::None;
     }
-    if let Some(unit) = panel.units.iter().find(|u| u.api_name == id) {
-        if !panel.reached(unit) && !own_stars.is_some_and(|s| s >= star_target(unit) && s <= 3) {
-            return Mark::Pin;
-        }
+    if panel.units.iter().any(|unit| {
+        offers.contains(&unit.api_name.as_str())
+            && !panel.reached(unit)
+            && !own_stars.is_some_and(|s| s >= star_target(unit) && s <= 3)
+    }) {
+        return Mark::Pin;
     }
     if panel.settings.shop_veil {
         Mark::Veil
@@ -67,11 +69,15 @@ fn mark(panel: &Panel, offer: Option<&str>, own_stars: Option<u8>) -> Mark {
     }
 }
 
-fn identify<'a>(names: impl Iterator<Item = (&'a str, &'a str)>, text: &str) -> Option<&'a str> {
+fn shop_title_key(text: &str) -> String {
     let text = normalize(text);
     let title = text.rsplit_once(' ').filter(|(_, cost)| matches!(*cost, "1" | "2" | "3" | "4" | "5" | "6" | "7"))
         .map_or(text.as_str(), |(name, _)| name);
-    let key = shop_name_key(title);
+    shop_name_key(title)
+}
+
+fn identify<'a>(names: impl Iterator<Item = (&'a str, &'a str)>, text: &str) -> Option<&'a str> {
+    let key = shop_title_key(text);
     if key.is_empty() { return None; }
     let mut exact = None;
     let mut exact_count = 0;
@@ -101,6 +107,18 @@ fn shop_name_key(text: &str) -> String {
 
 fn shop_ocr_key(text: &str) -> String {
     text.chars().map(|ch| match ch { 'i' | 'l' | '1' => 'i', 'o' | '0' => 'o', _ => ch }).collect()
+}
+
+fn offered_ids<'a>(names: &[(&'a str, &'a str)], text: &str) -> Vec<&'a str> {
+    if let Some(id) = identify(names.iter().copied(), text) {
+        return vec![id];
+    }
+    let key = shop_title_key(text);
+    if key.is_empty() { return Vec::new(); }
+    names.iter()
+        .filter(|(_, name)| shop_name_key(&normalize(name)) == key)
+        .map(|(id, _)| *id)
+        .collect()
 }
 
 #[test]
@@ -191,25 +209,25 @@ fn targets_require_direct_evidence_and_respect_corrections() {
     let mut p = Panel::default();
     assert!(p.settings.xp_helper && p.settings.shop_marks && !p.settings.shop_veil);
     p.act(Action::Add("a".into()), Some(1), false);
-    assert_eq!(mark(&p, Some("b"), None), Mark::None);
+    assert_eq!(mark(&p, &["b"], None), Mark::None);
     p.settings.shop_veil = true;
-    assert_eq!(mark(&p, None, None), Mark::None);
-    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
-    assert_eq!(mark(&p, Some("b"), None), Mark::Veil);
-    assert_eq!(mark(&p, Some("a"), Some(2)), Mark::Veil);
+    assert_eq!(mark(&p, &[], None), Mark::None);
+    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
+    assert_eq!(mark(&p, &["b"], None), Mark::Veil);
+    assert_eq!(mark(&p, &["a"], Some(2)), Mark::Veil);
     p.act(Action::Cell(1), None, false);
-    assert_eq!(mark(&p, Some("a"), Some(2)), Mark::Pin);
-    assert_eq!(mark(&p, Some("a"), Some(3)), Mark::Veil);
+    assert_eq!(mark(&p, &["a"], Some(2)), Mark::Pin);
+    assert_eq!(mark(&p, &["a"], Some(3)), Mark::Veil);
     // The client's star-up counts once it meets the target (3 here).
     assert!(p.log_stars(false, &[("a".into(), 2)]));
-    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
+    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
     p.log_stars(false, &[("a".into(), 3)]);
-    assert_eq!(mark(&p, Some("a"), None), Mark::Veil);
+    assert_eq!(mark(&p, &["a"], None), Mark::Veil);
     assert!(super::Panel::reached(&p, &p.units[0]));
     p.log_stars(true, &[]);
-    assert_eq!(mark(&p, Some("a"), None), Mark::Pin);
+    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
     p.settings.shop_marks = false;
-    assert_eq!(mark(&p, Some("a"), None), Mark::None);
+    assert_eq!(mark(&p, &["a"], None), Mark::None);
 }
 
 #[test]
@@ -750,9 +768,9 @@ fn live_shop_fields_recover_xp_and_viego() {
     panel.act(Action::Add("DA_Viego19".into()), Some(1), false);
     panel.units[0].stars = Some(3);
     panel.log_stars(false, &[("DA_Viego19".into(), 2)]);
-    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::Pin);
+    assert_eq!(mark(&panel, &["DA_Viego19"], None), Mark::Pin);
     panel.log_stars(false, &[("DA_Viego19".into(), 3)]);
-    assert_eq!(mark(&panel, Some("DA_Viego19"), None), Mark::None);
+    assert_eq!(mark(&panel, &["DA_Viego19"], None), Mark::None);
 }
 
 fn parse_bar(text: &str) -> Option<[usize; 2]> {
@@ -907,10 +925,11 @@ fn update_roster(scanner: &mut Scanner, roster: Option<std::sync::Arc<Vec<String
     scanner.roster = roster;
 }
 
-fn shop_id<'a>(panel: &'a Panel, name: &str) -> Option<&'a str> {
-    let c = panel.catalog.as_ref()?;
-    identify(c.assets.champions.iter().filter(|(id, _)| c.shop_champion(id))
-        .map(|(id, a)| (id.as_str(), a.name.as_str())), name)
+fn shop_ids<'a>(panel: &'a Panel, name: &str) -> Vec<&'a str> {
+    let Some(c) = panel.catalog.as_ref() else { return Vec::new() };
+    let names = c.assets.champions.iter().filter(|(id, _)| c.shop_champion(id))
+        .map(|(id, a)| (id.as_str(), a.name.as_str())).collect::<Vec<_>>();
+    offered_ids(&names, name)
 }
 
 fn read_frame(
@@ -1231,7 +1250,7 @@ impl Live {
             if let (Some((_, reading)), Some(unit)) = (&mut self.reading, unit_id.as_deref()) {
                 // Which copy was bought is unknown: clear them all, the rescan restores the rest.
                 for name in &mut reading.names {
-                    if name.as_deref().and_then(|name| shop_id(panel, name)) == Some(unit) {
+                    if name.as_deref().is_some_and(|name| shop_ids(panel, name).contains(&unit)) {
                         *name = None;
                         changed = true;
                     }
@@ -1459,8 +1478,8 @@ struct Display {
 impl Display {
     fn new(row: Row, reading: &Reading, panel: &Panel) -> Option<Self> {
         let marks = reading.names.each_ref().map(|name| {
-            let id = name.as_ref().and_then(|name| shop_id(panel, name));
-            mark(panel, id, None)
+            let ids = name.as_ref().map_or(Vec::new(), |name| shop_ids(panel, name));
+            mark(panel, &ids, None)
         });
         let hint = reading.hud.filter(|_| panel.settings.xp_helper).and_then(Hint::from_hud);
         (marks != [Mark::None; 5] || hint.is_some()).then_some(Self { row, marks, hint })

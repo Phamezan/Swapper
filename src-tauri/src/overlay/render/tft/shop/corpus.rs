@@ -1,5 +1,5 @@
 //! Bounded, local detector inputs. The writer only receives masked HUD data.
-use super::{cheat, diagnostic, icon, identify, title, Bounds, Hint, Hud, Instant, Mark, Panel, Reading, Row, BUY, GOLD, LEVEL, XP};
+use super::{cheat, diagnostic, icon, offered_ids, title, Bounds, Hint, Hud, Instant, Mark, Panel, Reading, Row, BUY, GOLD, LEVEL, XP};
 use image::{Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -42,16 +42,26 @@ impl Context {
 
     pub(super) fn decide(&self, reading: Option<&Reading>) -> ShopDecision {
         let Some(reading) = reading else { return ShopDecision::default(); };
-        let offers = reading.names.each_ref().map(|name| {
-            identify(self.roster.iter().map(|(id, name)| (id.as_str(), name.as_str())), name.as_deref()?)
+        let names = self.roster.iter()
+            .map(|(id, name)| (id.as_str(), name.as_str()))
+            .collect::<Vec<_>>();
+        let offered = reading.names.each_ref().map(|name| {
+            name.as_deref().map_or_else(Vec::new, |name| offered_ids(&names, name))
         });
-        let marks = offers.map(|id| match id {
-            Some(id) if self.marks && self.show && self.pins.iter().any(|pin| pin == id) => Mark::Pin,
-            Some(_) if self.marks && self.show && self.veil => Mark::Veil,
-            _ => Mark::None,
+        let offers = offered.each_ref().map(|ids| (ids.len() == 1).then(|| ids[0].to_owned()));
+        let marks = offered.each_ref().map(|ids| {
+            if ids.is_empty() || !(self.marks && self.show) {
+                Mark::None
+            } else if ids.iter().any(|id| self.pins.iter().any(|pin| pin == *id)) {
+                Mark::Pin
+            } else if self.veil {
+                Mark::Veil
+            } else {
+                Mark::None
+            }
         });
         ShopDecision {
-            offers: offers.map(|id| id.map(str::to_owned)),
+            offers,
             marks,
             hud: reading.hud,
             hint: reading.hud.filter(|_| self.xp && self.show).and_then(Hint::from_hud),
