@@ -142,6 +142,37 @@ fn plan_board_rows<'a>(
     rows
 }
 
+const PLAN_TRAIT_COLS: usize = 3;
+const PLAN_TRAIT_H: i32 = 26;
+const PLAN_TRAIT_PITCH: i32 = 30;
+
+fn plan_trait_box(col: usize, row: i32, y: i32) -> Box2 {
+    let edge = |i: i32| 13 + i * 404 / 3;
+    let x = edge(col as i32);
+    let right = if col + 1 == PLAN_TRAIT_COLS {
+        413
+    } else {
+        edge(col as i32 + 1) - 4
+    };
+    [x, y + row * PLAN_TRAIT_PITCH, right - x, PLAN_TRAIT_H]
+}
+
+fn plan_trait_extra(count: usize) -> i32 {
+    let rows = count.min(PLAN_TRAIT_MAX).div_ceil(PLAN_TRAIT_COLS) as i32;
+    if rows == 0 { 0 } else { rows * PLAN_TRAIT_PITCH - 28 }
+}
+
+fn plan_trait_limit(height: i32, short: bool, traits: i32) -> usize {
+    if !short {
+        return PLAN_TRAIT_MAX;
+    }
+    let mut rows = PLAN_TRAIT_MAX.div_ceil(PLAN_TRAIT_COLS);
+    while rows > 1 && traits + 38 + plan_trait_extra(rows * PLAN_TRAIT_COLS) + 39 + 40 > height {
+        rows -= 1;
+    }
+    rows * PLAN_TRAIT_COLS
+}
+
 /// Collapsed pin keeps item rows only for units the user starred (2 or 3 stars) in the plan.
 fn folded_shows_items(u: &Unit) -> bool {
     u.stars.is_some_and(|s| s >= 2)
@@ -297,6 +328,25 @@ impl Canvas<'_> {
         Ok(extra)
     }
 
+    /// Named trait chips on the Plan board, 3 per row. Returns the height added past
+    /// the old single 24px row.
+    pub(super) fn plan_traits(&mut self, y: i32, limit: usize) -> Result<i32, String> {
+        let p = self.panel;
+        let Some(c) = &p.catalog else { return Ok(0) };
+        let rows = plan_board_rows(c, p.roll_units(), limit);
+        if rows.is_empty() {
+            self.label([13, y, 400, 24], "Traits appear here", 12, MUTED, false)?;
+            return Ok(0);
+        }
+        let extra = plan_trait_extra(rows.len());
+        for (j, row) in rows.iter().enumerate() {
+            let b = plan_trait_box(j % PLAN_TRAIT_COLS, (j / PLAN_TRAIT_COLS) as i32, y);
+            let hot = self.hit(b, Detail(row.id.clone()));
+            self.plan_trait_chip(b, &row.id, name(p, &row.id), row, hot)?;
+        }
+        Ok(extra)
+    }
+
     pub(super) fn folded(&mut self) -> Result<(), String> {
         let p = self.panel;
         if p.roll_units().next().is_none() {
@@ -440,11 +490,11 @@ impl Canvas<'_> {
         self.pane([2, 87, 422, y - 87], 0, 0xff17171d, None)?;
         self.wash([2, 87, 422, y - 87], 0x343d3d4d, 0x6006060a, false)?;
         self.board(213, 100, &p.units, true, short)?;
-        let traits = if p.roll_units().next().is_some() {
-            y + self.ribbon(y)?
-        } else { y };
+        let ribbon = if p.roll_units().next().is_some() { self.ribbon(y)? } else { 0 };
+        let traits = y + ribbon;
         self.fill([2, traits, 422, 1], LINE)?;
-        let bar = traits + 38 + self.traits(traits + 7)?;
+        let limit = plan_trait_limit(self.height, short, traits);
+        let bar = traits + 38 + self.plan_traits(traits + 7, limit)?;
         self.fill([2, bar, 422, 1], LINE)?;
         self.fill([2, bar+36, 422, 1], LINE)?;
         let guide = p.guide.as_ref().filter(|g| {
