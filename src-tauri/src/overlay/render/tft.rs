@@ -1850,22 +1850,34 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         let r = renderer.as_mut().unwrap();
         let previous = panel.comp_detail.clone();
         dirty |= input.poll(r.hwnd, &mut panel, game);
-        if let Some(target) = panel.take_feed_retry() {
+        if let Some(target) = panel.take_feed_retry().or_else(|| panel.take_recovery_retry()) {
             dirty = true;
             if target == plan::RetryTarget::Catalog {
                 tauri::async_runtime::spawn(data::load(tx.clone()));
-            } else if let Some(catalog) = panel.catalog.clone() {
-                tauri::async_runtime::spawn(data::retry_feed(tx.clone(), catalog, target));
             } else {
-                tauri::async_runtime::spawn(data::load(tx.clone()));
+                tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), target));
             }
         }
         if panel.comp_detail != previous {
             if let Some(id) = panel.comp_detail.clone().filter(|id| id.starts_with("lacasita:")) {
                 let tx = tx.clone();
                 tauri::async_runtime::spawn(async move {
-                    if let Ok(Some(comp)) = crate::tft::tft_comp_detail(id).await {
-                        let _ = tx.send(data::Update::CompDetail(Box::new(comp)));
+                    match crate::tft::tft_comp_detail(id.clone()).await {
+                        Ok(Some(entry)) => {
+                            let meta = plan::FeedMeta {
+                                fetched_at: entry.fetched_at,
+                                stale: entry.stale,
+                                old_set: entry.old_set,
+                                bundled: entry.bundled,
+                                set: entry.set,
+                                failure: entry.failure,
+                            };
+                            let _ = tx.send(data::Update::CompDetail(Box::new(entry.data), meta));
+                        }
+                        Err(error) => {
+                            let _ = tx.send(data::Update::CompDetailFailed(id, error.kind));
+                        }
+                        Ok(None) => (),
                     }
                 });
             }

@@ -189,11 +189,27 @@ fn places(row: &Value) -> Option<[u32; 8]> {
     counts?.try_into().ok()
 }
 
-fn parse(body: &[u8], fetched_at: u64) -> Result<Answer, Failure> {
+fn parse(path: &str, body: &[u8], fetched_at: u64) -> Result<Answer, Failure> {
     let data: Value = serde_json::from_slice(body).map_err(|_| Failure::Changed)?;
+    let view = path.split('/').next().unwrap_or(path);
     let rows = data["data"].as_array().ok_or(Failure::Changed)?.iter().map(|row| {
-        let key = row.as_object()?.iter().filter(|(name, _)| !name.contains("placement"))
-            .find_map(|(_, value)| value.as_str()).map(str::to_owned);
+        let key = if view == "units_unique" {
+            row.get("units_unique")
+                .or_else(|| row.get("unit_unique"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        } else {
+            row.get(view)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| {
+                    row.as_object()?
+                        .iter()
+                        .filter(|(name, _)| !name.contains("placement"))
+                        .find_map(|(_, value)| value.as_str())
+                        .map(str::to_owned)
+                })
+        };
         Some(Row { key, places: places(row)? })
     }).collect::<Option<Vec<_>>>().ok_or(Failure::Changed)?;
     let resolved = &data["resolved_patch"];
@@ -210,11 +226,24 @@ fn parse(body: &[u8], fetched_at: u64) -> Result<Answer, Failure> {
 }
 
 fn failure(error: &str) -> Failure {
-    if error.contains("HTTP status") { Failure::Refused } else if error.contains("exceeds") { Failure::Changed } else { Failure::Offline }
+    if error.contains("HTTP 408") {
+        Failure::Offline
+    } else if error.contains("HTTP status")
+        || error.contains("HTTP 4")
+        || error.contains("HTTP 5")
+        || error.contains("HTTP 3")
+        || error.contains("blocked")
+    {
+        Failure::Refused
+    } else if error.contains("exceeds") {
+        Failure::Changed
+    } else {
+        Failure::Offline
+    }
 }
 
 async fn answer(
-    answers: &Mutex<HashMap<String, Answer>>, url: String, now: u64,
+    answers: &Mutex<HashMap<String, Answer>>, path: &str, url: String, now: u64,
     fetch: impl Future<Output = Result<Vec<u8>, String>>,
 ) -> Result<Answer, Failure> {
     let saved = answers.lock().unwrap().get(&url).cloned();
@@ -222,7 +251,7 @@ async fn answer(
         return Ok(answer.clone());
     }
     let fresh = match fetch.await {
-        Ok(body) => parse(&body, now),
+        Ok(body) => parse(path, &body, now),
         Err(error) => Err(failure(&error)),
     };
     match fresh {
@@ -243,7 +272,7 @@ async fn answer(
 /// The native overlay cancels by dropping the future, without a webview request id.
 pub(crate) async fn query(request: Request) -> Result<Answer, Failure> {
     let url = url(&request)?;
-    answer(&ANSWERS, url.clone(), now(), get_bytes(&url)).await
+    answer(&ANSWERS, &request.path, url.clone(), now(), get_bytes(&url)).await
 }
 
 #[tauri::command]
@@ -253,7 +282,7 @@ pub(crate) async fn tft_explorer(id: String, request: Request) -> Result<Answer,
     RUNNING.lock().unwrap().insert(id.clone(), stop);
     let body = get_bytes(&url);
     let result = tokio::select! {
-        result = answer(&ANSWERS, url.clone(), now(), body) => result,
+        result = answer(&ANSWERS, &request.path, url.clone(), now(), body) => result,
         _ = stopped => Err(Failure::Cancelled),
     };
     RUNNING.lock().unwrap().remove(&id);
@@ -374,19 +403,41 @@ mod tests {
 
     #[test]
     fn reads_rows_patch_and_rank_swap() {
-        let answer = parse(KAYLE, 7).unwrap();
+        let answer = parse("unit_builds/DA_Kayle19", KAYLE, 7).unwrap();
         assert_eq!(answer.rows[0].key.as_deref(), Some("DA_Kayle19&DA_RedBuff|DA_VoidStaff"));
         assert_eq!(answer.rows[0].places, [2165, 3310, 3519, 3423, 3151, 2660, 2131, 1290]);
         assert_eq!(answer.rows[1].key, None);
         assert_eq!((answer.patch.as_deref(), answer.ranks_used, answer.fetched_at), (Some("19.1c"), None, 7));
-        let swapped = parse(br#"{"data":[],"filter_adjustment":{"override_applied":true,"new_rank_filter":"CHALLENGER,MASTER"}}"#, 7).unwrap();
+        let swapped = parse("total", br#"{"data":[],"filter_adjustment":{"override_applied":true,"new_rank_filter":"CHALLENGER,MASTER"}}"#, 7).unwrap();
         assert_eq!(swapped.ranks_used.as_deref(), Some("CHALLENGER,MASTER"));
+    }
+
+    #[test]
+    fn parses_units_unique_key_explicitly() {
+        let body = br#"{"data":[
+            {"a_note":"ignore-me","units_unique":"DA_Draven19-1","placement_count":[1,2,3,4,5,6,7,8]},
+            {"a_note":"also-ignore","placement_count":[1,0,0,0,0,0,0,0]}
+        ]}"#;
+        let parsed = parse("units_unique", body, 9).unwrap();
+        assert_eq!(parsed.rows[0].key.as_deref(), Some("DA_Draven19-1"));
+        assert_eq!(parsed.rows[1].key, None);
+    }
+
+    #[test]
+    fn classifies_http_status_strings_from_fetcher() {
+        assert_eq!(failure("TFT request failed: HTTP 403"), Failure::Refused);
+        assert_eq!(failure("TFT request failed: HTTP 429 (retry after 10s)"), Failure::Refused);
+        assert_eq!(failure("TFT request failed: HTTP 503"), Failure::Refused);
+        assert_eq!(failure("TFT request failed: HTTP 408"), Failure::Offline);
+        assert_eq!(failure("TFT request failed: blocked: challenge page"), Failure::Refused);
+        assert_eq!(failure("timed out"), Failure::Offline);
+        assert_eq!(failure("response exceeds 2097152 bytes"), Failure::Changed);
     }
 
     #[test]
     fn says_changed_when_the_shape_is_unknown() {
         for body in [&b"<html>blocked</html>"[..], br#"{"rows":[]}"#, br#"{"data":[{"placement_count":[1,2]}]}"#, br#"{"data":[{"placement_count":[1,2,3,4,5,6,7,-8]}]}"#] {
-            assert_eq!(parse(body, 0), Err(Failure::Changed));
+            assert_eq!(parse("total", body, 0), Err(Failure::Changed));
         }
     }
 
@@ -395,7 +446,7 @@ mod tests {
         let answers = Mutex::default();
         let ask = |now, result: Result<&[u8], &str>| {
             let result = result.map(<[u8]>::to_vec).map_err(str::to_owned);
-            answer(&answers, "kayle".into(), now, async move { result })
+            answer(&answers, "unit_builds/DA_Kayle19", "kayle".into(), now, async move { result })
         };
         assert_eq!(ask(0, Err("timed out")).await, Err(Failure::Offline));
         assert_eq!(ask(0, Err("HTTP status client error (403 Forbidden)")).await, Err(Failure::Refused));

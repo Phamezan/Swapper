@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { emptyQuestion, patchKey } from "./explorerQuery.ts";
-import { baseUnitId, LEVEL_ADD_MIN_BOARDS, levelAddRequest, pickLevelAdd } from "./levelAdds.ts";
+import { baseUnitId, level10Exclude, LEVEL_ADD_MIN_BOARDS, levelAddRequest, pickLevelAdd, sameLevelAddCohort } from "./levelAdds.ts";
 
 // Real MetaTFT units_unique rows for Choreographer Ahri, Gold–Diamond, 3 days.
 const BOARD = ["DA_19_Ahri", "DA_Alune19", "DA_Garen19", "DA_KSante19", "DA_Leona19", "DA_Malzahar19", "DA_Viego19", "DA_Yone19"];
@@ -56,4 +56,18 @@ test("level add request carries a previous patch before days and rank", () => {
       ["unit_unique", "DA_A-1"], ["level", "9"],
     ],
   });
+});
+
+test("level 10 excludes the level 9 pick only when patch and ranks match", () => {
+  const ninePick = pickLevelAdd(LEVEL_9, BOARD);
+  const nine = { patch: "19.2", ranks_used: null, fetched_at: 100, stale: false, pick: ninePick };
+  const same = { patch: "19.2", ranks_used: null, fetched_at: 100, stale: false };
+  const diffPatch = { patch: "19.1c", ranks_used: null, fetched_at: 100, stale: true };
+  const diffRanks = { patch: "19.2", ranks_used: "CHALLENGER,MASTER", fetched_at: 100, stale: false };
+  assert.equal(sameLevelAddCohort(nine, same), true);
+  assert.deepEqual(level10Exclude(nine, same), ["DA_DrMundo19"]);
+  assert.equal(sameLevelAddCohort(nine, diffPatch), false);
+  assert.deepEqual(level10Exclude(nine, diffPatch), []);
+  assert.equal(sameLevelAddCohort(nine, diffRanks), false);
+  assert.deepEqual(level10Exclude(nine, diffRanks), []);
 });

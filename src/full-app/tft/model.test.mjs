@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, drawnCompGroups, orderedVersions, rankGroups, searchRank, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, orderedVersions, rankGroups, searchRank, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -691,4 +691,24 @@ test("comp search ranks name, then how many of the trait, then carry, then the r
   const pair = [{ comp: rows[1], variants: [rows[1], rows[5]] }];
   assert.equal(rankGroups(pair, "heartsteel", () => assets)[0].comp.id, "max");
   assert.equal(rankGroups(pair, "heartsteel", () => assets, true)[0].comp.id, "one");
+});
+
+test("failure copy, failure kind parsing and comp list age labels are honest", () => {
+  assert.equal(failureCopy("TFTAcademy", "offline"), "Can't reach TFTAcademy");
+  assert.equal(failureCopy("MetaTFT", "blocked"), "MetaTFT blocked the request");
+  assert.equal(failureCopy("La Casita", "rate_limited"), "La Casita is rate-limiting, try again in a minute");
+  assert.equal(failureCopy("Bamboo", "bad_data"), "Bamboo sent data we couldn't read");
+  assert.equal(failureCopy("TFT Handbook", "server"), "Can't reach TFT Handbook");
+
+  assert.equal(failureKindOf({ kind: "blocked", message: "HTTP 403" }), "blocked");
+  assert.equal(failureKindOf({ kind: "rate_limited", message: "HTTP 429", retry_after: 12 }), "rate_limited");
+  assert.equal(failureKindOf(new Error("Bamboo set mismatch")), "bad_data");
+  assert.equal(failureKindOf(new Error("HTTP 503")), "server");
+  assert.equal(failureKindOf(new Error("offline")), "offline");
+
+  const twoHoursAgo = Math.floor(Date.now() / 1000) - 7200;
+  assert.equal(compListAgeLabel({ fetched_at: 0, stale: false, bundled: true }), "Bundled comps");
+  assert.equal(compListAgeLabel({ fetched_at: twoHoursAgo, stale: true, bundled: false }), "Saved 2 h ago");
+  assert.equal(compListAgeLabel({ fetched_at: twoHoursAgo, stale: true, old_set: true, set: 18 }), "Saved from Set 18 (2 h ago)");
+  assert.equal(compListAgeLabel({ fetched_at: twoHoursAgo, stale: false, bundled: false }), "Updated 2 h ago");
 });

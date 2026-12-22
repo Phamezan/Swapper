@@ -12,6 +12,7 @@ const ICONS: &str = "https://assets.tftacademy.com";
 /// Riot's 12-bit Set 19 team planner codes. CommunityDragon's team planner
 /// export still stops at Set 18, so this mirrors the Set 19 mapping the client
 /// uses (verified against the TFT Handbook codes). `000` is an empty slot.
+const TEAM_PLANNER_SET: u32 = 19;
 const TEAM_PLANNER: &[(u16, &str)] = &[
     (1001, "Ahri"),
     (1002, "True Damage Akali"),
@@ -326,6 +327,12 @@ impl CatalogIndex {
     }
 }
 
+pub(super) fn team_planner_set(code: &str) -> Option<u32> {
+    let code = code.trim();
+    let split = code.find("TFTSet")?;
+    code[split + "TFTSet".len()..].parse().ok()
+}
+
 pub(super) fn decode_team_planner(code: &str) -> Option<(u32, Vec<&'static str>)> {
     let code = code.trim();
     let split = code.find("TFTSet")?;
@@ -334,6 +341,9 @@ pub(super) fn decode_team_planner(code: &str) -> Option<(u32, Vec<&'static str>)
         return None;
     }
     let set = code[split + "TFTSet".len()..].parse().ok()?;
+    if set != TEAM_PLANNER_SET {
+        return None;
+    }
     let hex = payload.get(2..)?;
     let mut names = Vec::new();
     for chunk in hex.as_bytes().chunks_exact(3) {
@@ -605,13 +615,16 @@ fn casita_comp(
 ) -> Option<Comp> {
     let slug = identifier(&comp["slug"])?;
     let mut units = if detail {
-        casita_detail_units(comp, index)
+        // Detail payloads missing `champions` must not fall back to the sparse list
+        // roster and overwrite a richer saved board.
+        let units = casita_detail_units(comp, index);
+        if units.is_empty() {
+            return None;
+        }
+        units
     } else {
-        Vec::new()
+        casita_list_units(comp, index)
     };
-    if units.is_empty() {
-        units = casita_list_units(comp, index);
-    }
     if units.is_empty() {
         return None;
     }
@@ -665,7 +678,10 @@ pub(super) fn casita_comps(state: &Value, catalog: Option<&Catalog>) -> Result<V
     let set = number::<u32>(&page["setId"]);
     if let (Some(set), Some(catalog)) = (set, catalog) {
         if set != catalog.assets.set {
-            return Ok(Vec::new());
+            return Err(format!(
+                "La Casita set mismatch: expected set {}, got set {set}",
+                catalog.assets.set
+            ));
         }
     }
     let index = catalog.map(CatalogIndex::new);
@@ -692,7 +708,10 @@ pub(super) fn casita_detail(
     let set = number::<u32>(&page["setId"]);
     if let (Some(set), Some(catalog)) = (set, catalog) {
         if set != catalog.assets.set {
-            return Err("La Casita comp is for a different set".into());
+            return Err(format!(
+                "La Casita set mismatch: expected set {}, got set {set}",
+                catalog.assets.set
+            ));
         }
     }
     let index = catalog.map(CatalogIndex::new);
@@ -703,11 +722,8 @@ pub(super) fn casita_detail(
         };
         for comp in row.get(1).map(list).unwrap_or(&[]) {
             if identifier(&comp["slug"]).is_some_and(|candidate| candidate == slug) {
-                if let Some(comp) =
-                    casita_comp(comp, tier, set, index.as_ref(), catalog, true, guide)
-                {
-                    return Ok(comp);
-                }
+                return casita_comp(comp, tier, set, index.as_ref(), catalog, true, guide)
+                    .ok_or_else(|| format!("La Casita detail for {slug} is missing champions"));
             }
         }
     }
@@ -736,6 +752,7 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
         .ok_or("TFT Handbook comps need TFTAcademy assets")?;
     let rows = data.as_array().ok_or("TFT Handbook comps are not records")?;
     let mut comps = Vec::new();
+    let mut skipped_unsupported_set = 0usize;
     for row in rows {
         let id = text(&row["id"]).filter(|id| valid_id(id));
         let fields = &row["fields"];
@@ -749,9 +766,13 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             continue;
         };
         let Some((set, names)) = decode_team_planner(code) else {
+            if team_planner_set(code).is_some_and(|set| set != TEAM_PLANNER_SET) {
+                skipped_unsupported_set += 1;
+            }
             continue;
         };
         if catalog.is_some_and(|catalog| catalog.assets.set != set) {
+            skipped_unsupported_set += 1;
             continue;
         }
         let mut seen = BTreeSet::new();
@@ -817,6 +838,14 @@ pub(super) fn handbook_comps(data: &Value, catalog: Option<&Catalog>) -> Result<
             special_items: Vec::new(),
             variations: Vec::new(),
         });
+    }
+    if skipped_unsupported_set > 0 {
+        eprintln!("TFT Handbook: skipped {skipped_unsupported_set} comps with unsupported team planner set");
+        if comps.is_empty() {
+            return Err(format!(
+                "TFT Handbook set mismatch: skipped {skipped_unsupported_set} comps with unsupported set"
+            ));
+        }
     }
     nonempty(comps, "TFT Handbook comps")
 }
@@ -965,11 +994,18 @@ fn bamboo_roster_units(comp: &Value, index: &CatalogIndex, skipped: &mut usize) 
             units.push(Unit { api_name, stars: None, items: Vec::new(), board_index: None });
         }
     };
-    if let Some((_, names)) = text(&comp["tc"]).and_then(decode_team_planner) {
-        for unit_name in names {
-            match index.champion(unit_name) {
-                Some(api_name) => push(api_name, &mut units),
-                None => *skipped += 1,
+    if let Some(code) = text(&comp["tc"]) {
+        if let Some(set) = team_planner_set(code).filter(|&set| set != TEAM_PLANNER_SET) {
+            *skipped += 1;
+            eprintln!("Bamboo: skipped comp with unsupported team planner set {set}");
+            return Vec::new();
+        }
+        if let Some((_, names)) = decode_team_planner(code) {
+            for unit_name in names {
+                match index.champion(unit_name) {
+                    Some(api_name) => push(api_name, &mut units),
+                    None => *skipped += 1,
+                }
             }
         }
     }
@@ -1133,16 +1169,41 @@ fn bamboo_variation_add(
     *incomplete = true;
 }
 
+fn bamboo_declared_set(data: &Value) -> Option<u32> {
+    if let Some(set) = number::<u32>(&data["set"]).filter(|&set| set > 0) {
+        return Some(set);
+    }
+    if let Some(set) = text(&data["set"])
+        .and_then(|value| value.strip_prefix("TFTSet").or(Some(value)))
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|&set| set > 0)
+    {
+        return Some(set);
+    }
+    let sets: BTreeSet<u32> = list(&data["comps"])
+        .iter()
+        .filter_map(|comp| text(&comp["tc"]).and_then(team_planner_set))
+        .collect();
+    (sets.len() == 1).then(|| *sets.iter().next().unwrap())
+}
+
 fn bamboo_comp(
     comp: &Value,
     xv: Option<&Value>,
+    payload_set: Option<u32>,
     index: &CatalogIndex,
     catalog: &Catalog,
     skipped: &mut usize,
 ) -> Option<Comp> {
     let name = text(&comp["n"])?.to_owned();
     let tier = bamboo_tier(text(&comp["t"])?)?;
-    let set = catalog.assets.set;
+    let tc_set = text(&comp["tc"]).and_then(team_planner_set);
+    if let Some(code_set) = tc_set.filter(|&set| set != TEAM_PLANNER_SET) {
+        *skipped += 1;
+        eprintln!("Bamboo: skipped {name} with unsupported team planner set {code_set}");
+        return None;
+    }
+    let set = tc_set.or(payload_set);
 
     let main = bamboo_champion(&comp["c"], index, skipped);
     let k2 = bamboo_champion(&comp["k2"], index, skipped);
@@ -1234,7 +1295,7 @@ fn bamboo_comp(
         tier: Some(tier),
         source: Source::Bamboo,
         source_url: BAMBOO.into(),
-        set: Some(set),
+        set,
         units,
         traits,
         augments,
@@ -1317,6 +1378,15 @@ pub(super) fn bamboo(
     data: &Value,
     catalog: &Catalog,
 ) -> Result<(Vec<Comp>, Vec<BambooTip>, BTreeMap<String, BambooChampionItems>), String> {
+    let payload_set = bamboo_declared_set(data);
+    if let Some(set) = payload_set {
+        if set != catalog.assets.set {
+            return Err(format!(
+                "Bamboo set mismatch: expected set {}, got set {set}",
+                catalog.assets.set
+            ));
+        }
+    }
     let index = CatalogIndex::new(catalog);
     let mut skipped = 0usize;
     let comps: Vec<Comp> = list(&data["comps"])
@@ -1324,7 +1394,7 @@ pub(super) fn bamboo(
         .enumerate()
         .filter_map(|(position, row)| {
             let xv = data["xv"].get(position.to_string());
-            bamboo_comp(row, xv, &index, catalog, &mut skipped)
+            bamboo_comp(row, xv, payload_set, &index, catalog, &mut skipped)
         })
         .collect();
     let tips = bamboo_tips(&data["tips"], &index, catalog, &mut skipped);
@@ -1655,6 +1725,9 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
             let set = number(&row["set"]);
             let catalog = catalog.filter(|catalog| Some(catalog.assets.set) == set);
             let units = academy_units(&row["finalComp"]);
+            if units.is_empty() {
+                return None;
+            }
             let stage_tips = list(&row["tips"])
                 .iter()
                 .filter_map(|tip| {

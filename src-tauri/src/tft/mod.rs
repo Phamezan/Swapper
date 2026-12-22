@@ -12,7 +12,8 @@ pub(crate) mod smeech;
 #[cfg(test)]
 mod tests;
 
-use cache::{Cache, Entry};
+pub(crate) use cache::Entry;
+use cache::Cache;
 use futures_util::stream::{self, StreamExt};
 use model::{
     AugmentRating, BambooChampionItems, BambooGuide, BambooTip, BoardAssets, Catalog, Comp,
@@ -42,6 +43,7 @@ const BAMBOO_COMPS: &str = "https://bambootft.com/";
 const EXPERIMENTAL_COMPS: &str = "https://raw.githubusercontent.com/Phamezan/Swapper/main/src-tauri/resources/tft/experimental-comps.json";
 const BUNDLED_EXPERIMENTAL_COMPS: &str = include_str!("../../resources/tft/experimental-comps.json");
 const MAX_BODY: usize = 2 * 1024 * 1024;
+pub(crate) const MAX_RETRY_AFTER_SECS: u64 = 60;
 const MAX_POSITION_BATCH: usize = 24;
 const POSITION_CONCURRENCY: usize = 6;
 const META_POSITIONS_FILE: &str = "metatft-positions.json";
@@ -75,22 +77,59 @@ fn now() -> u64 {
         .as_secs()
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum FailureKind {
+    Offline,
+    Blocked,
+    RateLimited,
+    Server,
+    BadData,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct TftFailure {
+    pub kind: FailureKind,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after: Option<u64>,
+}
+
 #[derive(Debug)]
 pub(crate) enum FetchError {
     Client(String),
     Transport(String),
     Status(u16),
+    RateLimited { retry_after: Option<u64> },
+    Blocked(String),
     TooLarge(usize),
 }
 
 impl FetchError {
-    /// 404 and other client errors are final; timeouts/rate limits and server
-    /// errors are worth retrying.
+    /// 403/404, blocked challenge pages and other client errors are final;
+    /// timeouts/rate limits and server errors are worth retrying.
     pub(crate) fn retryable(&self) -> bool {
         match self {
             Self::Status(code) => *code == 408 || *code == 429 || *code >= 500,
-            Self::Transport(_) => true,
-            Self::Client(_) | Self::TooLarge(_) => false,
+            Self::RateLimited { .. } | Self::Transport(_) => true,
+            Self::Client(_) | Self::Blocked(_) | Self::TooLarge(_) => false,
+        }
+    }
+
+    pub(crate) fn kind(&self) -> FailureKind {
+        match self {
+            Self::Status(403) | Self::Blocked(_) => FailureKind::Blocked,
+            Self::Status(429) | Self::RateLimited { .. } => FailureKind::RateLimited,
+            Self::Status(408) | Self::Transport(_) | Self::Client(_) => FailureKind::Offline,
+            Self::Status(code) if *code >= 500 => FailureKind::Server,
+            Self::Status(_) | Self::TooLarge(_) => FailureKind::BadData,
+        }
+    }
+
+    pub(crate) fn retry_after_secs(&self) -> Option<u64> {
+        match self {
+            Self::RateLimited { retry_after } => retry_after.map(|secs| secs.min(MAX_RETRY_AFTER_SECS)),
+            _ => None,
         }
     }
 }
@@ -108,6 +147,30 @@ impl TftError {
             Self::Fetch(error) => error.retryable(),
             Self::Final(_) => false,
             Self::Context(_, error) => error.retryable(),
+        }
+    }
+
+    pub(crate) fn kind(&self) -> FailureKind {
+        match self {
+            Self::Fetch(error) => error.kind(),
+            Self::Final(_) => FailureKind::BadData,
+            Self::Context(_, error) => error.kind(),
+        }
+    }
+
+    pub(crate) fn retry_after_secs(&self) -> Option<u64> {
+        match self {
+            Self::Fetch(error) => error.retry_after_secs(),
+            Self::Final(_) => None,
+            Self::Context(_, error) => error.retry_after_secs(),
+        }
+    }
+
+    pub(crate) fn to_failure(&self) -> TftFailure {
+        TftFailure {
+            kind: self.kind(),
+            message: self.to_string(),
+            retry_after: self.retry_after_secs(),
         }
     }
 
@@ -150,9 +213,43 @@ impl std::fmt::Display for FetchError {
             Self::Client(error) => write!(formatter, "TFT HTTP client: {error}"),
             Self::Transport(error) => formatter.write_str(error),
             Self::Status(code) => write!(formatter, "HTTP {code}"),
+            Self::RateLimited { retry_after: Some(secs) } => {
+                write!(formatter, "HTTP 429 (retry after {secs}s)")
+            }
+            Self::RateLimited { retry_after: None } => formatter.write_str("HTTP 429"),
+            Self::Blocked(message) => write!(formatter, "blocked: {message}"),
             Self::TooLarge(limit) => write!(formatter, "response exceeds {limit} bytes"),
         }
     }
+}
+
+pub(crate) fn parse_retry_after(header: Option<&str>, now_secs: u64) -> Option<u64> {
+    let raw = header?.trim();
+    if let Ok(secs) = raw.parse::<u64>() {
+        return Some(secs.min(MAX_RETRY_AFTER_SECS));
+    }
+    let until = chrono::DateTime::parse_from_rfc2822(raw).ok()?.timestamp();
+    let delta = until.saturating_sub(i64::try_from(now_secs).unwrap_or(i64::MAX)).max(0) as u64;
+    Some(delta.min(MAX_RETRY_AFTER_SECS))
+}
+
+pub(crate) fn looks_like_html_or_challenge(body: &[u8]) -> bool {
+    let prefix = String::from_utf8_lossy(&body[..body.len().min(2048)]);
+    let lower = prefix.trim_start().to_ascii_lowercase();
+    lower.starts_with("<!doctype html")
+        || lower.starts_with("<html")
+        || lower.starts_with("<head")
+        || lower.starts_with("<body")
+        || (lower.starts_with('<') && is_challenge_page(&lower))
+}
+
+pub(crate) fn is_challenge_page(html: &str) -> bool {
+    let lower = html[..html.len().min(8192)].to_ascii_lowercase();
+    lower.contains("cf-browser-verification")
+        || lower.contains("cf_chl_opt")
+        || lower.contains("just a moment...")
+        || lower.contains("attention required! | cloudflare")
+        || lower.contains("enable javascript and cookies to continue")
 }
 
 pub(crate) async fn fetch_bytes(url: &str) -> Result<Vec<u8>, FetchError> {
@@ -170,6 +267,13 @@ pub(crate) async fn fetch_bytes(url: &str) -> Result<Vec<u8>, FetchError> {
     let transport = |error: reqwest::Error| FetchError::Transport(error.to_string());
     let mut response = client.get(url).send().await.map_err(transport)?;
     let status = response.status();
+    if status.as_u16() == 429 {
+        let retry_after = parse_retry_after(
+            response.headers().get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()),
+            now(),
+        );
+        return Err(FetchError::RateLimited { retry_after });
+    }
     if !status.is_success() {
         return Err(FetchError::Status(status.as_u16()));
     }
@@ -195,16 +299,31 @@ async fn get_bytes_typed(url: &str) -> Result<Vec<u8>, TftError> {
         .map_err(|error| TftError::from(error).context(format!("TFT request failed for {url}")))
 }
 
+pub(crate) fn parse_json_body(url: &str, body: &[u8]) -> Result<Value, TftError> {
+    if looks_like_html_or_challenge(body) {
+        return Err(TftError::Fetch(FetchError::Blocked(format!(
+            "HTML or challenge page from {url}"
+        ))));
+    }
+    serde_json::from_slice(body)
+        .map_err(|error| TftError::Final(format!("Invalid TFT JSON from {url}: {error}")))
+}
+
 async fn get_json(url: &str) -> Result<Value, TftError> {
     let body = get_bytes_typed(url).await?;
-    serde_json::from_slice(&body)
-        .map_err(|error| TftError::Final(format!("Invalid TFT JSON from {url}: {error}")))
+    parse_json_body(url, &body)
 }
 
 async fn get_html(url: &str) -> Result<String, TftError> {
     let body = get_bytes_typed(url).await?;
-    String::from_utf8(body)
-        .map_err(|error| TftError::Final(format!("Invalid TFT page from {url}: {error}")))
+    let html = String::from_utf8(body)
+        .map_err(|error| TftError::Final(format!("Invalid TFT page from {url}: {error}")))?;
+    if is_challenge_page(&html) {
+        return Err(TftError::Fetch(FetchError::Blocked(format!(
+            "challenge page from {url}"
+        ))));
+    }
+    Ok(html)
 }
 
 async fn academy(path: &str) -> Result<Value, TftError> {
@@ -340,14 +459,29 @@ async fn fetch_catalog(set: Option<u32>) -> Result<Catalog, TftError> {
     Ok(parse::catalog(found, &champions, &items, &augments, &wisps, &traits)?)
 }
 
+fn comps_set(comps: &[Comp]) -> Option<u32> {
+    comps.iter().find_map(|comp| comp.set)
+}
+
+fn comps_meta(comps: &[Comp]) -> (Option<u32>, Option<String>) {
+    (comps_set(comps), None)
+}
+
+fn known_set(root: &Path, loaded: Option<&Catalog>) -> Option<u32> {
+    loaded
+        .map(|catalog| catalog.assets.set)
+        .or_else(|| CATALOG.peek::<Catalog>(root).map(|entry| entry.data.assets.set))
+}
+
 async fn academy_comps(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, TftError> {
     let now_secs = now();
+    let expected_set = known_set(root, loaded);
     let result: Result<Entry<Vec<Comp>>, TftError> = ACADEMY_COMPS
-        .load_entry(root, refresh, now_secs, async {
+        .load_entry_for_set(root, refresh, now_secs, expected_set, |comps| comps_meta(comps), async {
             let (data, lookup) =
                 tokio::join!(academy("tierlist/comps"), optional_catalog(root, refresh));
             let comps = parse::academy_comps(&data?, loaded.or(lookup.as_ref()))?;
@@ -378,24 +512,71 @@ async fn meta_comps_raw(
     loaded: Option<&Catalog>,
 ) -> Result<Entry<MetaComps>, TftError> {
     let now_secs = now();
-    let result: Result<Entry<MetaComps>, TftError> = METATFT_COMPS
-        .load_entry(root, refresh, now_secs, async {
-            let (data, lookup) =
-                tokio::join!(get_json(META_COMPS), optional_catalog(root, refresh));
-            let data = data?;
-            let cluster_id = data["cluster_id"].as_u64();
-            let augments = match cluster_id {
-                Some(cluster) => get_json(&format!("{META_COMP_AUGMENTS}?cluster_id={cluster}"))
-                    .await
-                    .ok(),
-                None => None,
-            };
-            let comps = parse::meta_comps(&data, augments.as_ref(), loaded.or(lookup.as_ref()))?;
-            history::record(root, Source::MetaTft, &comps, now_secs);
-            Ok(MetaComps { cluster_id, comps })
-        })
-        .await;
-    result
+    let expected_set = known_set(root, loaded);
+    meta_comps_with(root, refresh, now_secs, expected_set, async {
+        let (data, lookup) =
+            tokio::join!(get_json(META_COMPS), optional_catalog(root, refresh));
+        let data = data?;
+        let cluster_id = data["cluster_id"].as_u64();
+        let augments = match cluster_id {
+            Some(cluster) => get_json(&format!("{META_COMP_AUGMENTS}?cluster_id={cluster}"))
+                .await
+                .map(Some)
+                .unwrap_or(None),
+            None => None,
+        };
+        Ok::<_, TftError>((data, augments, loaded.cloned().or(lookup)))
+    })
+    .await
+}
+
+async fn meta_comps_with<F, E>(
+    root: &Path,
+    refresh: bool,
+    now_secs: u64,
+    expected_set: Option<u32>,
+    fetch: F,
+) -> Result<Entry<MetaComps>, E>
+where
+    F: Future<Output = Result<(Value, Option<Value>, Option<Catalog>), E>>,
+    E: cache::CacheError,
+{
+    let prior = METATFT_COMPS.peek::<MetaComps>(root);
+    METATFT_COMPS
+        .load_entry_for_set_if(
+            root,
+            refresh,
+            now_secs,
+            expected_set,
+            |meta| (comps_set(&meta.comps), meta.patch.clone()),
+            |meta| !meta.augments_unavailable,
+            async {
+                let (data, augments, lookup) = fetch.await?;
+                let cluster_id = data["cluster_id"].as_u64();
+                let patch = data["patch"]
+                    .as_str()
+                    .or_else(|| data["resolved_patch"]["patch"].as_str())
+                    .map(str::to_owned);
+                let augments_unavailable = cluster_id.is_some() && augments.is_none();
+                let mut comps =
+                    parse::meta_comps(&data, augments.as_ref(), lookup.as_ref())?;
+                // Never overwrite last-good augments with empty lists when the augment request fails.
+                if augments_unavailable {
+                    if let Some(prev) = prior.as_ref().filter(|entry| entry.data.cluster_id == cluster_id) {
+                        for comp in &mut comps {
+                            if let Some(old) = prev.data.comps.iter().find(|row| row.id == comp.id) {
+                                if !old.augments.is_empty() {
+                                    comp.augments = old.augments.clone();
+                                }
+                            }
+                        }
+                    }
+                }
+                history::record(root, Source::MetaTft, &comps, now_secs);
+                Ok(MetaComps { cluster_id, patch, augments_unavailable, comps })
+            },
+        )
+        .await
 }
 
 fn read_positions_cache(root: &Path) -> MetaPositionsCache {
@@ -441,16 +622,32 @@ async fn meta_comps(
         }
     }
     history::apply(root, Source::MetaTft, &mut comps, now());
-    Ok(Entry {
-        fetched_at: entry.fetched_at,
-        data: comps,
-        stale: entry.stale,
-    })
+    let mut out = entry.with_data(comps);
+    if out.set.is_none() {
+        out.set = comps_set(&out.data);
+    }
+    Ok(out)
 }
 
 #[derive(Default, Deserialize, Serialize)]
 struct CasitaDetails {
     entries: BTreeMap<String, Entry<Comp>>,
+}
+
+fn casita_detail_key(set: Option<u32>, slug: &str) -> String {
+    match set {
+        Some(set) => format!("{set}:{slug}"),
+        None => slug.to_owned(),
+    }
+}
+
+fn has_richer_board(existing: &Comp, incoming: &Comp) -> bool {
+    let score = |comp: &Comp| {
+        let items: usize = comp.units.iter().map(|unit| unit.items.len()).sum();
+        let placed: usize = comp.units.iter().filter(|unit| unit.board_index.is_some()).count();
+        (items > 0, placed > 0, comp.units.len())
+    };
+    score(existing) > score(incoming) && incoming.units.iter().all(|unit| unit.items.is_empty())
 }
 
 fn read_casita_details(root: &Path) -> CasitaDetails {
@@ -460,11 +657,34 @@ fn read_casita_details(root: &Path) -> CasitaDetails {
         .unwrap_or_default()
 }
 
-fn save_casita_detail(root: &Path, slug: &str, comp: &Comp, now_secs: u64) -> Result<(), String> {
+fn save_casita_detail(
+    root: &Path,
+    set: Option<u32>,
+    slug: &str,
+    comp: &Comp,
+    now_secs: u64,
+) -> Result<(), String> {
     let mut details = read_casita_details(root);
+    let key = casita_detail_key(set.or(comp.set), slug);
+    if details
+        .entries
+        .get(&key)
+        .is_some_and(|existing| has_richer_board(&existing.data, comp))
+    {
+        return Ok(());
+    }
     details.entries.insert(
-        slug.to_owned(),
-        Entry { fetched_at: now_secs, data: comp.clone(), stale: false },
+        key,
+        Entry {
+            fetched_at: now_secs,
+            data: comp.clone(),
+            set: set.or(comp.set),
+            patch: None,
+            stale: false,
+            bundled: false,
+            old_set: false,
+            failure: None,
+        },
     );
     cache::save_json(&root.join(CASITA_DETAILS_FILE), &details)
 }
@@ -474,7 +694,13 @@ fn save_casita_detail(root: &Path, slug: &str, comp: &Comp, now_secs: u64) -> Re
 fn apply_casita_details(root: &Path, comps: &mut [Comp]) {
     let mut cached = read_casita_details(root).entries;
     for comp in comps {
-        let Some(entry) = comp.id.strip_prefix("lacasita:").and_then(|slug| cached.remove(slug))
+        let Some(slug) = comp.id.strip_prefix("lacasita:") else {
+            continue;
+        };
+        let key = casita_detail_key(comp.set, slug);
+        let Some(entry) = cached
+            .remove(&key)
+            .or_else(|| cached.remove(slug).filter(|entry| entry.data.set == comp.set))
         else {
             continue;
         };
@@ -497,7 +723,8 @@ async fn casita_comps(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, TftError> {
-    casita_comps_with(root, refresh, now(), async {
+    let expected_set = known_set(root, loaded);
+    casita_comps_with(root, refresh, now(), expected_set, async {
         let (html, lookup) = tokio::join!(get_html(CASITA_COMPS), optional_catalog(root, refresh));
         let state = parse::ng_state(&html?)?;
         Ok::<_, TftError>(parse::casita_comps(&state, loaded.or(lookup.as_ref()))?)
@@ -509,6 +736,7 @@ async fn casita_comps_with<F, E>(
     root: &Path,
     refresh: bool,
     now_secs: u64,
+    expected_set: Option<u32>,
     fetch: F,
 ) -> Result<Entry<Vec<Comp>>, E>
 where
@@ -516,11 +744,18 @@ where
     E: cache::CacheError,
 {
     let mut entry: Entry<Vec<Comp>> = CASITA_COMPS_CACHE
-        .load_entry(root, refresh, now_secs, async {
-            let comps = fetch.await?;
-            history::record(root, Source::LaCasita, &comps, now_secs);
-            Ok::<_, E>(comps)
-        })
+        .load_entry_for_set(
+            root,
+            refresh,
+            now_secs,
+            expected_set,
+            |comps| comps_meta(comps),
+            async {
+                let comps = fetch.await?;
+                history::record(root, Source::LaCasita, &comps, now_secs);
+                Ok::<_, E>(comps)
+            },
+        )
         .await?;
     apply_casita_details(root, &mut entry.data);
     history::apply(root, Source::LaCasita, &mut entry.data, now_secs);
@@ -549,6 +784,10 @@ struct BambooData {
     tips: Vec<BambooTip>,
     #[serde(default)]
     champion_items: BTreeMap<String, BambooChampionItems>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tips_fetched_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    tips_stale: bool,
 }
 
 async fn bamboo_comps(
@@ -556,7 +795,8 @@ async fn bamboo_comps(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<BambooData>, TftError> {
-    bamboo_comps_with(root, refresh, now(), async {
+    let expected_set = known_set(root, loaded);
+    bamboo_comps_with(root, refresh, now(), expected_set, async {
         let (html, lookup) = tokio::join!(get_html(BAMBOO_COMPS), optional_catalog(root, refresh));
         let data = parse::bamboo_data(&html?)?;
         let catalog = loaded
@@ -571,6 +811,7 @@ async fn bamboo_comps_with<F, E>(
     root: &Path,
     refresh: bool,
     now_secs: u64,
+    expected_set: Option<u32>,
     fetch: F,
 ) -> Result<Entry<BambooData>, E>
 where
@@ -582,12 +823,40 @@ where
     >,
     E: cache::CacheError,
 {
+    let prior = BAMBOO_CACHE.peek::<BambooData>(root);
     let mut entry: Entry<BambooData> = BAMBOO_CACHE
-        .load_entry(root, refresh, now_secs, async {
-            let (comps, tips, champion_items) = fetch.await?;
-            history::record(root, Source::Bamboo, &comps, now_secs);
-            Ok::<_, E>(BambooData { comps, tips, champion_items })
-        })
+        .load_entry_for_set(
+            root,
+            refresh,
+            now_secs,
+            expected_set,
+            |data| comps_meta(&data.comps),
+            async {
+                let (comps, mut tips, champion_items) = fetch.await?;
+                let new_set = comps_set(&comps);
+                let mut tips_fetched_at = Some(now_secs);
+                let mut tips_stale = false;
+                // A missing or empty tips field must not wipe saved Tech Vault tips.
+                if tips.is_empty() {
+                    if let Some(saved) = prior.as_ref().filter(|entry| {
+                        !entry.data.tips.is_empty()
+                            && entry.set.or_else(|| comps_set(&entry.data.comps)) == new_set
+                    }) {
+                        tips = saved.data.tips.clone();
+                        tips_fetched_at = saved.data.tips_fetched_at.or(Some(saved.fetched_at));
+                        tips_stale = true;
+                    }
+                }
+                history::record(root, Source::Bamboo, &comps, now_secs);
+                Ok::<_, E>(BambooData {
+                    comps,
+                    tips,
+                    champion_items,
+                    tips_fetched_at,
+                    tips_stale,
+                })
+            },
+        )
         .await?;
     history::apply(root, Source::Bamboo, &mut entry.data.comps, now_secs);
     Ok(entry)
@@ -599,13 +868,21 @@ async fn handbook_comps(
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, TftError> {
     let now_secs = now();
+    let expected_set = known_set(root, loaded);
     let result: Result<Entry<Vec<Comp>>, TftError> = HANDBOOK_COMPS_CACHE
-        .load_entry(root, refresh, now_secs, async {
-            let (data, lookup) = tokio::join!(get_json(HANDBOOK_COMPS), optional_catalog(root, refresh));
-            let comps = parse::handbook_comps(&data?, loaded.or(lookup.as_ref()))?;
-            history::record(root, Source::TftHandbook, &comps, now_secs);
-            Ok(comps)
-        })
+        .load_entry_for_set(
+            root,
+            refresh,
+            now_secs,
+            expected_set,
+            |comps| comps_meta(comps),
+            async {
+                let (data, lookup) = tokio::join!(get_json(HANDBOOK_COMPS), optional_catalog(root, refresh));
+                let comps = parse::handbook_comps(&data?, loaded.or(lookup.as_ref()))?;
+                history::record(root, Source::TftHandbook, &comps, now_secs);
+                Ok(comps)
+            },
+        )
         .await;
     let mut entry = result?;
     history::apply(root, Source::TftHandbook, &mut entry.data, now());
@@ -633,21 +910,34 @@ where
     E: cache::CacheError,
 {
     let result: Result<Entry<Vec<Comp>>, E> = EXPERIMENTAL_COMPS_CACHE
-        .load_entry(root, refresh, now_secs, async {
-            let data = fetch.await?;
-            let comps = parse::experimental_comps(&data)?;
-            history::record(root, Source::Experimental, &comps, now_secs);
-            Ok(comps)
-        })
+        .load_entry_for_set(
+            root,
+            refresh,
+            now_secs,
+            None,
+            |comps| comps_meta(comps),
+            async {
+                let data = fetch.await?;
+                let comps = parse::experimental_comps(&data)?;
+                history::record(root, Source::Experimental, &comps, now_secs);
+                Ok(comps)
+            },
+        )
         .await;
-    // Optional source: bundled copy is a valid source of truth (never stale);
-    // a previously cached remote fetch keeps normal stale behaviour via load_entry.
+    // Optional source: bundled copy is marked bundled (never "fetched now");
+    // a previously cached remote fetch keeps its saved age via load_entry_for_set.
     let mut entry = result.or_else(|error| {
+        let failure = error.failure_kind();
         bundled_experimental_comps()
             .map(|data| Entry {
-                fetched_at: now_secs,
+                fetched_at: 0,
+                set: comps_set(&data),
+                patch: None,
                 data,
                 stale: false,
+                bundled: true,
+                old_set: false,
+                failure,
             })
             .map_err(|bundled_error| E::from(format!("{error}. {bundled_error}")))
     })?;
@@ -655,32 +945,78 @@ where
     Ok(entry)
 }
 
-async fn casita_detail(root: &Path, slug: &str) -> Result<Comp, TftError> {
-    let existing = match read_casita_details(root).entries.remove(slug) {
-        Some(entry) if now().checked_sub(entry.fetched_at).is_some_and(|age| age < cache::TTL) => {
-            return Ok(entry.data);
-        }
-        fallback => fallback,
-    };
-    // Only parsing a new board needs the catalog.
+fn casita_list_row_set(root: &Path, slug: &str) -> Option<u32> {
+    let id = format!("lacasita:{slug}");
+    CASITA_COMPS_CACHE
+        .peek::<Vec<Comp>>(root)
+        .and_then(|entry| entry.data.into_iter().find(|row| row.id == id))
+        .and_then(|row| row.set)
+}
+
+async fn casita_detail(root: &Path, slug: &str) -> Result<Entry<Comp>, TftError> {
+    let row_set = casita_list_row_set(root, slug);
     let catalog = catalog(root, false).await.ok();
-    let set = catalog.as_ref().map(|catalog| catalog.assets.set).unwrap_or(19);
-    let data = async {
+    let target_set = row_set.or_else(|| catalog.as_ref().map(|catalog| catalog.assets.set));
+    let set = target_set.unwrap_or(19);
+    casita_detail_with(root, slug, target_set, now(), async {
         let html = get_html(&format!("{CASITA_COMPS}/{set}/{slug}")).await?;
         let state = parse::ng_state(&html)?;
         Ok::<_, TftError>(parse::casita_detail(&state, slug, catalog.as_ref())?)
+    })
+    .await
+}
+
+async fn casita_detail_with<F>(
+    root: &Path,
+    slug: &str,
+    target_set: Option<u32>,
+    now_secs: u64,
+    fetch: F,
+) -> Result<Entry<Comp>, TftError>
+where
+    F: Future<Output = Result<Comp, TftError>>,
+{
+    let mut entries = read_casita_details(root).entries;
+    let key = casita_detail_key(target_set, slug);
+    let existing = entries
+        .remove(&key)
+        .or_else(|| entries.remove(slug).filter(|entry| entry.data.set == target_set));
+    if let Some(entry) = existing.as_ref().filter(|entry| {
+        now_secs
+            .checked_sub(entry.fetched_at)
+            .is_some_and(|age| age < cache::TTL)
+            && target_set.is_none_or(|want| entry.set.or(entry.data.set) == Some(want))
+    }) {
+        return Ok(entry.clone());
     }
-    .await;
-    match data {
+    match fetch.await {
         Ok(comp) => {
-            // The page bounds concurrent requests; this lock serializes cache writes.
             let _guard = CASITA_DETAIL_LOCK.lock().await;
-            save_casita_detail(root, slug, &comp, now()).map_err(TftError::from)?;
-            Ok(comp)
+            save_casita_detail(root, target_set, slug, &comp, now_secs).map_err(TftError::from)?;
+            Ok(Entry {
+                fetched_at: now_secs,
+                set: comp.set.or(target_set),
+                patch: None,
+                data: comp,
+                stale: false,
+                bundled: false,
+                old_set: false,
+                failure: None,
+            })
         }
-        Err(error) => existing
-            .map(|entry| entry.data)
-            .ok_or_else(|| error.context("No cached La Casita comp available")),
+        Err(error) => {
+            let failure = error.kind();
+            existing
+                .map(|mut entry| {
+                    let cached_set = entry.set.or(entry.data.set);
+                    entry.set = cached_set;
+                    entry.stale = true;
+                    entry.old_set = target_set.is_some_and(|want| cached_set != Some(want));
+                    entry.failure = Some(failure);
+                    entry
+                })
+                .ok_or_else(|| error.context("No cached La Casita comp available"))
+        }
     }
 }
 
@@ -922,9 +1258,26 @@ async fn comps_for(root: &Path, source: Option<Source>) -> Result<Vec<Comp>, Tft
     Ok(comps)
 }
 
-pub(crate) async fn overlay_comps(source: Source) -> Result<Vec<Comp>, TftError> {
+async fn comp_entry_for(root: &Path, source: Source) -> Result<Entry<Vec<Comp>>, TftError> {
+    let mut entry = match source {
+        Source::TftAcademy => academy_comps(root, false, None).await?,
+        Source::LaCasita => casita_comps(root, false, None).await?,
+        Source::MetaTft => meta_comps(root, false, None).await?,
+        Source::TftHandbook => handbook_comps(root, false, None).await?,
+        Source::Experimental => experimental_comps(root, false).await?,
+        Source::Bamboo => {
+            let entry = bamboo_comps(root, false, None).await?;
+            let comps = entry.data.comps.clone();
+            entry.with_data(comps)
+        }
+    };
+    sanitize(&mut entry.data);
+    Ok(entry)
+}
+
+pub(crate) async fn overlay_comps(source: Source) -> Result<Entry<Vec<Comp>>, TftError> {
     let root = cache_root()?;
-    comps_for(&root, Some(source)).await
+    comp_entry_for(&root, source).await
 }
 
 #[tauri::command]
@@ -945,43 +1298,49 @@ pub(crate) async fn tft_smeech_unlock() -> Result<smeech::Unlock, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn tft_comp_detail(id: String) -> Result<Option<Comp>, String> {
+pub(crate) async fn tft_comp_detail(id: String) -> Result<Option<Entry<Comp>>, TftFailure> {
     let Some(slug) = id.strip_prefix("lacasita:") else {
         return Ok(None);
     };
-    let root = cache_root()?;
-    let detail = casita_detail(&root, slug).await.map_err(|error| error.to_string())?;
-    Ok(Some(follow_casita_list(&root, detail, now())))
+    let root = cache_root().map_err(|message| TftFailure {
+        kind: FailureKind::BadData,
+        message,
+        retry_after: None,
+    })?;
+    let entry = casita_detail(&root, slug).await.map_err(|error| error.to_failure())?;
+    let comp = follow_casita_list(&root, entry.data.clone(), now());
+    Ok(Some(entry.with_data(comp)))
 }
 
 #[tauri::command]
-pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, String> {
-    let root = cache_root()?;
-    let mut entry = match source {
-        Source::TftAcademy => academy_comps(&root, false, None).await,
-        Source::LaCasita => casita_comps(&root, false, None).await,
-        Source::MetaTft => meta_comps(&root, false, None).await,
-        Source::TftHandbook => handbook_comps(&root, false, None).await,
-        Source::Experimental => experimental_comps(&root, false).await,
-        Source::Bamboo => bamboo_comps(&root, false, None).await.map(|entry| Entry {
-            fetched_at: entry.fetched_at,
-            data: entry.data.comps,
-            stale: entry.stale,
-        }),
-    }
-    .map_err(|error| error.to_string())?;
-    sanitize(&mut entry.data);
-    Ok(entry)
+pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, TftFailure> {
+    let root = cache_root().map_err(|message| TftFailure {
+        kind: FailureKind::BadData,
+        message,
+        retry_after: None,
+    })?;
+    comp_entry_for(&root, source).await.map_err(|error| error.to_failure())
 }
 
 #[tauri::command]
-pub(crate) async fn tft_bamboo_tips() -> Result<BambooGuide, String> {
-    let root = cache_root()?;
-    let data = bamboo_comps(&root, false, None)
+pub(crate) async fn tft_bamboo_tips() -> Result<BambooGuide, TftFailure> {
+    let root = cache_root().map_err(|message| TftFailure {
+        kind: FailureKind::BadData,
+        message,
+        retry_after: None,
+    })?;
+    let entry = bamboo_comps(&root, false, None)
         .await
-        .map_err(|error| error.to_string())?
-        .data;
-    Ok(BambooGuide { tips: data.tips, champion_items: data.champion_items })
+        .map_err(|error| error.to_failure())?;
+    Ok(BambooGuide {
+        tips: entry.data.tips,
+        champion_items: entry.data.champion_items,
+        fetched_at: entry.data.tips_fetched_at.unwrap_or(entry.fetched_at),
+        stale: entry.stale || entry.data.tips_stale,
+        old_set: entry.old_set,
+        set: entry.set,
+        failure: entry.failure,
+    })
 }
 
 #[tauri::command]

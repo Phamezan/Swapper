@@ -160,7 +160,20 @@ impl Canvas<'_> {
             }
             if shows_vault(view) && y < bottom {
                 canvas.fill([CONTENT_X, y, CONTENT_W, 1], LINE)?;
-                canvas.text([CONTENT_X, y, CONTENT_W, VAULT_HEAD_H], "Tech Vault", 15, true, INK, false)?;
+                canvas.text([CONTENT_X, y, 220, VAULT_HEAD_H], "Tech Vault", 15, true, INK, false)?;
+                if view.status == GuideStatus::Ready {
+                    if let Some(guide) = canvas.panel.bamboo.guide.as_ref().filter(|g| g.stale) {
+                        let note = format!("Saved · {}", super::comps::data_age(guide.fetched_at));
+                        canvas.text(
+                            [CONTENT_X + 220, y, CONTENT_W - 220, VAULT_HEAD_H],
+                            &note,
+                            12,
+                            false,
+                            GOLD,
+                            false,
+                        )?;
+                    }
+                }
                 y += VAULT_HEAD_H;
                 if view.tips.is_empty() {
                     match view.status {
@@ -347,6 +360,7 @@ mod tests {
         p.bamboo.set_guide(BambooGuide {
             tips: vec![],
             champion_items: serde_json::from_value::<BTreeMap<_, _>>(champion_items).unwrap(),
+            ..Default::default()
         });
         p
     }

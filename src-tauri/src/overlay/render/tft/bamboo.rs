@@ -264,7 +264,8 @@ pub(super) enum GuideStatus {
 pub(super) struct BambooState {
     pub status: GuideStatus,
     pub guide: Option<BambooGuide>,
-    pending: Option<oneshot::Receiver<Result<BambooGuide, String>>>,
+    pub failure: Option<crate::tft::FailureKind>,
+    pending: Option<oneshot::Receiver<Result<BambooGuide, crate::tft::TftFailure>>>,
     needs_fetch: bool,
 }
 
@@ -299,16 +300,19 @@ impl BambooState {
         if let Some(mut rx) = self.pending.take() {
             match rx.try_recv() {
                 Ok(Ok(guide)) => {
+                    self.failure = guide.failure;
                     self.guide = Some(guide);
                     self.status = GuideStatus::Ready;
                     changed = true;
                 }
-                Ok(Err(_)) => {
+                Ok(Err(error)) => {
+                    self.failure = Some(error.kind);
                     self.status = GuideStatus::Failed;
                     changed = true;
                 }
                 Err(oneshot::error::TryRecvError::Empty) => self.pending = Some(rx),
                 Err(oneshot::error::TryRecvError::Closed) => {
+                    self.failure = Some(crate::tft::FailureKind::Offline);
                     self.status = GuideStatus::Failed;
                     changed = true;
                 }
@@ -572,7 +576,7 @@ mod tests {
         let mut p = Panel::default();
         let other = comp(json!({ "units": [unit("carry", &["A", "B"])] }));
         assert!(p.items_tips_view(&other).visible, "loading shows the tab");
-        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new() });
+        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new(), ..Default::default() });
         assert!(!p.items_tips_view(&other).visible, "ready with nothing to show hides it");
         p.bamboo.set_status(GuideStatus::Failed);
         assert!(p.items_tips_view(&other).visible, "failed shows the failed line and retry");
@@ -591,7 +595,7 @@ mod tests {
             "itemizations": { "main": {} }
         }));
         let bare_bamboo = comp(json!({ "source": "Bamboo" }));
-        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new() });
+        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new(), ..Default::default() });
         assert!(!p.items_tips_view(&role_only).visible, "role-only column does not count");
         assert!(!p.items_tips_view(&bare_bamboo).visible, "Bamboo without data uses champion lists");
 
@@ -600,7 +604,7 @@ mod tests {
         let with_columns = champion_items(json!({
             "carry": { "role": "Attack Marksman", "best": ["Sword"] }
         }));
-        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: with_columns });
+        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: with_columns, ..Default::default() });
         assert!(p.items_tips_view(&other).visible);
         let bamboo_with_champion_list = comp(json!({
             "source": "Bamboo",
@@ -612,6 +616,7 @@ mod tests {
             champion_items: champion_items(json!({
                 "carry": { "role": "Attack Marksman", "best": ["Sword"] }
             })),
+            ..Default::default()
         });
         assert!(p.items_tips_view(&bamboo_with_champion_list).visible);
     }

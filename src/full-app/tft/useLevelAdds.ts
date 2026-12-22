@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { levelAddRequest, type LevelCount } from "./levelAdds";
+import { levelAddRequest, type LevelAddMeta, type LevelCount } from "./levelAdds";
 import type { Question } from "./explorerQuery";
 
-type Reply = { rows: { key: string | null; places: number[] }[] };
+type Reply = {
+  rows: { key: string | null; places: number[] }[];
+  patch: string | null;
+  ranks_used: string | null;
+  fetched_at: number;
+  stale: boolean;
+};
 export type LevelRowsState =
   | { status: "loading" }
-  | { status: "ready"; rows: LevelCount[] }
+  | ({ status: "ready"; rows: LevelCount[] } & LevelAddMeta)
   | { status: "error" };
 
 const MAX_ACTIVE = 2;
@@ -59,7 +65,14 @@ export function useLevelRows(compId: string, boardUnits: readonly string[], ques
         const rows: LevelCount[] = reply.rows.flatMap(row => row.key
           ? [{ key: row.key, total: row.places.reduce((sum, count) => sum + count, 0) }]
           : []);
-        setState({ status: "ready", rows });
+        setState({
+          status: "ready",
+          rows,
+          patch: reply.patch,
+          ranks_used: reply.ranks_used,
+          fetched_at: reply.fetched_at,
+          stale: reply.stale,
+        });
       }).catch(() => { if (live) setState({ status: "error" }); }).finally(release);
     });
     return () => { live = false; cancelQueued(); cancelActive?.(); };

@@ -1,7 +1,10 @@
 // Shared TFT guide-data loaders for the Stats explorer, Teams tab and Tools odds.
 import { invoke } from "@tauri-apps/api/core";
 import { onRetryClear } from "../../lib/retry";
-import { SOURCES, type Assets, type BambooGuide, type Comp, type CompList, type Source } from "./model.ts";
+import { SOURCES, type Assets, type BambooGuide, type Comp, type CompDetail, type CompList, type Source } from "./model.ts";
+import { loadGuideCompsProgressWith, sourceOf, type GuideCompsState, type GuideSourceFailure } from "./teamsModel.ts";
+
+export { loadGuideCompsProgressWith, sourceOf, type GuideCompsState, type GuideSourceFailure };
 
 type Cache<T> = { value?: T; at?: number; pending?: Promise<T> };
 const assetsCache: Cache<Assets> = {};
@@ -45,20 +48,13 @@ export function loadBambooGuide() {
   return cached(bambooGuideCache, () => invoke<BambooGuide>("tft_bamboo_tips"), value => Boolean(value && (value.tips.length || Object.keys(value.champion_items ?? {}).length)));
 }
 
-/** All guide sources in the same source order as the Comps page. */
-export async function loadGuideComps(): Promise<Comp[]> {
-  const results = await Promise.allSettled(SOURCES.map(source => loadTftCompList(source)));
-  const rows = results.flatMap(result => result.status === "fulfilled" ? result.value.data : []);
-  if (results.every(result => result.status === "rejected")) throw new Error("No guide source answered");
-  return rows;
+export function loadGuideCompsProgress(onUpdate: (state: GuideCompsState) => void): Promise<Comp[]> {
+  return loadGuideCompsProgressWith(loadTftCompList, onUpdate);
 }
 
-function sourceOf(id: string): Source {
-  if (id.startsWith("tftacademy:")) return "TFTAcademy";
-  if (id.startsWith("lacasita:")) return "La Casita";
-  if (id.startsWith("metatft:")) return "MetaTFT";
-  if (id.startsWith("tfthandbook:")) return "TFT Handbook";
-  return "Experimental";
+/** All guide sources in the same source order as the Comps page. */
+export async function loadGuideComps(): Promise<Comp[]> {
+  return loadGuideCompsProgress(() => {});
 }
 
 /** The pinned comp from `tft_pinned_comp_get`, looked up in its source list (falling back to all). */
@@ -76,6 +72,7 @@ export async function loadPinnedComp(): Promise<Comp | null> {
 }
 
 /** Fetches a single comp detail for the few guide rows whose list omits items or cells. */
-export function loadTftCompDetail(id: string) {
-  return invoke<Comp | null>("tft_comp_detail", { id });
+export async function loadTftCompDetail(id: string): Promise<Comp | null> {
+  const entry = await invoke<CompDetail | null>("tft_comp_detail", { id });
+  return entry?.data ?? null;
 }

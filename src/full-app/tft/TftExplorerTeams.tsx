@@ -7,12 +7,12 @@ import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { Art } from "./TftBoard";
 import { PinButton, TftCompDetail } from "./TftCompDetail";
-import { pickLevelAdd, type LevelPick } from "./levelAdds";
+import { level10Exclude, pickLevelAdd, type LevelAddMeta, type LevelPick } from "./levelAdds";
 import {
-  assetName, buildItems, compGroups, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
+  assetName, buildItems, compGroups, dataAge, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
   type Assets, type Comp, type Unit,
 } from "./model";
-import { loadGuideComps, loadTftCompDetail } from "./tftGuideData";
+import { loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
 import { unitTeams } from "./teamsModel";
 import { useTftPin } from "./useTftPin";
 import { useLevelRows } from "./useLevelAdds";
@@ -47,8 +47,8 @@ function TeamBoard({ comp, units, assets }: { comp: Comp; units: Unit[]; assets?
   </ul>;
 }
 
-function LevelAddSlot({ level, state, pick, assets, onRetry }: {
-  level: 9 | 10; state: "loading" | "ready" | "error"; pick: LevelPick | null; assets?: Assets; onRetry: () => void;
+function LevelAddSlot({ level, state, pick, meta, assets, onRetry }: {
+  level: 9 | 10; state: "loading" | "ready" | "error"; pick: LevelPick | null; meta?: LevelAddMeta; assets?: Assets; onRetry: () => void;
 }) {
   if (state === "loading") return <span className="xp-team-add-skeleton" role="status" aria-label={`Loading level ${level} boards`}>
     <i /><i />
@@ -56,15 +56,17 @@ function LevelAddSlot({ level, state, pick, assets, onRetry }: {
   if (state === "error") return <Tooltip label={`Couldn't load level ${level} boards. Click to retry.`}>
     <button type="button" className="xp-team-add is-empty" aria-label={`Retry level ${level} boards`} onClick={onRetry}>–</button>
   </Tooltip>;
-  if (!pick) return <Tooltip label={`Too few level ${level} boards`}>
-    <span className="xp-team-add is-empty" tabIndex={0} role="img" aria-label={`Too few level ${level} boards`}>–</span>
+  const savedNote = meta?.stale ? ` Saved ${dataAge(meta.fetched_at)}.` : "";
+  if (!pick) return <Tooltip label={`Too few level ${level} boards.${savedNote}`}>
+    <span className="xp-team-add is-empty" tabIndex={0} role="img" aria-label={`Too few level ${level} boards${savedNote}`}>–</span>
   </Tooltip>;
   const name = assetName(pick.unit, assets?.champions[pick.unit]);
   const summary = `${pick.boards.toLocaleString("en")} of ${pick.total.toLocaleString("en")} level ${level} boards (${Math.round(pick.share * 100)}%)`;
-  const label = `${name}: ${summary}. Source: MetaTFT`;
+  const label = `${name}: ${summary}.${savedNote} Source: MetaTFT`;
   return <Tooltip label={label} content={<span className="xp-team-add-tip">
     <strong>{name}</strong>
     <span>{summary}</span>
+    {meta?.stale && <small>Saved {dataAge(meta.fetched_at)}</small>}
     <small>Source: MetaTFT</small>
   </span>}>
     <span className="xp-team-add" tabIndex={0} role="img" aria-label={label}>
@@ -82,15 +84,18 @@ function TeamLevelAdds({ comp, question, boardUnits, assets }: {
   const nine = useLevelRows(comp.id, boardUnits, question, 9);
   const ten = useLevelRows(comp.id, boardUnits, question, 10);
   const ninePick = nine.state.status === "ready" ? pickLevelAdd(nine.state.rows, boardUnits) : null;
+  const exclude = nine.state.status === "ready" && ten.state.status === "ready"
+    ? level10Exclude({ ...nine.state, pick: ninePick }, ten.state)
+    : [];
   const tenPick = ten.state.status === "ready" && nine.state.status !== "loading"
-    ? pickLevelAdd(ten.state.rows, boardUnits, ninePick ? [ninePick.unit] : [])
+    ? pickLevelAdd(ten.state.rows, boardUnits, exclude)
     : null;
   const nineState = nine.state.status;
   const tenState: "loading" | "ready" | "error" = ten.state.status === "error" ? "error"
     : ten.state.status === "ready" && nine.state.status !== "loading" ? "ready" : "loading";
   return <div className="xp-team-levels">
-    <LevelAddSlot level={9} state={nineState} pick={ninePick} assets={assets} onRetry={nine.retry} />
-    <LevelAddSlot level={10} state={tenState} pick={tenPick} assets={assets} onRetry={ten.retry} />
+    <LevelAddSlot level={9} state={nineState} pick={ninePick} meta={nine.state.status === "ready" ? nine.state : undefined} assets={assets} onRetry={nine.retry} />
+    <LevelAddSlot level={10} state={tenState} pick={tenPick} meta={ten.state.status === "ready" ? ten.state : undefined} assets={assets} onRetry={ten.retry} />
   </div>;
 }
 
@@ -129,7 +134,10 @@ function TeamRow({ comp, assets, question, pinned, busy, onOpen, onPin, extra }:
 
 export function TftExplorerTeams({ assets, question }: { assets: Assets; question: Question }) {
   const units = useMemo(() => question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not).map(term => term.id), [question.terms]);
-  const [comps, setComps] = useState<Comp[] | null>(null);
+  const [comps, setComps] = useState<Comp[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failedSources, setFailedSources] = useState<GuideSourceFailure[]>([]);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [details, setDetails] = useState<Record<string, Comp>>({});
   const [detail, setDetail] = useState<Comp | null>(null);
@@ -138,16 +146,22 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   useEffect(() => {
     let active = true;
     setError("");
-    void loadGuideComps().then(
-      rows => { if (active) setComps(rows); },
-      () => { if (active) { setComps([]); setError("Couldn't load guide comps."); } },
-    );
+    setLoading(true);
+    setFailedSources([]);
+    void loadGuideCompsProgress(state => {
+      if (!active) return;
+      setComps(state.comps);
+      setFailedSources(state.failed);
+      setLoading(!state.done);
+    }).catch(() => {
+      if (active) setLoading(false);
+    });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   // La Casita's tier list omits items and cells; fill those guide rows from their comp pages.
   useEffect(() => {
-    if (!comps) return;
+    if (!comps.length) return;
     const missing = comps.filter(comp => comp.source === "La Casita" && !details[comp.id]).slice(0, 40).map(comp => comp.id);
     if (!missing.length) return;
     let active = true;
@@ -159,20 +173,28 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     return () => { active = false; };
   }, [comps, details]);
 
-  const merged = useMemo(() => (comps ?? []).map(comp => details[comp.id] ?? comp), [comps, details]);
+  const merged = useMemo(() => comps.map(comp => details[comp.id] ?? comp), [comps, details]);
   const groups = useMemo(() => compGroups(unitTeams(merged, units, "", assets)), [merged, units, assets]);
   const assetsFor = (comp: Comp) => assets && (comp.set == null || assets.set === comp.set) ? assets : undefined;
   const names = units.map(id => assetName(id, assets?.champions[id]));
   const selectedNames = names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const failedNotice = failedSources.length > 0 ? <Notice
+    tone={comps.length === 0 && !loading ? "error" : "warn"}
+    action={<Button type="button" variant="outline" className="tft-button" onClick={() => setAttempt(n => n + 1)}>Retry</Button>}
+  >Couldn't load {failedSources.map(row => row.source).join(", ")}.</Notice> : null;
 
   function openDetail(comp: Comp) {
     setDetail(comp);
   }
 
   if (error) return <Notice tone="error">{error}</Notice>;
-  if (!comps) return <Skeleton label="Loading guide comps" rows={5} height={84} />;
+  if (loading && !comps.length) return <Skeleton label="Loading guide comps" rows={5} height={84} />;
+  if (!comps.length && failedNotice) return failedNotice;
   if (!units.length) return <EmptyState title="Pick a unit to match guide comps">Add a unit to the question to see comps whose final board includes it.</EmptyState>;
-  if (!groups.length) return <EmptyState title="No guide comps include these units">Try removing a unit or adding another.</EmptyState>;
+  if (!groups.length) return <>
+    {failedNotice}
+    <EmptyState title="No guide comps include these units">Try removing a unit or adding another.</EmptyState>
+  </>;
 
   if (detail) {
     const open = details[detail.id] ?? detail;
@@ -189,6 +211,7 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
       <p>Guide comps whose final board includes {names.length === 1 ? "that unit" : "every selected unit"}. Level 9 and 10 additions use MetaTFT explorer data.</p>
     </div>
     <div className="xp-team-main">
+      {failedNotice}
       {pin.error && <Notice tone="error">{pin.error}</Notice>}
       <div className="xp-team-columns" aria-hidden="true">
         <div className="xp-team-columns-inner"><span>Lv 9</span><span>Lv 10</span></div>

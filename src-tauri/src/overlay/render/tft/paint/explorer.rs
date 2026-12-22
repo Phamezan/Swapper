@@ -1358,15 +1358,27 @@ impl Canvas<'_> {
         let unit_ids: Vec<String> = q.units.iter().map(|u| u.id.clone()).collect();
         let teams = stats::unit_teams(&p.comps, &unit_ids, query, |id| name(p, id));
         if teams.is_empty() {
+            let failed: Vec<&str> = super::super::plan::COMP_SOURCES
+                .into_iter()
+                .filter(|&s| p.comp_unavailable(s))
+                .map(source)
+                .collect();
             let msg = if !p.comps_loaded {
                 "Loading comps…"
             } else if !query.is_empty() {
                 "No matching teams"
+            } else if failed.len() == super::super::plan::COMP_SOURCES.len() {
+                "Couldn't load guide comps"
             } else {
                 "No guide teams include these units"
             };
+            let sub = if failed.is_empty() {
+                String::new()
+            } else {
+                format!("Failed: {}", failed.join(", "))
+            };
             let pose = if p.comps_loaded { Miso::Loaf } else { Miso::Busy };
-            return self.status_message(y+12, pose, msg, "");
+            return self.status_message(y+12, pose, msg, &sub);
         }
         let row_h = 84;
         let visible = ((self.height - y - 5) / row_h).max(1) as usize;

@@ -3,9 +3,32 @@ import { patchParams, rankParam, type Question, type Request } from "./explorerQ
 export const LEVEL_ADD_MIN_BOARDS = 30;
 export type LevelCount = { key: string; total: number };
 export type LevelPick = { unit: string; boards: number; total: number; share: number };
+export type LevelAddMeta = {
+  patch: string | null;
+  ranks_used: string | null;
+  fetched_at: number;
+  stale: boolean;
+};
 
 /** MetaTFT row keys carry a copy suffix (`-1`); the unit id is the base. */
 export const baseUnitId = (key: string) => key.replace(/-\d+$/, "");
+
+/** True when level 9 and level 10 replies describe the same patch and rank cohort. */
+export function sameLevelAddCohort(
+  nine: Pick<LevelAddMeta, "patch" | "ranks_used">,
+  ten: Pick<LevelAddMeta, "patch" | "ranks_used">,
+): boolean {
+  return nine.patch === ten.patch && nine.ranks_used === ten.ranks_used;
+}
+
+/** Excludes the level 9 pick from level 10 only when both answers share patch and ranks. */
+export function level10Exclude(
+  nine: (LevelAddMeta & { pick: LevelPick | null }) | null,
+  ten: LevelAddMeta,
+): string[] {
+  if (!nine?.pick || !sameLevelAddCohort(nine, ten)) return [];
+  return [nine.pick.unit];
+}
 
 /**
  * Rows come from `units_unique` for a guide board at level 9 or 10.
