@@ -58,7 +58,7 @@ test("meta ranks the carry plus its strongest trait, and queue filter drops the 
   assert.equal(gamesLabel(24), "24 games");
   assert.equal(avgTone(2.9), "good");
   assert.equal(avgTone(5.1), "bad");
-  assert.deepEqual(placementSpread(games), [1, 0, 0, 1, 0, 0, 0, 1]);
+  assert.deepEqual(placementSpread(games), [1, 0, 0, 1, 0, 0, 0, 0]);
   assert.equal(nextStep({ tier: "DIAMOND", division: "IV", lp: 41 }).label, "59 LP to Diamond III");
   assert.ok(percentileMark(1.103) > percentileMark(1) && percentileMark(1.103) < percentileMark(10));
   assert.equal(rows.traits[0].id, "KDA");
@@ -100,6 +100,24 @@ test("each top-4 place has its own tone, and Double Up counts only 1st and 2nd a
   assert.deepEqual([1, 2, 3, 4, 5, 8].map(placeTone), ["1", "2", "3", "4", "low", "low"]);
   const games = [game(4), game(5), game(2, { queue: "double" }), game(3, { queue: "double" })];
   assert.equal(summarize(games, null).top4, 0.5);
+});
+
+test("queue summaries and bars stay in one queue so top rates match the bars shown", () => {
+  const mixed = [
+    game(1), game(4), game(5),
+    game(2, { queue: "double" }), game(3, { queue: "double" }), game(4, { queue: "double" }),
+  ];
+  const ranked = summarize(mixed, null, "ranked");
+  assert.equal(ranked.games, 3);
+  assert.equal(ranked.top4, 2 / 3);
+  assert.deepEqual(placementSpread(mixed, "ranked"), [1, 0, 0, 1, 1, 0, 0, 0]);
+  const double = summarize(mixed, null, "double");
+  assert.equal(double.games, 3);
+  assert.equal(double.top4, 1 / 3);
+  assert.deepEqual(placementSpread(mixed, "double"), [0, 1, 1, 1]);
+  const topShare = (summary, spread, top) => spread.slice(0, top).reduce((sum, count) => sum + count, 0) / summary.games;
+  assert.equal(topShare(ranked, placementSpread(mixed, "ranked"), 4), ranked.top4);
+  assert.equal(topShare(double, placementSpread(mixed, "double"), 2), double.top4);
 });
 
 test("LP chart runs from division floor to ceiling with full rank names", () => {

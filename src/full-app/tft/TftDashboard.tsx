@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useRetryableSource } from "../../lib/retryReact";
 import { tftAssetsOptions } from "./queries";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, RefreshCw } from "@/components/icons/lucide";
+import { RefreshCw, RotateCcw } from "@/components/icons/lucide";
 import tftIcon from "../../assets/client-icons/tft.svg";
 import { RankCrest } from "../../runes/RankCrest";
 import { crestForTier } from "../buildLogic";
@@ -17,12 +17,15 @@ import { Slider } from "../ui/Slider";
 import { DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
 import { TftDaylight } from "./TftDaylight";
+import { TftMatchFinish } from "./TftMatchFinish";
+import { Place } from "./TftPlace";
 import { assetName, type Assets } from "./model";
 import {
-  avgTone, chartPoints, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, meta, moreGamesLabel, nextStep, percentileMark,
+  avgTone, carryUnit, chartPoints, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, meta, moreGamesLabel, nextStep, percentileMark,
   placeTone, placementSpread, rankLabel, serverRank, summarize, traitTone,
   type Dashboard, type LobbyPlayer, type MetaRow, type SavedGame, type Trait, type Unit, PAGE, STRIP,
 } from "./dashboardModel";
+import { finishSeenKey, nextFinishGame, parseFinishSeen } from "./tftFinish";
 import "./tft-comps.css";
 import "./tft-dashboard.css";
 
@@ -114,6 +117,15 @@ function AugmentIcons({ augments, assets, tips = false }: { augments?: string[] 
     const icon = <span role="img" aria-label={name} onPointerMove={tips ? event => event.stopPropagation() : undefined}><Art id={id} asset={assets?.augments[id]} /></span>;
     return tips ? <Tooltip key={index} label={name}>{icon}</Tooltip> : <Fragment key={index}>{icon}</Fragment>;
   })}</span>;
+}
+
+function ItemIcons({ items, assets }: { items?: string[]; assets?: Assets }) {
+  const shown = (items ?? []).slice(0, 3);
+  if (!shown.length) return null;
+  const label = shown.map(id => assetName(id, assets?.items[id])).join(", ");
+  return <span className="tft-match-items" role="img" aria-label={label}>
+    {shown.map((id, index) => <span className="tft-match-item" key={index}><Art id={id} asset={assets?.items[id]} /></span>)}
+  </span>;
 }
 
 function TraitLine({ traits, assets }: { traits: MetaRow["traits"]; assets?: Assets }) {
@@ -412,21 +424,30 @@ function Duo({ rank }: { rank: NonNullable<Dashboard["double_up"]> }) {
   </aside>;
 }
 
-function Stats({ games, lp }: { games: SavedGame[]; lp: number | null }) {
-  const summary = summarize(games, lp);
-  const spread = placementSpread(games);
+function Stats({ games, lp, queue, onQueue }: {
+  games: SavedGame[]; lp: number | null; queue: "ranked" | "double"; onQueue: (queue: "ranked" | "double") => void;
+}) {
+  const summary = summarize(games, lp, queue);
+  const spread = placementSpread(games, queue);
   const peak = Math.max(1, ...spread);
   const cells = [
     ["Games", String(summary.games), null],
     ["Avg place", summary.avgPlace == null ? null : summary.avgPlace.toFixed(2), null],
-    ["Top 4", summary.top4 == null ? null : pct(summary.top4), null],
+    [queue === "double" ? "Top 2" : "Top 4", summary.top4 == null ? null : pct(summary.top4), null],
     ["Wins", summary.games ? String(summary.wins) : null, summary.winRate == null ? null : pct(summary.winRate)],
     ["Avg level", summary.avgLevel == null ? null : summary.avgLevel.toFixed(1), null],
-    ["LP this set", summary.lp == null ? null : `${summary.lp > 0 ? "+" : ""}${summary.lp.toLocaleString("en-US")}`, summary.lp == null ? null : summary.lp >= 0 ? "up" : "down"],
+    ["LP this set", queue === "ranked" && summary.lp != null ? `${summary.lp > 0 ? "+" : ""}${summary.lp.toLocaleString("en-US")}` : null,
+      queue === "ranked" && summary.lp != null ? summary.lp >= 0 ? "up" : "down" : null],
   ] as const;
 
   return <section className="tft-dash-stats">
-    <h2>Set performance</h2>
+    <header className="tft-dash-stats-head">
+      <h2>Set performance</h2>
+      <div className="tft-dash-switch" role="group" aria-label="Set performance queue">
+        {(["ranked", "double"] as const).map(name => <Button key={name} type="button" variant="ghost" className="tft-button"
+          aria-pressed={queue === name} onClick={() => onQueue(name)}>{name === "ranked" ? "Ranked" : "Double Up"}</Button>)}
+      </div>
+    </header>
     <div className="tft-dash-metrics">
       {cells.flatMap(([label, value, extra]) => value == null ? [] : [<div key={label}>
         <span>{label}</span>
@@ -436,9 +457,9 @@ function Stats({ games, lp }: { games: SavedGame[]; lp: number | null }) {
         </div>
       </div>])}
     </div>
-    {games.length > 0 && <div className="tft-dash-stat-group">
-      <header><span>Placements</span><span>{gamesLabel(games.length)}</span></header>
-      <div className="tft-dash-spread">
+    {summary.games > 0 && <div className="tft-dash-stat-group">
+      <header><span>Placements</span><span>{gamesLabel(summary.games)}</span></header>
+      <div className="tft-dash-spread" style={{ "--places": spread.length } as CSSProperties}>
         {spread.map((count, index) => <div key={index}>
           <span style={{ height: `${count / peak * 100}%` }}>
             <b>{count}</b>
@@ -453,13 +474,13 @@ function Stats({ games, lp }: { games: SavedGame[]; lp: number | null }) {
   </section>;
 }
 
-function Recent({ games }: { games: SavedGame[] }) {
-  const recent = summarize(games.slice(0, STRIP), null);
+function Recent({ games, queue }: { games: SavedGame[]; queue: "ranked" | "double" }) {
+  const recent = summarize(filterQueue(games, queue).slice(0, STRIP), null, queue);
   if (recent.avgPlace == null || recent.top4 == null) return null;
   return <section className="tft-dash-form">
     <div><h2>Last {recent.games}</h2><small>Newest first</small></div>
     <div><small>Avg place</small><b>{recent.avgPlace.toFixed(2)}</b></div>
-    <div><small>Top 4</small><b>{pct(recent.top4)}</b></div>
+    <div><small>{queue === "double" ? "Top 2" : "Top 4"}</small><b>{pct(recent.top4)}</b></div>
     <div className="tft-dash-strip">
       {recent.strip.map((place, index) => <Place key={index} place={place} />)}
     </div>
@@ -490,18 +511,6 @@ function MetaList({ rows, assets, tab }: { rows: MetaRow[]; assets?: Assets; tab
   </div>;
 }
 
-function Place({ place }: { place: number }) {
-  return <span className="tft-place" data-tone={placeTone(place)} aria-label={`${ordinal(place)} place`}>
-    <svg viewBox="0 0 40 44" aria-hidden>
-      <path className="tft-place-rim" d="M20 0 39 10v23L20 44 1 33V10Z" />
-      <path className="tft-place-face" d="M20 3 36 12v18L20 39 4 30V12Z" />
-      <path fill="white" opacity=".3" d="M1 10 20 0l19 10-3 2-16-9-16 9Z" />
-      <path fill="black" opacity=".16" d="M4 30 20 39l16-9 3 3-19 11L1 33Z" />
-    </svg>
-    <b>{place}</b>
-  </span>;
-}
-
 function Lobby({ player, assets, levels }: { player: LobbyPlayer; assets?: Assets; levels: boolean }) {
   const traits = (player.traits ?? []).filter(trait => (trait.style ?? 0) > 0).slice(0, 4);
   const [name, tag] = (player.name || "Player").split("#");
@@ -528,27 +537,68 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   const [limit, setLimit] = useState<20 | 50>(20);
   const [tab, setTab] = useState<Tab>("comps");
   const [queue, setQueue] = useState<Queue>("all");
+  const [perfQueue, setPerfQueue] = useState<"ranked" | "double">("ranked");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
+  const [finishing, setFinishing] = useState<{ game: SavedGame; key: number } | null>(null);
+  const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
+  const savedPending = useRef(false);
   const dashboardQuery = useQuery({
     queryKey: ["tft_dashboard", accountId ?? ""],
     queryFn: () => invoke<Dashboard>("tft_dashboard"),
     enabled: accountId !== undefined,
-    // No per-save event exists; staleTime 0 refetches on every mount and keeps cached data visible meanwhile.
     staleTime: 0,
   });
-  useEffect(() => {
-    const stop = listen("tft_pinned_comp_cleared", () => {
-      void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
-    });
-    return () => { void stop.then(unlisten => unlisten()).catch(() => {}); };
-  }, [queryClient]);
   const assetsQuery = useQuery(tftAssetsOptions());
   const data = dashboardQuery.data ?? null;
   const assets = assetsQuery.data;
   const error = dashboardQuery.error ? "Couldn't load the TFT dashboard." : "";
   const pending = dashboardQuery.isFetching;
   const reload = () => { void dashboardQuery.refetch(); };
+  const finishDone = useCallback(() => setFinishing(null), []);
+  const replay = useCallback((game: SavedGame) => {
+    setFinishing(previous => ({ game, key: (previous?.key ?? 0) + 1 }));
+  }, []);
+  useEffect(() => {
+    const stops = [
+      listen("tft_pinned_comp_cleared", () => {
+        void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
+      }),
+      listen("tft_game_saved", () => {
+        savedPending.current = true;
+        void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
+      }),
+    ];
+    return () => { stops.forEach(stop => void stop.then(unlisten => unlisten()).catch(() => {})); };
+  }, [queryClient]);
+  useEffect(() => {
+    const sync = () => {
+      const next = typeof document === "undefined" || document.visibilityState !== "hidden";
+      setPageVisible(next);
+      if (next && savedPending.current) {
+        savedPending.current = false;
+        void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
+      }
+    };
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [queryClient]);
+  useEffect(() => { setFinishing(null); }, [accountId]);
+  useEffect(() => {
+    if (!data || !pageVisible) return;
+    const key = finishSeenKey(accountId ?? "");
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(key); } catch { /* storage unavailable */ }
+    const seen = parseFinishSeen(raw);
+    const choice = nextFinishGame(data.games, seen, Date.now());
+    if (!choice.seen) return;
+    if (seen?.id !== choice.seen.id || seen?.at !== choice.seen.at) {
+      try { localStorage.setItem(key, JSON.stringify(choice.seen)); } catch { /* storage unavailable */ }
+    }
+    savedPending.current = false;
+    const game = choice.game;
+    if (game) setFinishing(previous => previous ?? { game, key: 1 });
+  }, [accountId, data, pageVisible]);
   if (!data) return <div className="tft-dash">{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>
     : <Skeleton label="Loading TFT dashboard" rows={4} height={120} />}</div>;
 
@@ -560,13 +610,17 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   }
 
   const games = filterQueue(data.games, queue);
+  const perfGames = filterQueue(data.games, perfQueue);
   const points = chartPoints(data.lp, data.games, limit);
   const net = lpDelta(points);
-  const rows = meta(data.games);
+  const rows = meta(perfGames);
   const seasonLp = lpDelta([...data.lp].reverse());
   const visible = games.slice(0, shown);
   const setLabel = data.set != null ? `Set ${data.set}` : null;
   const updated = data.source ? when(data.fetched_at * 1000) : null;
+  const finishRank = finishing
+    ? finishing.game.queue === "double" ? data.double_up : finishing.game.queue === "ranked" ? data.ranked : null
+    : null;
   const refreshButton = <Tooltip label="Refresh TFT dashboard">
     <Button type="button" variant="outline" size="icon-sm" className="tft-button tft-dash-refresh"
       aria-label="Refresh TFT dashboard" disabled={pending} onClick={reload}><RefreshCw size={14} /></Button>
@@ -598,7 +652,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </div>
         {points.length > 1 ? <Graph points={points} assets={assets} /> : <GraphStart point={points[0]} />}
       </section>
-      <Stats games={data.games} lp={seasonLp} />
+      <Stats games={data.games} lp={seasonLp} queue={perfQueue} onQueue={setPerfQueue} />
     </div>
     <div className="tft-dash-grid">
       <section className="tft-dash-history">
@@ -610,29 +664,51 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </header>
         <div className="tft-dash-ledger">
           {visible.length === 0 ? <EmptyState title="No matches found" icon={<DashboardIcon />}>Finished TFT games from this queue show up here.</EmptyState>
-          : visible.map(game => {
+          : visible.map((game, index) => {
             const expanded = open === game.id;
-            const played = [when(game.at), durationLabel(game.duration)].filter(Boolean).join(" · ");
-            const traits = (game.traits ?? []).filter(trait => (trait.style ?? 0) > 0).slice(0, 4);
+            const traits = (game.traits ?? []).filter(trait => (trait.style ?? 0) > 0).slice(0, 3);
             const levels = game.lobby.some(player => player.level != null);
-            return <div className="tft-match-entry" data-tone={placeTone(game.placement)} key={game.id}>
-              <Button type="button" variant="ghost" className="tft-match" aria-expanded={expanded} aria-controls={`tft-lobby-${game.id}`} onClick={() => setOpen(expanded ? null : game.id)}>
-                <Place place={game.placement} />
-                <span className="tft-match-when"><b>{queueLabel(game.queue)}</b>{played && <small>{played}</small>}</span>
-                <span className="tft-match-level">
-                  {game.level != null && <span>Lv {game.level}</span>}
-                  {game.lp_delta != null && <small className={game.lp_delta >= 0 ? "up" : "down"}>{game.lp_delta > 0 ? "+" : ""}{game.lp_delta} LP</small>}
-                </span>
-                <TraitChips traits={traits} assets={assets} />
-                <BoardUnits units={game.units} assets={assets} />
-                <AugmentIcons augments={game.augments} assets={assets} />
-                <span className="tft-chevron" data-open={expanded || undefined}><ChevronDown size={16} aria-hidden /></span>
-              </Button>
+            const carry = carryUnit(game);
+            const others = carry ? (game.units ?? []).filter(unit => unit !== carry) : [];
+            const played = when(game.at);
+            const duration = durationLabel(game.duration);
+            const newest = index === 0;
+            return <div className="tft-match-entry" data-tone={placeTone(game.placement)} data-game-id={game.id} key={game.id}>
+              <div className="tft-match-row">
+                <Button type="button" variant="ghost" className="tft-match" aria-expanded={expanded} aria-controls={`tft-lobby-${game.id}`} onClick={() => setOpen(expanded ? null : game.id)}>
+                  <Place place={game.placement} />
+                  <span className="tft-match-comp">
+                    <b>{carry ? assetName(carry.api_name, assets?.champions[carry.api_name]) : "No board"}</b>
+                    {traits.length > 0 && <TraitChips traits={traits} assets={assets} />}
+                  </span>
+                  {carry && <span className="tft-match-carry"><Portrait unit={{ ...carry, items: [] }} assets={assets} /></span>}
+                  <ItemIcons items={carry?.items} assets={assets} />
+                  {others.length > 0 && <span className="tft-match-others">
+                    {others.map((unit, unitIndex) => <Portrait key={`${unit.api_name}-${unitIndex}`} unit={{ ...unit, items: [] }} assets={assets} />)}
+                  </span>}
+                  <span className="tft-match-result">
+                    {game.lp_delta != null && <b className={game.lp_delta >= 0 ? "up" : "down"}>{game.lp_delta > 0 ? "+" : ""}{game.lp_delta} LP</b>}
+                    {game.level != null && <span>Lv {game.level}</span>}
+                  </span>
+                  <span className="tft-match-when"><b>{queueLabel(game.queue)}</b>{played && <small>{played}</small>}</span>
+                </Button>
+                {newest && <Tooltip label="Replay match finish">
+                  <Button type="button" variant="outline" size="sm" className="tft-match-replay" aria-label="Replay match finish" onClick={() => replay(game)}>
+                    <RotateCcw size={13} aria-hidden />Replay
+                  </Button>
+                </Tooltip>}
+              </div>
               <div className="tft-lobby" id={`tft-lobby-${game.id}`} data-levels={levels || undefined} hidden={!expanded}>
-                {expanded && (game.lobby.length ? <>
-                  <div className="tft-lobby-head"><span>Lobby</span>{levels && <span>Level</span>}<span>Traits</span><span>Final board</span></div>
-                  {game.lobby.map((player, index) => <Lobby key={index} player={player} assets={assets} levels={levels} />)}
-                </> : <EmptyState title="Lobby unavailable">Only your final board is available for this match.</EmptyState>)}
+                {expanded && <>
+                  {((game.augments?.length ?? 0) > 0 || duration) && <div className="tft-lobby-meta">
+                    {(game.augments?.length ?? 0) > 0 && <span className="tft-lobby-meta-item"><span>Augments</span><AugmentIcons augments={game.augments} assets={assets} /></span>}
+                    {duration && <span className="tft-lobby-meta-item"><span>Duration</span><b>{duration}</b></span>}
+                  </div>}
+                  {game.lobby.length ? <>
+                    <div className="tft-lobby-head"><span>Lobby</span>{levels && <span>Level</span>}<span>Traits</span><span>Final board</span></div>
+                    {game.lobby.map((player, playerIndex) => <Lobby key={playerIndex} player={player} assets={assets} levels={levels} />)}
+                  </> : <EmptyState title="Lobby unavailable">Only your final board is available for this match.</EmptyState>}
+                </>}
               </div>
             </div>;
           })}
@@ -642,7 +718,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </div>
       </section>
       <div className="tft-dash-side">
-        <Recent games={data.games} />
+        <Recent games={data.games} queue={perfQueue} />
         <section className="tft-dash-meta">
           <header>
             <h2>Most played</h2>
@@ -655,5 +731,6 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </section>
       </div>
     </div>
+    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} rank={finishRank} onDone={finishDone} />}
   </div>;
 }

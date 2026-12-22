@@ -55,11 +55,16 @@ fn record_game(
     source: &Path,
     dir: &Path,
     pin_expiry_pending: &mut bool,
+    on_stored: impl FnOnce(),
     expire_pin: impl FnOnce() -> Result<(), String>,
 ) -> io::Result<()> {
     // Retry an expiry write even if the client replaces or removes its end-of-game file.
     let stored = store(source, dir);
-    *pin_expiry_pending |= matches!(stored, Ok(true));
+    let newly_stored = matches!(stored, Ok(true));
+    *pin_expiry_pending |= newly_stored;
+    if newly_stored {
+        on_stored();
+    }
     if *pin_expiry_pending {
         expire_pin().map_err(io::Error::other)?;
         *pin_expiry_pending = false;
@@ -89,6 +94,10 @@ pub(crate) fn spawn_watch(app: AppHandle) {
             if pin_expiry_pending || (modified.is_some() && modified != seen) {
                 // `seen` only advances on success, so anything else is retried next round.
                 match record_game(&source, &dir, &mut pin_expiry_pending, || {
+                    if let Err(error) = app.emit("tft_game_saved", ()) {
+                        eprintln!("TFT save notification failed: {error}");
+                    }
+                }, || {
                     crate::tft::tft_pinned_comp_expire()?;
                     if let Err(error) = app.emit("tft_pinned_comp_cleared", ()) {
                         eprintln!("TFT pin notification failed: {error}");
@@ -177,20 +186,20 @@ mod tests {
             ));
 
             fs::write(&source, r#"{"gameId":10}"#).unwrap();
-            assert!(record_game(&source, &dir, &mut pending, || Err("locked".into())).is_err());
+            assert!(record_game(&source, &dir, &mut pending, || {}, || Err("locked".into())).is_err());
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), first);
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
             assert!(!crate::tft::pin_revision_explicit(
                 crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire)
             ));
 
             crate::tft::tft_pinned_comp_set(next.clone()).unwrap();
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), next);
 
             fs::write(&source, r#"{"gameId":11}"#).unwrap();
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
 
             // A longer mid-game/post-elimination write for the same finished gameId must not clear a newer pin again.
@@ -200,8 +209,33 @@ mod tests {
                 r#"{"gameId":11,"statsBlock":{"gameLengthSeconds":2100,"players":[{"ffaStanding":4}]}}"#,
             )
             .unwrap();
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), next);
         });
+    }
+
+    #[test]
+    fn save_event_fires_once_for_a_new_game_only() {
+        let root = std::env::temp_dir().join(format!("swapper-tft-{}", uuid::Uuid::new_v4()));
+        let (source, dir) = (root.join("TFTEoGStats.json"), root.join("tft-history"));
+        fs::create_dir_all(&root).unwrap();
+        let mut pending = false;
+        let mut announced = 0;
+        fs::write(&source, r#"{"gameId":20}"#).unwrap();
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 1);
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 1);
+        fs::write(
+            &source,
+            r#"{"gameId":20,"statsBlock":{"gameLengthSeconds":2100,"players":[{"ffaStanding":2}]}}"#,
+        )
+        .unwrap();
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 1);
+        fs::write(&source, r#"{"gameId":21}"#).unwrap();
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 2);
+        fs::remove_dir_all(root).unwrap();
     }
 }

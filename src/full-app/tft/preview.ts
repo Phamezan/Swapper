@@ -628,8 +628,11 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const placements = [...recent, ...earlier];
   const nowOffset = 38 * 60_000;
   const games = placements.map((standing, index) => {
-    const double = [1, 10].includes(index % 11);
-    const placement = double ? Math.ceil(standing / 2) : standing;
+    const finish = index === 0 && (mode === "finish" || mode === "finish-no-lp" || mode === "finish-double");
+    const finishNoLp = finish && mode === "finish-no-lp";
+    const finishDouble = finish && mode === "finish-double";
+    const double = finishDouble || [1, 10].includes(index % 11);
+    const placement = finishNoLp ? 4 : finishDouble ? 2 : double ? Math.ceil(standing / 2) : standing;
     const level = placement <= 3 ? 9 : placement === 8 ? 7 : 8;
     const comp = index % traits.length;
     const lobby = previewNames.map((name, seat) => ({
@@ -644,10 +647,12 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
       augments: [0, 1, 2].map(step => augments[(index + seat + step) % augments.length]),
     })).sort((a, b) => a.placement - b.placement);
     const me = lobby.find(player => player.me)!;
+    const lpDelta = finishNoLp ? null : (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1];
     return {
       id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
       queue: double ? "double" : "ranked",
-      placement, level, duration: 2052 - index % 11 * 49, lp_delta: (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1], set: 19,
+      placement, level, duration: 2052 - index % 11 * 49, lp_delta: lpDelta, set: 19,
+      ...(finish ? { local: true } : {}),
       units: mode === "partial" ? [] : me.units, traits: me.traits, augments: me.augments, lobby,
     };
   });
@@ -679,7 +684,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     ...(hideRank ? { ranked: null, double_up: null, lp: [], games } : {
       ranked: { tier: "DIAMOND", division: "IV", lp: latestLp, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
       double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 2.29 },
-      // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots.
+      // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots; finish | finish-no-lp | finish-double marks a new local game.
       lp: mode === "no-lp" ? [] : mode === "one" ? lp.slice(0, 1) : mode === "short" ? lp.slice(0, 4) : lp, games,
     }),
   };
