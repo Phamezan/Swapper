@@ -217,6 +217,15 @@ button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underli
 .xp-filter-term .xp-art { width: 22px; height: 22px; border-radius: 4px; }
 .xp-filter-term .xp-steps { flex: none; padding: 2px; gap: 1px; }
 .xp-filter-term .xp-steps button { height: 24px; min-width: 24px; padding: 0 6px; font-size: 12px; }
+/* Trait chips take the picked breakpoint's in-game colour (--tft-trait from [data-trait-tone]). */
+.xp-filter-term[data-trait-tone] { border-color: color-mix(in srgb, var(--tft-trait) 50%, transparent); background: color-mix(in srgb, var(--tft-trait) 20%, var(--ui-surface-2)); color: var(--ui-text-1); }
+.xp-filter-term[data-trait-tone]:hover { border-color: var(--tft-trait); }
+.xp-filter-term .xp-trait-hex.xp-art { width: 22px; height: 24px; padding: 0; border-radius: 0; background: var(--tft-trait); }
+.xp-filter-term .xp-trait-hex .tft-art { width: 15px; height: 15px; }
+.xp-filter-term[data-trait-tone] .xp-steps { border-color: transparent; background: rgb(0 0 0 / .32); }
+.xp-filter-term[data-trait-tone] .xp-steps button[data-trait-tone] { color: var(--tft-trait); }
+.xp-filter-term[data-trait-tone] .xp-steps button[data-trait-tone]:hover:not(:disabled) { background: color-mix(in srgb, var(--tft-trait) 18%, transparent); color: var(--tft-trait); }
+.xp-filter-term[data-trait-tone] .xp-steps button[data-trait-tone][aria-pressed="true"] { background: var(--tft-trait); color: var(--ui-surface-0); font-weight: 750; }
 .xp-filter-term-name { flex: 1; min-width: 70px; display: grid; gap: 1px; }
 .xp-filter-term-name strong { color: inherit; font-size: var(--ui-label); font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp-filter-term-name small { color: inherit; opacity: .7; font-size: 12px; }
@@ -244,6 +253,8 @@ button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underli
 .xp-exclusion-art { flex: none; width: 24px; height: 24px; border: 1px solid var(--ui-line-2); border-radius: 4px; overflow: hidden; background: var(--ui-surface-0); }
 .xp-exclusion-art[data-cost] { border: 2px solid var(--tool-cost-tone); }
 .xp-exclusion-art .tft-art { width: 100%; height: 100%; }
+.xp-exclusion-art.xp-trait-hex { width: 22px; height: 24px; border: 0; border-radius: 0; background: var(--tft-trait); }
+.xp-exclusion-art.xp-trait-hex .tft-art { width: 15px; height: 15px; }
 .xp-exclusion-info { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
 .xp-exclusion-info strong { overflow: hidden; color: var(--ui-text-1); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .xp .xp-exclusion-info .xp-pick { flex: none; margin-left: auto; max-width: 55%; }

@@ -210,9 +210,13 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
     unitIndex={unitIndex} onSwapUnit={onSwapUnit} onSelect={onSelect} onChange={onChange} />;
   const name = termName(term, assets);
   const put = (next: Term) => onChange(putTerm(question, next));
+  // The picked breakpoint's in-game colour leads the chip; "any" uses the first breakpoint.
+  const level = term.kind === "trait" ? (term.step?.at ?? 1) - 1 : 0;
+  const tone = term.kind === "trait" ? breakpointTone(assets.trait_colors[term.id]?.[level], level) : undefined;
   const art = term.kind === "level" || term.kind === "board" ? <span className="xp-art"><img src={STYLE_ICONS.boost} alt="" /></span>
     : <CardTip label={name} card={cardFor(term.kind === "item" ? "item" : "trait", term.id, assets)}>
-      <span className="xp-art" data-kind={term.kind}><Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} /></span>
+      {tone ? <TraitHex tone={tone} className="xp-art xp-trait-hex"><Art id={term.id} asset={assets.traits[term.id]} /></TraitHex>
+        : <span className="xp-art" data-kind={term.kind}><Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} /></span>}
     </CardTip>;
   const label = <span className="xp-filter-term-name">
     <strong>{name}</strong>
@@ -232,7 +236,7 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
   if (term.kind === "item" || term.kind === "board") return <button type="button" className="xp-filter-term is-single" data-selected="true" aria-label={`Remove ${name} filter`} onClick={remove}>
     {art}{label}<X size={13} strokeWidth={1.8} aria-hidden="true" />
   </button>;
-  return <div className="xp-filter-term" data-selected="true">
+  return <div className="xp-filter-term" data-selected="true" data-trait-tone={tone}>
     <button type="button" className="xp-filter-term-main" aria-label={`Remove ${name}`} onClick={remove}>
       {art}{label}<X size={13} strokeWidth={1.8} aria-hidden />
     </button>
@@ -266,8 +270,10 @@ export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
         : termName(term, assets);
       const scope = term.kind === "item" && term.on_unit ? `On ${assetName(term.on_unit, assets.champions[term.on_unit])}` : "Any unit";
       return <li key={termKey(term)} className="xp-exclusion-row">
-        <span className="xp-exclusion-art">{term.kind === "level" || term.kind === "board" ? <img src={STYLE_ICONS.boost} alt="" width={24} />
-          : <Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} />}</span>
+        {term.kind === "trait"
+          ? <TraitHex tone={breakpointTone(assets.trait_colors[term.id]?.[(term.step?.at ?? 1) - 1], (term.step?.at ?? 1) - 1)} className="xp-exclusion-art xp-trait-hex"><Art id={term.id} asset={assets.traits[term.id]} /></TraitHex>
+          : <span className="xp-exclusion-art">{term.kind === "level" || term.kind === "board" ? <img src={STYLE_ICONS.boost} alt="" width={24} />
+            : <Art id={term.id} asset={assets.items[term.id]} />}</span>}
         <span className="xp-exclusion-info">
           <Tooltip label={name}><strong tabIndex={0}>{name}</strong></Tooltip>
           {term.kind === "item" && (units.length || term.on_unit) ? <Picker label={`Exclude ${name} on`} hideLabel
