@@ -134,12 +134,12 @@ export function TraitHex({ tone, className, children }: { tone: string; classNam
 }
 
 /** `assets` upgrades the plain name tooltip to the trait card. */
-export function TraitChip({ row, asset, assets, compact = false }: { row: TraitRow; asset?: Asset; assets?: Assets; compact?: boolean }) {
+export function TraitChip({ row, asset, assets, compact = false, focusable = true }: { row: TraitRow; asset?: Asset; assets?: Assets; compact?: boolean; focusable?: boolean }) {
   const name = assetName(row.id, asset);
   const card = cardFor("trait", row.id, assets, row.count);
-  const focusable = compact || card != null;
-  const chip = <span className="tft-trait" data-tone={row.tone} tabIndex={focusable ? 0 : undefined}
-    aria-label={focusable ? `${row.count ?? ""} ${name}`.trim() : undefined}>
+  const canFocus = focusable && (compact || card != null);
+  const chip = <span className="tft-trait" data-tone={row.tone} tabIndex={canFocus ? 0 : undefined}
+    aria-label={compact || canFocus ? `${row.count ?? ""} ${name}`.trim() : undefined}>
     <TraitHex tone={row.tone}><Art id={row.id} asset={asset} /></TraitHex>
     {row.count != null && <strong>{row.count}</strong>}
     {!compact && <span>{name}</span>}
