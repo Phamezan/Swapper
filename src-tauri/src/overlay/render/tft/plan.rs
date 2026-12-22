@@ -248,6 +248,16 @@ pub(super) const AUGMENT_SOURCES: [Source; 3] =
 pub(super) const RETRY_COOLDOWN: std::time::Duration = std::time::Duration::from_millis(800);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct FeedMeta {
+    pub fetched_at: u64,
+    pub stale: bool,
+    pub old_set: bool,
+    pub bundled: bool,
+    pub set: Option<u32>,
+    pub failure: Option<crate::tft::FailureKind>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum LoadState {
     #[default]
     Loading,
@@ -340,11 +350,23 @@ pub(super) struct Panel {
     pub comps: Vec<Comp>,
     pub comps_loaded: bool,
     pub comp_state: BTreeMap<Source, LoadState>,
+    pub comp_meta: BTreeMap<Source, FeedMeta>,
+    pub comp_failure: BTreeMap<Source, crate::tft::FailureKind>,
+    pub comp_detail_meta: BTreeMap<String, FeedMeta>,
+    pub comp_detail_failure: BTreeMap<String, crate::tft::FailureKind>,
     pub augment_state: BTreeMap<Source, LoadState>,
+    pub augment_failure: BTreeMap<Source, crate::tft::FailureKind>,
     pub items_state: LoadState,
+    pub items_failure: Option<crate::tft::FailureKind>,
     pub catalog_state: LoadState,
+    pub catalog_failure: Option<crate::tft::FailureKind>,
     pub retrying: BTreeSet<RetryTarget>,
     pub retry_ready: Option<std::time::Instant>,
+    pub recovery_at: BTreeMap<RetryTarget, std::time::Instant>,
+    pub waiting_for_catalog: BTreeSet<RetryTarget>,
+    pub smeech_dirty: bool,
+    pub smeech_gen: u64,
+    pub smeech_in_flight: Option<u64>,
     pub feed_retry: Option<RetryTarget>,
     pub pin_failed: bool,
     pub reset_pin_failed: bool,
@@ -413,6 +435,61 @@ impl Panel {
         self.comp_failed(source) && !self.comps.iter().any(|c| c.source == source)
     }
 
+    pub fn comp_meta(&self, source: Source) -> Option<FeedMeta> {
+        self.comp_meta.get(&source).copied()
+    }
+
+    pub fn comp_failure(&self, source: Source) -> Option<crate::tft::FailureKind> {
+        self.comp_failure
+            .get(&source)
+            .copied()
+            .or_else(|| self.comp_meta.get(&source).and_then(|meta| meta.failure))
+    }
+
+    pub fn take_catalog_resumes(&mut self) -> Vec<RetryTarget> {
+        if self.catalog.is_none() || self.waiting_for_catalog.is_empty() {
+            return Vec::new();
+        }
+        let targets: Vec<RetryTarget> = self
+            .waiting_for_catalog
+            .iter()
+            .copied()
+            .filter(|target| !self.retrying.contains(target))
+            .collect();
+        self.waiting_for_catalog.clear();
+        for target in &targets {
+            self.recovery_at.remove(target);
+            self.retrying.insert(*target);
+        }
+        targets
+    }
+
+    pub fn take_smeech_refresh(&mut self) -> Option<(u64, Catalog, Vec<Comp>)> {
+        if !self.smeech_dirty || self.smeech_in_flight.is_some() || self.comps.is_empty() {
+            return None;
+        }
+        let catalog = self.catalog.clone()?;
+        self.smeech_dirty = false;
+        self.smeech_in_flight = Some(self.smeech_gen);
+        Some((self.smeech_gen, catalog, self.comps.clone()))
+    }
+
+    pub fn take_recovery_retry(&mut self) -> Option<RetryTarget> {
+        let now = std::time::Instant::now();
+        let due = self
+            .recovery_at
+            .iter()
+            .find(|(target, at)| {
+                !self.retrying.contains(target)
+                    && !self.waiting_for_catalog.contains(target)
+                    && **at <= now
+            })
+            .map(|(&target, _)| target)?;
+        self.recovery_at.remove(&due);
+        self.retrying.insert(due);
+        Some(due)
+    }
+
     pub fn augment_state(&self, source: Source) -> LoadState {
         self.augment_state.get(&source).copied().unwrap_or(LoadState::Loading)
     }
@@ -439,7 +516,6 @@ impl Panel {
 
     pub fn retry_available(&self, target: RetryTarget) -> bool {
         !self.retrying.contains(&target)
-            && !self.retrying.contains(&RetryTarget::Catalog)
             && self.retry_ready.is_none_or(|until| std::time::Instant::now() >= until)
     }
 
@@ -447,19 +523,8 @@ impl Panel {
         if !self.retry_available(target) {
             return;
         }
-        let target = if self.catalog.is_none() {
-            RetryTarget::Catalog
-        } else {
-            target
-        };
-        if target == RetryTarget::Catalog {
-            self.retrying.insert(RetryTarget::Catalog);
-            self.retrying.extend(COMP_SOURCES.into_iter().map(RetryTarget::Comps));
-            self.retrying.extend(AUGMENT_SOURCES.into_iter().map(RetryTarget::Ratings));
-            self.retrying.insert(RetryTarget::Items);
-        } else {
-            self.retrying.insert(target);
-        }
+        self.recovery_at.remove(&target);
+        self.retrying.insert(target);
         self.feed_retry = Some(target);
     }
 
@@ -1847,11 +1912,11 @@ mod tests {
         let key = super::super::smeech_plan::pick_key(&board);
         let mut p = Panel::default();
         p.smeech_pick = Some("comp".into());
-        p.receive(Update::Smeech(Unlock { rule: None, rows: vec![board.clone()] }));
+        p.receive(Update::Smeech(p.smeech_gen, Unlock { rule: None, rows: vec![board.clone()] }));
         assert!(p.smeech_pick.is_none(), "old comp-id-only pick is stale");
         assert_eq!(p.tools.smeech_version, 1);
         p.smeech_pick = Some(key.clone());
-        p.receive(Update::Smeech(Unlock { rule: None, rows: vec![board] }));
+        p.receive(Update::Smeech(p.smeech_gen, Unlock { rule: None, rows: vec![board] }));
         assert_eq!(p.smeech_pick.as_deref(), Some(key.as_str()));
         assert_eq!(p.tools.smeech_version, 2);
     }
@@ -2006,22 +2071,26 @@ mod tests {
     }
 
     #[test]
-    fn retry_requests_are_single_flight_shared_catalog_and_cooldown() {
+    fn retry_requests_are_single_flight_per_source_and_cooldown() {
         let mut p = Panel::default();
         p.act(RetryFeed(RetryTarget::Comps(Source::TftAcademy)), None, false);
-        assert_eq!(p.take_feed_retry(), Some(RetryTarget::Catalog));
+        assert_eq!(p.take_feed_retry(), Some(RetryTarget::Comps(Source::TftAcademy)));
         assert!(!p.retry_available(RetryTarget::Comps(Source::TftAcademy)));
-        assert!(!p.retry_available(RetryTarget::Items));
+        assert!(p.retry_available(RetryTarget::Items));
+        assert!(p.retry_available(RetryTarget::Catalog));
         p.act(RetryFeed(RetryTarget::Ratings(Source::MetaTft)), None, false);
-        assert_eq!(p.take_feed_retry(), None, "shared catalog reload is single-flight");
-        p.receive(super::super::data::Update::Failed(RetryTarget::Catalog));
-        assert!(!p.retrying.contains(&RetryTarget::Catalog));
+        assert_eq!(p.take_feed_retry(), Some(RetryTarget::Ratings(Source::MetaTft)));
+        p.receive(super::super::data::Update::Failed(
+            RetryTarget::Comps(Source::TftAcademy),
+            crate::tft::FailureKind::Offline,
+        ));
+        assert!(!p.retrying.contains(&RetryTarget::Comps(Source::TftAcademy)));
         assert!(!p.retry_available(RetryTarget::Comps(Source::TftAcademy)), "cooldown after failure");
         p.act(RetryFeed(RetryTarget::Comps(Source::TftAcademy)), None, false);
         assert_eq!(p.take_feed_retry(), None);
         p.retry_ready = Some(std::time::Instant::now() - std::time::Duration::from_millis(1));
         p.act(RetryFeed(RetryTarget::Comps(Source::TftAcademy)), None, false);
-        assert_eq!(p.take_feed_retry(), Some(RetryTarget::Catalog));
+        assert_eq!(p.take_feed_retry(), Some(RetryTarget::Comps(Source::TftAcademy)));
     }
 
     #[test]

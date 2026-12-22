@@ -37,9 +37,15 @@ export type BambooTip = {
   date: string;
 };
 export type BambooChampionItems = UnitItemization & { role: string };
+export type FailureKind = "offline" | "blocked" | "rate_limited" | "server" | "bad_data";
 export type BambooGuide = {
   tips: BambooTip[];
   champion_items: Record<string, BambooChampionItems>;
+  fetched_at?: number;
+  stale?: boolean;
+  old_set?: boolean;
+  set?: number | null;
+  failure?: FailureKind | null;
 };
 
 export type BambooVariationAdd =
@@ -127,7 +133,26 @@ export type ChampionCard = {
   stats?: ChampionStats | null;
 };
 
-export type CompList = { data: Comp[]; fetched_at: number; stale: boolean };
+export type CompList = {
+  data: Comp[];
+  fetched_at: number;
+  stale: boolean;
+  set?: number | null;
+  patch?: string | null;
+  bundled?: boolean;
+  old_set?: boolean;
+  failure?: FailureKind | null;
+  retry_after?: number | null;
+};
+export type CompDetail = {
+  data: Comp;
+  fetched_at: number;
+  stale: boolean;
+  set?: number | null;
+  old_set?: boolean;
+  failure?: FailureKind | null;
+  retry_after?: number | null;
+};
 export type Asset = {
   name: string; icon_url: string | null; description?: string | null; tier?: number | null;
   composition?: string[]; stats?: Record<string, number>; effects?: string[]; rules?: string[];
@@ -1123,4 +1148,77 @@ export function dataAge(fetchedAt: number) {
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
   return `${Math.floor(minutes / 1440)} d ago`;
+}
+
+// Mirrors failure_copy in src-tauri/src/overlay/render/tft/paint/comps.rs.
+export function failureCopy(source: string, kind?: FailureKind | null): string {
+  switch (kind) {
+    case "blocked":
+      return `${source} blocked the request`;
+    case "rate_limited":
+      return `${source} is rate-limiting, try again in a minute`;
+    case "bad_data":
+      return `${source} sent data we couldn't read`;
+    case "server":
+    case "offline":
+    default:
+      return `Can't reach ${source}`;
+  }
+}
+
+export function failureKindOf(error: unknown): FailureKind | null {
+  if (!error) return null;
+  if (typeof error === "object" && "kind" in error) {
+    const kind = (error as { kind?: unknown }).kind;
+    if (kind === "offline" || kind === "blocked" || kind === "rate_limited" || kind === "server" || kind === "bad_data") {
+      return kind;
+    }
+  }
+  const text = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  if (text.includes("blocked") || text.includes("403")) return "blocked";
+  if (text.includes("rate") || text.includes("429")) return "rate_limited";
+  if (text.includes("set mismatch") || text.includes("invalid") || text.includes("empty")) return "bad_data";
+  if (text.includes("500") || text.includes("502") || text.includes("503") || text.includes("504")) return "server";
+  return "offline";
+}
+
+export function compListAgeLabel(list: Pick<CompList, "fetched_at" | "stale" | "bundled" | "old_set" | "set">): string {
+  if (list.bundled) return "Bundled comps";
+  if (list.old_set && list.set != null) return `Saved from Set ${list.set} (${dataAge(list.fetched_at)})`;
+  if (list.stale) return `Saved ${dataAge(list.fetched_at)}`;
+  return `Updated ${dataAge(list.fetched_at)}`;
+}
+
+// Mirrors recheck_comp_sets in src-tauri/src/overlay/render/tft/data.rs.
+export function recheckCompListSet(list: CompList, currentSet?: number | null): CompList {
+  if (currentSet == null) return list;
+  const feedSet = list.set ?? list.data.find(comp => comp.set != null)?.set;
+  if (feedSet == null || feedSet === currentSet) return list;
+  return {
+    ...list,
+    set: feedSet,
+    old_set: true,
+    stale: true,
+  };
+}
+
+export function shouldAutoRefetch(failure?: FailureKind | null): boolean {
+  return failure !== "blocked" && failure !== "rate_limited";
+}
+
+export function retryAfterMs(error: unknown): number {
+  if (!error || typeof error !== "object" || !("retry_after" in error)) return 0;
+  const secs = Number((error as { retry_after?: unknown }).retry_after);
+  if (!Number.isFinite(secs) || secs <= 0) return 0;
+  return Math.min(secs, 60) * 1000;
+}
+
+export function mergeDetailMap(
+  prev: Record<string, Comp>,
+  next: readonly Comp[],
+  replace = false,
+): Record<string, Comp> | null {
+  const incoming = replace ? next : next.filter(comp => !(comp.id in prev));
+  if (!incoming.length) return null;
+  return { ...prev, ...Object.fromEntries(incoming.map(comp => [comp.id, comp])) };
 }

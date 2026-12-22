@@ -261,6 +261,56 @@ fn comp_row_fit_layout(y: i32, text_x: i32, text_w: i32, indirect: bool) -> Comp
     }
 }
 
+/// Mirrors `failureCopy` in `src/full-app/tft/model.ts`.
+pub(super) fn failure_copy(source_name: &str, kind: Option<crate::tft::FailureKind>) -> String {
+    match kind {
+        Some(crate::tft::FailureKind::Blocked) => format!("{source_name} blocked the request"),
+        Some(crate::tft::FailureKind::RateLimited) => {
+            format!("{source_name} is rate-limiting, try again in a minute")
+        }
+        Some(crate::tft::FailureKind::BadData) => format!("{source_name} sent data we couldn't read"),
+        Some(crate::tft::FailureKind::Offline | crate::tft::FailureKind::Server) | None => {
+            format!("Can't reach {source_name}")
+        }
+    }
+}
+
+/// Mirrors `dataAge` in `src/full-app/tft/model.ts`.
+pub(super) fn data_age(fetched_at: u64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let minutes = now.saturating_sub(fetched_at) / 60;
+    if minutes < 1 {
+        "just now".into()
+    } else if minutes < 60 {
+        format!("{minutes} min ago")
+    } else if minutes < 1440 {
+        format!("{} h ago", minutes / 60)
+    } else {
+        format!("{} d ago", minutes / 1440)
+    }
+}
+
+fn feed_status_note(source_name: &str, meta: Option<super::super::plan::FeedMeta>) -> Option<(String, u32)> {
+    let meta = meta?;
+    if meta.bundled {
+        return Some(("Bundled comps".into(), MUTED));
+    }
+    if meta.old_set {
+        let set_label = meta.set.map(|set| format!("Set {set}, ")).unwrap_or_default();
+        return Some((format!("Saved {set_label}{}", data_age(meta.fetched_at)), GOLD));
+    }
+    if meta.stale {
+        return Some((
+            format!("{}. Saved {}", failure_copy(source_name, meta.failure), data_age(meta.fetched_at)),
+            GOLD,
+        ));
+    }
+    None
+}
+
 impl Canvas<'_> {
     pub(super) fn comps(&mut self) -> Result<(), String> {
         let p = self.panel;
@@ -272,7 +322,7 @@ impl Canvas<'_> {
                 if p.comp_unavailable(provider) {
                     return self.feed_failed(
                         100,
-                        &format!("Can't reach {}", source(provider)),
+                        &failure_copy(source(provider), p.comp_failure(provider)),
                         "Retry or choose another source",
                         RetryTarget::Comps(provider),
                     );
@@ -296,7 +346,20 @@ impl Canvas<'_> {
             if show_tabs {
                 self.comp_tabs(p.comp_tab)?;
             }
-            let top = if show_tabs { 126 } else { 96 };
+            let mut top = if show_tabs { 126 } else { 96 };
+            if c.source == Source::LaCasita {
+                let detail_note = if let Some(meta) = p.comp_detail_meta.get(id).filter(|m| m.stale) {
+                    Some((format!("Board saved {}", data_age(meta.fetched_at)), GOLD))
+                } else if p.comp_detail_failure.contains_key(id) {
+                    Some(("Board unavailable, roster shown".into(), GOLD))
+                } else {
+                    None
+                };
+                if let Some((note, color)) = detail_note {
+                    self.label([13, top, width - 26, 18], &note, 12, color, false)?;
+                    top += 18;
+                }
+            }
             if show_tabs && p.comp_tab == super::super::plan::CompTab::Items {
                 return self.items_tips(&view, top);
             }
@@ -442,11 +505,12 @@ impl Canvas<'_> {
         if p.comp_unavailable(provider) {
             return self.feed_failed(
                 184,
-                &format!("Can't reach {}", source(provider)),
+                &failure_copy(source(provider), p.comp_failure(provider)),
                 "Retry or choose another source",
                 RetryTarget::Comps(provider),
             );
         }
+        let status_note = feed_status_note(source(provider), p.comp_meta(provider));
         if p.comp_loading(provider) && rows.is_empty() {
             return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
         }
@@ -462,6 +526,12 @@ impl Canvas<'_> {
             rows.retain(|c| active.is_none_or(|t| grade(c) == t));
         }
         let mut list_top = if tiered { 168 } else { 134 };
+        if !p.overview {
+            if let Some((note, color)) = &status_note {
+                self.label([13, list_top, width - 26, 20], note, 12, *color, false)?;
+                list_top += 20;
+            }
+        }
         if p.item_start_open && !p.overview && p.comp_detail.is_none() {
             list_top += self.item_start_drawer(list_top, width, provider)?;
         }
@@ -469,6 +539,9 @@ impl Canvas<'_> {
             return self.empty(184);
         }
         if p.overview {
+            if let Some((note, color)) = &status_note {
+                self.label([76, 45, (width - 224).max(40), 40], note, 12, *color, false)?;
+            }
             if tiered && !ranked && !item_filtered {
                 return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true, false), provider == Source::Bamboo);
             }

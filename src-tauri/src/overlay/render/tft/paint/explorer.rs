@@ -1357,16 +1357,38 @@ impl Canvas<'_> {
         let q = &p.stats.question;
         let unit_ids: Vec<String> = q.units.iter().map(|u| u.id.clone()).collect();
         let teams = stats::unit_teams(&p.comps, &unit_ids, query, |id| name(p, id));
+        let (failed, partial, stale) = explorer_teams_notes(p);
+        let unavailable_count = super::super::plan::COMP_SOURCES
+            .into_iter()
+            .filter(|&s| p.comp_unavailable(s))
+            .count();
+        let mut notes = Vec::new();
+        if !failed.is_empty() {
+            notes.push(failed.join(". "));
+        }
+        if !partial.is_empty() {
+            notes.push(partial.join(". "));
+        }
+        if !stale.is_empty() {
+            notes.push(stale.join(". "));
+        }
+        let note_text = notes.join(". ");
         if teams.is_empty() {
             let msg = if !p.comps_loaded {
                 "Loading comps…"
             } else if !query.is_empty() {
                 "No matching teams"
+            } else if unavailable_count == super::super::plan::COMP_SOURCES.len() {
+                "Couldn't load guide comps"
             } else {
                 "No guide teams include these units"
             };
             let pose = if p.comps_loaded { Miso::Loaf } else { Miso::Busy };
-            return self.status_message(y+12, pose, msg, "");
+            return self.status_message(y+12, pose, msg, &note_text);
+        }
+        if !note_text.is_empty() {
+            self.label([RIGHT_X + 13, y, RIGHT_W - 26, 18], &note_text, 12, GOLD, false)?;
+            y += 18;
         }
         let row_h = 84;
         let visible = ((self.height - y - 5) / row_h).max(1) as usize;
@@ -1646,5 +1668,77 @@ impl Canvas<'_> {
         self.text([b[0] + 30, b[1], b[2] - 34, b[3]], "Add filter", 13, true, SAGE_INK, false)?;
         self.fill([LEDGER_ITEM_X, y + stats::EXPANDED_ROW_HEIGHT - 5, right - LEDGER_ITEM_X, 1], LINE_2)?;
         Ok(stats::EXPANDED_ROW_HEIGHT)
+    }
+}
+
+// Mirrors failed/partial/saved source notices in src/full-app/tft/TftExplorerTeams.tsx.
+pub(super) fn explorer_teams_notes(
+    p: &Panel,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let mut failed = Vec::new();
+    let mut partial = Vec::new();
+    let mut stale = Vec::new();
+    for s in super::super::plan::COMP_SOURCES {
+        let meta = p.comp_meta(s);
+        if p.comp_failed(s) {
+            failed.push(super::comps::failure_copy(source(s), p.comp_failure(s)));
+        } else if meta.is_some_and(|m| m.stale || m.old_set) {
+            let label = match meta.and_then(|m| m.failure) {
+                Some(kind) => format!(
+                    "Saved {} ({})",
+                    source(s),
+                    super::comps::failure_copy(source(s), Some(kind))
+                ),
+                None => format!("Saved {}", source(s)),
+            };
+            stale.push(label);
+        } else if meta.is_some_and(|m| m.failure.is_some()) {
+            partial.push(format!(
+                "Partial ({})",
+                super::comps::failure_copy(source(s), meta.and_then(|m| m.failure))
+            ));
+        }
+    }
+    (failed, partial, stale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::overlay::render::tft::data::Update;
+    use crate::overlay::render::tft::plan::{FeedMeta, RetryTarget};
+
+    #[test]
+    fn explorer_teams_notes_shows_failed_refresh_and_partial_metadata() {
+        let comp = |id: &str, src: Source| -> Comp {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "name": id, "tier": "S", "source": src, "source_url": "", "units": []
+            }))
+            .unwrap()
+        };
+        let mut p = Panel::default();
+        p.receive(Update::CompSource(
+            Source::MetaTft,
+            vec![comp("metatft:a", Source::MetaTft)],
+            FeedMeta { fetched_at: 100, stale: false, old_set: false, bundled: false, set: Some(19), failure: None },
+        ));
+        p.receive(Update::Failed(RetryTarget::Comps(Source::MetaTft), crate::tft::FailureKind::Offline));
+        p.receive(Update::CompSource(
+            Source::TftAcademy,
+            vec![comp("tftacademy:b", Source::TftAcademy)],
+            FeedMeta {
+                fetched_at: 100, stale: false, old_set: false, bundled: false, set: Some(19),
+                failure: Some(crate::tft::FailureKind::RateLimited),
+            },
+        ));
+        p.receive(Update::CompSource(
+            Source::LaCasita,
+            vec![comp("lacasita:c", Source::LaCasita)],
+            FeedMeta { fetched_at: 100, stale: true, old_set: false, bundled: false, set: Some(19), failure: Some(crate::tft::FailureKind::Offline) },
+        ));
+        let (failed, partial, stale) = explorer_teams_notes(&p);
+        assert_eq!(failed, vec!["Can't reach MetaTFT"]);
+        assert_eq!(partial, vec!["Partial (TFTAcademy is rate-limiting, try again in a minute)"]);
+        assert_eq!(stale, vec!["Saved La Casita (Can't reach La Casita)"]);
     }
 }

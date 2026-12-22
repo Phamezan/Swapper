@@ -413,9 +413,9 @@ function AugmentColumns({ groups, assets }: { groups: CompAugmentGroup[]; assets
 const NO_BAMBOO_TIPS: BambooTip[] = [];
 const NO_CHAMPION_ITEMS: Record<string, BambooChampionItems> = {};
 
-export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitchVersion, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false }: {
+export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitchVersion, onBack, onError, pin, backLabel = "Comps", hideLevelPlan = false, detailNotice }: {
   comp: Comp; assets?: Assets; traits: TraitRow[]; variants: Comp[];
-  onOpen: (comp: Comp) => void; onSwitchVersion?: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean;
+  onOpen: (comp: Comp) => void; onSwitchVersion?: (comp: Comp) => void; onBack: () => void; onError: (message: string) => void; pin: ReactNode; backLabel?: string; hideLevelPlan?: boolean; detailNotice?: ReactNode;
 }) {
   const tier = tierGroup(comp);
   const tierText = comp.tier ? tierLabel(tier, comp.source) : null;
@@ -497,6 +497,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
         {pin}
       </>}
     />
+    {detailNotice}
     {showTabs && <div className="tft-toolbar-main tft-detail-tabs">
       <div className="tft-tabs" role="tablist" aria-label="Comp sections" onKeyDown={onTabKey}>
         {tabs.map(tabRow => <button key={tabRow.id} type="button" role="tab"

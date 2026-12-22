@@ -20,7 +20,7 @@ import { Art, TraitChip } from "./TftBoard";
 import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
-import { assetName, breakpointTone, orderedBoardUnits, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type Comp, type Source, type Tier } from "./model";
+import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, orderedBoardUnits, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type Comp, type FailureKind, type Source, type Tier } from "./model";
 import { augmentIdentity } from "./compAugments";
 import { loadPinnedComp } from "./tftGuideData";
 import { encounterTip, searchTechVault, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
@@ -689,14 +689,28 @@ function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; mat
   </div>;
 }
 
-type BambooGuideState = { status: "loading" | "ready" | "error"; tips: BambooTip[]; retrying: boolean };
+type BambooGuideState = {
+  status: "loading" | "ready" | "error";
+  tips: BambooTip[];
+  retrying: boolean;
+  stale: boolean;
+  fetchedAt?: number;
+  oldSet?: boolean;
+  set?: number | null;
+  failure: FailureKind | null;
+};
 
 function useBambooGuide() {
   const [failed, setFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const forceRef = useRef(false);
   const query = useQuery({
     queryKey: ["tft_bamboo_tips"],
-    queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
+    queryFn: () => {
+      const refresh = forceRef.current;
+      forceRef.current = false;
+      return invoke<BambooGuide>("tft_bamboo_tips", refresh ? { refresh: true } : {});
+    },
     staleTime: freshFor,
     retry: false,
   });
@@ -705,7 +719,22 @@ function useBambooGuide() {
     else if (query.isSuccess) setFailed(false);
   }, [query.error, query.isSuccess]);
   const status: BambooGuideState["status"] = query.error || (failed && !query.isSuccess) ? "error" : query.data === undefined ? "loading" : "ready";
-  return { status, tips: query.data?.tips ?? [], retrying, reload: () => { setRetrying(true); void query.refetch().finally(() => setRetrying(false)); } };
+  const failure = query.error ? failureKindOf(query.error) : query.data?.failure ?? null;
+  return {
+    status,
+    tips: query.data?.tips ?? [],
+    retrying,
+    stale: Boolean(query.data?.stale),
+    fetchedAt: query.data?.fetched_at,
+    oldSet: Boolean(query.data?.old_set),
+    set: query.data?.set ?? null,
+    failure,
+    reload: () => {
+      forceRef.current = true;
+      setRetrying(true);
+      void query.refetch().finally(() => setRetrying(false));
+    },
+  };
 }
 
 function TechVault({ assets }: { assets: Assets | null }) {
@@ -728,9 +757,18 @@ function TechVault({ assets }: { assets: Assets | null }) {
       {filters.map(value => <Button variant="ghost" key={value} aria-pressed={category === value} onClick={() => setCategory(value)}>{value}</Button>)}
     </div>
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
+    {guide.status === "ready" && guide.stale && <Notice tone="warn" action={<Button type="button" variant="outline" className="tft-button"
+      aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>
+      {/* Mirrors tech_vault banner in src-tauri/src/overlay/render/tft/paint/sheets.rs. */}
+      {guide.oldSet && guide.set != null
+        ? `Showing saved Set ${guide.set} tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`
+        : guide.tips.length === 0
+          ? `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}.`
+          : `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}. Showing saved tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`}
+    </Notice>}
     {guide.status === "error"
       ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button"
-        aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>Couldn't load Tech Vault tips.</Notice>
+        aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>{failureCopy("Bamboo", guide.failure)}.</Notice>
       : guide.status === "loading"
         ? <p className="tft-bamboo-empty" role="status">Loading Tech Vault tips…</p>
         : rows.length > 0
@@ -739,7 +777,7 @@ function TechVault({ assets }: { assets: Assets | null }) {
           </div>
           : guide.tips.length > 0
             ? <p className="tft-bamboo-empty" role="status">No Tech Vault tips match that search.</p>
-            : <p className="tft-bamboo-empty" role="status">No Tech Vault tips yet.</p>}
+            : guide.stale ? null : <p className="tft-bamboo-empty" role="status">No Tech Vault tips yet.</p>}
   </section>;
 }
 

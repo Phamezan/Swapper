@@ -966,7 +966,7 @@ async fn load_provider<T: serde::de::DeserializeOwned + Serialize>(
     }
     match fetch.await {
         Ok(data) => {
-            let entry = Entry { fetched_at: now, data, stale: false };
+            let entry = Entry::fresh(now, data);
             let _ = cache::save_json(path, &entry);
             (Attempt::Fresh, Some(entry))
         }

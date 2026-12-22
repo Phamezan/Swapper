@@ -264,15 +264,23 @@ pub(super) enum GuideStatus {
 pub(super) struct BambooState {
     pub status: GuideStatus,
     pub guide: Option<BambooGuide>,
-    pending: Option<oneshot::Receiver<Result<BambooGuide, String>>>,
+    pub failure: Option<crate::tft::FailureKind>,
+    pending: Option<oneshot::Receiver<Result<BambooGuide, crate::tft::TftFailure>>>,
     needs_fetch: bool,
+    retry_refresh: bool,
 }
 
 impl BambooState {
     pub fn retry(&mut self) {
-        if self.guide.is_none() {
-            self.status = GuideStatus::Loading;
-            self.pending = None;
+        // Keep the pending receiver so repeated clicks stay single-flight.
+        if self.pending.is_some() {
+            return;
+        }
+        if self.guide.is_none() || self.guide.as_ref().is_some_and(|g| g.stale) {
+            if self.guide.is_none() {
+                self.status = GuideStatus::Loading;
+            }
+            self.retry_refresh = true;
             self.needs_fetch = true;
         }
     }
@@ -282,16 +290,18 @@ impl BambooState {
     pub fn sync(&mut self, active: bool) -> bool {
         let mut changed = false;
         if active
-            && self.guide.is_none()
             && self.pending.is_none()
-            && (self.needs_fetch || self.status == GuideStatus::Idle)
+            && (self.needs_fetch || (self.guide.is_none() && self.status == GuideStatus::Idle))
         {
             self.needs_fetch = false;
-            self.status = GuideStatus::Loading;
+            let force = std::mem::take(&mut self.retry_refresh);
+            if self.guide.is_none() {
+                self.status = GuideStatus::Loading;
+            }
             let (tx, rx) = oneshot::channel();
             self.pending = Some(rx);
             tauri::async_runtime::spawn(async move {
-                let result = crate::tft::tft_bamboo_tips().await;
+                let result = crate::tft::tft_bamboo_tips(force.then_some(true)).await;
                 let _ = tx.send(result);
             });
             changed = true;
@@ -299,16 +309,19 @@ impl BambooState {
         if let Some(mut rx) = self.pending.take() {
             match rx.try_recv() {
                 Ok(Ok(guide)) => {
+                    self.failure = guide.failure;
                     self.guide = Some(guide);
                     self.status = GuideStatus::Ready;
                     changed = true;
                 }
-                Ok(Err(_)) => {
+                Ok(Err(error)) => {
+                    self.failure = Some(error.kind);
                     self.status = GuideStatus::Failed;
                     changed = true;
                 }
                 Err(oneshot::error::TryRecvError::Empty) => self.pending = Some(rx),
                 Err(oneshot::error::TryRecvError::Closed) => {
+                    self.failure = Some(crate::tft::FailureKind::Offline);
                     self.status = GuideStatus::Failed;
                     changed = true;
                 }
@@ -323,6 +336,7 @@ impl BambooState {
         self.status = GuideStatus::Ready;
         self.pending = None;
         self.needs_fetch = false;
+        self.retry_refresh = false;
     }
 
     #[cfg(test)]
@@ -330,6 +344,7 @@ impl BambooState {
         self.status = status;
         self.pending = None;
         self.needs_fetch = false;
+        self.retry_refresh = false;
         if status != GuideStatus::Ready {
             self.guide = None;
         }
@@ -385,6 +400,16 @@ impl Panel {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn retry_keeps_pending_receiver_single_flight() {
+        let mut state = BambooState::default();
+        let (_tx, rx) = oneshot::channel();
+        state.pending = Some(rx);
+        state.retry();
+        assert!(state.pending.is_some());
+        assert!(!state.needs_fetch);
+    }
 
     fn itemization(value: serde_json::Value) -> UnitItemization {
         let mut base = json!({
@@ -572,7 +597,7 @@ mod tests {
         let mut p = Panel::default();
         let other = comp(json!({ "units": [unit("carry", &["A", "B"])] }));
         assert!(p.items_tips_view(&other).visible, "loading shows the tab");
-        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new() });
+        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new(), ..Default::default() });
         assert!(!p.items_tips_view(&other).visible, "ready with nothing to show hides it");
         p.bamboo.set_status(GuideStatus::Failed);
         assert!(p.items_tips_view(&other).visible, "failed shows the failed line and retry");
@@ -591,7 +616,7 @@ mod tests {
             "itemizations": { "main": {} }
         }));
         let bare_bamboo = comp(json!({ "source": "Bamboo" }));
-        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new() });
+        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: BTreeMap::new(), ..Default::default() });
         assert!(!p.items_tips_view(&role_only).visible, "role-only column does not count");
         assert!(!p.items_tips_view(&bare_bamboo).visible, "Bamboo without data uses champion lists");
 
@@ -600,7 +625,7 @@ mod tests {
         let with_columns = champion_items(json!({
             "carry": { "role": "Attack Marksman", "best": ["Sword"] }
         }));
-        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: with_columns });
+        p.bamboo.set_guide(BambooGuide { tips: vec![], champion_items: with_columns, ..Default::default() });
         assert!(p.items_tips_view(&other).visible);
         let bamboo_with_champion_list = comp(json!({
             "source": "Bamboo",
@@ -612,6 +637,7 @@ mod tests {
             champion_items: champion_items(json!({
                 "carry": { "role": "Attack Marksman", "best": ["Sword"] }
             })),
+            ..Default::default()
         });
         assert!(p.items_tips_view(&bamboo_with_champion_list).visible);
     }

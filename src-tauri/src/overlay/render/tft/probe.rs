@@ -3747,7 +3747,7 @@ fn encounters_scroll_clips_rows_keeps_selection_visible_and_reflows_retry_strip(
     assert_eq!(first_row_y(&hits), 145);
 
     // Ready guide removes the retry strip and starts rows at 115.
-    p.bamboo.set_guide(BambooGuide { tips: vec![tip], champion_items: Default::default() });
+    p.bamboo.set_guide(BambooGuide { tips: vec![tip], champion_items: Default::default(), ..Default::default() });
     p.offsets[Tab::Tools as usize] = 0;
     let (hits, _) = draw(&p, &surface);
     assert!(!hits.iter().any(|(_, action)| *action == Action::BambooGuideRetry));
@@ -4804,7 +4804,7 @@ fn comp_items_tips_preview_probe() {
         .build()
         .unwrap();
     let guide = runtime
-        .block_on(crate::tft::tft_bamboo_tips())
+        .block_on(crate::tft::tft_bamboo_tips(None))
         .expect("real Bamboo guide from cached provider data");
     drop(runtime);
     p.bamboo.set_guide(guide);

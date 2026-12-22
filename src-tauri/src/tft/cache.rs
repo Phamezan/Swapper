@@ -9,6 +9,12 @@ pub(super) const TTL: u64 = 6 * 60 * 60;
 /// errors survive stale-fallback handling.
 pub(super) trait CacheError: From<String> + std::fmt::Display {
     fn with_context(self, message: String) -> Self;
+    fn failure_kind(&self) -> Option<super::FailureKind> {
+        None
+    }
+    fn retry_after_secs(&self) -> Option<u64> {
+        None
+    }
 }
 
 impl CacheError for String {
@@ -21,20 +27,69 @@ impl CacheError for super::TftError {
     fn with_context(self, message: String) -> Self {
         self.context(message)
     }
+    fn failure_kind(&self) -> Option<super::FailureKind> {
+        Some(self.kind())
+    }
+    fn retry_after_secs(&self) -> Option<u64> {
+        super::TftError::retry_after_secs(self)
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Entry<T> {
     pub fetched_at: u64,
     pub data: T,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
     #[serde(skip_deserializing)]
     pub stale: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bundled: bool,
+    #[serde(skip_deserializing, default, skip_serializing_if = "std::ops::Not::not")]
+    pub old_set: bool,
+    #[serde(skip_deserializing, default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<super::FailureKind>,
+    #[serde(skip_deserializing, default, skip_serializing_if = "Option::is_none")]
+    pub retry_after: Option<u64>,
+}
+
+impl<T> Entry<T> {
+    pub(crate) fn fresh(fetched_at: u64, data: T) -> Self {
+        Self {
+            fetched_at,
+            data,
+            set: None,
+            patch: None,
+            stale: false,
+            bundled: false,
+            old_set: false,
+            failure: None,
+            retry_after: None,
+        }
+    }
+
+    pub(super) fn with_data<U>(self, data: U) -> Entry<U> {
+        Entry {
+            fetched_at: self.fetched_at,
+            data,
+            set: self.set,
+            patch: self.patch,
+            stale: self.stale,
+            bundled: self.bundled,
+            old_set: self.old_set,
+            failure: self.failure,
+            retry_after: self.retry_after,
+        }
+    }
 }
 
 pub(super) struct Cache {
     file: &'static str,
     lock: Mutex<()>,
     ttl: u64,
+    declares_set: bool,
 }
 
 impl Cache {
@@ -47,7 +102,13 @@ impl Cache {
             file,
             lock: Mutex::const_new(()),
             ttl,
+            declares_set: false,
         }
+    }
+
+    pub(super) const fn declaring_set(mut self) -> Self {
+        self.declares_set = true;
+        self
     }
 
     /// The saved entry, however old, without fetching.
@@ -55,6 +116,11 @@ impl Cache {
         fs::read(root.join(self.file))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+    }
+
+    #[cfg(test)]
+    pub(super) async fn hold_lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.lock.lock().await
     }
 
     pub(super) async fn load<T: DeserializeOwned + Serialize, E: CacheError>(
@@ -74,22 +140,58 @@ impl Cache {
         now: u64,
         fetch: impl Future<Output = Result<T, E>>,
     ) -> Result<Entry<T>, E> {
+        self.load_entry_for_set(root, refresh, now, None, |_| (None, None), fetch)
+            .await
+    }
+
+    pub(super) async fn load_entry_for_set<T: DeserializeOwned + Serialize, E: CacheError>(
+        &self,
+        root: &Path,
+        refresh: bool,
+        now: u64,
+        expected_set: Option<u32>,
+        meta: impl Fn(&T) -> (Option<u32>, Option<String>),
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<Entry<T>, E> {
+        Box::pin(self.load_entry_for_set_if(root, refresh, now, expected_set, meta, |_| true, fetch))
+            .await
+    }
+
+    pub(super) async fn load_entry_for_set_if<T: DeserializeOwned + Serialize, E: CacheError>(
+        &self,
+        root: &Path,
+        refresh: bool,
+        now: u64,
+        expected_set: Option<u32>,
+        meta: impl Fn(&T) -> (Option<u32>, Option<String>),
+        extra_fresh: impl Fn(&T) -> bool,
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<Entry<T>, E> {
         let _guard = self.lock.lock().await;
         let path = root.join(self.file);
         let cached: Option<Entry<T>> = self.peek(root);
-        if !refresh
+        let is_hit = !refresh
             && cached.as_ref().is_some_and(|entry| {
-                now.checked_sub(entry.fetched_at)
-                    .is_some_and(|age| age < self.ttl)
-            })
-        {
-            return Ok(cached.unwrap());
+                let (data_set, _) = meta(&entry.data);
+                let cached_set = entry.set.or(data_set);
+                let age_fresh = now
+                    .checked_sub(entry.fetched_at)
+                    .is_some_and(|age| age < self.ttl);
+                let set_ok = expected_set.is_none_or(|want| cached_set == Some(want));
+                age_fresh && set_ok && extra_fresh(&entry.data)
+            });
+        if is_hit {
+            let mut entry = cached.unwrap();
+            let (data_set, data_patch) = meta(&entry.data);
+            entry.set = entry.set.or(data_set);
+            entry.patch = entry.patch.or(data_patch);
+            return Ok(entry);
         }
 
         // A failed or empty network result must never become a fresh cache entry.
         // The TS side mirrors this in `refreshCached` and `cached` (`TftComps.tsx`,
         // `tftGuideData.ts`).
-        let fetched = match fetch.await {
+        let fetched = match Box::pin(fetch).await {
             Ok(data) if is_empty_data(&data) => {
                 Err(E::from(format!("Empty {} data from network", self.file)))
             }
@@ -97,16 +199,113 @@ impl Cache {
         };
         match fetched {
             Ok(data) => {
+                let (data_set, data_patch) = meta(&data);
+                if self.declares_set && data_set.is_none() {
+                    let missing_err =
+                        E::from(format!("{} response did not declare a set", self.file));
+                    return if !refresh {
+                        cached
+                            .map(|mut entry| {
+                                let (saved_set, saved_patch) = meta(&entry.data);
+                                let cached_set = entry.set.or(saved_set);
+                                entry.set = cached_set;
+                                entry.patch = entry.patch.or(saved_patch);
+                                entry.stale = true;
+                                entry.old_set =
+                                    expected_set.is_some_and(|want| cached_set != Some(want));
+                                entry.failure = Some(super::FailureKind::BadData);
+                                entry.retry_after = None;
+                                entry
+                            })
+                            .ok_or_else(|| {
+                                missing_err.with_context(format!(
+                                    "No cached {} data available.",
+                                    self.file
+                                ))
+                            })
+                    } else {
+                        Err(missing_err)
+                    };
+                }
+                if let (Some(want), Some(have)) = (expected_set, data_set) {
+                    if have != want {
+                        let set_err = E::from(format!(
+                            "set mismatch: expected set {want}, got set {have}"
+                        ));
+                        return if !refresh {
+                            cached
+                                .map(|mut entry| {
+                                    let (saved_set, saved_patch) = meta(&entry.data);
+                                    let cached_set = entry.set.or(saved_set);
+                                    entry.set = cached_set;
+                                    entry.patch = entry.patch.or(saved_patch);
+                                    entry.stale = true;
+                                    entry.old_set = cached_set != Some(want);
+                                    entry.failure = Some(super::FailureKind::BadData);
+                                    entry.retry_after = None;
+                                    entry
+                                })
+                                .ok_or_else(|| {
+                                    set_err.with_context(format!(
+                                        "No cached {} data available.",
+                                        self.file
+                                    ))
+                                })
+                        } else {
+                            Err(set_err)
+                        };
+                    }
+                }
+                // Unknown current set is unverified: still show the fetched rows, but never
+                // overwrite a saved snapshot from a newer set (or any tagged set with an untagged reply from a declaring source).
+                let would_downgrade = expected_set.is_none()
+                    && cached.as_ref().is_some_and(|entry| {
+                        let saved_set = entry.set.or_else(|| meta(&entry.data).0);
+                        match (saved_set, data_set) {
+                            (Some(saved), Some(have)) => have < saved,
+                            (Some(_), None) => self.declares_set,
+                            _ => false,
+                        }
+                    });
+                if would_downgrade {
+                    return Ok(Entry {
+                        fetched_at: now,
+                        data,
+                        set: data_set,
+                        patch: data_patch,
+                        stale: true,
+                        bundled: false,
+                        old_set: true,
+                        failure: Some(super::FailureKind::BadData),
+                        retry_after: None,
+                    });
+                }
                 let entry = Entry {
                     fetched_at: now,
                     data,
+                    set: data_set.or(expected_set),
+                    patch: data_patch,
                     stale: false,
+                    bundled: false,
+                    old_set: false,
+                    failure: None,
+                    retry_after: None,
                 };
                 save_json(&path, &entry).map_err(|error| E::from(error))?;
                 Ok(entry)
             }
             Err(error) if !refresh => cached
-                .map(|entry| Entry { stale: true, ..entry })
+                .map(|mut entry| {
+                    let (data_set, data_patch) = meta(&entry.data);
+                    let cached_set = entry.set.or(data_set);
+                    entry.set = cached_set;
+                    entry.patch = entry.patch.or(data_patch);
+                    entry.stale = true;
+                    entry.old_set = expected_set.is_some_and(|want| cached_set != Some(want));
+                    entry.failure = error.failure_kind();
+                    entry.retry_after = error.retry_after_secs();
+                    entry
+                })
                 .ok_or_else(|| {
                     error.with_context(format!("No cached {} data available.", self.file))
                 }),

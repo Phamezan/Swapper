@@ -204,10 +204,18 @@ pub(crate) struct BambooChampionItems {
     pub items: UnitItemization,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Default, Serialize)]
 pub(crate) struct BambooGuide {
     pub tips: Vec<BambooTip>,
     pub champion_items: BTreeMap<String, BambooChampionItems>,
+    pub fetched_at: u64,
+    pub stale: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub old_set: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<super::FailureKind>,
 }
 
 /// A board variation: what to take out and put in at a level or unlock.
@@ -250,7 +258,7 @@ pub(crate) struct StageTip {
     pub tip: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct AugmentRating {
     pub augment_api_name: String,
     pub provider: Source,
@@ -331,6 +339,12 @@ pub(crate) struct Catalog {
 #[derive(Deserialize, Serialize)]
 pub(super) struct MetaComps {
     pub cluster_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub augments_unavailable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub augments_failure: Option<super::FailureKind>,
     pub comps: Vec<Comp>,
 }
 

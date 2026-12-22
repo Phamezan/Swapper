@@ -766,7 +766,7 @@ fn casita_list_carries_the_cached_detail_board() {
     let mut comps = parse::casita_comps(&casita_list_state(), Some(&catalog)).unwrap();
     let detail = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
     let root = std::env::temp_dir().join(format!("swapper-casita-{}", uuid::Uuid::new_v4()));
-    super::save_casita_detail(&root, "edm-jax", &detail, 100).unwrap();
+    super::save_casita_detail(&root, detail.set, "edm-jax", &detail, 100).unwrap();
     super::apply_casita_details(&root, &mut comps);
     std::fs::remove_dir_all(&root).unwrap();
     let board = |comp: &super::model::Comp| serde_json::to_value((&comp.units, &comp.traits)).unwrap();
@@ -927,15 +927,16 @@ fn live_tft_provider_contracts() {
                     .is_empty());
                 let bamboo = super::tft_comps(Some(Source::Bamboo)).await.unwrap();
                 assert!(bamboo.iter().any(|comp| !comp.itemizations.is_empty()));
-                let guide = super::tft_bamboo_tips().await.unwrap();
+                let guide = super::tft_bamboo_tips(None).await.unwrap();
                 assert!(!guide.tips.is_empty());
                 assert!(!guide.champion_items.is_empty());
                 let handbook = super::tft_comps(Some(Source::TftHandbook)).await.unwrap();
                 assert!(handbook.iter().any(|comp| !comp.traits.is_empty()));
-                let detail = super::tft_comp_detail("lacasita:edm-jax".into())
+                let detail = super::tft_comp_detail("lacasita:edm-jax".into(), None)
                     .await
                     .unwrap()
-                    .unwrap();
+                    .unwrap()
+                    .data;
                 assert!(detail.units.iter().any(|unit| unit.board_index.is_some()));
                 assert!(detail.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28)));
                 assert!(detail.traits.len() >= 4);
@@ -1069,10 +1070,13 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
             &dir,
             false,
             1_000,
+            Some(19),
             async { Err::<Value, String>("404 Not Found".into()) },
         ))
         .unwrap();
     assert!(!bundled.stale);
+    assert!(bundled.bundled);
+    assert_eq!(bundled.fetched_at, 0);
 
     // Seed cache from a successful remote fetch, then fail a forced refresh -> cached copy IS stale.
     let payload = json!([{
@@ -1086,11 +1090,13 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
         "traits": []
     }]);
     let fetched = rt
-        .block_on(super::experimental_comps_with(&dir, true, 2_000, async {
+        .block_on(super::experimental_comps_with(&dir, true, 2_000, Some(19), async {
             Ok::<Value, String>(payload)
         }))
         .unwrap();
     assert!(!fetched.stale);
+    assert!(!fetched.bundled);
+    assert_eq!(fetched.fetched_at, 2_000);
     assert_eq!(fetched.data.len(), 1);
 
     let stale_cached = rt
@@ -1098,10 +1104,13 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
             &dir,
             false,
             2_000 + super::cache::TTL + 1,
+            Some(19),
             async { Err::<Value, String>("offline".into()) },
         ))
         .unwrap();
     assert!(stale_cached.stale);
+    assert!(!stale_cached.bundled);
+    assert_eq!(stale_cached.fetched_at, 2_000);
     assert_eq!(stale_cached.data.len(), 1);
     assert_eq!(stale_cached.data[0].id, "experimental:cached-one");
 
@@ -1162,7 +1171,7 @@ fn casita_list_refresh_brings_new_comps_and_tier_moves_without_opening_a_comp() 
     let rt = tokio::runtime::Runtime::new().unwrap();
     let load = |state: &Value, now| {
         let comps = parse::casita_comps(state, Some(&catalog));
-        rt.block_on(super::casita_comps_with(&root, false, now, async { comps })).unwrap().data
+        rt.block_on(super::casita_comps_with(&root, false, now, Some(19), async { comps })).unwrap().data
     };
     let find = |comps: &[Comp], id: &str| comps.iter().find(|comp| comp.id == id).cloned().unwrap();
 
@@ -1464,7 +1473,7 @@ fn bamboo_history_badges_new_comps_and_tier_moves() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let parse = |fixture: &Value| parse::bamboo(fixture, &catalog).unwrap().0;
     let load = |comps: Vec<Comp>, now| {
-        rt.block_on(super::bamboo_comps_with(&root, false, now, async { Ok::<_, String>((comps, vec![], Default::default())) }))
+        rt.block_on(super::bamboo_comps_with(&root, false, now, Some(19), async { Ok::<_, String>((comps, vec![], Default::default())) }))
             .unwrap()
             .data
             .comps
@@ -1806,7 +1815,7 @@ fn old_bamboo_cache_file_is_ignored() {
     std::fs::write(root.join("bamboo-comps.json"), serde_json::to_vec(&old).unwrap()).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let loaded = rt
-        .block_on(super::bamboo_comps_with(&root, false, 1_000, async {
+        .block_on(super::bamboo_comps_with(&root, false, 1_000, Some(19), async {
             Ok::<_, String>((comps, vec![], Default::default()))
         }))
         .unwrap();
@@ -1832,4 +1841,855 @@ fn bamboo_board_duplicate_hex_keeps_first_and_moves_later() {
     assert_eq!(unit("DA_Jax19").board_index, Some(7));
     assert_eq!(unit("DA_Nasus19").board_index, Some(0));
     assert_eq!(unit("DA_Seraphine19_Indie").board_index, Some(1));
+}
+
+#[test]
+fn set_rollover_with_offline_provider_marks_snapshot_as_old_set_stale() {
+    let root = std::env::temp_dir().join(format!("swapper-rollover-{}", uuid::Uuid::new_v4()));
+    let cache = Cache::with_ttl("comps.json", 3_600);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let old_comp = |set: Option<u32>| {
+        serde_json::from_value::<super::model::Comp>(json!({
+            "id": "tftacademy:old", "name": "Old Comp", "tier": "S",
+            "source": "TFTAcademy", "source_url": "", "set": set, "units": []
+        }))
+        .unwrap()
+    };
+
+    let seeded = rt
+        .block_on(cache.load_entry_for_set(
+            &root,
+            false,
+            1_000,
+            Some(18),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![old_comp(Some(18))]) },
+        ))
+        .unwrap();
+    assert_eq!((seeded.set, seeded.stale, seeded.old_set), (Some(18), false, false));
+
+    let rolled = rt
+        .block_on(cache.load_entry_for_set(
+            &root,
+            false,
+            1_100,
+            Some(19),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async {
+                Err::<Vec<super::model::Comp>, _>(super::TftError::from(
+                    super::FetchError::Transport("timed out".into()),
+                ))
+            },
+        ))
+        .unwrap();
+    assert!(rolled.stale);
+    assert!(rolled.old_set);
+    assert_eq!(rolled.set, Some(18));
+    assert_eq!(rolled.fetched_at, 1_000);
+    assert_eq!(rolled.failure, Some(super::FailureKind::Offline));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn provider_set_mismatch_and_unsupported_planner_codes_are_rejected() {
+    let catalog = test_catalog();
+    let mut wrong_casita = casita_list_state();
+    wrong_casita["casita-composition-page-v1"]["setId"] = json!(18);
+    let Err(err) = parse::casita_comps(&wrong_casita, Some(&catalog)) else {
+        panic!("expected La Casita set mismatch error");
+    };
+    assert!(err.to_lowercase().contains("set mismatch"), "{err}");
+
+    let mut wrong_bamboo = bamboo_fixture();
+    wrong_bamboo["set"] = json!(18);
+    let Err(err) = parse::bamboo(&wrong_bamboo, &catalog) else {
+        panic!("expected Bamboo set mismatch error");
+    };
+    assert!(err.to_lowercase().contains("set mismatch"), "{err}");
+
+    // Payload with no set and no tc must not inherit the catalog's set.
+    let mut unset_bamboo = bamboo_fixture();
+    unset_bamboo["comps"].as_array_mut().unwrap().retain(|c| c.get("tc").is_none());
+    let (unset_comps, _, _) = parse::bamboo(&unset_bamboo, &catalog).unwrap();
+    assert!(unset_comps.iter().all(|c| c.set.is_none()));
+
+    // Planner decoder rejects non-Set-19 codes rather than decoding with the Set 19 table.
+    let old_code = "024024473f63fa43743f442420435000TFTSet18";
+    assert!(parse::decode_team_planner(old_code).is_none());
+    let mut records = handbook_records();
+    records[0]["fields"]["Team Planner Code"] = json!(old_code);
+    let handbook = parse::handbook_comps(&records, Some(&catalog)).unwrap();
+    assert_eq!(handbook.len(), 1);
+    records[1]["fields"]["Team Planner Code"] = json!(old_code);
+    let Err(err) = parse::handbook_comps(&records, Some(&catalog)) else {
+        panic!("expected TFT Handbook set mismatch error");
+    };
+    assert!(err.to_lowercase().contains("set mismatch"), "{err}");
+
+    // Bamboo rejects a single wrong-set team planner code instead of decoding it with Set 19.
+    let mut mixed_bamboo = bamboo_fixture();
+    mixed_bamboo["comps"][3]["tc"] = json!(old_code);
+    let Err(err) = parse::bamboo(&mixed_bamboo, &catalog) else {
+        panic!("expected Bamboo set mismatch error for wrong-set tc");
+    };
+    assert!(err.to_lowercase().contains("set mismatch"), "{err}");
+}
+
+#[test]
+fn partial_refreshes_keep_saved_snapshots() {
+    let catalog = test_catalog();
+    // 1. TFTAcademy guide with an empty final board is skipped without a saved row,
+    // and keeps the saved row when the same set and slug were saved earlier.
+    let academy = json!({"guides": [
+        {"compSlug": "empty-board", "title": "Empty", "tier": "S", "set": 19, "finalComp": []},
+        {"compSlug": "real-board", "title": "Real", "tier": "A", "set": 19,
+         "finalComp": [{"apiName": "DA_Vayne19", "stars": 2, "boardIndex": 21, "items": []}]}
+    ]});
+    let parsed_academy = parse::academy_comps(&academy, Some(&catalog)).unwrap();
+    assert_eq!(parsed_academy.len(), 1);
+    assert_eq!(parsed_academy[0].id, "tftacademy:real-board");
+    let saved_empty_slug = serde_json::from_value::<super::model::Comp>(json!({
+        "id": "tftacademy:empty-board", "name": "Saved Empty", "tier": "S",
+        "source": "TFTAcademy", "source_url": "", "set": 19,
+        "units": [{"api_name": "DA_Vayne19", "stars": 2, "items": [], "board_index": 21}]
+    }))
+    .unwrap();
+    let kept_academy =
+        parse::academy_comps_with_saved(&academy, Some(&catalog), Some(&[saved_empty_slug]))
+            .unwrap();
+    assert_eq!(kept_academy.len(), 2);
+    assert!(kept_academy.iter().any(|c| c.id == "tftacademy:empty-board" && c.units.len() == 1));
+    let all_empty = json!({"guides": [
+        {"compSlug": "empty-board", "title": "Empty", "tier": "S", "set": 19, "finalComp": []}
+    ]});
+    assert!(parse::academy_comps(&all_empty, Some(&catalog)).is_err());
+
+    // 2. La Casita detail missing champions is rejected and keeps the richer saved board.
+    let mut missing_champions = casita_detail_state();
+    missing_champions["casita-composition-page-v1"]["tiers"][0][1][0]["champions"] = json!([]);
+    assert!(parse::casita_detail(&missing_champions, "edm-jax", Some(&catalog)).is_err());
+
+    // 3. MetaTFT failed or mismatched augment request keeps last-good augments and retries next load.
+    let root = std::env::temp_dir().join(format!("swapper-meta-partial-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let meta_data = json!({
+        "tft_set": "TFTSet19",
+        "cluster_id": 430,
+        "results": {"data": {"cluster_details": {
+            "430001": {
+                "units_string": "DA_Vayne19, DA_Zac19",
+                "traits_string": "DA_Trickshot19_1",
+                "builds": [],
+                "overall": {"avg": 4.2},
+                "name": [{"type": "unit", "name": "DA_Vayne19"}]
+            }
+        }}}
+    });
+    let aug_data = json!({
+        "tft_set": "TFTSet19",
+        "cluster_id": 430,
+        "results": {"430001": {"augments": [{"id": "DA_Ascension"}]}}
+    });
+    let seeded = rt
+        .block_on(super::meta_comps_with(&root, false, 1_000, Some(19), async {
+            Ok::<_, super::TftError>((meta_data.clone(), Ok(aug_data.clone()), Some(catalog.clone())))
+        }))
+        .unwrap();
+    assert!(!seeded.data.augments_unavailable);
+    assert_eq!(seeded.data.augments_failure, None);
+    assert_eq!(seeded.data.comps[0].augments, vec!["DA_Ascension"]);
+
+    let partial = rt
+        .block_on(super::meta_comps_with(&root, true, 1_100, Some(19), async {
+            Ok::<_, super::TftError>((meta_data.clone(), Err(super::FailureKind::RateLimited), Some(catalog.clone())))
+        }))
+        .unwrap();
+    assert!(partial.data.augments_unavailable);
+    assert_eq!(partial.data.augments_failure, Some(super::FailureKind::RateLimited));
+    assert_eq!(partial.data.comps[0].augments, vec!["DA_Ascension"]);
+
+    // Valid JSON augment payload with wrong cluster_id/set is also treated as unavailable.
+    let wrong_aug = json!({
+        "tft_set": "TFTSet18",
+        "cluster_id": 999,
+        "results": {"430001": {"augments": [{"id": "DA_PartialAscension"}]}}
+    });
+    let mismatched = rt
+        .block_on(super::meta_comps_with(&root, true, 1_150, Some(19), async {
+            Ok::<_, super::TftError>((meta_data.clone(), Ok(wrong_aug), Some(catalog.clone())))
+        }))
+        .unwrap();
+    assert!(mismatched.data.augments_unavailable);
+    assert_eq!(mismatched.data.augments_failure, Some(super::FailureKind::BadData));
+    assert_eq!(mismatched.data.comps[0].augments, vec!["DA_Ascension"]);
+
+    // Matching cluster_id/set without `results` is rejected and keeps saved recommendations.
+    let no_results_aug = json!({
+        "tft_set": "TFTSet19",
+        "cluster_id": 430
+    });
+    let no_results = rt
+        .block_on(super::meta_comps_with(&root, true, 1_160, Some(19), async {
+            Ok::<_, super::TftError>((meta_data.clone(), Ok(no_results_aug), Some(catalog.clone())))
+        }))
+        .unwrap();
+    assert!(no_results.data.augments_unavailable);
+    assert_eq!(no_results.data.augments_failure, Some(super::FailureKind::BadData));
+    assert_eq!(no_results.data.comps[0].augments, vec!["DA_Ascension"]);
+
+    // Because augments_unavailable is set, next load within TTL retries and heals.
+    let healed = rt
+        .block_on(super::meta_comps_with(&root, false, 1_161, Some(19), async {
+            Ok::<_, super::TftError>((meta_data, Ok(aug_data), Some(catalog.clone())))
+        }))
+        .unwrap();
+    assert!(!healed.data.augments_unavailable);
+    assert_eq!(healed.data.augments_failure, None);
+    assert_eq!(healed.data.comps[0].augments, vec!["DA_Ascension"]);
+    let _ = std::fs::remove_dir_all(&root);
+
+    // 4. Bamboo missing/empty tips keeps saved Tech Vault tips with original timestamp.
+    let bamboo_root = std::env::temp_dir().join(format!("swapper-bamboo-tips-{}", uuid::Uuid::new_v4()));
+    let (comps, tips, items) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let saved_count = tips.len();
+    assert!(saved_count > 0);
+    let first = rt
+        .block_on(super::bamboo_comps_with(&bamboo_root, false, 5_000, Some(19), async {
+            Ok::<_, super::TftError>((comps.clone(), tips, items.clone()))
+        }))
+        .unwrap();
+    assert!(!first.data.tips_stale);
+    assert_eq!(first.data.tips_fetched_at, Some(5_000));
+
+    let refreshed = rt
+        .block_on(super::bamboo_comps_with(&bamboo_root, true, 6_000, Some(19), async {
+            Ok::<_, super::TftError>((comps, vec![], items))
+        }))
+        .unwrap();
+    assert_eq!(refreshed.data.tips.len(), saved_count);
+    assert!(refreshed.data.tips_stale);
+    assert_eq!(refreshed.data.tips_fetched_at, Some(5_000));
+    let _ = std::fs::remove_dir_all(&bamboo_root);
+}
+
+#[test]
+fn failure_kinds_cover_timeout_403_429_503_and_html_body() {
+    assert_eq!(super::FetchError::Transport("timed out".into()).kind(), super::FailureKind::Offline);
+    assert_eq!(super::FetchError::Status(408).kind(), super::FailureKind::Offline);
+    assert_eq!(super::FetchError::Status(403).kind(), super::FailureKind::Blocked);
+    assert!(!super::FetchError::Status(403).retryable());
+    assert_eq!(
+        super::FetchError::RateLimited { retry_after: Some(15) }.kind(),
+        super::FailureKind::RateLimited
+    );
+    assert_eq!(
+        super::FetchError::RateLimited { retry_after: Some(120) }.retry_after_secs(),
+        Some(60)
+    );
+    assert_eq!(super::FetchError::Status(503).kind(), super::FailureKind::Server);
+    assert_eq!(super::parse_retry_after(Some("12"), 1_000), Some(12));
+    assert_eq!(super::parse_retry_after(Some("999"), 1_000), Some(60));
+    let rfc_date = chrono::DateTime::from_timestamp(1_025, 0).unwrap().to_rfc2822();
+    assert_eq!(super::parse_retry_after(Some(&rfc_date), 1_000), Some(25));
+
+    let html_err = super::parse_json_body("https://example.test/data", b"<!DOCTYPE html><html><body>Just a moment...</body></html>")
+        .unwrap_err();
+    assert_eq!(html_err.kind(), super::FailureKind::Blocked);
+    assert!(!html_err.retryable());
+
+    let bad_json = super::parse_json_body("https://example.test/data", b"{not json").unwrap_err();
+    assert_eq!(bad_json.kind(), super::FailureKind::BadData);
+    assert!(!bad_json.retryable());
+}
+
+#[test]
+fn casita_detail_cache_keys_by_set_and_slug() {
+    let catalog = test_catalog();
+    let root = std::env::temp_dir().join(format!("swapper-casita-sets-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let mut detail_19 = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    detail_19.set = Some(19);
+    let mut detail_18 = detail_19.clone();
+    detail_18.set = Some(18);
+    detail_18.units.truncate(2);
+
+    super::save_casita_detail(&root, Some(18), "edm-jax", &detail_18, 1_000).unwrap();
+    super::save_casita_detail(&root, Some(19), "edm-jax", &detail_19, 2_000).unwrap();
+
+    let mut list = parse::casita_comps(&casita_list_state(), Some(&catalog)).unwrap();
+    list[0].set = Some(19);
+    super::apply_casita_details(&root, &mut list);
+    assert_eq!(list[0].units.len(), 9);
+
+    let mut old_list = list.clone();
+    old_list[0].set = Some(18);
+    super::apply_casita_details(&root, &mut old_list);
+    assert_eq!(old_list[0].units.len(), 2);
+
+    // Failed refresh returns the saved detail for that set with its own age and failure kind.
+    let fallback = rt
+        .block_on(super::casita_detail_with(
+            &root,
+            "edm-jax",
+            Some(19),
+            Some(9),
+            2_000 + super::cache::TTL + 1,
+            async { Err::<super::model::Comp, _>(super::TftError::from(super::FetchError::Status(503))) },
+        ))
+        .unwrap();
+    assert!(fallback.stale);
+    assert_eq!(fallback.fetched_at, 2_000);
+    assert_eq!(fallback.set, Some(19));
+    assert_eq!(fallback.failure, Some(super::FailureKind::Server));
+
+    // Truncated roster with an item is rejected and returns preserved saved board with original timestamp.
+    let mut truncated = detail_19.clone();
+    truncated.units.truncate(2);
+    truncated.units[0].items = vec!["DA_Bloodthirster".into()];
+    let rejected = rt
+        .block_on(super::casita_detail_with(
+            &root,
+            "edm-jax",
+            Some(19),
+            Some(9),
+            2_000 + super::cache::TTL + 2,
+            async { Ok::<_, super::TftError>(truncated) },
+        ))
+        .unwrap();
+    assert!(rejected.stale);
+    assert_eq!(rejected.fetched_at, 2_000);
+    assert_eq!(rejected.data.units.len(), 9);
+    assert_eq!(rejected.failure, Some(super::FailureKind::BadData));
+
+    // Complete itemless update with placed hexes replaces saved board.
+    let mut itemless = detail_19.clone();
+    for unit in &mut itemless.units {
+        unit.items.clear();
+    }
+    let accepted = rt
+        .block_on(super::casita_detail_with(
+            &root,
+            "edm-jax",
+            Some(19),
+            Some(9),
+            2_000 + super::cache::TTL + 3,
+            async { Ok::<_, super::TftError>(itemless) },
+        ))
+        .unwrap();
+    assert!(!accepted.stale);
+    assert!(accepted.data.units.iter().all(|u| u.items.is_empty()));
+
+    // Set mismatch against target_set is rejected even with a different catalog loaded.
+    let mut wrong_set_html = casita_detail_state();
+    wrong_set_html["casita-composition-page-v1"]["setId"] = json!(19);
+    assert!(parse::casita_detail_for_set(&wrong_set_html, "edm-jax", Some(18), Some(&catalog)).is_err());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn old_set_success_does_not_overwrite_saved_snapshot() {
+    let root = std::env::temp_dir().join(format!("swapper-old-set-ok-{}", uuid::Uuid::new_v4()));
+    let cache = Cache::with_ttl("comps.json", 3_600);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let comp = |set: u32, name: &str| {
+        serde_json::from_value::<super::model::Comp>(json!({
+            "id": "tftacademy:a", "name": name, "tier": "S",
+            "source": "TFTAcademy", "source_url": "", "set": set, "units": []
+        }))
+        .unwrap()
+    };
+    let seeded = rt
+        .block_on(cache.load_entry_for_set(
+            &root, false, 1_000, Some(18),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(18, "Saved 18")]) },
+        ))
+        .unwrap();
+    assert_eq!(seeded.set, Some(18));
+
+    // Provider succeeds with old set 18 while Set 19 is expected -> must stay stale old_set.
+    let rolled = rt
+        .block_on(cache.load_entry_for_set(
+            &root, false, 2_000, Some(19),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(18, "Bad Fresh 18")]) },
+        ))
+        .unwrap();
+    assert!(rolled.stale);
+    assert!(rolled.old_set);
+    assert_eq!(rolled.set, Some(18));
+    assert_eq!(rolled.fetched_at, 1_000);
+    assert_eq!(rolled.data[0].name, "Saved 18");
+    assert_eq!(rolled.failure, Some(super::FailureKind::BadData));
+
+    // Experimental returning old set 18 when Set 19 is expected is also rejected.
+    let exp_root = std::env::temp_dir().join(format!("swapper-exp-old-set-{}", uuid::Uuid::new_v4()));
+    let exp_old = json!([{
+        "id": "experimental:old18", "name": "Old 18", "set": 18,
+        "source": "experimental", "source_url": "", "tier": "X", "units": [], "traits": []
+    }]);
+    let exp = rt
+        .block_on(super::experimental_comps_with(&exp_root, false, 1_000, Some(19), async {
+            Ok::<Value, String>(exp_old)
+        }))
+        .unwrap();
+    assert!(exp.bundled);
+    assert_eq!(exp.fetched_at, 0);
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&exp_root);
+}
+
+#[test]
+fn challenge_check_handles_multibyte_utf8_across_8192_bytes() {
+    let mut bytes = vec![b'a'; 8191];
+    bytes.extend_from_slice("é".as_bytes()); // 2-byte UTF-8 straddling byte 8192
+    let html = String::from_utf8(bytes.clone()).unwrap();
+    assert!(!super::is_challenge_page_bytes(&bytes));
+    assert!(!super::is_challenge_page(&html));
+    let mut body = vec![b'<'];
+    body.extend_from_slice(&bytes);
+    assert!(!super::looks_like_html_or_challenge(&body));
+}
+
+#[test]
+fn peek_catalog_does_not_block_on_catalog_lock() {
+    let root = std::env::temp_dir().join(format!("swapper-peek-cat-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let cat = test_catalog();
+    super::cache::save_json(
+        &root.join("tftacademy-assets-v4.json"),
+        &super::Entry::fresh(100, cat),
+    )
+    .unwrap();
+    // peek_catalog reads directly from disk even while CATALOG's mutex is held by an in-flight fetch.
+    let peeked = rt.block_on(async {
+        let _guard = super::CATALOG.hold_lock().await;
+        tokio::time::timeout(std::time::Duration::from_millis(200), async {
+            super::peek_catalog(&root)
+        })
+        .await
+        .expect("peek_catalog must not wait on CATALOG lock")
+    });
+    assert_eq!(peeked.map(|c| c.assets.set), Some(19));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
+    let catalog = test_catalog();
+    let root = std::env::temp_dir().join(format!("swapper-casita-legacy-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let mut full_19 = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    full_19.set = Some(19);
+    // Write legacy slug-only entry (no "19:" prefix).
+    let mut legacy_store = super::CasitaDetails::default();
+    legacy_store.entries.insert(
+        "edm-jax".into(),
+        super::Entry {
+            fetched_at: 1_000,
+            data: full_19.clone(),
+            set: Some(19),
+            patch: None,
+            stale: false,
+            bundled: false,
+            old_set: false,
+            failure: None,
+            retry_after: None,
+        },
+    );
+    super::cache::save_json(&root.join(super::CASITA_DETAILS_FILE), &legacy_store).unwrap();
+
+    // Truncated refresh must not shadow the fuller legacy slug-only entry.
+    let mut truncated = full_19.clone();
+    truncated.units.truncate(2);
+    let rejected = rt
+        .block_on(super::casita_detail_with(
+            &root,
+            "edm-jax",
+            Some(19),
+            Some(9),
+            1_000 + super::cache::TTL + 1,
+            async { Ok::<_, super::TftError>(truncated.clone()) },
+        ))
+        .unwrap();
+    assert!(rejected.stale);
+    assert_eq!(rejected.fetched_at, 1_000);
+    assert_eq!(rejected.data.units.len(), 9);
+    assert_eq!(rejected.failure, Some(super::FailureKind::BadData));
+    let on_disk = super::read_casita_details(&root).entries;
+    assert!(!on_disk.contains_key("19:edm-jax"));
+    assert_eq!(on_disk["edm-jax"].data.units.len(), 9);
+
+    // Undercounted resolved list roster (unitCount: 4, resolved: 3) must use provider count 4
+    // and reject a truncated 3-unit detail board, while accepting 4 raw champions.
+    let list_state = casita_list_state();
+    let (list_set, counts) = parse::casita_list_unit_counts(&list_state);
+    assert_eq!(list_set, Some(19));
+    assert_eq!(counts.get("jugg-vayne"), Some(&4));
+    let list_comps = parse::casita_comps(&list_state, Some(&catalog)).unwrap();
+    let vayne_row = list_comps.iter().find(|c| c.id == "lacasita:jugg-vayne").unwrap();
+    assert_eq!(vayne_row.units.len(), 3); // resolved roster undercounts due to SET19_missing
+
+    let mut vayne_full = full_19.clone();
+    vayne_full.id = "lacasita:jugg-vayne".into();
+    vayne_full.units.truncate(4);
+    super::save_casita_detail(&root, Some(19), "jugg-vayne", &vayne_full, 2_000).unwrap();
+
+    let mut vayne_trunc = vayne_full.clone();
+    vayne_trunc.units.truncate(3);
+    let kept = rt
+        .block_on(super::casita_detail_with_counts(
+            &root,
+            "jugg-vayne",
+            Some(19),
+            counts.get("jugg-vayne").copied(),
+            2_000 + super::cache::TTL + 1,
+            async { Ok::<_, super::TftError>((vayne_trunc.clone(), None, Some((0, 0)))) },
+        ))
+        .unwrap();
+    assert!(kept.stale);
+    assert_eq!(kept.data.units.len(), 4);
+    assert_eq!(kept.failure, Some(super::FailureKind::BadData));
+
+    // 4 raw champions in payload (1 unresolved, 3 resolved) lowers usable count below saved 4 -> rejected.
+    let unresolved = rt
+        .block_on(super::casita_detail_with_counts(
+            &root,
+            "jugg-vayne",
+            Some(19),
+            counts.get("jugg-vayne").copied(),
+            2_000 + super::cache::TTL + 2,
+            async { Ok::<_, super::TftError>((vayne_trunc.clone(), Some(4), Some((1, 0)))) },
+        ))
+        .unwrap();
+    assert!(unresolved.stale);
+    assert_eq!(unresolved.fetched_at, 2_000);
+    assert_eq!(unresolved.data.units.len(), 4);
+    assert_eq!(unresolved.failure, Some(super::FailureKind::BadData));
+
+    // When list count (4) and detail unitCount (3) differ, the higher count (4) is used.
+    let mismatched_counts = rt
+        .block_on(super::casita_detail_with_counts(
+            &root,
+            "jugg-vayne",
+            Some(19),
+            Some(4),
+            2_000 + super::cache::TTL + 3,
+            async { Ok::<_, super::TftError>((vayne_trunc.clone(), Some(3), Some((0, 0)))) },
+        ))
+        .unwrap();
+    assert!(mismatched_counts.stale);
+    assert_eq!(mismatched_counts.data.units.len(), 4);
+
+    // A complete smaller board with no unresolved rows replaces the saved 4-unit board.
+    let accepted = rt
+        .block_on(super::casita_detail_with_counts(
+            &root,
+            "jugg-vayne",
+            Some(19),
+            Some(3),
+            2_000 + super::cache::TTL + 4,
+            async { Ok::<_, super::TftError>((vayne_trunc, Some(3), Some((0, 0)))) },
+        ))
+        .unwrap();
+    assert!(!accepted.stale);
+    assert_eq!(accepted.data.units.len(), 3);
+
+    // A complete reply with a resolved duplicate champion (0 unresolved) replaces the saved board.
+    let dup_state = json!({"casita-composition-page-v1": {"setId": 19, "tiers": [["S", [{
+        "slug": "double", "name": "Double", "unitCount": 3, "mainChampion": {"apiName": "SET19_vi"},
+        "champions": [
+            {"apiName": "SET19_vi", "items": [], "stars": 2, "boardIndex": 25},
+            {"apiName": "SET19_nasus", "items": ["TFT_Item_WarmogsArmor"], "stars": 3, "boardIndex": 1},
+            {"apiName": "SET19_vi", "items": ["TFT_Item_ThiefsGloves"], "stars": 3, "boardIndex": 27}
+        ]
+    }]]]}});
+    let dup_comp = parse::casita_detail(&dup_state, "double", Some(&catalog)).unwrap();
+    let (dup_declared, dup_unresolved, dup_duplicates) =
+        parse::casita_detail_counts(&dup_state, "double", Some(19), Some(&catalog));
+    assert_eq!((dup_declared, dup_unresolved, dup_duplicates), (Some(3), 0, 1));
+    let mut dup_saved = dup_comp.clone();
+    dup_saved.units.push(super::model::Unit { api_name: "DA_Jax19".into(), stars: Some(2), items: vec![], board_index: Some(7) });
+    super::save_casita_detail(&root, Some(19), "double", &dup_saved, 3_000).unwrap();
+    let dup_replaced = rt
+        .block_on(super::casita_detail_with_counts(
+            &root,
+            "double",
+            Some(19),
+            Some(3),
+            3_000 + super::cache::TTL + 1,
+            async { Ok::<_, super::TftError>((dup_comp, dup_declared, Some((dup_unresolved, dup_duplicates)))) },
+        ))
+        .unwrap();
+    assert!(!dup_replaced.stale);
+    assert_eq!(dup_replaced.data.units.len(), 2);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn old_set_casita_detail_parses_native_ids_without_matching_catalog() {
+    let catalog_19 = test_catalog();
+    let state_18 = json!({"casita-composition-page-v1": {
+        "setId": 18,
+        "tiers": [["S", [{
+            "slug": "old-ahri", "name": "Old Ahri",
+            "mainChampion": {"apiName": "SET18_ahri", "displayName": "Ahri"},
+            "champions": [
+                {"apiName": "SET18_ahri", "items": ["TFT_Item_BlueBuff"], "stars": 2, "boardIndex": 21},
+                {"apiName": "SET18_tank", "items": ["TFT_Item_WarmogsArmor"], "stars": 2, "boardIndex": 3}
+            ]
+        }]]]
+    }});
+    let parsed = parse::casita_detail_for_set(&state_18, "old-ahri", Some(18), Some(&catalog_19))
+        .expect("old-set detail should parse native ids without matching catalog");
+    assert_eq!(parsed.set, Some(18));
+    assert_eq!(parsed.units.len(), 2);
+    assert_eq!(parsed.units[0].api_name, "SET18_ahri");
+    assert_eq!(parsed.units[0].items, vec!["TFT_Item_BlueBuff"]);
+}
+
+#[test]
+fn unknown_current_set_does_not_overwrite_newer_saved_snapshot() {
+    let root = std::env::temp_dir().join(format!("swapper-unknown-set-{}", uuid::Uuid::new_v4()));
+    let cache = Cache::with_ttl("comps.json", 60);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let comp = |set: u32, name: &str| {
+        serde_json::from_value::<super::model::Comp>(json!({
+            "id": "tftacademy:a", "name": name, "tier": "S",
+            "source": "TFTAcademy", "source_url": "", "set": set, "units": []
+        }))
+        .unwrap()
+    };
+    let _ = rt
+        .block_on(cache.load_entry_for_set(
+            &root, false, 1_000, Some(19),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(19, "Saved 19")]) },
+        ))
+        .unwrap();
+    // TTL expired, current set unknown (None), provider returns older Set 18.
+    let unverified = rt
+        .block_on(cache.load_entry_for_set(
+            &root, false, 1_100, None,
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(18, "Returned 18")]) },
+        ))
+        .unwrap();
+    assert_eq!(unverified.data[0].name, "Returned 18");
+    assert!(unverified.stale && unverified.old_set);
+    let saved = cache.peek::<Vec<super::model::Comp>>(&root).unwrap();
+    assert_eq!(saved.set, Some(19));
+    assert_eq!(saved.data[0].name, "Saved 19");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn provider_cooldown_blocks_repeat_request_until_expiry() {
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let map = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    let base = Instant::now();
+    let offset = AtomicU64::new(0);
+    let now_fn = || base + Duration::from_secs(offset.load(Ordering::SeqCst));
+    let calls = AtomicUsize::new(0);
+    let url = "https://api-hc.metatft.com/tft-comps-api/comps_data?queue=1100";
+
+    // First call hits 429 with Retry-After: 25.
+    let first = rt.block_on(super::fetch_bytes_with_cooldown(
+        &map,
+        url,
+        now_fn,
+        || async {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Err(super::FetchError::RateLimited { retry_after: Some(25) })
+        },
+    ));
+    assert!(matches!(first, Err(super::FetchError::RateLimited { retry_after: Some(25) })));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // Second call inside cooldown makes zero requests and reports remaining seconds.
+    offset.store(10, Ordering::SeqCst);
+    let second = rt.block_on(super::fetch_bytes_with_cooldown(
+        &map,
+        url,
+        now_fn,
+        || async {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(b"ok".to_vec())
+        },
+    ));
+    assert!(matches!(second, Err(super::FetchError::Cooldown { retry_after: 15 })));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // After cooldown expires, one request goes through.
+    offset.store(25, Ordering::SeqCst);
+    let third = rt.block_on(super::fetch_bytes_with_cooldown(
+        &map,
+        url,
+        now_fn,
+        || async {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(b"ok".to_vec())
+        },
+    ));
+    assert_eq!(third.unwrap(), b"ok".to_vec());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+    // A shorter 5s cooldown must never shorten an active 60s cooldown.
+    let map2 = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    super::record_cooldown_in(&map2, "api-hc.metatft.com", base, Some(60));
+    super::record_cooldown_in(&map2, "api-hc.metatft.com", base + Duration::from_secs(2), Some(5));
+    let err = super::check_cooldown_in(&map2, "api-hc.metatft.com", base + Duration::from_secs(2)).unwrap_err();
+    assert!(matches!(err, super::FetchError::Cooldown { retry_after: 58 }));
+}
+
+#[test]
+fn untagged_reply_from_declaring_source_keeps_snapshot_and_non_declaring_refreshes() {
+    let root = std::env::temp_dir().join(format!("swapper-declaring-set-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let comp = |set: Option<u32>, name: &str| {
+        serde_json::from_value::<super::model::Comp>(json!({
+            "id": "tftacademy:a", "name": name, "tier": "S",
+            "source": "TFTAcademy", "source_url": "", "set": set, "units": []
+        }))
+        .unwrap()
+    };
+
+    // Declaring source: untagged reply is BadData and keeps saved snapshot.
+    let declaring = Cache::with_ttl("decl.json", 60).declaring_set();
+    let _ = rt
+        .block_on(declaring.load_entry_for_set(
+            &root, false, 1_000, Some(19),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(Some(19), "Saved 19")]) },
+        ))
+        .unwrap();
+    let rejected = rt
+        .block_on(declaring.load_entry_for_set(
+            &root, false, 1_100, Some(19),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(None, "Untagged")]) },
+        ))
+        .unwrap();
+    assert!(rejected.stale);
+    assert_eq!(rejected.failure, Some(super::FailureKind::BadData));
+    assert_eq!(rejected.data[0].name, "Saved 19");
+    assert_eq!(declaring.peek::<Vec<super::model::Comp>>(&root).unwrap().data[0].name, "Saved 19");
+
+    // Non-declaring source: untagged reply refreshes normally.
+    let non_declaring = Cache::with_ttl("nodecl.json", 60);
+    let _ = rt
+        .block_on(non_declaring.load_entry_for_set(
+            &root, false, 1_000, Some(19),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(Some(19), "Old 19")]) },
+        ))
+        .unwrap();
+    let refreshed = rt
+        .block_on(non_declaring.load_entry_for_set(
+            &root, false, 1_100, None,
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(None, "Fresh Untagged")]) },
+        ))
+        .unwrap();
+    assert!(!refreshed.stale);
+    assert_eq!(refreshed.data[0].name, "Fresh Untagged");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bamboo_next_set_native_board_loads_with_next_set_planner_code() {
+    let mut catalog = test_catalog();
+    catalog.assets.set = 20;
+    let mut fixture = bamboo_fixture();
+    let mut native_comp = fixture["comps"][0].clone();
+    native_comp["tc"] = json!("024024473f63fa43743f442420435000TFTSet20");
+    fixture["comps"] = json!([native_comp]);
+    let (comps, _, _) = parse::bamboo(&fixture, &catalog)
+        .expect("native Bamboo board should load with a next-set planner code");
+    assert_eq!(comps.len(), 1);
+    assert_eq!(comps[0].set, Some(20));
+    assert!(!comps[0].units.is_empty());
+}
+
+#[test]
+fn bamboo_empty_tips_without_saved_tips_reports_bad_data_and_keeps_comps() {
+    let catalog = test_catalog();
+    let root = std::env::temp_dir().join(format!("swapper-bamboo-notips-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (comps, _, items) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let guide = rt
+        .block_on(super::bamboo_tips_with(&root, false, 5_000, Some(19), async {
+            Ok::<_, super::TftError>((comps.clone(), vec![], items.clone()))
+        }))
+        .unwrap();
+    assert!(guide.tips.is_empty());
+    assert!(guide.stale);
+    assert_eq!(guide.failure, Some(super::FailureKind::BadData));
+    // Comps remain cached and usable even when the tips reply was empty.
+    let cached_comps = rt
+        .block_on(super::bamboo_comps_with(&root, false, 5_010, Some(19), async {
+            Err::<(Vec<super::model::Comp>, Vec<super::model::BambooTip>, std::collections::BTreeMap<String, super::model::BambooChampionItems>), _>(
+                super::TftError::Final("should hit cache".into()),
+            )
+        }))
+        .unwrap();
+    assert!(!cached_comps.stale);
+    assert!(!cached_comps.data.comps.is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bamboo_stale_tips_explicit_retry_bypasses_fresh_cache() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let catalog = test_catalog();
+    let root = std::env::temp_dir().join(format!("swapper-bamboo-retry-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (comps, tips, items) = parse::bamboo(&bamboo_fixture(), &catalog).unwrap();
+    let _ = rt
+        .block_on(super::bamboo_comps_with(&root, false, 5_000, Some(19), async {
+            Ok::<_, super::TftError>((comps.clone(), tips.clone(), items.clone()))
+        }))
+        .unwrap();
+    // Fresh comps with empty tips -> cached with tips_stale = true.
+    let _ = rt
+        .block_on(super::bamboo_comps_with(&root, true, 6_000, Some(19), async {
+            Ok::<_, super::TftError>((comps.clone(), vec![], items.clone()))
+        }))
+        .unwrap();
+
+    // Non-refresh read inside TTL returns stale tips with 0 requests and no unreachable failure.
+    let calls = AtomicUsize::new(0);
+    let cached = rt
+        .block_on(super::bamboo_tips_with(&root, false, 6_100, Some(19), async {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok((comps.clone(), tips.clone(), items.clone()))
+        }))
+        .unwrap();
+    assert!(cached.stale);
+    assert_eq!(cached.failure, None);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    // Explicit retry bypasses the fresh 30-min cache, makes 1 request, and heals tips.
+    let healed = rt
+        .block_on(super::bamboo_tips_with(&root, true, 6_100, Some(19), async {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok((comps.clone(), tips.clone(), items.clone()))
+        }))
+        .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(!healed.stale);
+    assert_eq!(healed.fetched_at, 6_100);
+
+    // Failed explicit retry keeps saved tips and reports the failure kind.
+    let failed = rt
+        .block_on(super::bamboo_tips_with(&root, true, 6_200, Some(19), async {
+            Err(super::TftError::from(super::FetchError::Transport("down".into())))
+        }))
+        .unwrap();
+    assert!(failed.stale);
+    assert_eq!(failed.failure, Some(super::FailureKind::Offline));
+    assert!(!failed.tips.is_empty());
+    let _ = std::fs::remove_dir_all(&root);
 }

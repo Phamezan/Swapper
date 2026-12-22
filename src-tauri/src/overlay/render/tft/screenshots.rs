@@ -574,6 +574,7 @@ fn render_overlay_screenshots() {
     p.bamboo.set_guide(crate::tft::model::BambooGuide {
         tips,
         champion_items: std::collections::BTreeMap::new(),
+        ..Default::default()
     });
 
     p.act(Action::Open(Tab::Tools), None, false);
