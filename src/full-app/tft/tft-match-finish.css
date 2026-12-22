@@ -191,7 +191,8 @@
 .tft-finish-lp-line b.down { color: var(--ui-loss); }
 .tft-finish-foot { display: flex; align-items: center; gap: 10px; }
 .tft-finish-hint { margin: 0; color: var(--ui-text-3); font-size: 12px; line-height: 1.3; }
-.tft-finish-skip {
+/* Two classes: App.css sets every Button to spaced uppercase. */
+.tft-finish .tft-finish-skip {
   height: 32px;
   padding: 0 12px;
   border: 1px solid var(--ui-line-3);
@@ -200,8 +201,10 @@
   color: var(--ui-text-1);
   font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
-.tft-finish-skip:hover { background: var(--ui-surface-hover); }
+.tft-finish .tft-finish-skip:hover { background: var(--ui-surface-hover); }
 .tft-finish-skip:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 
 .tft-finish[data-landed] .tft-finish-ladder { animation: tft-finish-shake 220ms cubic-bezier(.23, 1, .32, 1); }
@@ -254,8 +257,9 @@
 }
 @keyframes tft-finish-burst {
   0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(.4); }
-  15% { opacity: 1; }
-  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.25); }
+  12% { opacity: 1; }
+  50% { opacity: 1; animation-timing-function: linear; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.6); }
 }
 @keyframes tft-finish-fly {
   from { transform: translate(0, 0) scale(1); opacity: 1; }

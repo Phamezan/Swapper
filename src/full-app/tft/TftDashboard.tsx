@@ -565,8 +565,8 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   const assets = assetsQuery.data;
   const error = dashboardQuery.error ? "Couldn't load the TFT dashboard." : "";
   const pending = dashboardQuery.isFetching;
-  const inFlightRef = useRef(false);
-  inFlightRef.current = dashboardQuery.isFetching;
+  const accountRef = useRef(accountId);
+  accountRef.current = accountId;
   const reload = () => { void dashboardQuery.refetch(); };
   const storeSeen = useCallback((entry: { key: string; seen: FinishSeen }) => {
     try { localStorage.setItem(entry.key, JSON.stringify(entry.seen)); } catch { /* storage unavailable */ }
@@ -588,7 +588,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   useEffect(() => {
     const saved = () => {
       savedPending.current = true;
-      const inFlight = inFlightRef.current || queryClient.isFetching({ queryKey: ["tft_dashboard"] }) > 0;
+      const inFlight = queryClient.isFetching({ queryKey: ["tft_dashboard", accountRef.current ?? ""], exact: true }) > 0;
       const action = savedFetchAction({ visible: pageVisibleRef.current, inFlight });
       if (action === "refetch") {
         savedPending.current = false;
@@ -596,9 +596,8 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
       }
     };
     const stops = [
-      listen("tft_pinned_comp_cleared", () => {
-        void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
-      }),
+      // Rust sends both after a game: the same path, so the second waits instead of restarting the fetch.
+      listen("tft_pinned_comp_cleared", saved),
       listen("tft_game_saved", saved),
     ];
     return () => { stops.forEach(stop => void stop.then(unlisten => unlisten()).catch(() => {})); };
@@ -782,6 +781,6 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </section>
       </div>
     </div>
-    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} onDone={finishDone} onSkip={finishSeen} />}
+    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} onDone={finishDone} onSeen={finishSeen} />}
   </div>;
 }

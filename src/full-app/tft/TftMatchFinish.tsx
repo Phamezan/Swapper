@@ -27,7 +27,7 @@ const BURST: BurstParticle[] = Array.from({ length: 22 }, (_, index) => {
     dx: `${Math.round(Math.cos(angle) * distance)}px`,
     dy: `${Math.round(Math.sin(angle) * distance) + 18}px`,
     rot: `${160 + ((index * 61) % 240)}deg`,
-    size: `${5 + ((index * 7) % 7)}px`,
+    size: `${9 + ((index * 7) % 8)}px`,
     delay: `${(index * 13) % 70}ms`,
     shade: (index % 3 === 0 ? "full" : index % 3 === 1 ? "light" : "soft") as BurstParticle["shade"],
   };
@@ -78,8 +78,8 @@ function useFinishArt() {
   return bannerQuery.data ?? null;
 }
 
-export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, onSkip }: {
-  game: SavedGame; lp?: LpPoint[]; games?: SavedGame[]; onDone: () => void; onSkip?: () => void;
+export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, onSeen }: {
+  game: SavedGame; lp?: LpPoint[]; games?: SavedGame[]; onDone: () => void; onSeen?: () => void;
 }) {
   const ladder = useMemo(() => finishLadder(game), [game]);
   const lp = useMemo(() => finishLp(game, lpHistory, games), [game, lpHistory, games]);
@@ -133,9 +133,17 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
     };
   }, []);
 
+  const markSeen = useCallback(() => {
+    if (seenRef.current) return;
+    seenRef.current = true;
+    onSeen?.();
+  }, [onSeen]);
+
   const finishNow = useCallback(() => {
     if (doneRef.current) return;
     doneRef.current = true;
+    // Seen before the exit plays, so losing focus during it cannot replay the result.
+    markSeen();
     const big = bigRef.current;
     const target = document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-place`);
     let canFly = false;
@@ -162,14 +170,11 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
       flyTimerRef.current = null;
       onDone();
     }, canFly ? FINISH_FLY_MS : FINISH_FADE_MS);
-  }, [game.id, onDone, reduced]);
+  }, [game.id, markSeen, onDone, reduced]);
 
   const skip = useCallback(() => {
     if (doneRef.current) return;
-    if (!seenRef.current) {
-      seenRef.current = true;
-      onSkip?.();
-    }
+    markSeen();
     if (phase === "result" || reduced) {
       finishNow();
       return;
@@ -180,7 +185,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
       setProgress(endFill ?? startFill);
     }
     setPhase("result");
-  }, [endFill, finishNow, lp, onSkip, phase, reduced, startFill]);
+  }, [endFill, finishNow, lp, markSeen, phase, reduced, startFill]);
 
   useEffect(() => {
     if (!reduced || phase !== "drain") return;
@@ -267,7 +272,9 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
           event.preventDefault();
           const previous = previousFocusRef.current;
           previousFocusRef.current = null;
-          if (previous?.isConnected) previous.focus({ preventScroll: true });
+          // A refresh can replace the Replay button that opened this.
+          const target = previous?.isConnected ? previous : document.querySelector<HTMLElement>(".tft-match-replay, .tft-dash-refresh");
+          target?.focus({ preventScroll: true });
         }}
         onClick={skip}>
         <Dialog.Title className="tft-finish-sr">Match finish, {finishPlaceTitle(game.placement)}</Dialog.Title>
@@ -301,7 +308,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
               })}
             </div>}
             {(phase === "result" || phase === "done") && <div className="tft-finish-result">
-              <div ref={bigRef} className="tft-finish-big">
+              <div ref={bigRef} className="tft-finish-big" data-tone={placeTone(game.placement)}>
                 <Place place={game.placement} />
                 {!reduced && landed && <span className="tft-finish-burst" aria-hidden>
                   {BURST.map((particle, index) => <i key={index} data-shade={particle.shade} style={{

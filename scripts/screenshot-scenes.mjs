@@ -346,7 +346,7 @@ export const scenes = [
       await ctx.key("Tab", 9);
       if (await ctx.page.evaluate("!document.activeElement?.closest('.tft-finish')")) throw new Error("Tab left the finish dialog");
     }],
-    ["tft-dashboard-finish-landing", "finish", "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-burst i')", ctx => new Promise(resolve => setTimeout(resolve, 160))],
+    ["tft-dashboard-finish-landing", "finish", "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-burst i')", ctx => ctx.page.evaluate("document.querySelectorAll('.tft-finish-burst i').forEach(i => i.getAnimations().forEach(a => { a.pause(); a.currentTime = 200; }))")],
     ["tft-dashboard-finish-lp", "finish", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP' && document.querySelector('.tft-finish-lp-line')?.textContent === '+34 LPDiamond IV, 59 LP to Diamond III'; })()", async ctx => {
       if (await ctx.page.evaluate("document.querySelector('.tft-finish-skip')?.textContent !== 'Continue'")) throw new Error("Result finish has no Continue button");
       if (await ctx.page.evaluate("!document.activeElement?.closest('.tft-finish')")) throw new Error("Focus escaped the finish dialog");

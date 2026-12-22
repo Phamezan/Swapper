@@ -217,7 +217,7 @@ export function durationLabel(seconds?: number | null) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-const SNAPSHOT_SLACK_MS = 5 * 60 * 1000;
+export const SNAPSHOT_SLACK_MS = 5 * 60 * 1000;
 
 /** A poll can capture several ranked results. Its dot represents the latest one. */
 export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {

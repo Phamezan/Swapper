@@ -1,7 +1,7 @@
 //! Keeps every finished TFT game. The TFT client overwrites `TFTEoGStats.json` after each
 //! game, so Swapper copies it, unchanged, to `<data root>/tft-history/<gameId>.json`.
 
-use std::{fs::{self, File}, io::{self, Write}, path::Path, path::PathBuf, time::Duration};
+use std::{fs::{self, File}, io::{self, Read, Write}, path::Path, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Emitter};
 
 const POLL: Duration = Duration::from_secs(3);
@@ -26,7 +26,15 @@ fn finished(game: &serde_json::Value) -> bool {
 /// Stores the finished game in `source`, replacing a stored copy of the same `gameId`
 /// only when the new one is longer (a stub saved by older builds, or a mid-game write).
 fn store(source: &Path, dir: &Path) -> io::Result<bool> {
-    let bytes = fs::read(source)?;
+    // One handle for bytes and time, so a game never gets the file time of the next one.
+    let mut input = File::open(source)?;
+    let modified = input.metadata()?.modified()?;
+    let mut bytes = Vec::new();
+    input.read_to_end(&mut bytes)?;
+    if input.metadata()?.modified()? != modified {
+        return Err(io::ErrorKind::InvalidData.into()); // rewritten while reading: retried next poll
+    }
+    drop(input);
     let game = serde_json::from_slice::<serde_json::Value>(&bytes)?;
     let id = game["gameId"].as_u64().ok_or(io::ErrorKind::InvalidData)?;
     if !finished(&game) {
@@ -44,15 +52,12 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
         }
     }
     fs::create_dir_all(dir)?;
-    let modified = fs::metadata(source).and_then(|meta| meta.modified()).ok();
     // Renamed into place, so a crash cannot leave a partial game that blocks the retry.
     let partial = target.with_extension("tmp");
     let mut file = File::create(&partial)?;
     file.write_all(&bytes)?;
     // The source file time is the only clue when a game ended while Swapper was closed.
-    if let Some(modified) = modified {
-        let _ = file.set_modified(modified);
-    }
+    let _ = file.set_modified(modified);
     drop(file);
     fs::rename(partial, target)?;
     Ok(!already_finished)

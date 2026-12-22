@@ -1,5 +1,5 @@
 // Pure match-finish logic: which saved game plays, and the order the lobby falls.
-import { chartPoints, nextStep, rankLabel, type LobbyPlayer, type LpPoint, type SavedGame } from "./dashboardModel.ts";
+import { nextStep, rankLabel, SNAPSHOT_SLACK_MS, type LobbyPlayer, type LpPoint, type SavedGame } from "./dashboardModel.ts";
 
 export const FINISH_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
@@ -152,6 +152,8 @@ const norm = (value: string | undefined | null) => (value ?? "").trim().toUpperC
  * LP appears only when the saved game already carries its LP change. The total
  * counts from A to B only when the LP history matches this one game, the prior
  * point shares its tier and division, and the difference equals the game delta.
+ * Stricter than chartPoints: the game must end between the two points, and no
+ * other ranked game may fall there, counting undated ones by their file time.
  */
 export function finishLp(game: SavedGame, lp: LpPoint[] = [], games: SavedGame[] = []): FinishLp | null {
   if (game.lp_delta == null || !Number.isFinite(game.lp_delta)) return null;
@@ -159,11 +161,20 @@ export function finishLp(game: SavedGame, lp: LpPoint[] = [], games: SavedGame[]
   const change = `${delta > 0 ? "+" : ""}${delta} LP`;
   const onlyChange: FinishLp = { delta, change, from: null, to: null, rank: null, next: null, fill: null };
   if (game.queue !== "ranked" || lp.length < 2) return onlyChange;
-  const points = chartPoints(lp, games, lp.length);
-  const index = points.findIndex(point => point.matches.length === 1 && point.matches[0].id === game.id);
+  const ended = game.ended_at;
+  if (ended == null) return onlyChange;
+  const points = [...lp].sort((a, b) => a.at - b.at);
+  const index = points.findIndex(point => ended <= point.at);
   if (index <= 0) return onlyChange;
   const point = points[index];
   const before = points[index - 1];
+  const rival = games.some(other => {
+    if (other.id === game.id || other.queue !== "ranked") return false;
+    const at = gameTime(other);
+    const slack = other.ended_at == null ? SNAPSHOT_SLACK_MS : 0;
+    return at == null || (at > before.at && at <= point.at + slack);
+  });
+  if (rival) return onlyChange;
   if (norm(before.tier) !== norm(point.tier) || norm(before.division) !== norm(point.division)) return onlyChange;
   const to = point.lp;
   const from = before.lp;

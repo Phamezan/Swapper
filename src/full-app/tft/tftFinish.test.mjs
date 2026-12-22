@@ -240,6 +240,21 @@ test("two games in one snapshot cannot prove either game's total", () => {
   assert.deepEqual(finishLp(second, lp, games), { delta: 34, change: "+34 LP", ...noLp });
 });
 
+test("a game that ended after the snapshot, or beside an undated game, proves no total", () => {
+  const lp = history([
+    [now - 10 * minute, "DIAMOND", "IV", 7],
+    [now - 4 * minute, "DIAMOND", "IV", 41],
+  ]);
+  const late = lpGame(1, 34, now - 3 * minute);
+  assert.deepEqual(finishLp(late, lp, [late]), { delta: 34, change: "+34 LP", ...noLp });
+  const inside = lpGame(2, 34, now - 5 * minute);
+  assert.equal(finishLp(inside, lp, [inside]).to, 41);
+  const undated = lpGame(3, null, null, { at: now - 6 * minute });
+  assert.deepEqual(finishLp(inside, lp, [inside, undated]), { delta: 34, change: "+34 LP", ...noLp });
+  const old = lpGame(4, null, null, { at: now - 60 * minute });
+  assert.equal(finishLp(inside, lp, [inside, old]).to, 41);
+});
+
 test("Double Up never counts LP, even when the history would otherwise match", () => {
   const g = lpGame(8, 34, now - 3 * minute, { queue: "double", placement: 2 });
   const lp = history([
