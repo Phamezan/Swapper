@@ -1,7 +1,7 @@
 //! Keeps every finished TFT game. The TFT client overwrites `TFTEoGStats.json` after each
 //! game, so Swapper copies it, unchanged, to `<data root>/tft-history/<gameId>.json`.
 
-use std::{fs, io, path::Path, path::PathBuf, time::Duration};
+use std::{fs::{self, File}, io::{self, Write}, path::Path, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Emitter};
 
 const POLL: Duration = Duration::from_secs(3);
@@ -44,9 +44,16 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
         }
     }
     fs::create_dir_all(dir)?;
+    let modified = fs::metadata(source).and_then(|meta| meta.modified()).ok();
     // Renamed into place, so a crash cannot leave a partial game that blocks the retry.
     let partial = target.with_extension("tmp");
-    fs::write(&partial, bytes)?;
+    let mut file = File::create(&partial)?;
+    file.write_all(&bytes)?;
+    // The source file time is the only clue when a game ended while Swapper was closed.
+    if let Some(modified) = modified {
+        let _ = file.set_modified(modified);
+    }
+    drop(file);
     fs::rename(partial, target)?;
     Ok(!already_finished)
 }
@@ -236,6 +243,20 @@ mod tests {
         fs::write(&source, r#"{"gameId":21}"#).unwrap();
         record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
         assert_eq!(announced, 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn saved_copy_keeps_the_source_modified_time() {
+        let root = std::env::temp_dir().join(format!("swapper-tft-{}", uuid::Uuid::new_v4()));
+        let (source, dir) = (root.join("TFTEoGStats.json"), root.join("tft-history"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(&source, r#"{"gameId":30}"#).unwrap();
+        let old = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        fs::OpenOptions::new().write(true).open(&source).unwrap().set_modified(old).unwrap();
+        assert!(store(&source, &dir).unwrap());
+        let saved = fs::metadata(dir.join("30.json")).unwrap().modified().unwrap();
+        assert_eq!(saved.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(), 1_700_000_000);
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -341,14 +341,26 @@ export const scenes = [
   }),
   fullPage("tft-dashboard-lp-hover-right", "?page=TFT%20Dashboard", ".tft-match", ctx => hoverTftLpNode(19)(ctx)),
   ...[
-    ["tft-dashboard-finish-mid", "finish", null, null],
-    ["tft-dashboard-finish-lp", "finish", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP'; })()", null],
+    ["tft-dashboard-finish-mid", "finish", null, async ctx => {
+      if (await ctx.page.evaluate("document.querySelector('.tft-finish-skip')?.textContent !== 'Skip'")) throw new Error("Finish has no Skip button");
+      await ctx.key("Tab", 9);
+      if (await ctx.page.evaluate("!document.activeElement?.closest('.tft-finish')")) throw new Error("Tab left the finish dialog");
+    }],
+    ["tft-dashboard-finish-landing", "finish", "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-burst i')", ctx => new Promise(resolve => setTimeout(resolve, 160))],
+    ["tft-dashboard-finish-lp", "finish", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP' && document.querySelector('.tft-finish-lp-line')?.textContent === '+34 LPDiamond IV, 59 LP to Diamond III'; })()", async ctx => {
+      if (await ctx.page.evaluate("document.querySelector('.tft-finish-skip')?.textContent !== 'Continue'")) throw new Error("Result finish has no Continue button");
+      if (await ctx.page.evaluate("!document.activeElement?.closest('.tft-finish')")) throw new Error("Focus escaped the finish dialog");
+    }],
+    ["tft-dashboard-finish-change", "finish-change", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-lp-line')?.textContent === '+34 LP'; })()", async ctx => {
+      if (await ctx.page.evaluate("!!document.querySelector('.tft-finish-total, .tft-finish-progress')")) throw new Error("Total or bar shown without LP history proof");
+    }],
     ["tft-dashboard-finish-no-lp", "finish-no-lp", "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-result')", async ctx => {
       if (await ctx.page.evaluate("!!document.querySelector('.tft-finish-lp')")) throw new Error("LP shown without LP data");
     }],
-    ["tft-dashboard-finish-double", "finish-double", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '55LP'; })()", async ctx => {
+    ["tft-dashboard-finish-double", "finish-double", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-lp-line')?.textContent === '+18 LP'; })()", async ctx => {
       const bars = await ctx.page.evaluate("document.querySelectorAll('.tft-finish-bar').length");
       if (bars !== 4) throw new Error(`Double Up finish showed ${bars} bars instead of 4 teams`);
+      if (await ctx.page.evaluate("!!document.querySelector('.tft-finish-total, .tft-finish-progress')")) throw new Error("Double Up counted LP");
     }],
   ].map(([file, mode, waitExpression, extraCheck]) => ({
     files: [file],

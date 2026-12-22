@@ -628,7 +628,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const placements = [...recent, ...earlier];
   const nowOffset = 38 * 60_000;
   const games = placements.map((standing, index) => {
-    const finish = index === 0 && (mode === "finish" || mode === "finish-no-lp" || mode === "finish-double");
+    const finish = index === 0 && ["finish", "finish-no-lp", "finish-double", "finish-change"].includes(mode ?? "");
     const finishNoLp = finish && mode === "finish-no-lp";
     const finishDouble = finish && mode === "finish-double";
     const double = finishDouble || [1, 10].includes(index % 11);
@@ -658,6 +658,8 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
   });
   const latestLp = mode === "near-promotion" ? 44 : 41;
   const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 200 + latestLp];
+  // Prove the counted finish: the prior snapshot is Diamond IV 7 LP, so +34 lands on 41.
+  if (mode === "finish") scores[scores.length - 2] = 207;
   const rankedGames = games.filter(game => game.queue === "ranked");
   const lp = scores.map((score, index) => {
     const gameIndex = scores.length - index - 1;
@@ -684,7 +686,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     ...(hideRank ? { ranked: null, double_up: null, lp: [], games } : {
       ranked: { tier: "DIAMOND", division: "IV", lp: latestLp, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
       double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 2.29 },
-      // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots; finish | finish-no-lp | finish-double marks a new local game.
+      // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots; finish | finish-no-lp | finish-double | finish-change marks a new local game.
       lp: mode === "no-lp" ? [] : mode === "one" ? lp.slice(0, 1) : mode === "short" ? lp.slice(0, 4) : lp, games,
     }),
   };

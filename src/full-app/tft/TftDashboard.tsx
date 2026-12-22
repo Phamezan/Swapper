@@ -25,7 +25,7 @@ import {
   placeTone, placementSpread, rankLabel, serverRank, summarize, traitTone,
   type Dashboard, type LobbyPlayer, type MetaRow, type SavedGame, type Trait, type Unit, PAGE, STRIP,
 } from "./dashboardModel";
-import { finishSeenKey, nextFinishGame, parseFinishSeen } from "./tftFinish";
+import { finishAutoplay, finishPlayable, finishSeenKey, nextFinishGame, parseFinishSeen, savedFetchAction, type FinishSeen } from "./tftFinish";
 import "./tft-comps.css";
 import "./tft-dashboard.css";
 
@@ -476,14 +476,21 @@ function Stats({ games, lp, queue, onQueue }: {
 
 function Recent({ games, queue }: { games: SavedGame[]; queue: "ranked" | "double" }) {
   const recent = summarize(filterQueue(games, queue).slice(0, STRIP), null, queue);
-  if (recent.avgPlace == null || recent.top4 == null) return null;
-  return <section className="tft-dash-form">
-    <div><h2>Last {recent.games}</h2><small>Newest first</small></div>
-    <div><small>Avg place</small><b>{recent.avgPlace.toFixed(2)}</b></div>
-    <div><small>{queue === "double" ? "Top 2" : "Top 4"}</small><b>{pct(recent.top4)}</b></div>
-    <div className="tft-dash-strip">
-      {recent.strip.map((place, index) => <Place key={index} place={place} />)}
-    </div>
+  const avg = recent.avgPlace;
+  const top = recent.top4;
+  const empty = avg == null || top == null;
+  const queueName = queue === "double" ? "Double Up" : "Ranked";
+  return <section className="tft-dash-form" data-empty={empty || undefined}>
+    <div><h2>Last {empty ? STRIP : recent.games}</h2><small>Newest first</small></div>
+    {empty
+      ? <p className="tft-dash-form-empty">No {queueName} games yet.</p>
+      : <>
+        <div><small>Avg place</small><b>{avg.toFixed(2)}</b></div>
+        <div><small>{queue === "double" ? "Top 2" : "Top 4"}</small><b>{pct(top)}</b></div>
+        <div className="tft-dash-strip">
+          {recent.strip.map((place, index) => <Place key={index} place={place} />)}
+        </div>
+      </>}
   </section>;
 }
 
@@ -540,9 +547,13 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   const [perfQueue, setPerfQueue] = useState<"ranked" | "double">("ranked");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
-  const [finishing, setFinishing] = useState<{ game: SavedGame; key: number } | null>(null);
+  const [finishing, setFinishing] = useState<{ game: SavedGame; key: number; lp: Dashboard["lp"]; games: SavedGame[] } | null>(null);
   const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
+  const [focused, setFocused] = useState(() => typeof document === "undefined" || document.hasFocus());
   const savedPending = useRef(false);
+  const pendingSeen = useRef<{ key: string; seen: FinishSeen } | null>(null);
+  const pageVisibleRef = useRef(pageVisible);
+  pageVisibleRef.current = pageVisible;
   const dashboardQuery = useQuery({
     queryKey: ["tft_dashboard", accountId ?? ""],
     queryFn: () => invoke<Dashboard>("tft_dashboard"),
@@ -554,51 +565,95 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   const assets = assetsQuery.data;
   const error = dashboardQuery.error ? "Couldn't load the TFT dashboard." : "";
   const pending = dashboardQuery.isFetching;
+  const inFlightRef = useRef(false);
+  inFlightRef.current = dashboardQuery.isFetching;
   const reload = () => { void dashboardQuery.refetch(); };
-  const finishDone = useCallback(() => setFinishing(null), []);
-  const replay = useCallback((game: SavedGame) => {
-    setFinishing(previous => ({ game, key: (previous?.key ?? 0) + 1 }));
+  const storeSeen = useCallback((entry: { key: string; seen: FinishSeen }) => {
+    try { localStorage.setItem(entry.key, JSON.stringify(entry.seen)); } catch { /* storage unavailable */ }
   }, []);
+  const finishSeen = useCallback(() => {
+    const pendingStore = pendingSeen.current;
+    if (!pendingStore) return;
+    pendingSeen.current = null;
+    storeSeen(pendingStore);
+  }, [storeSeen]);
+  const finishDone = useCallback(() => {
+    finishSeen();
+    setFinishing(null);
+  }, [finishSeen]);
+  const replay = useCallback((game: SavedGame) => {
+    pendingSeen.current = null;
+    setFinishing(previous => ({ game, key: (previous?.key ?? 0) + 1, lp: data?.lp ?? [], games: data?.games ?? [] }));
+  }, [data]);
   useEffect(() => {
-    const stops = [
-      listen("tft_pinned_comp_cleared", () => {
-        void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
-      }),
-      listen("tft_game_saved", () => {
-        savedPending.current = true;
-        void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
-      }),
-    ];
-    return () => { stops.forEach(stop => void stop.then(unlisten => unlisten()).catch(() => {})); };
-  }, [queryClient]);
-  useEffect(() => {
-    const sync = () => {
-      const next = typeof document === "undefined" || document.visibilityState !== "hidden";
-      setPageVisible(next);
-      if (next && savedPending.current) {
+    const saved = () => {
+      savedPending.current = true;
+      const inFlight = inFlightRef.current || queryClient.isFetching({ queryKey: ["tft_dashboard"] }) > 0;
+      const action = savedFetchAction({ visible: pageVisibleRef.current, inFlight });
+      if (action === "refetch") {
         savedPending.current = false;
         void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
       }
     };
-    document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
+    const stops = [
+      listen("tft_pinned_comp_cleared", () => {
+        void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
+      }),
+      listen("tft_game_saved", saved),
+    ];
+    return () => { stops.forEach(stop => void stop.then(unlisten => unlisten()).catch(() => {})); };
   }, [queryClient]);
-  useEffect(() => { setFinishing(null); }, [accountId]);
   useEffect(() => {
-    if (!data || !pageVisible) return;
+    const syncVisibility = () => {
+      const next = typeof document === "undefined" || document.visibilityState !== "hidden";
+      pageVisibleRef.current = next;
+      setPageVisible(next);
+    };
+    const onFocus = () => setFocused(typeof document === "undefined" || document.hasFocus());
+    const onBlur = () => setFocused(false);
+    syncVisibility();
+    onFocus();
+    document.addEventListener("visibilitychange", syncVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+  useEffect(() => {
+    if (dashboardQuery.isFetching || !pageVisible || !savedPending.current) return;
+    savedPending.current = false;
+    void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
+  }, [dashboardQuery.isFetching, pageVisible, queryClient]);
+  useEffect(() => {
+    pendingSeen.current = null;
+    setFinishing(null);
+  }, [accountId]);
+  useEffect(() => {
+    if (pageVisible && focused) return;
+    pendingSeen.current = null;
+    setFinishing(null);
+  }, [pageVisible, focused]);
+  useEffect(() => {
+    if (!data) return;
     const key = finishSeenKey(accountId ?? "");
     let raw: string | null = null;
     try { raw = localStorage.getItem(key); } catch { /* storage unavailable */ }
     const seen = parseFinishSeen(raw);
     const choice = nextFinishGame(data.games, seen, Date.now());
-    if (!choice.seen) return;
-    if (seen?.id !== choice.seen.id || seen?.at !== choice.seen.at) {
-      try { localStorage.setItem(key, JSON.stringify(choice.seen)); } catch { /* storage unavailable */ }
+    const action = finishAutoplay(choice, { visible: pageVisible, focused, busy: finishing != null });
+    if (action === "store") {
+      if (seen?.id !== choice.seen.id || seen?.at !== choice.seen.at) {
+        storeSeen({ key, seen: choice.seen });
+      }
+      return;
     }
-    savedPending.current = false;
-    const game = choice.game;
-    if (game) setFinishing(previous => previous ?? { game, key: 1 });
-  }, [accountId, data, pageVisible]);
+    if (action !== "play" || !choice.game) return;
+    pendingSeen.current = { key, seen: choice.seen };
+    setFinishing({ game: choice.game, key: 1, lp: data.lp, games: data.games });
+  }, [accountId, data, pageVisible, focused, finishing, storeSeen]);
   if (!data) return <div className="tft-dash">{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>
     : <Skeleton label="Loading TFT dashboard" rows={4} height={120} />}</div>;
 
@@ -610,17 +665,13 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   }
 
   const games = filterQueue(data.games, queue);
-  const perfGames = filterQueue(data.games, perfQueue);
   const points = chartPoints(data.lp, data.games, limit);
   const net = lpDelta(points);
-  const rows = meta(perfGames);
+  const rows = meta(data.games);
   const seasonLp = lpDelta([...data.lp].reverse());
   const visible = games.slice(0, shown);
   const setLabel = data.set != null ? `Set ${data.set}` : null;
   const updated = data.source ? when(data.fetched_at * 1000) : null;
-  const finishRank = finishing
-    ? finishing.game.queue === "double" ? data.double_up : finishing.game.queue === "ranked" ? data.ranked : null
-    : null;
   const refreshButton = <Tooltip label="Refresh TFT dashboard">
     <Button type="button" variant="outline" size="icon-sm" className="tft-button tft-dash-refresh"
       aria-label="Refresh TFT dashboard" disabled={pending} onClick={reload}><RefreshCw size={14} /></Button>
@@ -692,7 +743,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
                   </span>
                   <span className="tft-match-when"><b>{queueLabel(game.queue)}</b>{played && <small>{played}</small>}</span>
                 </Button>
-                {newest && <Tooltip label="Replay match finish">
+                {newest && finishPlayable(game) && <Tooltip label="Replay match finish">
                   <Button type="button" variant="outline" size="sm" className="tft-match-replay" aria-label="Replay match finish" onClick={() => replay(game)}>
                     <RotateCcw size={13} aria-hidden />Replay
                   </Button>
@@ -731,6 +782,6 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </section>
       </div>
     </div>
-    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} rank={finishRank} onDone={finishDone} />}
+    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} onDone={finishDone} onSkip={finishSeen} />}
   </div>;
 }

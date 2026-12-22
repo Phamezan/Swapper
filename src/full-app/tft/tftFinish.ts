@@ -1,5 +1,5 @@
 // Pure match-finish logic: which saved game plays, and the order the lobby falls.
-import { nextStep, rankLabel, type LobbyPlayer, type Rank, type SavedGame } from "./dashboardModel.ts";
+import { chartPoints, nextStep, rankLabel, type LobbyPlayer, type LpPoint, type SavedGame } from "./dashboardModel.ts";
 
 export const FINISH_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
@@ -10,12 +10,16 @@ export const FINISH_OWN_DRAIN_MS = 360;
 export const FINISH_RESULT_MIN_MS = 1700;
 export const FINISH_TARGET_MS = 3600;
 export const FINISH_SKIP_HOLD_MS = 260;
+export const FINISH_SLAM_MS = 380;
+export const FINISH_LAND_MS = 270;
+export const FINISH_BURST_MS = 760;
 export const FINISH_LP_MS = 650;
 export const FINISH_FLY_MS = 360;
 export const FINISH_FADE_MS = 200;
 export const FINISH_REDUCED_HOLD_MS = 1200;
 
 export type FinishSeen = { id: number | null; at: number | null };
+export type FinishChoice = { game: SavedGame | null; seen: FinishSeen; persist: boolean };
 export type FinishPhase = "drain" | "result" | "done";
 
 const PLACE_TITLES = ["First place", "Second place", "Third place", "Fourth place", "Fifth place", "Sixth place", "Seventh place", "Eighth place"];
@@ -43,16 +47,24 @@ export function parseFinishSeen(raw: string | null): FinishSeen | null {
 
 const gameTime = (game: SavedGame) => game.ended_at ?? game.at ?? null;
 
+/** Double Up is only playable when the saved lobby holds team places (1–4). */
+export function finishPlayable(game: SavedGame) {
+  if (game.queue !== "double") return true;
+  const teamPlace = (place: number) => Number.isInteger(place) && place >= 1 && place <= 4;
+  return teamPlace(game.placement) && game.lobby.every(player => teamPlace(player.placement));
+}
+
 /**
  * Decides the one game, if any, to play now. With no remembered game the newest
  * one becomes the baseline and nothing plays (an app update must stay quiet).
+ * `persist` means nothing is waiting to be played, so `seen` can be stored at once.
  */
-export function nextFinishGame(games: SavedGame[], seen: FinishSeen | null, now: number) {
+export function nextFinishGame(games: SavedGame[], seen: FinishSeen | null, now: number): FinishChoice {
   const ordered = [...games].sort((a, b) => (gameTime(b) ?? -Infinity) - (gameTime(a) ?? -Infinity) || b.id - a.id);
   if (seen == null) {
     return ordered.length
-      ? { game: null, seen: { id: ordered[0].id, at: gameTime(ordered[0]) } }
-      : { game: null, seen: { id: null, at: null } };
+      ? { game: null, seen: { id: ordered[0].id, at: gameTime(ordered[0]) }, persist: true }
+      : { game: null, seen: { id: null, at: null }, persist: true };
   }
   let newer: SavedGame[];
   if (seen.id == null) {
@@ -67,11 +79,26 @@ export function nextFinishGame(games: SavedGame[], seen: FinishSeen | null, now:
       });
   }
   const candidate = newer.find(game => game.local === true);
-  if (!candidate) return { game: null, seen };
+  if (!candidate) return { game: null, seen, persist: false };
   const at = gameTime(candidate);
   const nextSeen = { id: candidate.id, at };
-  if (at == null || now - at > FINISH_MAX_AGE_MS) return { game: null, seen: nextSeen };
-  return { game: candidate, seen: nextSeen };
+  if (at == null || now - at > FINISH_MAX_AGE_MS) return { game: null, seen: nextSeen, persist: true };
+  if (!finishPlayable(candidate)) return { game: null, seen: nextSeen, persist: true };
+  return { game: candidate, seen: nextSeen, persist: false };
+}
+
+export type FinishWatch = { visible: boolean; focused: boolean; busy: boolean };
+
+/** Play only an unseen finish on a visible, focused page with no finish on screen. */
+export function finishAutoplay(choice: FinishChoice, watch: FinishWatch): "idle" | "store" | "wait" | "play" {
+  if (choice.game) return watch.visible && watch.focused && !watch.busy ? "play" : "wait";
+  return choice.persist ? "store" : "idle";
+}
+
+/** What a `tft_game_saved` event should do with the dashboard query right now. */
+export function savedFetchAction(query: { visible: boolean; inFlight: boolean }): "wait" | "later" | "refetch" {
+  if (!query.visible) return "wait";
+  return query.inFlight ? "later" : "refetch";
 }
 
 export type FinishBar = { place: number; label: string; me: boolean };
@@ -119,15 +146,30 @@ export type FinishLp = {
   fill: number | null;
 };
 
-/** LP appears only when the saved game already carries its LP change. */
-export function finishLp(game: SavedGame, rank: Rank | null | undefined): FinishLp | null {
+const norm = (value: string | undefined | null) => (value ?? "").trim().toUpperCase();
+
+/**
+ * LP appears only when the saved game already carries its LP change. The total
+ * counts from A to B only when the LP history matches this one game, the prior
+ * point shares its tier and division, and the difference equals the game delta.
+ */
+export function finishLp(game: SavedGame, lp: LpPoint[] = [], games: SavedGame[] = []): FinishLp | null {
   if (game.lp_delta == null || !Number.isFinite(game.lp_delta)) return null;
   const delta = game.lp_delta;
   const change = `${delta > 0 ? "+" : ""}${delta} LP`;
-  if (!rank) return { delta, change, from: null, to: null, rank: null, next: null, fill: null };
+  const onlyChange: FinishLp = { delta, change, from: null, to: null, rank: null, next: null, fill: null };
+  if (game.queue !== "ranked" || lp.length < 2) return onlyChange;
+  const points = chartPoints(lp, games, lp.length);
+  const index = points.findIndex(point => point.matches.length === 1 && point.matches[0].id === game.id);
+  if (index <= 0) return onlyChange;
+  const point = points[index];
+  const before = points[index - 1];
+  if (norm(before.tier) !== norm(point.tier) || norm(before.division) !== norm(point.division)) return onlyChange;
+  const to = point.lp;
+  const from = before.lp;
+  if (to - from !== delta) return onlyChange;
+  const rank = { tier: point.tier, division: point.division, lp: to };
   const step = nextStep(rank);
-  const to = rank.lp;
-  const from = Math.max(0, to - delta);
   return {
     delta,
     change,
