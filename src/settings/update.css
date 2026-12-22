@@ -16,14 +16,14 @@
 .update-section .setting-row { flex-wrap: wrap; row-gap: 6px; padding-bottom: 12px; border-bottom: 0; }
 .update-section .setting-row .setting-copy { flex-basis: 100%; }
 .update-actions { display: flex; flex: 1 0 100%; gap: 7px; }
-.update-actions button { height: 30px; flex: none; padding: 0 11px; font-size: 10px; }
+.update-actions button { height: 30px; flex: none; padding: 0 11px; font-size: 12px; }
 
 .update-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--text-muted); }
 .update-dot.is-good { background: var(--positive); box-shadow: 0 0 0 3px color-mix(in srgb, var(--positive) 13%, transparent); }
 
 .update-offer { display: flex; flex-direction: column; }
 .update-offer .setting-status { margin-top: 12px; color: var(--text-primary); }
-.update-notes { margin: 6px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.45; text-wrap: pretty; }
+.update-notes { margin: 6px 0 0; color: var(--text-primary); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
 
 .update-failed { color: var(--danger); }
 
@@ -36,7 +36,7 @@
 .update-banner-text {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px;
   padding: 0; border: 0; background: transparent;
-  color: var(--text-primary); font-size: 12px; font-weight: 620; text-align: left;
+  color: var(--text-primary); font-size: 13px; font-weight: 620; text-align: left;
   cursor: pointer;
 }
 .update-banner-text svg { flex: none; color: var(--positive); }
@@ -45,7 +45,7 @@
   flex: none; height: 26px; padding: 0 10px;
   border: 1px solid var(--line-strong); border-radius: 7px;
   background: var(--surface-raised);
-  color: var(--text-primary); font-size: 10px; font-weight: 660;
+  color: var(--text-primary); font-size: 12px; font-weight: 660;
   cursor: pointer;
 }
 .update-banner-action:hover { border-color: var(--positive); }

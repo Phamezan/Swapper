@@ -13,7 +13,7 @@
 .ob-steps li.is-done { opacity: .5; }
 .ob-card h2 { margin: 0; font-size: 20px; font-weight: 650; outline: none; }
 .ob-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
-.ob-note { margin: 0; color: var(--ui-text-2, #b9b9bf); font-size: 14px; }
+.ob-note { margin: 0; color: var(--ui-text-1, #F5F5F5); font-size: 14px; }
 
 .ob-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 6px; }
 .ob-choice {
@@ -25,7 +25,7 @@
 .ob-choice[aria-checked="true"] { border-color: var(--ui-line-3, #616161); background: var(--ui-brand-tint, #393939); }
 .ob-choice:focus-visible { outline: 2px solid var(--ui-focus-color, #E8E8E8); outline-offset: 2px; }
 .ob-choice strong { font-size: 14px; font-weight: 600; }
-.ob-choice span { color: var(--ui-text-2, #b9b9bf); font-size: 13px; line-height: 1.4; }
+.ob-choice span { color: var(--ui-text-1, #F5F5F5); font-size: 13px; line-height: 1.4; }
 .ob-choice svg { width: 100%; height: auto; max-height: 64px; }
 .ob-art-bg { fill: var(--ui-surface-0, #0b0b0d); stroke: var(--ui-line-2, #323236); }
 .ob-art-line { fill: var(--ui-line-2, #323236); }
@@ -34,7 +34,7 @@
 .ob-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--ui-line-1, #232327); }
 .ob-row:last-child { border-bottom: 0; }
 .ob-row label { display: block; font-size: 14px; font-weight: 550; cursor: pointer; }
-.ob-row p { margin: 3px 0 0; color: var(--ui-text-2, #b9b9bf); font-size: 13px; line-height: 1.45; }
+.ob-row p { margin: 3px 0 0; color: var(--ui-text-1, #F5F5F5); font-size: 13px; line-height: 1.45; }
 .ob-preview { position: relative; height: 130px; margin-bottom: 6px; overflow: hidden; flex: none; border: 1px solid var(--ui-line-1, #232327); border-radius: var(--ui-radius-md, 12px); background: radial-gradient(circle at 50% 40%, #202025, #0b0b0d); }
 .ob-preview img { position: absolute; inset: 0; max-width: 100%; max-height: 100%; margin: auto; }
 .ob-preview small { position: absolute; right: 10px; bottom: 8px; padding: 2px 7px; border-radius: 5px; background: rgb(11 11 13 / .7); font-size: 12px; }
@@ -46,7 +46,7 @@
 .ob-card footer > .ob-skip, .ob-card footer > button:first-child:not(:last-child) { margin-right: auto; }
 .ob-foot { display: flex; flex: none; align-items: flex-end; min-height: 98px; }
 .ob-foot > footer { width: 100%; }
-.ob-confirm p { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--ui-text-2, #b9b9bf); }
+.ob-confirm p { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--ui-text-1, #F5F5F5); }
 .ob-foot .ob-confirm { flex-wrap: wrap; justify-content: flex-end; padding-top: 10px; border-top: 1px solid var(--ui-line-2, #323236); }
 .ob-foot .ob-confirm:focus { outline: none; }
 
@@ -64,7 +64,7 @@
 /* Remote Control: the pairing code right under its switch. */
 .ob-pair { display: flex; align-items: center; gap: 14px; margin: 4px 0 6px; padding: 12px; border: 1px solid var(--ui-line-1, #232327); border-radius: var(--ui-radius-md, 12px); background: var(--ui-surface-1, #131316); }
 .ob-qr { flex: none; line-height: 0; border-radius: 8px; overflow: hidden; }
-.ob-pair p { margin: 0; color: var(--ui-text-2, #b9b9bf); font-size: 13px; line-height: 1.45; }
+.ob-pair p { margin: 0; color: var(--ui-text-1, #F5F5F5); font-size: 13px; line-height: 1.45; }
 .ob-pair p strong { display: block; margin-bottom: 2px; color: var(--ui-text-1, #f5f5f6); font-size: 14px; }
 .ob-pair-error { color: #ff9b95 !important; }
 /* Nothing in the body may widen it (a horizontal scrollbar appeared in the Fullsized App). */

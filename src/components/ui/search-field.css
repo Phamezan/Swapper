@@ -32,7 +32,7 @@
   border-color: var(--ui-line-3, rgb(255 255 255 / .24));
   background: rgb(255 255 255 / .05);
   box-shadow: var(--ui-inner-hi, inset 0 1px 0 rgb(255 255 255 / .08));
-  color: var(--ui-text-2, #b8bfcc);
+  color: var(--ui-text-1, #F5F5F5);
   outline: none;
 }
 
@@ -171,7 +171,7 @@
   background: var(--ui-surface-3);
   border: 1px solid var(--ui-line-1);
   border-radius: 3px;
-  color: var(--ui-text-3);
+  color: var(--ui-text-1);
   font: 500 var(--ui-caption) "Outfit", "Segoe UI", sans-serif;
 }
 

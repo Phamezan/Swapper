@@ -5,7 +5,7 @@
 .runes-editor { display: flex; flex-direction: column; gap: 8px; }
 
 .rune-editor-tools { display: flex; justify-content: flex-end; }
-.rune-stats-toggle { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 10px; font-weight: 650; }
+.rune-stats-toggle { display: flex; align-items: center; gap: 6px; color: var(--text-primary); font-size: 12px; font-weight: 650; }
 .rune-stats-toggle input { width: 14px; height: 14px; accent-color: #52dfa6; }
 
 .rune-board { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; }
@@ -18,8 +18,8 @@
 
 .rune-head { display: flex; flex-direction: column; gap: 5px; }
 .rune-head-label { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.rune-head-label small { color: var(--text-muted); font-size: 8px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
-.rune-head-label strong { overflow: hidden; color: var(--text-primary); font-size: 11px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.rune-head-label small { color: var(--text-primary); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.rune-head-label strong { overflow: hidden; color: var(--text-primary); font-size: 12px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 
 .rune-head-trees { display: flex; align-items: center; gap: 4px; }
 .rune-head-big {
@@ -49,9 +49,9 @@
 .rune-head-option:disabled { opacity: 0.3; }
 .rune-head-option img, .rune-head-option .rune-icon-fallback { width: 20px; height: 20px; border-radius: 50%; }
 
-.rune-keystones-label { margin: 0; color: var(--text-muted); font-size: 8px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.rune-keystones-label { margin: 0; color: var(--text-primary); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .rune-keystones { display: flex; gap: 5px; padding-bottom: 7px; border-bottom: 1px solid var(--line-subtle); }
-.runes-remote .rune-keystones-label { font-size: 10px; }
+.runes-remote .rune-keystones-label { font-size: 12px; }
 .rune-rows { display: flex; flex-direction: column; }
 .rune-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
 .rune-row + .rune-row { border-top: 1px solid var(--line-subtle); }
@@ -81,9 +81,9 @@
 .rune-orb-icon { display: block; width: 28px; height: 28px; border-radius: 50%; filter: grayscale(1) opacity(0.38); transition: filter 0.15s ease; }
 .rune-orb.is-on .rune-orb-icon { filter: none; }
 .rune-orb-keystone .rune-orb-icon { width: 30px; height: 30px; }
-.rune-orb-win { font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rune-orb-win { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rune-orb.is-on .rune-orb-win { color: #6ea8fe; }
-.rune-orb-meta { color: var(--text-muted); font-size: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rune-orb-meta { color: var(--text-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Shards: three small round rows under the secondary tree, no heading. */
 .rune-shards { display: flex; flex-direction: column; margin-top: 2px; border-top: 1px solid var(--line-subtle); }
@@ -94,7 +94,7 @@
 /* Phone: the same board stacked vertically, sized for touch. */
 .runes-remote .rune-editor { gap: 12px; }
 .runes-remote .rune-board-col { gap: 10px; }
-.runes-remote .rune-head-label small { font-size: 10px; }
+.runes-remote .rune-head-label small { font-size: 12px; }
 .runes-remote .rune-head-label strong { font-size: 13px; }
 .runes-remote .rune-head-big { width: 48px; height: 48px; }
 .runes-remote .rune-head-big img, .runes-remote .rune-head-big .rune-icon-fallback { width: 38px; height: 38px; }
@@ -105,8 +105,8 @@
 .runes-remote .rune-orb-icon { width: 42px; height: 42px; }
 .runes-remote .rune-orb-keystone .rune-orb-icon { width: 50px; height: 50px; }
 .runes-remote .rune-row-shard .rune-orb-icon { width: 34px; height: 34px; }
-.runes-remote .rune-orb-win { font-size: 11px; }
-.runes-remote .rune-orb-meta { font-size: 10px; }
+.runes-remote .rune-orb-win { font-size: 12px; }
+.runes-remote .rune-orb-meta { font-size: 12px; }
 .runes-remote .rune-stats-toggle { min-height: 44px; font-size: 13px; }
 .runes-remote .rune-stats-toggle input { width: 20px; height: 20px; }
 
@@ -129,7 +129,7 @@
   border-radius: 10px;
   background: var(--surface-panel);
 }
-.runes-tier-empty p { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.runes-tier-empty p { margin: 0; color: var(--text-primary); font-size: 12px; line-height: 1.45; }
 .runes-tier-empty button {
   align-self: flex-start;
   min-height: 36px;
@@ -148,7 +148,7 @@
 
 .runes-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 9px; border-top: 1px solid var(--line-subtle); }
 
-.runes-auto { display: flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: 11px; font-weight: 600; }
+.runes-auto { display: flex; align-items: center; gap: 7px; color: var(--text-primary); font-size: 12px; font-weight: 600; }
 .runes-auto input[role="switch"] {
   position: relative;
   appearance: none;
@@ -187,9 +187,9 @@
   padding: 0 11px;
   border: 1px solid var(--line-strong);
   border-radius: 9px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
 }
 

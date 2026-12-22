@@ -8,7 +8,7 @@
 .fa-frame .champion-tools.is-matchup-guide { flex: 1; min-height: 0; }
 .fa-frame .champion-tools > .is-matchup-workspace { --ui-card: var(--ui-surface-2); --ui-well: var(--ui-surface-1); --ui-card-fill: var(--ui-surface-2); display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; animation: none; padding: 16px 20px; border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
 .mg-workspace-tabs { position: relative; display: inline-flex; align-items: center; white-space: nowrap; flex-shrink: 0; gap: 12px; padding: 0; margin-bottom: 14px; border-bottom: 1px solid var(--ui-line-1); }
-.mg-workspace-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.mg-workspace-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
 .mg-workspace-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .mg-workspace-tabs button[aria-selected="true"] { background: transparent; border-bottom-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
 .mg-workspace-tabs button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
@@ -17,7 +17,7 @@
 .fa-frame .champion-tools .back-to-list.mg-back { height: var(--ui-btn-h); margin-left: 8px; padding: 0 var(--ui-btn-px); border: 1px solid var(--ui-btn-secondary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-secondary); color: var(--ui-btn-secondary-ink); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); letter-spacing: var(--ui-btn-ls); white-space: nowrap; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease), background var(--ui-fast) var(--ui-ease); }
 .fa-frame .champion-tools .back-to-list.mg-back:hover { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }
 .fa-frame .champion-tools .back-to-list.mg-back:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
-.mg-context { flex-shrink: 0; margin-bottom: 12px; color: var(--ui-text-2); font-size: 14px; }
+.mg-context { flex-shrink: 0; margin-bottom: 12px; color: var(--ui-text-1); font-size: 14px; }
 .mg-hero { position: relative; isolation: isolate; display: grid; align-items: end; min-height: 250px; overflow: hidden; border-radius: var(--ui-radius-md); background: #111114; }
 .mg-hero::before, .mg-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background-size: 100% 100%, 100% 100%, cover; background-repeat: no-repeat; pointer-events: none; }
 .mg-hero::before { right: 50%; background-image: linear-gradient(90deg, transparent 45%, #111114), linear-gradient(0deg, #111114 8%, rgb(17 17 20 / .62) 44%, transparent 74%), var(--ally-art, none); background-position: 0 0, 0 0, 30% 18%; }
@@ -25,7 +25,7 @@
 .mg-hero-copy { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding: 28px; }
 .mg-hero-title { min-width: 0; }
 .mg-context strong { display: block; color: var(--ui-text-1); font-size: clamp(36px, 5vw, 58px); line-height: .92; font-weight: 800; letter-spacing: -.035em; text-shadow: 0 2px 24px rgb(0 0 0 / .5); }
-.mg-vs { font-size: .42em; font-weight: 300; letter-spacing: 0; color: var(--ui-text-2); vertical-align: .55em; }
+.mg-vs { font-size: .42em; font-weight: 300; letter-spacing: 0; color: var(--ui-text-1); vertical-align: .55em; }
 .mg-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; color: var(--ui-text-1); font-size: 14px; text-shadow: 0 1px 10px rgb(0 0 0 / .75); }
 .mg-hero-meta .mg-difficulty { margin: 0; padding: 2px 8px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-gold); font-size: 12px; }
 .mg-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -41,7 +41,7 @@
 .mg-sources-popover .mg-author-credit { width: 100%; }
 
 .mg-fixture { color: var(--ui-text-3); font-size: 13px; }
-.mg-record { display: flex; justify-self: end; align-items: center; width: max-content; gap: 12px; margin-top: -8px; padding: 8px 14px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); color: var(--ui-text-2); }
+.mg-record { display: flex; justify-self: end; align-items: center; width: max-content; gap: 12px; margin-top: -8px; padding: 8px 14px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); color: var(--ui-text-1); }
 .mg-record small { font-size: 13px; }
 .mg-record strong { font-weight: 650; }
 .mg-record strong span:first-child { color: var(--ui-win); }
@@ -51,7 +51,7 @@
 .mg-deck-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 36px; flex: 1; min-height: 0; padding: 26px 28px 4px; }
 .mg-rail { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .mg-tabs { display: flex; flex-direction: column; gap: 2px; }
-.mg-tabs button { flex-shrink: 0; padding: 8px 0 8px 14px; border: 0; border-left: 2px solid var(--ui-line-1); border-radius: 0; background: none; color: var(--ui-text-3); font: inherit; font-size: 18px; font-weight: 500; text-align: left; cursor: pointer; transition: color var(--ui-fast), border-color var(--ui-fast); }
+.mg-tabs button { flex-shrink: 0; padding: 8px 0 8px 14px; border: 0; border-left: 2px solid var(--ui-line-1); border-radius: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: 18px; font-weight: 500; text-align: left; cursor: pointer; transition: color var(--ui-fast), border-color var(--ui-fast); }
 .mg-tabs button[aria-selected="true"] { color: var(--ui-text-1); border-left-color: var(--ui-btn-primary-hover); font-weight: 650; }
 .mg-tabs button:hover { color: var(--ui-text-1); }
 .mg-rail > .mg-author-credits { margin: 0; padding-top: 16px; border-top: 1px solid var(--ui-line-1); }
@@ -59,7 +59,7 @@
 .mg-rail .mg-author-credit .mg-original-label { display: inline; }
 .mg-rail .mg-author-heading strong { color: var(--ui-text-1); font-weight: 700; }
 .mg-rail .mg-author-details small { color: var(--ui-text-2); }
-.mg-rail .mg-original-link { flex-basis: 100%; padding: 0; color: var(--ui-text-2); text-align: left; }
+.mg-rail .mg-original-link { flex-basis: 100%; padding: 0; color: var(--ui-text-1); text-align: left; }
 .mg-rail .mg-author-credit:has(.mg-author-crest) .mg-original-link { padding-left: 38px; }
 .fa-frame .mg-deck .mg-stage { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .mg-slide { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 24px 0; scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; animation: mg-enter var(--ui-base) var(--ui-ease); }
@@ -83,7 +83,7 @@
 .fa-frame .champion-tools :is(.mg-deck, .mg-itemization) h3 { font-size: 20px; font-weight: 650; line-height: 1.3; }
 .mg-summary-outlook { padding-right: 26px; border-right: 1px solid var(--ui-line-2); }
 .mg-difficulty { display: inline-block; margin-bottom: 20px; padding: 5px 9px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); color: var(--ui-text-1); font-size: 14px; }
-.mg-summary-outlook p { max-width: 75ch; margin-top: 12px; color: var(--ui-text-2); font-size: 16px; line-height: 1.55; }
+.mg-summary-outlook p { max-width: 75ch; margin-top: 12px; color: var(--ui-text-1); font-size: 16px; line-height: 1.55; }
 .mg-summary-outlook small { display: block; margin-top: 24px; color: var(--ui-text-3); font-size: 13px; }
 .mg-section-content { min-width: 0; }
 .mg-tips { list-style: none; margin: 0; padding: 0; }
@@ -99,14 +99,14 @@
 .mg-tip-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 9px; color: var(--ui-text-3); font-size: 13px; }
 .mg-references { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .mg-references:empty { display: none; }
-.mg-references .fa-ability-trigger { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-2); font-size: 13px; }
+.mg-references .fa-ability-trigger { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-1); font-size: 13px; }
 .mg-ability-ref { display: inline-flex; gap: 4px; }
 .mg-references img { width: 27px; height: 27px; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs); }
 .mg-live-cooldown { border-bottom: 1px dotted var(--ui-line-3); font-variant-numeric: tabular-nums; }
 .mg-inline-ability .fa-ability-trigger { align-items: center; gap: 3px; vertical-align: middle; }
 .mg-inline-ability img { width: 1.2em; height: 1.2em; border-radius: var(--ui-radius-xs); }
 .mg-inline-reference img, .mg-inline-reference .item-icon-fallback, .mg-inline-reference .rune-icon-fallback { display: inline-block; width: 1.2em; height: 1.2em; margin-right: .25em; vertical-align: middle; border-radius: var(--ui-radius-xs); }
-.mg-inline-ability kbd { font-family: inherit; font-size: max(12px, .75em); font-weight: 650; line-height: 1; color: var(--ui-text-2); }
+.mg-inline-ability kbd { font-family: inherit; font-size: max(12px, .75em); font-weight: 650; line-height: 1; color: var(--ui-text-1); }
 .fa-frame .mg-tips .ui-notice { margin-top: 12px; background: var(--ui-surface-2); font-size: 14px; }
 .mg-alternatives { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
 .fa-frame .mg-deck .mg-alternatives > section { padding: 20px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
@@ -119,7 +119,7 @@
 .mg-author-heading strong { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 .mg-author-details small { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-2); font-size: 12px; overflow-wrap: anywhere; }
 .mg-author-crest { flex-shrink: 0; }
-.mg-original-link { flex-shrink: 0; padding: 4px 0; border: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.mg-original-link { flex-shrink: 0; padding: 4px 0; border: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: 12px; cursor: pointer; }
 .mg-original-link:hover { color: var(--ui-text-1); }
 .mg-original-link:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .is-multi-author .mg-author-credit { gap: 8px; padding: 9px 12px; }
@@ -127,17 +127,17 @@
 .fa-frame .mg-deck .ui-empty { padding: 24px; margin: 0; background: var(--ui-surface-2); }
 .fa-frame .mg-itemization { padding: 22px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); font-size: 16px; line-height: 1.55; }
 .mg-build-diff { margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--ui-line-2); }
-.mg-build-diff .mg-item-summary { max-width: 75ch; margin-top: 8px; color: var(--ui-text-2); font-size: 16px; line-height: 1.55; }
+.mg-build-diff .mg-item-summary { max-width: 75ch; margin-top: 8px; color: var(--ui-text-1); font-size: 16px; line-height: 1.55; }
 .mg-build-diff .mg-item-source { margin-top: 6px; }
 .mg-item-source { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ui-text-3); font-size: 13px; }
 .mg-item-changes { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
 /* No authored guide: the VOD line and the item comparison share one compact strip above the build. */
-.mg-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 46px; padding: 8px 18px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1); color: var(--ui-text-2); font-size: 14px; }
+.mg-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 46px; padding: 8px 18px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1); color: var(--ui-text-1); font-size: 14px; }
 .mg-strip > .mv-entry { flex: 0 1 auto; justify-content: flex-start; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; }
 .fa-frame .mg-strip > .mv-entry + .mg-itemization.is-compact { padding-left: 16px; border-left: 1px solid var(--ui-line-2); }
 .fa-frame .mg-itemization.is-compact { display: flex; flex: 1 1 320px; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; line-height: 1.4; }
 .fa-frame .champion-tools .mg-itemization.is-compact h3 { font-size: 14px; font-weight: 650; }
-.mg-itemization.is-compact .mg-item-summary { color: var(--ui-text-2); }
+.mg-itemization.is-compact .mg-item-summary { color: var(--ui-text-1); }
 .mg-itemization.is-compact .mg-item-source { margin-left: auto; }
 .mg-deck-content > .ui-notice { margin: 0 28px 14px; }
 @keyframes mg-enter { from { transform: translateX(4px); } to { transform: none; } }

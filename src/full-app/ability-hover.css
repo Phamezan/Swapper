@@ -17,7 +17,7 @@
 .fa-ability-card header div { display: grid; gap: 3px; }
 .fa-ability-card header strong { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
 .fa-ability-card kbd { justify-self: start; padding: 1px 7px; border-radius: 5px; background: var(--ui-brand-tint); color: var(--ui-text-1); font: 700 12px/1.5 "Outfit", sans-serif; }
-.fa-ability-card p { margin: 0; color: var(--ui-text-2); }
+.fa-ability-card p { margin: 0; color: var(--ui-text-1); }
 .fa-ability-text { white-space: pre-line; overflow-wrap: anywhere; }
 .fa-ability-text span { font-weight: 600; font-variant-numeric: tabular-nums; }
 .fa-ability-ranks { color: var(--ui-text-1); }
@@ -27,7 +27,7 @@
 .fa-ability-stack { color: #85cec5; }
 .fa-ability-card dl { display: grid; gap: 6px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--ui-line-1); }
 .fa-ability-card dl div { display: grid; grid-template-columns: 74px 1fr; gap: 8px; }
-.fa-ability-card dt { color: var(--ui-text-3); font-size: 12.5px; }
+.fa-ability-card dt { color: var(--ui-text-1); font-size: 13px; }
 .fa-ability-card dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 /* Whole-champion card (draft): one section per ability, scrolls when long. */
 .fa-ability-card.is-champion { width: min(420px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 24px)); display: grid; gap: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }

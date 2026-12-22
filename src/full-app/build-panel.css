@@ -7,13 +7,13 @@
 /* ---------- Quiet labels ---------- */
 .fa-frame .fa-build-section :is(.fa-build-grid h4, .fa-item-area h5, .cs-build-list h3, .cs-apply-chip small) { text-transform: none; letter-spacing: 0; }
 .fa-frame .fa-build-section .fa-build-grid h4 { margin-bottom: 12px; color: var(--text-primary); font-size: 13.5px; font-weight: 650; }
-.fa-frame .fa-build-section .fa-item-area h5 { margin: 0 0 8px; color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 18px; }
-.fa-frame .fa-build-section .cs-item-caption { display: block; margin-top: 6px; color: var(--text-muted); font-size: 12px; line-height: 1.35; }
+.fa-frame .fa-build-section .fa-item-area h5 { margin: 0 0 8px; color: var(--text-primary); font-size: 13px; font-weight: 600; line-height: 18px; }
+.fa-frame .fa-build-section .cs-item-caption { display: block; margin-top: 6px; color: var(--text-primary); font-size: 12px; line-height: 1.35; }
 
 /* ---------- Builds / pro builds list ---------- */
 .fa-frame .fa-build-section.cs-build-browser { grid-template-columns: 236px minmax(0, 1fr); gap: 20px; }
 .fa-frame .fa-build-section .cs-build-list { padding: 14px 8px; border-color: var(--ui-line-1); border-radius: var(--fa-radius); background: var(--ui-card-fill); }
-.fa-frame .fa-build-section .cs-build-list h3 { margin: 0 8px 8px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.fa-frame .fa-build-section .cs-build-list h3 { margin: 0 8px 8px; color: var(--text-primary); font-size: 13px; font-weight: 600; }
 .fa-frame .fa-build-section .cs-build-list h3 small { font-size: 12px; }
 .fa-frame .fa-build-section .cs-build-entries > button { padding: 10px; border-radius: var(--fa-radius-sm); }
 .fa-frame .fa-build-section .cs-build-entries > button:hover { background: var(--ui-surface-3); }
@@ -106,7 +106,7 @@
 .fa-frame .fa-build-section .cs-row-runes { position: relative; width: 30px; height: 28px; margin-right: 2px; }
 .fa-frame .fa-build-section .cs-row-runes img { width: 26px !important; height: 26px !important; border-radius: 50% !important; }
 .fa-frame .fa-build-section .cs-row-runes .cs-row-sub { position: absolute; right: -2px; bottom: -2px; width: 14px !important; height: 14px !important; padding: 1px; background: #15181b; }
-.fa-frame .fa-build-section .cs-row-chip { justify-self: end; padding: 3px 7px; border-radius: 7px; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); background: rgb(255 255 255 / .06); }
+.fa-frame .fa-build-section .cs-row-chip { justify-self: end; padding: 3px 7px; border-radius: 7px; font-size: 12.5px; font-weight: 700; color: var(--text-primary); background: rgb(255 255 255 / .06); }
 /* Win-rate chips follow the app-wide preset scale (theme.css): >=54 high,
    52-54 good, 50-52 plain, under 50 low. */
 .fa-frame .fa-build-section .cs-row-chip.wr-high { color: var(--wr-high); background: rgb(95 224 196 / .13); }
@@ -123,7 +123,7 @@
 .cs-preset-save input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--ui-line-2); border-radius: 8px; background: var(--ui-surface-2, transparent); color: inherit; font: inherit; }
 /* Underlined text tabs that read as the list's own heading, not a separate control. */
 .cs-list-tabs { display: inline-flex; align-items: center; white-space: nowrap; gap: 12px; margin: -4px 8px 14px; border-bottom: 1px solid var(--ui-line-1); }
-.fa-frame .cs-list-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; margin-bottom: 0; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.fa-frame .cs-list-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; margin-bottom: 0; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
 .fa-frame .cs-list-tabs button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .fa-frame .cs-list-tabs button[aria-pressed="true"] { background: transparent; border-bottom-color: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-hover); font-weight: 650; }
 .fa-frame .cs-list-tabs button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
@@ -152,9 +152,9 @@
 .cs-build-identity-copy { display: grid; gap: 2px; min-width: 0; }
 .cs-build-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .fa-frame .fa-build-section .cs-build-title-line h2 { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -.025em; line-height: 1.15; }
-.fa-frame .fa-build-section .cs-build-title-line h2 small { color: var(--text-secondary); font-size: 16px; font-weight: 450; letter-spacing: -.01em; }
+.fa-frame .fa-build-section .cs-build-title-line h2 small { color: var(--text-primary); font-size: 16px; font-weight: 450; letter-spacing: -.01em; }
 .fa-frame .fa-build-section.has-toolbar .cs-build-selected { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 0; }
-.fa-frame .fa-build-section.has-toolbar .cs-build-selected strong { color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.fa-frame .fa-build-section.has-toolbar .cs-build-selected strong { color: var(--text-primary); font-size: 13px; font-weight: 600; line-height: 1.35; }
 .fa-frame .fa-build-section.has-toolbar .cs-build-selected small { color: var(--text-muted); font-size: 13px; line-height: 1.35; }
 .cs-build-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .fa-frame .fa-build-section.has-toolbar .cs-build-controls .cs-apply-bar { margin: 0; gap: 10px; flex-wrap: nowrap; }
@@ -164,7 +164,7 @@
 .fa-frame .fa-build-section.has-toolbar .cs-build-head > .ui-notice { margin-bottom: 0; }
 /* Which parts of a pro build to use: a segmented control beside the title. */
 .cs-pro-part { align-self: center; align-items: center; margin-left: 6px; }
-.cs-pro-part > small { padding: 0 8px 0 10px; color: var(--text-muted); font-size: 12px; }
+.cs-pro-part > small { padding: 0 8px 0 10px; color: var(--text-primary); font-size: 12px; }
 /* Rune tree menus: each tree's icon and colour, like the League client. */
 .fa-frame .fa-picker.fa-tree-picker img { width: 22px; height: 22px; }
 .fa-picker-popover.fa-tree-picker { padding: 6px; }
@@ -180,7 +180,7 @@
 
 .fa-frame .cs-more-runes-list { margin-block: 4px 12px; }
 .fa-frame .cs-build-section .cs-build-entries > .cs-more-rune-row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; text-align: left; }
-.cs-more-rune-tree { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cs-more-rune-tree { color: var(--text-primary); font-size: 12px; font-weight: 600; white-space: nowrap; }
 
 /* Keystone hero: the rune leads every build row on a neutral dark tile, so
    gold/red/blue rune art keeps its contrast (tinting the tile in the tree
@@ -214,7 +214,7 @@
 }
 .fa-frame .fa-build-section .cs-build-list h3.cs-pro-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fa-frame .cs-pro-kind { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); box-shadow: none; }
-.fa-frame .cs-pro-kind button { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; box-shadow: none; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.fa-frame .cs-pro-kind button { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; box-shadow: none; color: var(--ui-text-1); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
 .fa-frame .cs-pro-kind button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .fa-frame .cs-pro-kind button[aria-pressed="true"] { background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
 .fa-frame .cs-pro-kind button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
@@ -263,7 +263,7 @@
 .cv-build-extra .cv-build-keystone[aria-pressed="true"] { border-color: var(--ui-line-3); background: var(--ui-surface-3); color: var(--ui-text-1); }
 .cv-runway > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .cv-runway > header > div { display: flex; align-items: center; gap: 10px; }
-.cv-runway h3 { margin-bottom: 7px; color: var(--cv-muted); }
+.cv-runway h3 { margin-bottom: 7px; color: var(--ui-text-1); }
 /* Same weight as the Runes heading beside it, so both columns start level. */
 .cv-build-skills h3 { margin-bottom: 11px; color: var(--cv-ink); font-size: 21px; line-height: 1.12; letter-spacing: -.025em; font-weight: 700; }
 .cv-runway-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: clamp(16px, 2.2cqi, 30px); align-items: center; }
@@ -296,7 +296,7 @@
 .cv-skill-priority { flex-wrap: wrap; min-height: 30px; }
 .cv-level-scroll { overflow-x: auto; border: 1px solid var(--cv-line); border-radius: 6px; background: #121316; padding: 7px; }
 .cv-levels { width: 100%; min-width: 360px; table-layout: fixed; border-collapse: separate; border-spacing: 3px; text-align: center; font-size: 12px; }
-.cv-levels th { color: var(--cv-muted); }
+.cv-levels th { color: var(--ui-text-1); }
 .cv-levels th:first-child { width: 39px; text-align: left; }
 .cv-levels .cv-skill img { width: 16px; height: 16px; }
 .cv-levels .cv-skill kbd { border: 0; }
@@ -308,7 +308,7 @@
   border-radius: 6px; background: linear-gradient(90deg, #29282a, #1c1e25);
 }
 .cv-keystone-card > div { display: grid; line-height: 1.12; gap: 3px; }
-.cv-keystone-card small { color: var(--ui-text-2); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.cv-keystone-card small { color: var(--ui-text-1); font-weight: 600; letter-spacing: 0; text-transform: none; }
 .cv-keystone-card strong { font-size: 20px; letter-spacing: -.025em; }
 .cv-rune-trees { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .cv-rune-trees section + section { border-left: 1px solid var(--cv-line); padding-left: 8px; }
@@ -321,7 +321,7 @@
 .cv-core-paths { display: grid; gap: 10px; }
 .cv-core-paths > header > div { display: flex; align-items: center; gap: 7px; }
 .cv-first-items { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.cv-first-items > strong { color: var(--cv-muted); font-size: 12px; margin-right: 2px; }
+.cv-first-items > strong { color: var(--ui-text-1); font-size: 13px; margin-right: 2px; }
 .cv-first-items button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; border: 1px solid var(--cv-line);
   border-radius: 6px; padding: 3px 9px; background: #16171c; cursor: pointer; font-size: 12.5px;
@@ -333,7 +333,7 @@
 .cv-stat-item strong { overflow-wrap: anywhere; }
 .cv-core-table { width: 100%; min-width: 660px; text-align: left; border-collapse: separate; border-spacing: 0 3px; font-size: 13px; }
 .cv-core-table th, .cv-core-table td { padding: 5px 9px; }
-.cv-core-table th { color: var(--cv-muted); font-size: 12px; font-weight: 650; }
+.cv-core-table th { color: var(--ui-text-1); font-size: 13px; font-weight: 650; }
 .cv-core-table th:first-child { width: 66%; }
 .cv-core-table td { background: transparent; border-block: 1px solid transparent; border-bottom-color: var(--ui-line-1); }
 .cv-core-table td:first-child { border-left: 1px solid transparent; border-radius: 5px 0 0 5px; }
@@ -349,7 +349,7 @@
 .cv-pick-cell meter::-webkit-meter-optimum-value { background: var(--ui-brand); }
 .cv-page .cv-more-paths {
   justify-self: center; min-height: 30px; padding: 0 14px; border: 1px solid var(--cv-line); border-radius: 5px;
-  background: #16171c; color: var(--cv-muted); font: inherit; font-weight: 650; cursor: pointer;
+  background: #16171c; color: var(--ui-text-1); font: inherit; font-weight: 650; cursor: pointer;
 }
 .cv-more-paths:hover { border-color: var(--ui-line-3); color: var(--ui-text-1); }
 .cv-by-slot { display: grid; gap: 10px; margin-top: 5px; }
@@ -358,7 +358,7 @@
 .cv-slot-table h3 { color: var(--ui-text-1); font-size: 16px; margin-bottom: 6px; }
 .cv-slot-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
 .cv-slot-table :is(td, th) { padding: 3px 3px 3px 0; }
-.cv-slot-table thead th { color: var(--cv-muted); white-space: nowrap; }
+.cv-slot-table thead th { color: var(--ui-text-1); white-space: nowrap; }
 .cv-slot-table tbody tr { border-top: 1px solid var(--cv-line); }
 .cv-slot-table td { white-space: nowrap; }
 .cv-slot-table td:nth-child(2) { width: 20%; }
@@ -415,7 +415,7 @@
 .cv-pro-rune-tree { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .cv-tree-col { display: grid; gap: 7px; justify-items: center; }
 .cv-tree-col + .cv-tree-col { border-left: 1px solid var(--cv-line); padding-left: 12px; }
-.cv-tree-head { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--cv-muted); margin-bottom: 2px; }
+.cv-tree-head { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ui-text-1); margin-bottom: 2px; }
 .cv-tree-head strong { font-weight: 650; color: var(--cv-ink); }
 .cv-tree-row { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .cv-tree-node { display: inline-flex; border-radius: 50%; padding: 2px; border: 1px solid transparent; opacity: .24; filter: grayscale(.85); transition: opacity .14s ease; }

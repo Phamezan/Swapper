@@ -18,7 +18,7 @@
 .podium-dot.is-off { background: var(--ui-warn); }
 .podium-copy { min-width: 0; width: 100%; text-align: center; }
 .podium-copy > strong { display: block; overflow: hidden; color: var(--ui-text-1); font-size: 21px; font-weight: 750; letter-spacing: -.02em; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
-.podium-tagpart { color: var(--ui-text-2); font-size: 15px; font-weight: 500; }
+.podium-tagpart { color: var(--ui-text-1); font-size: 15px; font-weight: 500; }
 .podium-standing { position: relative; display: grid; gap: 8px; margin-top: 12px; padding: 0 8px; }
 .podium-rank { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; color: var(--ui-text-1); }
 .podium-rank > :is(.rank-crest, .rank-crest-fallback) { flex: none; }
@@ -27,9 +27,9 @@
 .podium-rank-skeleton { display: block; width: 96px; height: 16px; margin: 2px 0; border-radius: 6px; background: var(--ui-surface-3); }
 .podium-lp { display: block; width: 100%; height: 6px; overflow: hidden; border-radius: 99px; background: rgb(255 255 255 / .14); }
 .podium-lp > i { display: block; height: 100%; border-radius: inherit; background: var(--ui-brand-gradient, var(--ui-brand)); }
-.podium-lptext { color: var(--ui-text-2); font-size: var(--ui-caption); line-height: 16px; }
+.podium-lptext { color: var(--ui-text-1); font-size: var(--ui-label); line-height: 18px; }
 .podium-lptext b { color: var(--ui-brand); font-weight: 650; }
-.podium-switch { position: relative; display: flex; align-items: center; gap: 12px; width: calc(100% + 28px); height: 40px; margin: 16px -14px 0; padding: 0 13px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: rgb(255 255 255 / .035); color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
+.podium-switch { position: relative; display: flex; align-items: center; gap: 12px; width: calc(100% + 28px); height: 40px; margin: 16px -14px 0; padding: 0 13px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: rgb(255 255 255 / .035); color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
 .podium-switch:hover, .podium-switch[aria-expanded="true"] { border-color: var(--ui-line-3); background: var(--ui-surface-hover); color: var(--ui-text-1); }
 .podium-chev { flex: none; margin-left: auto; display: grid; place-items: center; color: var(--ui-text-3); }
 .podium-chev svg { transform: rotate(90deg); transition: transform var(--ui-base, 180ms) var(--ui-ease, ease); }
@@ -38,7 +38,7 @@
 /* Game switcher: League | TFT, between the account selector and the active game's rank. */
 .podium-games { margin: 14px -14px 0; padding-top: 14px; border-top: 1px solid var(--ui-line-1); }
 .game-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 36px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }
-.game-switch button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
+.game-switch button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none; }
 .game-switch .game-emblem-mark { width: 20px; height: 20px; object-fit: contain; opacity: .6; transition: none; }
 .game-switch button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .game-switch button:hover .game-emblem-mark { opacity: .85; }
@@ -50,7 +50,7 @@
 
 /* Accounts + Settings: app-wide pages side by side, pinned below the scrolling page list. */
 .sidebar-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 8px; border-top: 1px solid var(--ui-line-1); }
-.sidebar-foot button { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 36px; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 500; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast), transform 140ms var(--ui-ease); }
+.sidebar-foot button { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 36px; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-sm); background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); font-weight: 500; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast), transform 140ms var(--ui-ease); }
 .sidebar-foot button:hover { background: var(--ui-hover); color: var(--ui-text-1); }
 .sidebar-foot button[aria-current="page"] { border-color: transparent; background: transparent; color: var(--ui-brand); font-weight: 600; }
 .sidebar-foot button[aria-current="page"]:hover { background: transparent; color: var(--ui-brand); }
@@ -76,7 +76,7 @@
 .fa-frame .sidebar nav button[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 0 2px 2px 0; background: var(--ui-brand); }
 .fa-frame .sidebar nav button:focus-visible { outline: none; box-shadow: var(--ui-focus); }
 .nav-badge { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--ui-line-2); border-radius: 999px; font-size: var(--ui-caption); font-weight: 600; line-height: 16px; white-space: nowrap; }
-.nav-badge.new { border-color: var(--ui-line-2); background: transparent; color: var(--ui-text-2); letter-spacing: 0; }
+.nav-badge.new { border-color: var(--ui-line-2); background: transparent; color: var(--ui-text-1); letter-spacing: 0; }
 .nav-badge.live { background: rgb(229 72 77 / .13); border-color: #e5484d; color: #fff; }
 .nav-badge.live i { width: 6px; height: 6px; border-radius: 50%; background: #ff5a5f; }
 
@@ -86,9 +86,9 @@
 .picker-search { flex: none; width: calc(100% - 24px); margin: 12px 12px 4px; }
 .picker-list { flex: 1; min-height: 0; padding: 6px 0; overflow-y: auto; scrollbar-width: thin; }
 .picker-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; min-height: 70px; padding: 10px 16px; border: 0; background: transparent; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ui-fast); }
-.picker-meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; row-gap: 2px; margin-top: 3px; color: var(--ui-text-3); font-size: 12.5px; line-height: 18px; }
+.picker-meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; row-gap: 2px; margin-top: 3px; color: var(--ui-text-1); font-size: 13px; line-height: 18px; }
 .picker-meta > span { min-width: 0; overflow-wrap: anywhere; }
-.picker-tier { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-text-2); font-weight: 500; white-space: nowrap; }
+.picker-tier { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-text-1); font-weight: 500; white-space: nowrap; }
 .picker-tier > :is(.rank-crest, .rank-crest-fallback) { flex: none; }
 .picker-row:hover:not(:disabled) { background: var(--ui-surface-hover); }
 .picker-row:focus-visible { outline: 0; box-shadow: var(--ui-focus); background: var(--ui-surface-hover); }
@@ -99,9 +99,9 @@
 .picker-copy { min-width: 0; }
 .picker-copy > b { display: block; overflow: hidden; color: var(--ui-text-1); font-size: 15.5px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .picker-check { display: grid; place-items: center; }
-.picker-empty { margin: 0; padding: 14px 16px; color: var(--ui-text-2); font-size: var(--ui-label); }
+.picker-empty { margin: 0; padding: 14px 16px; color: var(--ui-text-1); font-size: var(--ui-label); }
 /* Icon-only client action in the current row's action column; the Tooltip names it. */
-.picker-restart { position: absolute; top: 50%; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ui-text-2); cursor: pointer; translate: 0 -50%; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
+.picker-restart { position: absolute; top: 50%; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ui-text-1); cursor: pointer; translate: 0 -50%; transition: background-color var(--ui-fast), border-color var(--ui-fast), color var(--ui-fast); }
 .picker-restart:hover:not(:disabled) { background: var(--ui-press); color: var(--ui-text-1); }
 .picker-restart:focus-visible { outline: 0; box-shadow: var(--ui-focus); color: var(--ui-text-1); }
 .picker-restart:disabled { cursor: default; opacity: .5; }
@@ -118,11 +118,11 @@
 .restart-scrim { position: absolute; inset: 0; z-index: 60; background: var(--ui-scrim); }
 .fa-frame .restart-dialog { position: absolute; z-index: 61; top: 120px; left: 50%; width: min(440px, calc(100% - 32px)); padding: 22px 24px; border: 1px solid var(--ui-line-2); background: var(--ui-surface-2); transform: translateX(-50%); }
 .restart-dialog h2 { margin: 0 0 6px; font-size: var(--ui-title); font-weight: 600; }
-.restart-dialog p { margin: 0; color: var(--ui-text-2); font-size: var(--ui-body); line-height: 1.5; }
+.restart-dialog p { margin: 0; color: var(--ui-text-1); font-size: var(--ui-body); line-height: 1.5; }
 .restart-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .restart-dialog:focus-visible { outline: none; }
 .picker-foot { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 0; border-top: 1px solid var(--ui-line-1); }
-.picker-foot > button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ui-text-2); font: inherit; font-size: var(--ui-label); font-weight: 550; text-align: left; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast); }
+.picker-foot > button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); font-weight: 550; text-align: left; cursor: pointer; transition: background-color var(--ui-fast), color var(--ui-fast); }
 .picker-foot > button:first-child { flex: 1; }
 .picker-foot > .picker-info { flex: none; justify-content: center; width: 36px; padding: 0; color: var(--ui-text-3); }
 .picker-foot > button:is(:hover, :focus-visible):not(:disabled) { background: var(--ui-press); color: var(--ui-text-1); }
@@ -163,7 +163,7 @@
 .switching-card .who { display: flex; align-items: center; gap: 16px; }
 .switching-card .who > img, .switching-card .picker-initial { width: 56px; height: 56px; flex: none; border-radius: 14px; }
 .switching-card h2 { margin: 0; color: var(--ui-text-1); font-size: var(--ui-title); font-weight: 700; letter-spacing: -.02em; }
-.switching-card p { margin: 4px 0 0; color: var(--ui-text-2); font-size: var(--ui-label); }
+.switching-card p { margin: 4px 0 0; color: var(--ui-text-1); font-size: var(--ui-label); }
 .switch-bar { height: 5px; margin-top: 22px; overflow: hidden; border-radius: 3px; background: rgb(255 255 255 / .08); }
 .switch-bar > i { display: block; width: 38%; height: 100%; border-radius: inherit; background: var(--ui-brand); animation: switch-slide 1.3s var(--ui-ease) infinite; }
 @keyframes switch-slide { from { transform: translateX(-100%); } to { transform: translateX(270%); } }

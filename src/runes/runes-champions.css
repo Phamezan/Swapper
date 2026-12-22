@@ -1,6 +1,6 @@
 /* Lane opponent picker and matchup summary. */
 .matchup-picker { display: flex; flex-direction: column; gap: 10px; }
-.matchup-picker > small, .matchup-high-value > small { color: var(--text-muted); font-size: var(--ui-caption); font-weight: 650; letter-spacing: .08em; }
+.matchup-picker > small, .matchup-high-value > small { color: var(--text-primary); font-size: var(--ui-caption); font-weight: 650; letter-spacing: .06em; }
 .matchup-picker-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .matchup-picker-row button, .matchup-picker-tbd { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 6px 0 5px; border: 1px solid var(--line-subtle); border-radius: 11px; background: var(--surface-panel); color: var(--text-primary); }
 .matchup-picker-row .champion-icon, .matchup-picker-row .champion-icon-fallback, .matchup-silhouette { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; flex: none; }
@@ -9,14 +9,14 @@
 .matchup-picker-row .is-active .champion-icon, .matchup-picker-row .is-active .champion-icon-fallback { box-shadow: 0 0 0 2px var(--brand-champions); }
 .matchup-picker-row .is-dimmed .champion-icon, .matchup-picker-row .is-dimmed .champion-icon-fallback { opacity: .55; }
 .matchup-picker-row button:hover { border-color: var(--brand-champions); }
-.matchup-lane-tag { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 999px; background: var(--brand-champions); color: var(--brand-ink); font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.matchup-lane-tag { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 999px; background: var(--brand-champions); color: var(--brand-ink); font-size: 12px; font-weight: 800; letter-spacing: .04em; }
 .matchup-picker-tbd { border-style: dashed; color: var(--text-muted); background: transparent; }
 .matchup-silhouette { background: var(--surface-panel); color: var(--surface-avatar); }
 .matchup-banner { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: 14px; background: var(--surface-panel); }
 .matchup-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .matchup-portraits { display: flex; align-items: center; }
 .matchup-portraits .champion-icon, .matchup-portraits .champion-icon-fallback { width: 40px; height: 40px; border-radius: 50%; }
-.matchup-portraits b { z-index: 1; margin: 0 -4px; padding: 1px 5px; border-radius: 999px; background: var(--surface-hover); color: var(--text-secondary); font-size: 9px; }
+.matchup-portraits b { z-index: 1; margin: 0 -4px; padding: 1px 5px; border-radius: 999px; background: var(--surface-hover); color: var(--text-primary); font-size: 12px; }
 .matchup-title { display: flex; flex: 1; min-width: 100px; flex-direction: column; gap: 3px; }
 .matchup-title strong { font-size: 14px; }
 .matchup-title small { color: var(--text-muted); font-size: var(--ui-caption); }
@@ -27,15 +27,15 @@
 .matchup-difficulty.is-favoured, .matchup-difficulty.is-easy, .matchup-delta.is-up { color: var(--positive); }
 .matchup-stat-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .matchup-stat-tiles > div { padding: 8px 10px; border-radius: 10px; background: var(--surface-raised); }
-.matchup-stat-tiles small { font-size: var(--ui-caption); color: var(--text-muted); letter-spacing: .08em; }
+.matchup-stat-tiles small { font-size: var(--ui-caption); color: var(--text-primary); letter-spacing: .04em; }
 .matchup-stat-tiles strong { font-size: 20px; }
 .matchup-delta { display: inline-block; font-size: var(--ui-caption); }
 .matchup-high-value { display: flex; flex-direction: column; gap: 6px; }
 .matchup-high-value > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .matchup-high-value > div > span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border: 1px solid color-mix(in srgb, var(--positive) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--positive) 8%, transparent); font-size: 12px; }
 .matchup-high-value img, .matchup-high-value .item-icon-fallback, .matchup-high-value .spell-icon-fallback { width: 22px; height: 22px; border-radius: 50%; }
-.matchup-waiting { margin: 0; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
-.matchup-loading { margin: 0; color: var(--text-muted); font-size: 11px; }
+.matchup-waiting { margin: 0; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--text-primary); font-size: 12px; line-height: 1.4; }
+.matchup-loading { margin: 0; color: var(--text-muted); font-size: 12px; }
 
 .champion-tab { display: flex; flex-direction: column; gap: 10px; }
 .champion-search { position: relative; }
@@ -72,7 +72,7 @@
 .counter-detail { padding: 2px 8px; }
 .counter-strip { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .counter-strip h3 { margin: 4px 0 0; font-size: 13px; font-weight: 750; letter-spacing: -0.01em; }
-.counter-strip > p:not(.runes-note) { margin: 0 0 6px; color: var(--text-muted); font-size: 11px; }
+.counter-strip > p:not(.runes-note) { margin: 0 0 6px; color: var(--text-primary); font-size: 12px; }
 .counter-cards {
   display: flex;
   gap: 6px;
@@ -106,7 +106,7 @@
   overflow: hidden;
   padding-bottom: 5px;
   border-bottom: 1px solid var(--line-subtle);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   text-align: center;
   text-overflow: ellipsis;
@@ -115,7 +115,7 @@
 .counter-card-rate { font-size: 14px; font-weight: 750; }
 .counter-card-rate.is-loss { color: var(--danger); }
 .counter-card-rate.is-win { color: var(--positive); }
-.counter-card small { color: var(--text-muted); font-size: 9px; white-space: nowrap; }
+.counter-card small { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .counter-card.is-low { opacity: 0.45; }
 .counter-card-skeleton {
   height: 118px;
@@ -127,13 +127,13 @@
 .runes-remote .counter-card { width: 78px; }
 .runes-remote .counter-card-name { font-size: 12px; }
 .runes-remote .counter-card-rate { font-size: 16px; }
-.runes-remote .counter-card small { font-size: 10px; }
+.runes-remote .counter-card small { font-size: 12px; }
 .runes-remote .champion-suggestions button { min-height: 44px; font-size: 14px; }
 
 /* Champion tab: tier list, overview header, damage bar and build summary. */
 .tier-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tier-list h3 { margin: 4px 0 0; font-size: 13px; font-weight: 750; letter-spacing: -0.01em; }
-.tier-list > p:not(.runes-note) { margin: 0 0 4px; color: var(--text-muted); font-size: 11px; }
+.tier-list > p:not(.runes-note) { margin: 0 0 4px; color: var(--text-primary); font-size: 12px; }
 .tier-row {
   display: grid;
   grid-template-columns: 30px 40px minmax(0, 1fr) auto;
@@ -164,8 +164,8 @@
 .stat-blk b { font-size: 14px; font-weight: 800; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .stat-blk b.v-pick { color: var(--brand-green); }
 .stat-blk b.v-ban { color: var(--stat-ban); }
-.stat-blk i { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-muted); }
-.stat-note { color: var(--text-muted); font-size: 11px; font-weight: 650; }
+.stat-blk i { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-primary); }
+.stat-note { color: var(--text-primary); font-size: 12px; font-weight: 650; }
 .stat-blk.is-big { gap: 6px; margin-top: 0; }
 .stat-blk.is-big > span { flex: 1; align-items: center; gap: 2px; padding: 8px 0; background: var(--surface-raised); border-radius: 8px; }
 .stat-blk.is-big b { font-size: 18px; }
@@ -239,7 +239,7 @@
 .overview-rates strong.overview-name { font-size: 22px; font-weight: 800; }
 .wr-stack { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
 .overview-wr { font-size: 24px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.overview-rates small { font-size: 11px; font-weight: 600; }
+.overview-rates small { font-size: 12px; font-weight: 600; }
 .overview-rates small.is-up { color: var(--positive); }
 .overview-rates small.is-down { color: var(--danger); }
 .damage-bar { display: flex; height: 6px; overflow: hidden; border-radius: 3px; background: var(--surface-raised); }
@@ -252,9 +252,9 @@
   padding: 0 10px;
   border: 1px solid var(--line-subtle);
   border-radius: 8px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 .overview-toggle:hover { color: var(--text-primary); background: var(--surface-hover); }
@@ -263,8 +263,8 @@
 .build-row .rune-icon-fallback, .build-row img, .build-row .item-icon-fallback, .build-row .spell-icon-fallback { width: 24px; height: 24px; border-radius: 6px; }
 .build-row .build-keystone { width: 30px; height: 30px; }
 .build-divider { width: 1px; height: 18px; margin: 0 2px; background: var(--line-strong); }
-.build-skills { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; font-size: 11px; font-weight: 650; }
-.build-skills small { color: var(--text-muted); font-size: 10px; letter-spacing: 0.04em; }
+.build-skills { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; font-size: 12px; font-weight: 650; }
+.build-skills small { color: var(--text-primary); font-size: 12px; letter-spacing: 0.02em; }
 .runes-remote .tier-row { min-height: 52px; }
 .runes-remote .tier-row > strong { font-size: 16px; }
 .runes-remote .tier-more, .runes-remote .overview-toggle { min-height: 44px; }
