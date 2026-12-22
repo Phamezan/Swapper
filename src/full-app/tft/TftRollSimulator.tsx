@@ -43,6 +43,13 @@ function iconStyle(index: number) {
 }
 
 /** Practice shop rolls for Shop odds. Mount a new instance when a field above changes. */
+/** Wide splash like the real shop; the square portrait is only the fallback. */
+function CardArt({ id, name, assets }: { id: string; name: string; assets?: Assets | null }) {
+  const splash = useRetryableSource(unitSplashUrls(id, name));
+  if (!splash.src) return <Art id={id} asset={assets?.champions[id]} />;
+  return <img key={splash.key} className="tool-sim-card-art" src={splash.src} alt="" onError={splash.onError} onLoad={splash.onLoad} />;
+}
+
 export function TftRollSimulator({
   targetId, targetName, targetCost, copies, pool, odds, owned, taken, gold, assets,
 }: RollSimulatorProps) {
@@ -201,7 +208,7 @@ export function TftRollSimulator({
       {state.shop.length
         ? state.shop.map((slot, index) => <div key={`${state.turn}-${index}`} className="tool-sim-slot" data-hit={slot.hit} style={iconStyle(index)}>
           <div className="tool-sim-card" data-cost={slot.unit.cost} data-hit={slot.hit}>
-            <Art id={slot.unit.id} asset={assets?.champions[slot.unit.id]} />
+            <CardArt id={slot.unit.id} name={slot.unit.name} assets={assets} />
             <span className="tool-sim-card-name"><span>{slot.unit.name}</span><b>{slot.unit.cost}</b></span>
           </div>
           {slot.hit && <span className="tool-sim-fly" style={iconStyle(index)} aria-hidden>
