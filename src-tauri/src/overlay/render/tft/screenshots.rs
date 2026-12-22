@@ -647,4 +647,97 @@ fn render_overlay_screenshots() {
     input.hover = None;
     shot(&out, "overlay-planner-pin", &mut r, &p, &mut input, game, true, false);
     p.act(Action::Fold, None, false);
+
+    p.act(Action::Fold, None, false);
+    assert!(p.folded);
+    let mut strip_ids = p
+        .units
+        .iter()
+        .filter(|u| p.playable(&u.api_name))
+        .map(|u| u.api_name.clone());
+    let strip_done = strip_ids.next().expect("pinned comp needs a playable unit");
+    let strip_hover = strip_ids.next().unwrap_or_else(|| strip_done.clone());
+    p.act(Action::ToggleDone(strip_done.clone()), None, false);
+    input.hover_index = None;
+    input.hover = Some(Action::ToggleDone(strip_hover.clone()));
+    shot(&out, "overlay-planner-pin-done", &mut r, &p, &mut input, game, true, false);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(strip_hover)));
+    p.act(Action::Fold, None, false);
+
+    p.act(Action::Open(Tab::Plan), None, false);
+    let board_hover = p
+        .units
+        .iter()
+        .find(|u| p.playable(&u.api_name) && u.api_name != strip_done && u.board_index.is_some())
+        .map(|u| u.api_name.clone())
+        .unwrap_or_else(|| strip_done.clone());
+    input.hover_index = None;
+    input.hover = Some(Action::ToggleDone(board_hover.clone()));
+    shot(&out, "overlay-planner-done", &mut r, &p, &mut input, game, false, false);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(board_hover)));
+    p.act(Action::ToggleDone(strip_done), None, false);
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    p.act(Action::Open(Tab::Comps), None, false);
+    p.act(Action::Overview(true), None, false);
+    let saved_casita = (
+        p.comp_state.get(&Source::LaCasita).copied(),
+        p.comp_meta.get(&Source::LaCasita).copied(),
+    );
+    p.comp_state.insert(Source::LaCasita, plan::LoadState::Loaded);
+    p.comp_meta.insert(
+        Source::LaCasita,
+        plan::FeedMeta {
+            fetched_at: now.saturating_sub(12 * 60 + 10),
+            ..Default::default()
+        },
+    );
+    input.hover_index = None;
+    input.hover = Some(Action::Provider(Source::LaCasita));
+    shot(&out, "overlay-source-card-fresh", &mut r, &p, &mut input, game, false, false);
+    assert!(input.flyout.is_none());
+    match saved_casita.0 {
+        Some(state) => { p.comp_state.insert(Source::LaCasita, state); }
+        None => { p.comp_state.remove(&Source::LaCasita); }
+    }
+    match saved_casita.1 {
+        Some(meta) => { p.comp_meta.insert(Source::LaCasita, meta); }
+        None => { p.comp_meta.remove(&Source::LaCasita); }
+    }
+
+    let saved_handbook = (
+        p.comp_state.get(&Source::TftHandbook).copied(),
+        p.comp_meta.get(&Source::TftHandbook).copied(),
+        p.comp_failure.get(&Source::TftHandbook).copied(),
+    );
+    p.comp_state.insert(Source::TftHandbook, plan::LoadState::Failed);
+    p.comp_failure.insert(Source::TftHandbook, crate::tft::FailureKind::Offline);
+    p.comp_meta.insert(
+        Source::TftHandbook,
+        plan::FeedMeta {
+            fetched_at: now.saturating_sub(5 * 3600 + 10),
+            stale: true,
+            failure: Some(crate::tft::FailureKind::Offline),
+            ..Default::default()
+        },
+    );
+    input.hover_index = None;
+    input.hover = Some(Action::Provider(Source::TftHandbook));
+    shot(&out, "overlay-source-card-failed", &mut r, &p, &mut input, game, false, false);
+    assert!(input.flyout.is_none());
+    match saved_handbook.0 {
+        Some(state) => { p.comp_state.insert(Source::TftHandbook, state); }
+        None => { p.comp_state.remove(&Source::TftHandbook); }
+    }
+    match saved_handbook.1 {
+        Some(meta) => { p.comp_meta.insert(Source::TftHandbook, meta); }
+        None => { p.comp_meta.remove(&Source::TftHandbook); }
+    }
+    match saved_handbook.2 {
+        Some(kind) => { p.comp_failure.insert(Source::TftHandbook, kind); }
+        None => { p.comp_failure.remove(&Source::TftHandbook); }
+    }
 }

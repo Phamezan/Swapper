@@ -179,6 +179,140 @@ fn pool_hit_bounds(hits: &[Hit]) -> Option<Box2> {
     bounds
 }
 
+/// Place a compact hover label below (or above) a row of buttons so it never covers
+/// neighbouring controls in the same row. Returns `(rect, is_below)`.
+pub(super) fn row_tip_rect(
+    trigger: Box2,
+    panel_w: i32,
+    height: i32,
+    w: i32,
+    h: i32,
+    prefer_below: bool,
+) -> (Box2, bool) {
+    let gap = 8;
+    let min_x = 4;
+    let max_x = (panel_w - w - 4).max(min_x);
+    let x = (trigger[0] + (trigger[2] - w) / 2).clamp(min_x, max_x);
+    let below = trigger[1] + trigger[3] + gap;
+    let above = trigger[1] - gap - h;
+    let max_y = (height - h - 4).max(4);
+    let (y, is_below) = if prefer_below {
+        if below <= max_y {
+            (below, true)
+        } else if above >= 4 {
+            (above, false)
+        } else {
+            (below.clamp(4, max_y), true)
+        }
+    } else if above >= 4 {
+        (above, false)
+    } else {
+        (below.clamp(4, max_y), true)
+    };
+    ([x, y, w, h], is_below)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct SourceTip {
+    pub primary: String,
+    pub primary_color: u32,
+    pub age: Option<String>,
+}
+
+pub(super) fn source_tip(panel: &Panel, s: Source) -> SourceTip {
+    use super::super::plan::LoadState;
+    if panel.tab == Tab::Augments {
+        let count = panel.augments.iter().filter(|r| r.provider == s).count();
+        return match panel.augment_state(s) {
+            LoadState::Loading if count == 0 => SourceTip {
+                primary: "Loading…".into(),
+                primary_color: MUTED,
+                age: None,
+            },
+            LoadState::Failed => SourceTip {
+                primary: comps::failure_copy(source(s), panel.augment_failure.get(&s).copied()),
+                primary_color: GOLD,
+                age: None,
+            },
+            _ => SourceTip {
+                primary: if count == 1 {
+                    "1 augment".into()
+                } else {
+                    format!("{count} augments")
+                },
+                primary_color: INK,
+                age: None,
+            },
+        };
+    }
+    let count = panel.comps.iter().filter(|c| c.source == s).count();
+    let count_text = if count == 1 {
+        "1 comp".to_owned()
+    } else {
+        format!("{count} comps")
+    };
+    let state = panel.comp_state(s);
+    let meta = panel.comp_meta(s);
+    if state == LoadState::Loading && count == 0 {
+        return SourceTip {
+            primary: "Loading…".into(),
+            primary_color: MUTED,
+            age: None,
+        };
+    }
+    if state == LoadState::Failed {
+        let age = (count > 0)
+            .then_some(meta)
+            .flatten()
+            .filter(|m| m.fetched_at > 0)
+            .map(|m| format!("saved {}", comps::data_age(m.fetched_at)));
+        return SourceTip {
+            primary: comps::failure_copy(source(s), panel.comp_failure(s)),
+            primary_color: GOLD,
+            age,
+        };
+    }
+    if let Some(meta) = meta {
+        if meta.bundled {
+            return SourceTip {
+                primary: count_text,
+                primary_color: INK,
+                age: Some("bundled".into()),
+            };
+        }
+        if meta.failure.is_some() {
+            let age = (count > 0 && meta.fetched_at > 0)
+                .then(|| format!("saved {}", comps::data_age(meta.fetched_at)));
+            return SourceTip {
+                primary: comps::failure_copy(source(s), meta.failure),
+                primary_color: GOLD,
+                age,
+            };
+        }
+        if meta.stale {
+            let age = (meta.fetched_at > 0)
+                .then(|| format!("saved {}", comps::data_age(meta.fetched_at)));
+            return SourceTip {
+                primary: count_text,
+                primary_color: INK,
+                age,
+            };
+        }
+        if meta.fetched_at > 0 {
+            return SourceTip {
+                primary: count_text,
+                primary_color: INK,
+                age: Some(format!("updated {}", comps::data_age(meta.fetched_at))),
+            };
+        }
+    }
+    SourceTip {
+        primary: count_text,
+        primary_color: INK,
+        age: None,
+    }
+}
+
 pub(super) fn record_flyout(slot: &mut Option<Flyout>, trigger: Box2, rect: Box2, action: Option<Action>) {
     if let Some(action) = action {
         *slot = Some(Flyout { trigger, rect, action, pass_through: false });
@@ -301,6 +435,151 @@ fn best_items_name_a_repeated_item_once() {
     assert_eq!(distinct(&items), ["steraks", "crownguard", "helm"]);
 }
 
+#[test]
+fn source_card_never_overlaps_any_source_icon_and_takes_no_input() {
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(1160, 846).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    for (width, overview) in [(WIDTH, false), (1160, true)] {
+        for s in super::super::plan::COMP_SOURCES {
+            let mut p = Panel::default();
+            p.tab = Tab::Comps;
+            p.overview = overview;
+            p.comp_state.insert(s, super::super::plan::LoadState::Loaded);
+            p.comp_meta.insert(
+                s,
+                super::super::plan::FeedMeta {
+                    fetched_at: now.saturating_sub(12 * 60 + 10),
+                    ..Default::default()
+                },
+            );
+            let mut hits = Vec::new();
+            let mut x = 76;
+            for src in super::reference::source_list(Tab::Comps) {
+                hits.push(([x, 51, 30, 28], Provider(src)));
+                x += 30;
+            }
+            let trigger = hits.iter().find(|(_, a)| *a == Provider(s)).unwrap().0;
+            let (rect, is_below) = row_tip_rect(trigger, width, 780, 270, 58, true);
+            assert!(is_below, "source card should open below the icon row");
+            assert!(rect[0] >= 4 && rect[0] + rect[2] <= width - 4);
+            for (icon_box, _) in &hits {
+                let overlap = rect[0] < icon_box[0] + icon_box[2]
+                    && icon_box[0] < rect[0] + rect[2]
+                    && rect[1] < icon_box[1] + icon_box[3]
+                    && icon_box[1] < rect[1] + rect[3];
+                assert!(!overlap, "width={width} source={s:?}: {rect:?} overlaps {icon_box:?}");
+            }
+            let mut canvas = Canvas {
+                surface: Target::Gdi(&surface),
+                panel: &p,
+                hits,
+                scale: 1.,
+                offset: 0,
+                gutter: 0,
+                height: 780,
+                focus: None,
+                hover_index: None,
+                scrollbar: None,
+                picker_hits: None,
+                clip_y: None,
+                hover: Some(Provider(s)),
+                drag: None,
+                flyout: None,
+            };
+            canvas.card().unwrap();
+            assert!(canvas.flyout.is_none(), "source card must not block mouse input");
+        }
+    }
+}
+
+#[test]
+fn source_tip_copy_covers_fresh_stale_bundled_failed_and_loading() {
+    use super::super::plan::{FeedMeta, LoadState};
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let comp = |id: &str, src: Source| -> Comp {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "tier": "S", "source": src, "source_url": "", "units": []
+        }))
+        .unwrap()
+    };
+    let mut p = Panel::default();
+    p.tab = Tab::Comps;
+
+    // Loading.
+    let loading = source_tip(&p, Source::LaCasita);
+    assert_eq!(loading.primary, "Loading…");
+    assert_eq!(loading.age, None);
+
+    // Fresh.
+    p.comps = vec![comp("c1", Source::LaCasita), comp("c2", Source::LaCasita)];
+    p.comp_state.insert(Source::LaCasita, LoadState::Loaded);
+    p.comp_meta.insert(
+        Source::LaCasita,
+        FeedMeta { fetched_at: now.saturating_sub(12 * 60 + 10), ..Default::default() },
+    );
+    let fresh = source_tip(&p, Source::LaCasita);
+    assert_eq!(fresh.primary, "2 comps");
+    assert_eq!(fresh.primary_color, INK);
+    assert_eq!(fresh.age.as_deref(), Some("updated 12 min ago"));
+
+    // Stale (no failure).
+    p.comp_meta.insert(
+        Source::LaCasita,
+        FeedMeta { fetched_at: now.saturating_sub(5 * 3600 + 10), stale: true, ..Default::default() },
+    );
+    let stale = source_tip(&p, Source::LaCasita);
+    assert_eq!(stale.primary, "2 comps");
+    assert_eq!(stale.primary_color, INK);
+    assert_eq!(stale.age.as_deref(), Some("saved 5 h ago"));
+
+    // Bundled.
+    p.comps = vec![comp("e1", Source::Experimental)];
+    p.comp_state.insert(Source::Experimental, LoadState::Loaded);
+    p.comp_meta.insert(Source::Experimental, FeedMeta { bundled: true, ..Default::default() });
+    let bundled = source_tip(&p, Source::Experimental);
+    assert_eq!(bundled.primary, "1 comp");
+    assert_eq!(bundled.age.as_deref(), Some("bundled"));
+
+    // Failed without held rows.
+    p.comp_state.insert(Source::TftHandbook, LoadState::Failed);
+    p.comp_failure.insert(Source::TftHandbook, crate::tft::FailureKind::Offline);
+    let failed_empty = source_tip(&p, Source::TftHandbook);
+    assert_eq!(failed_empty.primary, "Can't reach TFT Handbook");
+    assert_eq!(failed_empty.primary_color, GOLD);
+    assert_eq!(failed_empty.age, None);
+
+    // Failed with held rows.
+    p.comps.push(comp("h1", Source::TftHandbook));
+    p.comp_meta.insert(
+        Source::TftHandbook,
+        FeedMeta {
+            fetched_at: now.saturating_sub(5 * 3600 + 10),
+            stale: true,
+            failure: Some(crate::tft::FailureKind::Offline),
+            ..Default::default()
+        },
+    );
+    let failed_held = source_tip(&p, Source::TftHandbook);
+    assert_eq!(failed_held.primary, "Can't reach TFT Handbook");
+    assert_eq!(failed_held.primary_color, GOLD);
+    assert_eq!(failed_held.age.as_deref(), Some("saved 5 h ago"));
+
+    for tip in [loading, fresh, stale, bundled, failed_empty, failed_held] {
+        assert!(!tip.primary.contains('\u{00b7}'));
+        if let Some(age) = tip.age {
+            assert!(!age.contains('\u{00b7}'));
+        }
+    }
+}
+
 impl Canvas<'_> {
     /// Card copy with its numbers picked out.
     pub(super) fn rich_line(&self, mut x: i32, y: i32, h: i32, line: &str) -> Result<(), String> {
@@ -338,6 +617,100 @@ impl Canvas<'_> {
             .map_err(|e| e.to_string())
     }
 
+    fn row_tip_caret(&self, tip_x: i32, card: Box2, below: bool, edge: u32) -> Result<(), String> {
+        let [x, y, w, h] = card;
+        let cx = tip_x.clamp(x + 12, x + w - 12);
+        let pt = |px: i32, py: i32| PointF {
+            X: (px + self.offset) as f32 * self.scale,
+            Y: py as f32 * self.scale,
+        };
+        let pts = if below {
+            [pt(cx - 6, y + 1), pt(cx, y - 5), pt(cx + 6, y + 1)]
+        } else {
+            [pt(cx - 6, y + h - 1), pt(cx, y + h + 5), pt(cx + 6, y + h - 1)]
+        };
+        let fill = match self.surface {
+            #[cfg(feature = "d2d")]
+            Target::Gpu(_) => gpu::ui::POPOVER | 0xff00_0000,
+            Target::Gdi(_) => self.tint(RAISED),
+        };
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.path(&pts, fill, None)?;
+            return g.path(&pts, edge, Some(self.scale.max(1.)));
+        }
+        #[allow(irrefutable_let_patterns)]
+        if let Target::Gdi(s) = self.surface {
+            s.with_brush(fill, |brush| unsafe {
+                GdipFillPolygon(s.graphics, brush, pts.as_ptr(), 3, FillModeAlternate)
+            })?;
+            s.with_pen(edge, self.scale.max(1.), |pen| unsafe {
+                GdipSetPenLineJoin(pen, LineJoinRound);
+                GdipDrawLines(s.graphics, pen, pts.as_ptr(), 3)
+            })?;
+        }
+        Ok(())
+    }
+
+    fn source_card(&self, s: Source, trigger: Box2) -> Result<(), String> {
+        let p = self.panel;
+        let tip = source_tip(p, s);
+        let title = source(s);
+        let title_w = self.measure_text(title, 15, true)?;
+        let primary_w = self.measure_text(&tip.primary, 13, false)?;
+        let age_w = tip
+            .age
+            .as_deref()
+            .map(|a| self.measure_text(a, 13, false))
+            .transpose()?
+            .unwrap_or(0);
+        let gap = if age_w > 0 { 6 } else { 0 };
+        let max_w = (p.width() - 8).max(180);
+        let chrome = 10 + 34 + 10 + 14;
+        let avail_w = (max_w - chrome).max(80);
+        let same_line = primary_w + gap + age_w <= avail_w;
+        let (primary_lines, text_w, line2_h) = if same_line {
+            (
+                vec![tip.primary.clone()],
+                title_w.max(primary_w + gap + age_w).min(avail_w),
+                18,
+            )
+        } else {
+            let lines = self.wrap(&tip.primary, avail_w, 13)?;
+            let count = lines.len().max(1) as i32;
+            (lines, avail_w, count * 18 + if age_w > 0 { 18 } else { 0 })
+        };
+        let w = (chrome + text_w).clamp(180.min(max_w), max_w);
+        let h = 10 + 20 + line2_h + 10;
+        let (b, is_below) = row_tip_rect(trigger, p.width(), self.height, w, h, true);
+        let [x, y, _, _] = b;
+        self.flush()?;
+        self.popover(b, RAISED, LINE_2)?;
+        self.row_tip_caret(trigger[0] + trigger[2] / 2, b, is_below, LINE_2)?;
+        let tile = [x + 10, y + (h - 34) / 2, 34, 34];
+        self.slab(tile, 6, DEEP_WELL, Some(LINE_1))?;
+        self.icon(inset(tile, 5), source_icon(s))?;
+        let tx = x + 54;
+        let ty = y + 10;
+        self.text([tx, ty, text_w + 2, 20], title, 15, true, INK, false)?;
+        if same_line {
+            self.text([tx, ty + 20, primary_w + 2, 18], &tip.primary, 13, false, tip.primary_color, false)?;
+            if let Some(age) = &tip.age {
+                self.text([tx + primary_w + gap, ty + 20, age_w + 2, 18], age, 13, false, MUTED, false)?;
+            }
+        } else {
+            let mut ly = ty + 20;
+            for line in &primary_lines {
+                self.text([tx, ly, text_w + 2, 18], line, 13, false, tip.primary_color, false)?;
+                ly += 18;
+            }
+            if let Some(age) = &tip.age {
+                self.text([tx, ly, text_w + 2, 18], age, 13, false, MUTED, false)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn card(&mut self) -> Result<(), String> {
         if self.explorer_menu_open() { return Ok(()); }
         let p = self.panel;
@@ -348,6 +721,7 @@ impl Canvas<'_> {
             .unwrap_or([p.width() - 20, 90, 20, 20]);
         let hover_origin = self.hover.clone();
         let place_hover = |w, h| flyout(hover_trigger, p.width(), self.height, self.offset, self.gutter, w, h);
+        let place_row_tip = |w, h| row_tip_rect(hover_trigger, p.width(), self.height, w, h, true).0;
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
             self.flush()?;
             let raw = if i == tools::TECH_VAULT {
@@ -357,10 +731,9 @@ impl Canvas<'_> {
             };
             let w = if raw.len() <= 22 { 184 } else { 318 };
             let sources = self.wrap(&raw, 294, 12)?;
-            let b = place_hover(w, 10 + sources.len() as i32 * 18);
+            let b = place_row_tip(w, 10 + sources.len() as i32 * 18);
             let [x,y,_,_] = b;
             self.popover(b, WELL, LINE)?;
-            record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone());
             self.fill([x+8,y,w-16,2], SAGE)?;
             for (j, line) in sources.iter().enumerate() {
                 self.label([x+6,y+5+j as i32*18,w-12,18], line, 12, INK, true)?;
@@ -369,28 +742,22 @@ impl Canvas<'_> {
         }
         if let Some(Kind(Some(i))) = self.hover {
             if let Some(name) = reference::kind_labels(p.tab).get(i as usize) {
-                let b = place_hover(110, 34);
+                let b = place_row_tip(110, 34);
                 self.popover(b, WELL, LINE)?;
-                record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone());
                 return self.label(b, name, 14, INK, true);
             }
         }
         if let Some(Provider(s)) = self.hover {
-            let b = place_hover(134, 34);
-            self.popover(b, WELL, LINE)?;
-            record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone());
-            return self.label(b, source(s), 14, INK, true);
+            return self.source_card(s, hover_trigger);
         }
         if let Some(Family(family)) = self.hover {
-            let b = place_hover(120, 34);
+            let b = place_row_tip(120, 34);
             self.popover(b, WELL, LINE)?;
-            record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone());
             return self.label(b, family.label(), 14, INK, true);
         }
         if matches!(self.hover, Some(ItemStart(_))) {
-            let b = place_hover(110, 34);
+            let b = place_row_tip(110, 34);
             self.popover(b, WELL, LINE)?;
-            record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone());
             return self.label(b, "Item start", 14, INK, true);
         }
         let Some(catalog) = &p.catalog else {
@@ -426,9 +793,8 @@ impl Canvas<'_> {
                 return Ok(());
             }
             Some(Overview(all)) => {
-                let b = place_hover(110, 34);
+                let b = place_row_tip(110, 34);
                 self.popover(b, WELL, LINE)?;
-                record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone());
                 return self.label(
                     b,
                     match (*all, p.tab) {

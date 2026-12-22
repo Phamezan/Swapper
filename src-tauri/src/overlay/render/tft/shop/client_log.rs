@@ -297,6 +297,8 @@ pub(in super::super) struct Update {
     pub purchases: Vec<Purchase>,
     /// (unit id, stars), after any match join in this batch.
     pub stars: Vec<(String, u8)>,
+    /// Live `StarUp` lines (not from attach/reattach history replay).
+    pub live_stars: Vec<(String, u8)>,
     /// A match joined just now: the same id again after a reconnect.
     pub joined: Option<String>,
     pub joined_at: Option<u64>,
@@ -421,10 +423,14 @@ impl ClientLog {
                 Event::Purchase(unit) if age <= MAX_BUY_AGE => {
                     update.purchases.push(Purchase { unit, when });
                 }
-                Event::StarUp { unit, stars } if age <= MAX_STATE_AGE => update.stars.push((unit, stars)),
+                Event::StarUp { unit, stars } if age <= MAX_STATE_AGE => {
+                    update.live_stars.push((unit.clone(), stars));
+                    update.stars.push((unit, stars));
+                }
                 Event::Match(id) if age <= MAX_STATE_AGE => {
                     if replayed_id.as_deref() != Some(id.as_str()) {
                         update.stars.clear();
+                        update.live_stars.clear();
                     }
                     update.joined = Some(id);
                     update.joined_at = Some(at);

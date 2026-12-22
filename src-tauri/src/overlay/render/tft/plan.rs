@@ -90,6 +90,29 @@ fn known_form_suffix(suffix: &str) -> bool {
     !suffix.is_empty() && suffix.split('_').all(known_form_part)
 }
 
+fn has_set19_marker(api_name: &str) -> bool {
+    let rest = api_name.strip_prefix("DA_").unwrap_or(api_name);
+    rest.starts_with("19_") || rest.ends_with("19") || rest.contains("19_")
+}
+
+fn unique_catalog_unit(
+    key: &str,
+    catalog: &Catalog,
+    keep: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let mut found: Option<&String> = None;
+    for api in catalog.assets.champions.keys() {
+        if !api.starts_with("DA_") || !keep(api) || catalog_unit_key(api) != key {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        found = Some(api);
+    }
+    found.cloned()
+}
+
 fn tft19_alias(name: &str, catalog: &Catalog) -> Option<String> {
     let mut bases = vec![name];
     let mut rest = name;
@@ -105,31 +128,18 @@ fn tft19_alias(name: &str, catalog: &Catalog) -> Option<String> {
         if key.is_empty() {
             continue;
         }
-        let mut found: Option<&String> = None;
-        let mut duplicates = false;
-        for api in catalog.assets.champions.keys() {
-            if !api.starts_with("DA_") || catalog_unit_key(api) != key {
-                continue;
-            }
-            if found.is_some() {
-                duplicates = true;
-                break;
-            }
-            found = Some(api);
-        }
-        if !duplicates {
-            if let Some(api) = found {
-                return Some(api.clone());
-            }
+        if let Some(api) = unique_catalog_unit(&key, catalog, |_| true) {
+            return Some(api);
         }
     }
     None
 }
 
 /// Canonical catalog unit id for a client-log id. Accepts exact catalog ids,
-/// known Set 19 `TFT19_` aliases, and form/skin suffixes on a real catalog unit
-/// (for example `DA_Sona19_Pentakill` -> `DA_Sona19`). Trait-shaped suffixes
-/// are rejected.
+/// known Set 19 `TFT19_` aliases, form/skin suffixes on a real catalog unit
+/// (for example `DA_Sona19_Pentakill` -> `DA_Sona19`), and Set 19 ids that
+/// differ only by where `19` sits when a single catalog unit matches (for
+/// example `DA_Ahri19` -> `DA_19_Ahri`). Trait-shaped suffixes are rejected.
 pub(super) fn canonical_unit_id(id: &str, catalog: &Catalog) -> Option<String> {
     if catalog.assets.champions.contains_key(id) {
         return Some(id.to_owned());
@@ -152,6 +162,12 @@ pub(super) fn canonical_unit_id(id: &str, catalog: &Catalog) -> Option<String> {
             if catalog.assets.champions.contains_key(rest) {
                 let suffix = &id[rest.len() + 1..];
                 return known_form_suffix(suffix).then(|| rest.to_owned());
+            }
+        }
+        if has_set19_marker(id) {
+            let key = catalog_unit_key(id);
+            if !key.is_empty() {
+                return unique_catalog_unit(&key, catalog, has_set19_marker);
             }
         }
     }
@@ -303,6 +319,7 @@ pub(super) enum Action {
     ClearSearch,
     Add(String),
     Cell(u8),
+    ToggleDone(String),
     Tier(Option<String>),
     /// Augment rarity or item type, as `reference::kinds` numbers them.
     Kind(Option<u8>),
@@ -396,6 +413,10 @@ pub(super) struct Panel {
     /// Highest star-up the client logged for each unit this match, keyed by catalog unit id.
     /// shortcut: no sell/remove line exists to reconcile ownership; sold or lost units stay reached and 2★ grants without a StarUp stay bright until the next match.
     pub starred: BTreeMap<String, u8>,
+    /// Highest star target manually marked done this match (session-only, cleared with `starred`).
+    pub done_marks: BTreeMap<String, u8>,
+    /// Logged star level suppressed by a manual undo (session-only, cleared by a new star-up or match).
+    pub undone_stars: BTreeMap<String, u8>,
     pub pin: Option<String>,
     pub guide: Option<Comp>,
     pub catalog: Option<Catalog>,
@@ -625,7 +646,11 @@ impl Panel {
 
     /// Returns whether anything may have changed on screen.
     pub fn log_stars(&mut self, new_match: bool, stars: &[(String, u8)]) -> bool {
-        if new_match { self.starred.clear(); }
+        if new_match {
+            self.starred.clear();
+            self.done_marks.clear();
+            self.undone_stars.clear();
+        }
         let mut changed = new_match;
         for (unit, n) in stars {
             let unit = match &self.catalog {
@@ -633,25 +658,79 @@ impl Panel {
                 None => Some(unit.clone()),
             };
             let Some(unit) = unit else { continue; };
-            let best = self.starred.entry(unit).or_default();
-            *best = (*best).max(*n);
+            let best = self.starred.entry(unit.clone()).or_default();
+            if *n > *best {
+                self.undone_stars.remove(&unit);
+                *best = *n;
+            }
             changed = true;
+        }
+        changed
+    }
+
+    /// Clears a manual undo when TFT emits a live star-up (even at the same star level).
+    pub fn clear_undone_for_live(&mut self, stars: &[(String, u8)]) -> bool {
+        let mut changed = false;
+        for (unit, n) in stars {
+            let unit = match &self.catalog {
+                Some(catalog) => canonical_unit_id(unit, catalog),
+                None => Some(unit.clone()),
+            };
+            let Some(unit) = unit else { continue; };
+            if self.undone_stars.get(&unit).is_some_and(|&undone| *n >= undone) {
+                self.undone_stars.remove(&unit);
+                changed = true;
+            }
         }
         changed
     }
 
     pub(super) fn recanonicalize_stars(&mut self) {
         let Some(catalog) = &self.catalog else { return; };
-        let old = std::mem::take(&mut self.starred);
-        for (id, n) in old {
-            let Some(unit) = canonical_unit_id(&id, catalog) else { continue; };
-            let best = self.starred.entry(unit).or_default();
-            *best = (*best).max(n);
-        }
+        let remap = |map: &mut BTreeMap<String, u8>| {
+            let old = std::mem::take(map);
+            for (id, n) in old {
+                let Some(unit) = canonical_unit_id(&id, catalog) else { continue; };
+                let best = map.entry(unit).or_default();
+                *best = (*best).max(n);
+            }
+        };
+        remap(&mut self.starred);
+        remap(&mut self.done_marks);
+        remap(&mut self.undone_stars);
     }
 
     pub fn reached(&self, unit: &Unit) -> bool {
-        self.starred.get(&unit.api_name).is_some_and(|&n| n >= star_target(unit))
+        let target = star_target(unit);
+        let logged = self.starred.get(&unit.api_name).copied().unwrap_or(0);
+        let undone = self.undone_stars.get(&unit.api_name).copied().unwrap_or(0);
+        let manual = self.done_marks.get(&unit.api_name).copied().unwrap_or(0);
+        (logged > undone && logged >= target) || manual >= target
+    }
+
+    fn toggle_done(&mut self, id: &str) {
+        let Some((target, reached)) = self
+            .units
+            .iter()
+            .find(|u| u.api_name == id)
+            .map(|u| (star_target(u), self.reached(u)))
+        else {
+            return;
+        };
+        if !self.playable(id) {
+            return;
+        }
+        if reached {
+            self.done_marks.remove(id);
+            let logged = self.starred.get(id).copied().unwrap_or(0);
+            if logged >= target {
+                self.undone_stars.insert(id.to_owned(), logged);
+            }
+        } else {
+            self.undone_stars.remove(id);
+            let best = self.done_marks.entry(id.to_owned()).or_default();
+            *best = (*best).max(target);
+        }
     }
 
     pub fn playable(&self, id: &str) -> bool {
@@ -949,7 +1028,7 @@ impl Panel {
     pub fn act(&mut self, action: Action, drop_cell: Option<u8>, right: bool) {
         use Action::*;
         if self.plan_edits_locked()
-            && matches!(action, Cell(_) | ItemSlot(_) | Add(_) | Equip(_) | Clear)
+            && matches!(action, Cell(_) | ToggleDone(_) | ItemSlot(_) | Add(_) | Equip(_) | Clear)
         {
             return;
         }
@@ -1270,6 +1349,7 @@ impl Panel {
             SortUsers(column) => self.sort_item_users(column),
             ItemUsersRetry => self.retry_item_users(),
             HoverUser(_) => (),
+            ToggleDone(id) => self.toggle_done(&id),
             Cell(cell) => {
                 if drop_cell.is_none() {
                     if let Some(current_id) = self
@@ -1968,6 +2048,107 @@ mod tests {
         assert_eq!(id("TFT19_Vi").as_deref(), Some("DA_Vi19"));
         assert_eq!(id("TFT19_Sona_Pentakill").as_deref(), Some("DA_Sona19"));
         assert_eq!(id("TFT19_Maracas").as_deref(), Some("TFT19_Maracas"));
+    }
+
+    #[test]
+    fn canonical_star_ids_match_repositioned_set19_only_when_unique() {
+        let mut catalog = star_catalog();
+        catalog.assets.champions.insert(
+            "DA_19_Ahri".into(),
+            serde_json::from_value(serde_json::json!({"name": "Ahri"})).unwrap(),
+        );
+        catalog.assets.champions.insert(
+            "DA_AkaliKDA19".into(),
+            serde_json::from_value(serde_json::json!({"name": "Akali"})).unwrap(),
+        );
+        catalog.assets.champions.insert(
+            "DA_Akali_TrueDamage19".into(),
+            serde_json::from_value(serde_json::json!({"name": "Akali"})).unwrap(),
+        );
+        assert_eq!(canonical_unit_id("DA_Ahri19", &catalog).as_deref(), Some("DA_19_Ahri"));
+        assert_eq!(canonical_unit_id("DA_19_Ahri", &catalog).as_deref(), Some("DA_19_Ahri"));
+        assert_eq!(canonical_unit_id("DA_Ahri", &catalog), None);
+        assert_eq!(canonical_unit_id("DA_AkaliKDA19", &catalog).as_deref(), Some("DA_AkaliKDA19"));
+        assert_eq!(
+            canonical_unit_id("DA_Akali_TrueDamage19", &catalog).as_deref(),
+            Some("DA_Akali_TrueDamage19")
+        );
+        assert_eq!(canonical_unit_id("DA_Viego19_Mosher", &catalog), None);
+        assert_eq!(canonical_unit_id("DA_Viego19_Pentakill19", &catalog), None);
+        assert_eq!(canonical_unit_id("DA_Viego19_DA_Mosher19", &catalog), None);
+        assert_eq!(canonical_unit_id("DA_Sona19_Pentakill", &catalog).as_deref(), Some("DA_Sona19"));
+        // Ambiguous catalog: two Set 19 entries with the same normalized key.
+        catalog.assets.champions.insert(
+            "DA_Ahri_19".into(),
+            serde_json::from_value(serde_json::json!({"name": "Ahri"})).unwrap(),
+        );
+        assert_eq!(canonical_unit_id("DA_Ahri19", &catalog), None);
+    }
+
+    #[test]
+    fn manual_done_marks_and_undos_follow_star_targets_and_log_rules() {
+        let mut catalog = star_catalog();
+        catalog.assets.traits.insert(
+            "DA_Pentakill19".into(),
+            serde_json::from_value(serde_json::json!({"name": "Pentakill"})).unwrap(),
+        );
+        catalog.assets.champion_costs.insert("DA_Viego19".into(), 4);
+        catalog
+            .champion_traits
+            .insert("DA_Viego19".into(), BTreeMap::from([("DA_Pentakill19".into(), 1)]));
+        let mut p = Panel::default();
+        p.catalog = Some(catalog);
+        p.act(Add("DA_Viego19".into()), Some(4), false);
+
+        // Mark and unmark manually at default target (2★).
+        assert!(!p.reached(&p.units[0]));
+        p.act(ToggleDone("DA_Viego19".into()), None, false);
+        assert!(p.reached(&p.units[0]));
+        assert!(!p.edited, "manual done mark must not dirty saved plan");
+        // Right-click on ToggleDone does nothing.
+        p.act(ToggleDone("DA_Viego19".into()), None, true);
+        assert!(p.reached(&p.units[0]));
+        p.act(ToggleDone("DA_Viego19".into()), None, false);
+        assert!(!p.reached(&p.units[0]));
+
+        // Raising target 2 -> 3 clears reached; marking at 3 keeps it done at 2.
+        p.act(ToggleDone("DA_Viego19".into()), None, false);
+        assert!(p.reached(&p.units[0]));
+        p.units[0].stars = Some(3);
+        assert!(!p.reached(&p.units[0]));
+        p.act(ToggleDone("DA_Viego19".into()), None, false);
+        assert!(p.reached(&p.units[0]));
+        p.units[0].stars = Some(2);
+        assert!(p.reached(&p.units[0]));
+
+        // Undo on a logged unit survives replay and recanonicalize_stars.
+        p.log_stars(true, &[("DA_Viego19".into(), 2)]);
+        assert!(p.done_marks.is_empty() && p.undone_stars.is_empty());
+        assert!(p.reached(&p.units[0]));
+        p.act(ToggleDone("DA_Viego19".into()), None, false);
+        assert!(!p.reached(&p.units[0]));
+        p.log_stars(false, &[("DA_Viego19".into(), 2)]);
+        assert!(!p.reached(&p.units[0]), "replaying the same 2★ line must not bring it back");
+        p.recanonicalize_stars();
+        assert!(!p.reached(&p.units[0]), "recanonicalize_stars must preserve undo");
+
+        // A live star-up at the same level ends the undo.
+        assert!(p.clear_undone_for_live(&[("DA_Viego19".into(), 2)]));
+        assert!(p.reached(&p.units[0]));
+
+        // A higher star-up ends the undo even via log_stars.
+        p.act(ToggleDone("DA_Viego19".into()), None, false);
+        assert!(!p.reached(&p.units[0]));
+        p.log_stars(false, &[("DA_Viego19".into(), 3)]);
+        assert!(p.reached(&p.units[0]));
+
+        // A new match clears hand marks and undos; neither is serialized to disk.
+        p.act(ToggleDone("DA_Viego19".into()), None, false);
+        assert!(!p.undone_stars.is_empty());
+        let saved = serde_json::to_string(&p.plan_snapshot()).unwrap();
+        assert!(!saved.contains("done_marks") && !saved.contains("undone_stars"));
+        p.log_stars(true, &[]);
+        assert!(p.starred.is_empty() && p.done_marks.is_empty() && p.undone_stars.is_empty());
     }
 
     #[test]

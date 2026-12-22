@@ -446,6 +446,8 @@ impl Gpu {
             Bag => r#"<path d="M4 3l5 1 10 11-4 4L4 8Z" fill="ink" fill-opacity=".16"></path><path d="M12 20l8-8M17 17l4 4M4 3l12 12"></path><path d="M4 3l5 1 10 11-2 2Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
             Crystal => r#"<path d="M2 9l5-6h10l5 6-10 12Z" fill="ink" fill-opacity=".16"></path><path d="M2 9h20M12 3L8 9l4 12 4-12Z"></path><path d="M2 9l5-6h10l5 6Z" stroke="none" fill="ink" fill-opacity=".65"></path>"#,
             Chart => r#"<path d="M3 11a8 8 0 1 0 16 0 8 8 0 1 0-16 0" fill="ink" fill-opacity=".16"></path><path d="M17 17l5 5M8 13v-2m3 2V7m3 6V9"></path>"#,
+            Check => r#"<path d="M5 12.5l4.5 4.5L19 7.5"></path>"#,
+            Undo => r#"<path d="M4 9h10a5 5 0 0 1 0 10H9"></path><path d="M4 9l4-4M4 9l4 4"></path>"#,
             Swords => r#"<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"></path>"#,
             _ => "",
         };
