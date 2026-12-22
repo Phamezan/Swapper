@@ -225,8 +225,9 @@ fn message((stamp, event): (NaiveDateTime, Event)) -> Message {
 struct Tail {
     id: Option<(u32, u32, u32)>,
     offset: u64,
-    /// Bytes already covered by `replay_match` after rotation/reattach; `StarUp`
-    /// lines ending at or before this offset must not be emitted again as live.
+    /// Bytes already covered by `replay_match` after rotation/reattach; match and
+    /// `StarUp` lines ending at or before this offset must not be emitted again.
+    /// 0 when the replay found no match, as it then kept no star-ups either.
     replayed_through: u64,
     line: Vec<u8>,
     discard: bool,
@@ -259,12 +260,12 @@ impl Tail {
         if self.id != Some(id) || len < self.offset {
             self.id = Some(id);
             self.offset = 0;
-            self.replayed_through = len;
             self.line.clear();
             self.discard = false;
             file.seek(SeekFrom::Start(0))?;
             let replay = replay_match(BufReader::new((&file).take(len)));
             file.seek(SeekFrom::Start(0))?;
+            self.replayed_through = if replay.match_id.is_some() { len } else { 0 };
             on_replay(replay, true);
         }
         if len <= self.offset { return Ok(()); }
@@ -281,7 +282,7 @@ impl Tail {
                 if ends {
                     if let Some(event) = parse(&self.line) {
                         let covered = cursor <= self.replayed_through
-                            && matches!(event.1, Event::StarUp { .. });
+                            && matches!(event.1, Event::Match(_) | Event::StarUp { .. });
                         if !covered {
                             on_line(event);
                         }
@@ -704,6 +705,31 @@ mod tests {
         drop(log);
         std::thread::sleep(Duration::from_millis(40));
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn rotation_emits_only_what_the_replay_left_out() {
+        crate::vault::with_test_data(|root| {
+            let path = root.join("TFT.log");
+            let star = line(0, &star_up("DA_Viego19", 2));
+            let after_rotation = |content: String| {
+                std::fs::write(&path, "an older and much longer log file\n".repeat(50)).unwrap();
+                let mut tail = Tail::default();
+                tail.poll(&path, |_| (), |_, _| ()).unwrap();
+                std::fs::write(&path, content).unwrap();
+                let (mut events, mut replays) = (vec![], vec![]);
+                tail.poll(&path, |e| events.push(e.1), |r, _| replays.push(r)).unwrap();
+                (events, replays.pop().expect("replay"))
+            };
+            let (events, replay) = after_rotation([line(0, &join(1)), line(0, &join(2)), star.clone()].concat());
+            assert!(events.is_empty(), "an older match must not come back: {events:?}");
+            assert_eq!(replay.match_id.as_deref(), Some("00000000-0000-0000-0000-000000000002"));
+            assert_eq!(replay.stars, [("DA_Viego19".to_string(), 2)]);
+
+            let (events, replay) = after_rotation(star.clone());
+            assert!(replay.stars.is_empty());
+            assert_eq!(events, [Event::StarUp { unit: "DA_Viego19".into(), stars: 2 }], "a star-up without a join is live");
+        });
     }
 
     #[test]
