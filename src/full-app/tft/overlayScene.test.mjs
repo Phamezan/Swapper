@@ -9,13 +9,14 @@ import {
 test("a shop roll deals five distinct cards with one or two marked units needing copies", () => {
   for (let round = 0; round < 12; round += 1) {
     const shop = dealShop(round);
+    const next = new Set(dealShop(round + 1).map(unit => unit.apiName));
+    assert.ok(shop.every(unit => !next.has(unit.apiName)), `round ${round} repeats a card in the next shop`);
     assert.equal(shop.length, 5);
     assert.equal(new Set(shop.map(unit => unit.apiName)).size, 5);
     const pins = shop.filter(unit => shopMarkFor(unit.apiName, PLAN_UNITS, true, false) === "pin");
     assert.ok(pins.length === 1 || pins.length === 2, `round ${round} had ${pins.length} pins`);
     assert.ok(shop.every(unit => unit.cost >= 2 && unit.cost <= 5));
   }
-  assert.notDeepEqual(dealShop(0).map(unit => unit.apiName), dealShop(1).map(unit => unit.apiName));
 });
 
 test("shop marks follow native mark() rules for star targets and veil", () => {
@@ -72,10 +73,11 @@ test("augment rows reflect real provider tiers and stay tierless without ratings
   const empty = selectSceneAugments(PINNED_AUGMENT_IDS, undefined, [], "TFT Handbook", 5);
   assert.equal(empty.length, 5);
   assert.ok(empty.every(row => row.tier === null));
+  assert.equal(empty.find(row => row.id === "DA_ExpectedUnexpectedness")?.name, "Expected Unexpectedness");
 });
 
 test("panel scales stay distinct at 1280x820 and 1100x700 scene widths", () => {
-  for (const sceneWidth of [590, 800, 524]) {
+  for (const sceneWidth of [590, 800, 524, 480]) {
     const values = [80, 100, 125, 150].map(scale => panelScaleFor(scale, sceneWidth));
     for (let i = 1; i < values.length; i += 1) {
       assert.ok(values[i] - values[i - 1] >= 0.05, `width ${sceneWidth}: ${values}`);

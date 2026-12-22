@@ -816,12 +816,20 @@ export const scenes = [
   overlayScene("tft-overlay-settings"),
   overlayScene("tft-overlay-settings-right-scale", {
     steps: async ctx => {
-      await overlayPick(ctx, "Side", "Right");
-      await new Promise(resolve => setTimeout(resolve, 120));
-      const midIssues = await ctx.page.evaluate(overlayIssues);
-      if (midIssues.length) throw new Error(`mid-slide (120ms): ${midIssues.join("; ")}`);
-      await new Promise(resolve => setTimeout(resolve, 220));
-      await overlayPick(ctx, "Scale", "150%");
+      // Checks every frame of growing, sliding, shrinking and sliding back.
+      await ctx.page.evaluate(`(() => {
+        const seen = window.__ovIssues = new Set();
+        window.__ovFrames = 0;
+        const check = () => { window.__ovFrames += 1; for (const issue of ${overlayIssues.trim()}) seen.add(issue); if (window.__ovIssues) requestAnimationFrame(check); };
+        check();
+      })()`);
+      for (const [label, value] of [["Scale", "150%"], ["Side", "Right"], ["Scale", "80%"], ["Side", "Left"], ["Side", "Right"], ["Scale", "150%"]]) {
+        await overlayPick(ctx, label, value);
+        await new Promise(resolve => setTimeout(resolve, 380));
+      }
+      const { issues, frames } = await ctx.page.evaluate(`(() => { const issues = [...window.__ovIssues]; window.__ovIssues = null; return { issues, frames: window.__ovFrames }; })()`);
+      if (frames < 60) throw new Error(`only ${frames} frames checked`);
+      if (issues.length) throw new Error(`while moving: ${issues.join("; ")}`);
       await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.side === "right"`);
     },
   }),
@@ -851,6 +859,7 @@ export const scenes = [
       await overlaySwitch(ctx, "In-game overlay", "false");
       await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.enabled === "false"`);
       await ctx.page.text(".tft-ov-off", "Overlay is off");
+      await ctx.page.wait(`getComputedStyle(document.querySelector(".tft-ov-panel")).visibility === "hidden"`);
     },
   }),
   overlayScene("tft-overlay-settings-1100-right-scale", {

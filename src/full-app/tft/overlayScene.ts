@@ -43,15 +43,17 @@ export const BOARD_UNITS: readonly { apiName: string; name: string; cost: number
 
 export const PANEL_CARRIES: readonly PlannedSceneUnit[] = PLAN_UNITS.slice(0, 3);
 
-export const PINNED_AUGMENT_IDS: readonly string[] = [
-  "DA_19_PyramidScheme",
-  "DA_TrueDamage19_PainIntoPassion",
-  "DA_ExpectedUnexpectedness",
-  "DA_PandorasItemsIIMinus",
-  "DA_19_RareCollection",
-  "DA_19_DemonVisionCrown",
-  "DA_CommerceCore",
-];
+/** The names stand in until the catalog loads. */
+const PINNED_AUGMENTS: Readonly<Record<string, string>> = {
+  DA_19_PyramidScheme: "Pyramid Scheme",
+  DA_TrueDamage19_PainIntoPassion: "Pain into Passion",
+  DA_ExpectedUnexpectedness: "Expected Unexpectedness",
+  DA_PandorasItemsIIMinus: "Pandora's Items II",
+  DA_19_RareCollection: "Rare Collection",
+  DA_19_DemonVisionCrown: "Rock Crown",
+  DA_CommerceCore: "Commerce Core",
+};
+export const PINNED_AUGMENT_IDS: readonly string[] = Object.keys(PINNED_AUGMENTS);
 
 export const PLAYER_HEALTH: readonly number[] = [92, 81, 74, 60, 52, 33, 18];
 
@@ -84,12 +86,12 @@ export function shopMarkFor(
   return shopVeil ? "veil" : "none";
 }
 
-/** Keeps 80/100/125/150 distinct while reserving room for the free column (players and XP box). */
+/** Shrinks all four steps alike in a narrow scene, so they stay distinct beside the free column (players and XP box). */
 export function panelScaleFor(scale: 80 | 100 | 125 | 150, sceneWidth: number): number {
   const base = PANEL_SCALE[scale];
   if (sceneWidth <= 0) return base;
   const maxWidth = Math.max(0, sceneWidth - 38 - 170);
-  return base * Math.min(1, maxWidth / (380 * base));
+  return base * Math.min(1, maxWidth / (380 * PANEL_SCALE[150]));
 }
 
 /** Ranks pinned-comp augments using real provider ratings; unrated rows stay tierless. */
@@ -104,7 +106,8 @@ export function selectSceneAugments(
   return groups
     .flatMap(group => group.items)
     .sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.order - b.order)
-    .slice(0, limit);
+    .slice(0, limit)
+    .map(row => ({ ...row, name: assets?.[row.id]?.name ?? PINNED_AUGMENTS[row.id] ?? row.name }));
 }
 
 function random(seed: number) {
@@ -126,14 +129,12 @@ function shuffled<T>(list: readonly T[], rand: () => number): T[] {
   return copy;
 }
 
-/** Five distinct cards with one or two unreached planned units so marks always show. */
+/** Five distinct cards, one or two of them marked. Odd and even rolls draw from separate halves, so no card repeats in the next shop. */
 export function dealShop(round: number): SceneUnit[] {
   const rand = random(Math.imul(round + 1, 2654435761));
-  const needing = PLAN_UNITS.filter(unit => !unitReached(unit));
-  const reached = PLAN_UNITS.filter(unit => unitReached(unit));
-  const needCount = round % 2 === 0 ? 2 : 1;
-  const picks = shuffled(needing, rand).slice(0, Math.min(needCount, needing.length));
-  const pool = [...reached, ...FILLER_UNITS];
+  const half = (_: unknown, index: number) => index % 2 === round % 2;
+  const picks = PLAN_UNITS.filter(unit => !unitReached(unit)).filter(half);
+  const pool = [...PLAN_UNITS.filter(unitReached), ...FILLER_UNITS].filter(half);
   const rest = shuffled(pool, rand).slice(0, 5 - picks.length);
   return shuffled([...picks, ...rest], rand).map(({ apiName, name, cost }) => ({ apiName, name, cost }));
 }
