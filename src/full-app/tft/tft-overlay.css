@@ -1,7 +1,7 @@
 .dashboard-main:has(> .tft-ov) { background: var(--ui-tft-lattice) 0 0 / 62px 108px local, var(--ui-surface-1); }
 .tft-ov { container-type: inline-size; --tft-hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .tft-ov h3 { margin: 0; color: var(--ui-text-1); font-size: 17px; font-weight: 650; letter-spacing: -.015em; }
-.tft-ov p { margin: 10px 0 0; color: var(--ui-text-2); font-size: 13px; line-height: 1.5; }
+.tft-ov p { margin: 10px 0 0; color: var(--ui-text-1); font-size: 14px; line-height: 1.5; }
 .tft-ov .tft-button { translate: none; transition: transform 140ms cubic-bezier(.23, 1, .32, 1); }
 .tft-ov .tft-button:active:not(:disabled) { transform: scale(.97); }
 
@@ -21,9 +21,9 @@
 .tft-ov-controls { flex-wrap: wrap; gap: 10px; padding: 12px 16px 12px 24px; }
 .tft-ov-controls > strong { margin-right: 6px; font-size: 14px; font-weight: 600; }
 .tft-ov-test-sep { width: 1px; height: 20px; background: var(--ui-line-2); }
-.tft-ov-fold { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; color: var(--ui-text-2); font-size: 13px; }
+.tft-ov-fold { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; color: var(--ui-text-1); font-size: 13px; }
 .fa-frame .tft-ov-pick.fa-picker { min-height: 32px; height: 32px; padding: 0 8px 0 10px; border-radius: var(--ui-btn-r); font-size: 13px; font-weight: 500; box-shadow: none; }
-.tft-ov-k { color: var(--ui-text-3); font-weight: 500; }
+.tft-ov-k { color: var(--ui-text-1); font-weight: 500; }
 .tft-ov-pick b { color: var(--ui-text-1); font-weight: 600; }
 
 .tft-ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
@@ -55,7 +55,7 @@
 .tft-ov-custom p { margin: 0; }
 
 .tft-ov-shop { display: flex; gap: 8px; }
-.tft-ov-fallback { width: 28px; height: 28px; object-fit: contain; display: grid; place-items: center; color: var(--ui-text-2); font-size: 12px; }
+.tft-ov-fallback { width: 28px; height: 28px; object-fit: contain; display: grid; place-items: center; color: var(--ui-text-1); font-size: 12px; }
 
 .tft-ov-shop-card {
   position: relative;
@@ -108,7 +108,7 @@
   font-variant-numeric: tabular-nums;
 }
 .tft-ov-xp div { display: flex; align-items: center; gap: 7px; }
-.tft-ov-xp span { color: var(--ui-text-3); font-weight: 500; }
+.tft-ov-xp span { color: var(--ui-text-1); font-weight: 500; }
 
 @media (prefers-reduced-motion: reduce) {
   .tft-ov .tft-button:active { transform: none; }
