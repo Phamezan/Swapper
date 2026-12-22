@@ -7,6 +7,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
+import "./tft-comps.css";
 import "./tool-search.css";
 import {
   breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, SLOTS, STARS,
@@ -215,8 +216,7 @@ export function FilterTermCard({ term, question, assets, selected, unitIndex, on
   const tone = term.kind === "trait" ? breakpointTone(assets.trait_colors[term.id]?.[level], level) : undefined;
   const art = term.kind === "level" || term.kind === "board" ? <span className="xp-art"><img src={STYLE_ICONS.boost} alt="" /></span>
     : <CardTip label={name} card={cardFor(term.kind === "item" ? "item" : "trait", term.id, assets)}>
-      {tone ? <TraitHex tone={tone} className="xp-art xp-trait-hex"><Art id={term.id} asset={assets.traits[term.id]} /></TraitHex>
-        : <span className="xp-art" data-kind={term.kind}><Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} /></span>}
+      <span className="xp-art" data-kind={term.kind} data-trait-tone={tone}><Art id={term.id} asset={term.kind === "item" ? assets.items[term.id] : assets.traits[term.id]} /></span>
     </CardTip>;
   const label = <span className="xp-filter-term-name">
     <strong>{name}</strong>

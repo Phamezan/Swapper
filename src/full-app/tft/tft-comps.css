@@ -1080,10 +1080,12 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-rail .pn-checkpoint small { color: var(--ui-text-3); font-size: 12px; line-height: 1.2; }
 .tft-rail .pn-checkpoint small[data-hit] { color: var(--ui-text-1); font-weight: 650; }
 .tft-rail .pn-checkpoint:is(:hover, .is-current) { background: var(--ui-surface-3); }
-.tft-rail-flyout { position: absolute; top: 0; right: 100%; padding-right: 6px; }
-/* See-through flyout: the page shows under a blurred surface. */
-.tft-rail-flyout ul { width: 240px; max-height: max(160px, calc(100dvh - 190px - var(--tft-rail-row) * 48px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: color-mix(in srgb, var(--ui-surface-2) 70%, transparent); backdrop-filter: blur(14px) saturate(1.2); box-shadow: var(--ui-elev-3); scrollbar-width: thin; }
-.tft-rail-flyout button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; min-height: 0; padding: 0 8px 0 4px; color: var(--ui-text-1); font-size: 14px; font-weight: 600; text-align: left; }
+.tft-rail-flyout { position: absolute; top: 0; right: calc(100% + 6px); border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: color-mix(in srgb, var(--ui-surface-2) 70%, transparent); backdrop-filter: blur(14px) saturate(1.2); box-shadow: var(--ui-elev-3); }
+/* Transparent bridge across the 6px gap so moving from rail to flyout keeps hover. */
+.tft-rail-flyout::after { content: ""; position: absolute; top: 0; left: 100%; width: 7px; height: 100%; }
+/* See-through flyout: blur stays on the shell, not the scrolling list. */
+.tft-rail-flyout ul { width: 240px; max-height: max(160px, calc(100dvh - 190px - var(--tft-rail-row) * 48px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: inherit; scrollbar-width: thin; }
+.tft-rail-flyout button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 30px; min-height: 0; padding: 0 8px 0 4px; color: var(--ui-text-1); font-size: 14px; font-weight: 600; text-align: left; }
 .tft-rail-flyout button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tft-rail-flyout button .tft-art { flex: none; width: 22px; height: 22px; border-radius: 5px; overflow: hidden; }
 .tft-rail-flyout button .tft-art img { width: 100%; height: 100%; object-fit: cover; }

@@ -693,16 +693,24 @@ export const scenes = [
     files: ["tft-comps-rail-flyout"],
     async run(ctx) {
       await full(ctx);
-      await ctx.go(FULL + "?page=TFT%20Comps", ".tft-rail");
-      const point = await ctx.page.evaluate(`(() => {
-        const items = [...document.querySelectorAll(".tft-rail .pn-rail-track > ul > li")];
-        const r = (items[1] ?? items[0])?.getBoundingClientRect();
-        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
-      })()`);
-      if (!point) throw new Error("TFT tier rail not found");
-      await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
-      await ctx.page.visible(".tft-rail-flyout");
-      await ctx.shot("tft-comps-rail-flyout");
+      const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'localStorage.setItem("swapper.tft.view", "compact");',
+      });
+      try {
+        await ctx.go(FULL + "?page=TFT%20Comps", ".tft-rail");
+        const point = await ctx.page.evaluate(`(() => {
+          const items = [...document.querySelectorAll(".tft-rail .pn-rail-track > ul > li")];
+          const r = (items[1] ?? items[0])?.getBoundingClientRect();
+          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+        })()`);
+        if (!point) throw new Error("TFT tier rail not found");
+        await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+        await ctx.page.visible(".tft-rail-flyout");
+        await ctx.shot("tft-comps-rail-flyout");
+      } finally {
+        await ctx.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await ctx.page.evaluate('localStorage.removeItem("swapper.tft.view")');
+      }
     },
   },
 ];
