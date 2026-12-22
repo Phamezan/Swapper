@@ -50,6 +50,8 @@ App Tools adds the Tech Vault sheet (`tech-vault` in `toolsData.ts` `TOOL_TABLES
 
 The Set 19 MetaTFT lookup cache in `src-tauri/src/tft/mod.rs` supplies unlock conditions and missing native augment art, rarity and descriptions. Check the lookup URL, cache key and constant curve formats in `parse.rs` at rollover.
 
+Overlay settings live scene (`TftOverlayScene.tsx`, `overlayScene.ts`): the sample shop, plan board, player count, traits and augments use Set 19 units and names (Vayne, Graves, Zac, Viego, Yone; Jazz, Marksman, Bodyguard, Choreographer; Glass Cannon II, Commerce Core, Staffsmith II, Caster Apprentice, Wand Overflow). Refresh these plus the `tft_patch_banner` key art fallback at rollover. The screenshots `tft-overlay-settings*.png` come from `scripts/screenshot-scenes.mjs` and keep the Set 19 scene states: default, right side at 150%, folded at 60%, marks off, overlay off and narrow.
+
 ## Switch order
 
 1. Confirm Set 20 catalogs, launch patch notes, loot data and planner codes with the providers below. Check whether CommunityDragon has resumed current-set coverage.

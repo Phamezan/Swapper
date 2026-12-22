@@ -39,6 +39,53 @@ const openSearch = async (ctx, text) => {
   if (text) await ctx.page.type(SEARCH, text);
 };
 
+const OL = ".tft-ov-stage-wrap .tft-ov-scene";
+const overlayPick = async (ctx, label, option) => {
+  await ctx.page.click(`.tft-ov [aria-label^="${label}:"]`);
+  await ctx.page.click(`.fa-picker-popover[aria-label="${label}"] .fa-picker-option`, option);
+  await ctx.page.wait(`!!document.querySelector('.fa-picker-popover[aria-label="${label}"]') === false`);
+};
+const overlaySwitch = async (ctx, label, checked) => {
+  const selector = `.tft-ov [role="switch"][aria-label="${label}"]`;
+  await ctx.page.click(selector);
+  await ctx.page.wait(`document.querySelector(${JSON.stringify(selector)})?.getAttribute("aria-checked") === "${checked}"`, `${label} switch ${checked}`);
+};
+const overlayScene = (file, { viewport = full, steps } = {}) => ({
+  files: [file],
+  async run(ctx) {
+    await viewport(ctx);
+    await ctx.go(`${FULL}?page=TFT%20Overlay`, OL);
+    if (steps) await steps(ctx);
+    await ctx.page.settle();
+    const issues = await ctx.page.evaluate(`(() => {
+      const scene = document.querySelector(${JSON.stringify(OL)});
+      const sr = scene.getBoundingClientRect();
+      const parts = [".tft-ov-panel", ".tft-ov-players", ".tft-ov-board", ".tft-ov-xp", ".tft-ov-shop"]
+        .map(selector => [selector, scene.querySelector(selector)]).filter(([, el]) => el)
+        .filter(([selector, el]) => selector !== ".tft-ov-xp" || el.dataset.on === "true")
+        .filter(([, el]) => el.getClientRects().length && Number(getComputedStyle(el).opacity) > 0)
+        .map(([selector, el]) => [selector, el.getBoundingClientRect()]);
+      const out = [];
+      for (const [name, r] of parts) {
+        if (r.left < sr.left - 1 || r.right > sr.right + 1 || r.top < sr.top - 1 || r.bottom > sr.bottom + 1) out.push(name + " outside scene");
+      }
+      for (let i = 0; i < parts.length; i += 1) for (let j = i + 1; j < parts.length; j += 1) {
+        const [an, a] = parts[i], [bn, b] = parts[j];
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(an + " overlaps " + bn);
+      }
+      for (const el of document.querySelectorAll(".tft-ov *")) {
+        if (!el.getClientRects().length || !Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+        if (parseFloat(getComputedStyle(el).fontSize) < 12) out.push("small text: " + el.className + " " + el.textContent.trim().slice(0, 20));
+      }
+      const main = scene.closest(".dashboard-main");
+      if (main && main.scrollWidth > main.clientWidth + 1) out.push("page scrolls sideways");
+      return [...new Set(out)];
+    })()`);
+    if (issues.length) throw new Error(`${file}: ${issues.join("; ")}`);
+    await ctx.shot(file);
+  },
+});
+
 // Replaces the mocked IPC so the VOD library has rows (same approach as the e2e suite).
 const vodLibrary = `(() => {
   const invoke = window.__TAURI_INTERNALS__.invoke;
@@ -658,7 +705,38 @@ export const scenes = [
     await ctx.page.text(".tool-aug-rating strong", "B tier");
   }),
   fullPage("tft-patch-notes", "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card"),
-  fullPage("tft-overlay-settings", "?page=TFT%20Overlay", ".tft-ov-grid .tft-ov-card"),
+  overlayScene("tft-overlay-settings"),
+  overlayScene("tft-overlay-settings-right-scale", {
+    steps: async ctx => {
+      await overlayPick(ctx, "Side", "Right");
+      await overlayPick(ctx, "Scale", "150%");
+      await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.side === "right"`);
+    },
+  }),
+  overlayScene("tft-overlay-settings-folded", {
+    steps: async ctx => {
+      await overlayPick(ctx, "Opacity", "60%");
+      await overlaySwitch(ctx, "Start folded", "true");
+      await ctx.page.wait(`!!document.querySelector(".tft-ov-panel[data-folded='true']")`);
+    },
+  }),
+  overlayScene("tft-overlay-settings-marks-off", {
+    steps: async ctx => {
+      await overlaySwitch(ctx, "Next opponent marks", "false");
+      await overlaySwitch(ctx, "Shop marks", "false");
+      await ctx.page.wait(`!!document.querySelector(".tft-ov-panel")`);
+    },
+  }),
+  overlayScene("tft-overlay-settings-off", {
+    steps: async ctx => {
+      await overlaySwitch(ctx, "In-game overlay", "false");
+      await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.enabled === "false"`);
+      await ctx.page.text(".tft-ov-off", "Overlay is off");
+    },
+  }),
+  overlayScene("tft-overlay-settings-narrow", {
+    viewport: ctx => ctx.viewport(900, 820),
+  }),
 
   // ---- Phone remote (390x844) ----
   remoteScene("remote-offline", { state: "disconnected", lcuConnected: false, leagueRunning: false }, { phase: "None", queueTimeSeconds: null, readyCheck: false, championSelect: null, message: null }),
