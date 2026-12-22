@@ -19,6 +19,7 @@ import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { Art, TraitChip } from "./TftBoard";
 import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
+import { TftRollSimulator } from "./TftRollSimulator";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, orderedBoardUnits, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type Comp, type FailureKind, type Source, type Tier } from "./model";
 import { augmentIdentity } from "./compAugments";
@@ -246,12 +247,9 @@ function Groups({ groups, matches }: { groups: LootGroup[]; matches: Matches }) 
   })}</div>;
 }
 
-function SetRail({ current, jumps, onOpen }: { current: string; jumps: { id: string; label: string }[]; onOpen: (id: string) => void }) {
-  const pages = TOOL_TABLES.filter(table => table.tab === "set19");
+function SetRail({ jumps }: { jumps: { id: string; label: string }[] }) {
   const { rail, active, go } = useTracked(jumps.map(jump => jump.id));
-  return <nav ref={rail} className="tool-index" aria-label="Set 19 sections">
-    <span className="tool-index-k">On this tab</span>
-    {pages.map(page => <Button variant="ghost" key={page.id} aria-current={page.id === current ? "page" : undefined} onClick={() => onOpen(page.id)}>{page.title}</Button>)}
+  return <nav ref={rail} className="tool-index" aria-label="Checkpoints">
     {jumps.length > 1 && <div className="tool-checkpoints" data-long={jumps.some(jump => jump.label.length > 7)}>
       <b>Jump to checkpoint</b>
       {jumps.map(jump => <Button variant="ghost" key={jump.id} aria-current={jump.id === active ? "location" : undefined} onClick={() => go(jump.id)}>{jump.label}</Button>)}
@@ -259,7 +257,7 @@ function SetRail({ current, jumps, onOpen }: { current: string; jumps: { id: str
   </nav>;
 }
 
-function Track({ rows, current, onOpen, matches }: { rows: Checkpoint[]; current: string; onOpen: (id: string) => void; matches: Matches }) {
+function Track({ rows, current, matches }: { rows: Checkpoint[]; current: string; matches: Matches }) {
   return <div className="tool-layout">
     <div className="lad">{rows.map((row, index) => <section className="ckp" id={row.id} key={row.id}
       data-cost={LADDER_TONES[index]} data-match={matches?.has(row.id)} aria-label={`Checkpoint ${row.value}`}>
@@ -267,7 +265,7 @@ function Track({ rows, current, onOpen, matches }: { rows: Checkpoint[]; current
       <div className="ckp-value"><strong>{row.value}</strong><span>{current === "true-damage" ? "Bling" : "Score"}</span></div>
       <RewardRows rows={row.rows} group={row.id} matches={matches} />
     </section>)}</div>
-    <SetRail current={current} jumps={rows.map(row => ({ id: row.id, label: row.value }))} onOpen={onOpen} />
+    <SetRail jumps={rows.map(row => ({ id: row.id, label: row.value }))} />
   </div>;
 }
 
@@ -359,7 +357,8 @@ function ShopTable({ assets }: { assets: Assets | null }) {
   const bag = POOL_ROWS.find(row => row.cost === cost) ?? POOL_ROWS[3];
   const costIcon = COST_ICONS[costIndex] ?? COST_ICONS[3];
   const name = target ? assetName(targetId, assets?.champions[targetId]) : "";
-  const odds = SHOP_LEVELS.find(row => row.level === level)?.odds[costIndex] ?? 0;
+  const levelOdds = SHOP_LEVELS.find(row => row.level === level)?.odds ?? [];
+  const odds = levelOdds[costIndex] ?? 0;
   const slots = rollSlots(gold);
   const rolls = slots / 5;
   const rollBase = { shopChance: (odds ?? 0) / 100, copies: bag.copies, pool: bag.pool, owned, taken };
@@ -373,15 +372,26 @@ function ShopTable({ assets }: { assets: Assets | null }) {
   if (!pinned || !target) return <EmptyState title="Pin a comp to run roll odds">Units from your pinned comp appear here for the shop odds and roll calculator.</EmptyState>;
 
   return <div className="tool-odds">
-    <section className="tool-odds-target" aria-label="Target unit and roll settings">
-      <div className="tool-odds-target-pick">
-        <div className="tool-odds-target-head">
-          <span>Target unit</span><small>{pinned.name}</small>
-          <Picker className="tool-level-picker tool-target-picker tool-odds-target-picker" label="Target unit" hideLabel value={targetId} defaultValue={units.find(unit => unit.api_name === pinned?.main_champion)?.api_name ?? units[0]?.api_name} onChange={setUnitId}
+    <section id="roll-calculator" className="tool-odds-target" aria-label="Target unit and roll settings">
+      <div className="tool-odds-controls">
+        <div className="tool-field">
+          <span>Target unit</span>
+          <Picker className="tool-level-picker tool-target-picker" label="Target unit" hideLabel value={targetId} defaultValue={units.find(unit => unit.api_name === pinned?.main_champion)?.api_name ?? units[0]?.api_name} onChange={setUnitId}
             options={units.map(unit => ({ value: unit.api_name, label: assetName(unit.api_name, assets?.champions[unit.api_name]),
               icon: <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /> }))}
             trigger={<><Art id={targetId} asset={assets?.champions[targetId]} /><span>{name}</span></>} />
         </div>
+        <div className="tool-field"><span>Shop level</span>
+          <Picker className="tool-level-picker" label="Shop level" hideLabel value={String(level)} defaultValue="8" onChange={value => setLevel(Number(value))}
+            options={SHOP_LEVELS.map(row => ({ value: String(row.level), label: `Level ${row.level}`, icon: <LevelBadge level={row.level} /> }))}
+            trigger={<><LevelBadge level={level} active /><span>Level {level}</span></>} />
+        </div>
+        <Stepper label="Copies owned" value={owned} max={bag.copies - taken} unit={`of ${bag.copies}`} icon={costIcon} onChange={setOwned} />
+        <Stepper label="Other copies out" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
+        <Stepper label="Gold to roll" value={gold} max={100} step={2} unit="gold" icon={GOLD_ICON} onChange={setGold} />
+      </div>
+      <div className="tool-odds-quick">
+        <span className="tool-odds-quick-label">Units in {pinned.name}</span>
         <div className="tool-odds-units" role="group" aria-label={`Units in ${pinned.name}`}>
           {units.map(unit => {
             const unitName = assetName(unit.api_name, assets?.champions[unit.api_name]);
@@ -393,24 +403,19 @@ function ShopTable({ assets }: { assets: Assets | null }) {
           })}
         </div>
       </div>
-      <div className="tool-odds-controls">
-        <div className="tool-field"><span>Shop level</span>
-          <Picker className="tool-level-picker" label="Shop level" hideLabel value={String(level)} defaultValue="8" onChange={value => setLevel(Number(value))}
-            options={SHOP_LEVELS.map(row => ({ value: String(row.level), label: `Level ${row.level}`, icon: <LevelBadge level={row.level} /> }))}
-            trigger={<><LevelBadge level={level} active /><span>Level {level}</span></>} />
-        </div>
-        <Stepper label="Copies owned" value={owned} max={bag.copies - taken} unit={`of ${bag.copies}`} icon={costIcon} onChange={setOwned} />
-        <Stepper label="Other copies out" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
-        <Stepper label="Gold to roll" value={gold} max={100} step={2} unit="gold" icon={GOLD_ICON} onChange={setGold} />
-      </div>
       <div className="tool-results" data-cost={cost} aria-live="polite">
         {chances.map((chance, index) => <div key={index}>
-          <span>{index + 1}+ {index === 0 ? "copy" : "copies"}</span>
+          <span>At least {index + 1} {index === 0 ? "copy" : "copies"}</span>
           <strong>{chance.toFixed(1)}<small>%</small></strong>
           <div className="tool-meter" aria-hidden><i style={{ width: `${chance}%` }} /></div>
         </div>)}
       </div>
     </section>
+
+    {/* An unknown cost would roll for the wrong odds, so wait for the unit data. */}
+    {assets?.champion_costs[targetId] == null ? <p className="tool-sim-wait">The roll simulator needs unit data, which hasn't loaded.</p> : <TftRollSimulator key={`${targetId}|${level}|${owned}|${taken}|${gold}`}
+      targetId={targetId} targetName={name} targetCost={cost} copies={bag.copies} pool={bag.pool} odds={levelOdds}
+      owned={owned} taken={taken} gold={gold} assets={assets} />}
 
     <div className="tool-odds-body">
       <div className="tool-odds-main">
@@ -626,9 +631,9 @@ function Recipes({ assets, matches }: { assets: Assets | null; matches: Matches 
   </div>;
 }
 
-function TableBody({ table, assets, matches, first, second, onFirst, onSecond, onOpen }: {
+function TableBody({ table, assets, matches, first, second, onFirst, onSecond }: {
   table: ToolTable; assets: Assets | null; matches: Matches; first: AugmentTierName | null; second: AugmentTierName | null;
-  onFirst: (tier: AugmentTierName | null) => void; onSecond: (tier: AugmentTierName | null) => void; onOpen: (id: string) => void;
+  onFirst: (tier: AugmentTierName | null) => void; onSecond: (tier: AugmentTierName | null) => void;
 }) {
   if (table.id === "player-damage") return <PlayerDamageTables />;
   if (table.id === "cheat-code") return <CheatCodeTable />;
@@ -670,22 +675,22 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
     <Groups key="pve" groups={PVE_GROUPS} matches={matches} />
     <p className="tool-note">Stage 4 totals include a component anvil.</p>
   </>;
-  if (table.id === "prismatic") return <PrismaticBoard onOpen={onOpen} matches={matches} />;
+  if (table.id === "prismatic") return <PrismaticBoard matches={matches} />;
   if (table.id === "true-damage") return <>
-    <Track rows={TRUE_DAMAGE} current="true-damage" onOpen={onOpen} matches={matches} />
+    <Track rows={TRUE_DAMAGE} current="true-damage" matches={matches} />
     <p className="tool-note">Sources disagree on the 300+ gold amount. Shown without one.</p>
   </>;
-  if (table.id === "eight-bit") return <Track rows={EIGHT_BIT} current="eight-bit" onOpen={onOpen} matches={matches} />;
-  return <Encounters onOpen={onOpen} matches={matches} />;
+  if (table.id === "eight-bit") return <Track rows={EIGHT_BIT} current="eight-bit" matches={matches} />;
+  return <Encounters matches={matches} />;
 }
 
-function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {
+function PrismaticBoard({ matches }: { matches: Matches }) {
   return <div className="tool-layout">
     <div className="tool-groups">{PRISMATIC.map(quest => <section className="quest" id={quest.id} key={quest.id} data-match={matches?.has(quest.id)}>
       <div className="quest-copy"><img src={TRAIT_ICONS[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p></div>
       <div className="quest-bundles">{quest.bundles.map(bundle => <div className="quest-bundle" key={bundle.when}><b>{bundle.when}</b><Icons icons={bundle.icons} label={bundleQty(quest.name, bundle.when)} />{bundle.note && <span>{bundle.note}</span>}</div>)}</div>
     </section>)}</div>
-    <SetRail current="prismatic" jumps={PRISMATIC.map(quest => ({ id: quest.id, label: quest.name }))} onOpen={onOpen} />
+    <SetRail jumps={PRISMATIC.map(quest => ({ id: quest.id, label: quest.name }))} />
   </div>;
 }
 
@@ -781,7 +786,7 @@ function TechVault({ assets }: { assets: Assets | null }) {
   </section>;
 }
 
-function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {
+function Encounters({ matches }: { matches: Matches }) {
   const bands = ENCOUNTERS.map((band, index) => ({
     ...band, index, rows: band.rows.map((row, i) => ({ ...row, id: encounterId(band.chance, i) })),
   }));
@@ -811,7 +816,7 @@ function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches
       </div>;
     })}</div>
   </section>)}</div>
-  <SetRail current="encounters" jumps={bands.map(band => ({ id: `encounters-${band.chance}`, label: band.chance }))} onOpen={onOpen} />
+  <SetRail jumps={bands.map(band => ({ id: `encounters-${band.chance}`, label: band.chance }))} />
   {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
   <p className="tool-note">MetaTFT lists 4% for every encounter. These odds are TFTAcademy, matched by LittleBuddyBot.</p></div>;
 }
@@ -889,10 +894,10 @@ export default function TftTools() {
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
-  const table = tables.find(item => item.id === tableId) ?? (tab === "augments" ? tables.find(item => item.id === "augment-list") : tab === "odds" || tables.length === 1 ? tables[0] : undefined);
+  const fallbackId = tab === "augments" ? "augment-list" : tables[0]?.id;
+  const table = tables.find(item => item.id === tableId) ?? tables.find(item => item.id === fallbackId) ?? tables[0];
   const sheet = AUGMENT_LOOT.find(entry => entry.id === table?.id);
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
-  const activeTab = TOOL_TABS.find(item => item.id === tab);
 
   useEffect(() => {
     const refreshPin = () => {
@@ -917,8 +922,11 @@ export default function TftTools() {
     page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
   }
 
-  function openTab(next: ToolTab) {
-    show(next, null);
+  function openGroup(next: ToolTab) {
+    if (next === tab) return;
+    const list = TOOL_TABLES.filter(item => item.tab === next);
+    const first = list.find(item => next !== "augments" || item.id === "augment-list") ?? list[0];
+    show(next, first?.id ?? null);
   }
 
   function pick(hit: ToolHit) {
@@ -930,25 +938,6 @@ export default function TftTools() {
     if (next) show(next.tab, id);
   }
 
-  function onTabKey(event: ReactKeyboardEvent) {
-    const index = TOOL_TABS.findIndex(item => item.id === tab);
-    const move = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!move) return;
-    event.preventDefault();
-    const next = TOOL_TABS[(index + move + TOOL_TABS.length) % TOOL_TABS.length];
-    openTab(next.id);
-    event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[(index + move + TOOL_TABS.length) % TOOL_TABS.length]?.focus();
-  }
-
-  const subnav = tables.length > 1 && table
-    ? <nav className={tab === "augments" ? "tool-switch tool-augment-index" : "tool-switch tool-subnav"} aria-label={`${activeTab?.label} tables`}>
-      {tables.map(item => <Button variant="ghost" key={item.id} aria-current={item === table ? "page" : undefined} onClick={() => openTable(item.id)}>
-        {markFor(item.id)}{item.title}
-      </Button>)}
-    </nav>
-    : null;
-  const inlineSub = tab === "odds" && Boolean(subnav);
-
   return <div ref={page} className="tft-tools">
     <header className="tool-page-head">
       <h1>Tools</h1>
@@ -957,45 +946,49 @@ export default function TftTools() {
         <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} smeech={smeech?.rows} assets={assets} />
       </div>
     </header>
-    <div className={inlineSub ? "tool-top-row" : undefined}>
-      <div className="tool-tabs" role="tablist" aria-label="TFT tools" onKeyDown={onTabKey}>
-        {TOOL_TABS.map(item => <Button variant="ghost" key={item.id} type="button" role="tab" aria-selected={item.id === tab} tabIndex={item.id === tab ? 0 : -1} onClick={() => openTab(item.id)}>
-          {item.label}
-        </Button>)}
+    <div className="tool-page-body">
+      <nav className="tool-nav" aria-label="TFT tools">
+        {TOOL_TABS.map(group => {
+          const open = group.id === tab;
+          const list = TOOL_TABLES.filter(item => item.tab === group.id);
+          return <section className="tool-nav-group" key={group.id} data-open={open}>
+            <button type="button" className="tool-nav-group-btn" aria-expanded={open} aria-controls={`tool-group-${group.id}`}
+              onClick={() => openGroup(group.id)}>
+              <span>{group.label}</span><small>{list.length}</small>
+            </button>
+            <div id={`tool-group-${group.id}`} className="tool-nav-tools" hidden={!open}>
+              {list.map(item => <button type="button" key={item.id} className="tool-nav-tool" aria-current={item.id === table?.id ? "page" : undefined}
+                onClick={() => openTable(item.id)}>
+                <span>{item.title}</span>
+              </button>)}
+            </div>
+          </section>;
+        })}
+      </nav>
+      <div className="tool-page-main">
+        {table && <>
+          {table.id !== "shop" && <header className="tool-head">
+            <div><h2>
+              {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>
+                <img key={label} src={icon} alt="" />)}</span> : table.id !== "recipes" && markFor(table.id)}
+              <span data-augment-tier={sheet?.tier}
+                className={table.id === "prismatic" || sheet?.tier === 3 ? "ui-tier-prismatic" : undefined}>{table.title}</span>
+              {sheet && <span className="tool-loot-round">{sheet.rounds.join(", ")}</span>}
+            </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.id === "smeech-unlock" ? smeech?.rule || table.blurb : table.blurb}</p>}</div>
+            {table.id === "recipes" && <nav className="tool-switch tool-item-jumps" aria-label="Item tables">
+              <Button variant="ghost" onClick={() => jumpTo("recipes")}>Recipes</Button>
+              <Button variant="ghost" onClick={() => jumpTo("emblems-origin")}>Origin emblems</Button>
+              <Button variant="ghost" onClick={() => jumpTo("emblems-class")}>Class emblems</Button>
+            </nav>}
+            {table.id !== "augment-list" && <Sources key={table.id} ids={table.sources} tableId={table.id} />}
+          </header>}
+          {table.id === "shop" ? <ShopTable assets={assets} />
+            : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
+            : table.id === "smeech-unlock" ? <SmeechBoards key={picked.n} data={smeech} failed={smeechFailed} pin={pin} assets={assets} anchor={picked.anchor} />
+            : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
+            onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} />}
+        </>}
       </div>
-      {inlineSub && subnav}
     </div>
-    {!inlineSub && subnav}
-    {table ? <>
-      {table.id !== "shop" && <header className="tool-head">
-        <div><h2>
-          {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>
-            <img key={label} src={icon} alt="" />)}</span> : table.id !== "recipes" && markFor(table.id)}
-          <span data-augment-tier={sheet?.tier}
-            className={table.id === "prismatic" || sheet?.tier === 3 ? "ui-tier-prismatic" : undefined}>{table.title}</span>
-          {sheet && <span className="tool-loot-round">{sheet.rounds.join(", ")}</span>}
-        </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.id === "smeech-unlock" ? smeech?.rule || table.blurb : table.blurb}</p>}</div>
-        {table.id === "recipes" && <nav className="tool-switch tool-item-jumps" aria-label="Item tables">
-          <Button variant="ghost" onClick={() => jumpTo("recipes")}>Recipes</Button>
-          <Button variant="ghost" onClick={() => jumpTo("emblems-origin")}>Origin emblems</Button>
-          <Button variant="ghost" onClick={() => jumpTo("emblems-class")}>Class emblems</Button>
-        </nav>}
-        {table.id !== "augment-list" && <Sources key={table.id} ids={table.sources} tableId={table.id} />}
-      </header>}
-      {table.id === "shop" ? <ShopTable assets={assets} />
-        : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
-        : table.id === "smeech-unlock" ? <SmeechBoards key={picked.n} data={smeech} failed={smeechFailed} pin={pin} assets={assets} anchor={picked.anchor} />
-        : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
-        onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} onOpen={openTable} />}
-    </> : <>
-      <h2 className="tool-overview-title">{activeTab?.label} tables</h2>
-      <div className="tool-grid">{tables.map(item => <article className="tool-card" key={item.id}>
-        <Button variant="ghost" className="tool-card-action" onClick={() => openTable(item.id)}>
-          {markFor(item.id, "tool-mark")}
-          <span><strong>{item.title}</strong><span>{item.blurb}</span></span><ArrowRight size={16} />
-        </Button>
-        <Sources ids={item.sources} />
-      </article>)}</div>
-    </>}
   </div>;
 }

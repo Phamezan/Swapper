@@ -665,6 +665,28 @@ export const scenes = [
     },
   },
   fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
+  {
+    files: ["tft-tools-roll-sim"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Tools", ".tft-tools .tool-table");
+      await ctx.page.evaluate(`(() => {
+        let seed = 29;
+        Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+        document.activeElement?.blur();
+      })()`);
+      for (let i = 0; i < 7; i += 1) await ctx.key("d", 68);
+      await ctx.page.text(".tool-sim-msg", "7 rolls, 3 Vayne");
+      await new Promise(resolve => setTimeout(resolve, 900));
+      await ctx.page.evaluate("document.querySelector('.tool-sim')?.scrollIntoView({ block: 'start' })");
+      await ctx.page.settle();
+      await ctx.shot("tft-tools-roll-sim");
+    },
+  },
+  fullPage("tft-tools-narrow", "?page=TFT%20Tools", ".tft-tools .tool-table", async ctx => {
+    await ctx.viewport(900, 820);
+    await ctx.page.settle();
+  }),
   fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=augments&tft-table=slightly-magic-roll", ".tft-tools .tool-loot-sheet"),
   fullPage("tft-tools-cheat-code", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat"),
   fullPage("tft-tools-tech-vault", "?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault", ".tool-vault"),
