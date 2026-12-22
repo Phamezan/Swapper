@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Ban, ChevronDown, Info, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "../ui/States";
@@ -12,6 +12,8 @@ import {
 } from "./explorerQuery";
 import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, sortRows, splitRow, summarize, toggleSort, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
+import { TftExplorerFrequency } from "./TftExplorerFrequency";
+import { mostFrequentItems } from "./explorerFrequency";
 import type { ExplorerAnswer } from "./useExplorer";
 
 const place = (value: number) => value.toFixed(2);
@@ -111,7 +113,7 @@ const COLUMNS: Column[] = [
 ];
 const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };
 
-function Subject({ row, answer, assets, held, onChange, disabled, low }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; disabled?: boolean; low?: boolean }) {
+function Subject({ row, answer, assets, held, onChange, onHold, disabled, low }: { row: RowSubject; answer: ExplorerAnswer; assets: Assets; held: string[]; onChange: Act; onHold?: () => void; disabled?: boolean; low?: boolean }) {
   const { question, view, subject } = answer;
   if (row.kind === "build") {
     const left = [...held];
@@ -159,7 +161,7 @@ function Subject({ row, answer, assets, held, onChange, disabled, low }: { row: 
   const fullHolder = view === "holders" && (before?.held.length ?? 0) >= SLOTS;
   const act = () => {
     if (disabled || fullHolder) return;
-    if (view === "items") return onChange(holdItem(question, subject, row.id));
+    if (view === "items") return onHold?.();
     if (view !== "holders") return onChange(addUnit(question, row.id));
     // Moves only the asked board item onto the holder; mirrors `AssignBoardItemsToUnit` in `src-tauri/src/overlay/render/tft/stats.rs`.
     onChange(assignHolder(question, row.id, subject), { kind: "unit", id: row.id });
@@ -170,7 +172,7 @@ function Subject({ row, answer, assets, held, onChange, disabled, low }: { row: 
   const cost = row.kind === "unit" ? assets.champion_costs[row.id] : undefined;
   const title = row.copy === 2 ? `2nd ${name}` : row.copy === 3 ? `3rd ${name}` : name;
   return <CardTip label={label} card={cardFor(row.kind, row.id, assets)}>
-    <button type="button" className="xp-subject" aria-label={label} disabled={disabled || fullHolder} onClick={act}>
+    <button type="button" className="xp-subject" aria-label={label} disabled={disabled || fullHolder || (view === "items" && !onHold)} onClick={act}>
       <span className="xp-item" data-cost={cost}><Art id={row.id} asset={table[row.id]} /></span>
       <span className={`xp-name${low ? " has-note" : ""}`} data-cost={cost}><span>{title}</span>{low && <small>Low sample</small>}</span>
     </button>
@@ -227,6 +229,9 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   const [sort, setSort] = useState<Sort>({ key: "share", ascending: false });
   const [all, setAll] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const ledger = useRef<HTMLDivElement>(null);
+  const previewRow = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
     // Mirrors Explorer::edit in src-tauri/src/overlay/render/tft/stats.rs: a new question resets sort, paging and the open row.
     setSort({ key: "share", ascending: false });
@@ -245,6 +250,19 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     && (!search || rowSearchText(row.subject, assets).toLowerCase().includes(search))
     && rowMatchesItemType(row.subject, itemType, assets)),
   [rows, search, itemType, assets, minGames]);
+  const frequent = useMemo(() => view === "items" ? mostFrequentItems(filtered) : [], [view, filtered]);
+  const activePreview = frequent.some(row => row.key === previewKey) ? previewKey : null;
+  useLayoutEffect(() => {
+    const scroller = ledger.current;
+    const row = previewRow.current;
+    if (!scroller || !row) return;
+    const bounds = scroller.getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+    const header = scroller.querySelector("thead")?.offsetHeight ?? 0;
+    const bottom = Math.min(bounds.top + scroller.clientHeight, window.innerHeight);
+    scroller.scrollTop += Math.min(0, rect.top - bounds.top - header)
+      + Math.max(0, rect.bottom - bottom);
+  }, [activePreview, all, sort]);
   const holder = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === subject);
   const held = holder?.held ?? [];
   if (!total) return null;
@@ -253,11 +271,19 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     return <EmptyState title={`No ${kind} rows`}>MetaTFT found games for this question, but returned no {kind} rows for this view.</EmptyState>;
   }
   const { solid, thin } = sortRows(filtered, answer.total, sort);
-  const shown = inlineRows(solid, thin, all);
+  const firstPage = inlineRows(solid, thin, false);
+  // A previewed row past the first page opens the rest only while it is previewed.
+  const expanded = all || (activePreview !== null && !firstPage.some(row => row.key === activePreview));
+  const shown = expanded ? inlineRows(solid, thin, true) : firstPage;
   const shownTotal = solid.length + thin.length;
   const maxGames = Math.max(1, ...filtered.map(row => row.stats.games));
   const title = view === "holders" || (view === "items" && holder) ? "Unit & Item" : SUBJECT[view];
   const onSort = (key: SortKey) => setSort(current => toggleSort(current, key));
+  const itemAction = (row: RowSubject) => {
+    if (disabled || view !== "items" || row.kind !== "item") return undefined;
+    const next = holdItem(question, subject, row.id);
+    return next === question ? undefined : () => onChange(next);
+  };
 
   const addRow = (row: Row) => {
     if (disabled) return;
@@ -293,8 +319,9 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
       ? `${assetName(subject, assets.items[subject])} is already on ${holderName}`
       : undefined;
     return <Fragment key={row.key}>
-      <tr data-tone={low ? "low" : undefined}>
-        <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} disabled={disabled} low={low} /></th>
+      <tr data-tone={low ? "low" : undefined} data-preview={row.key === activePreview || undefined}
+        ref={row.key === activePreview ? previewRow : undefined}>
+        <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} onHold={itemAction(row.subject)} disabled={disabled} low={low} /></th>
         <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
         <td className="is-diff" data-delta-tone={deltaTone}>{low ? "" : delta == null ? "-" : signed(delta)}</td>
         <td className="is-top4">{percent(stats.top4)}</td>
@@ -338,8 +365,12 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   };
 
   return <>
+    {frequent.length > 0 && <TftExplorerFrequency assets={assets} onPreview={setPreviewKey} items={frequent.map(({ key, subject, stats }) => ({
+      key, id: subject.id, name: `${subject.copy > 1 ? `${ordinal(subject.copy)} ` : ""}${assetName(subject.id, assets.items[subject.id])}`,
+      avg: stats.avg, onHold: itemAction(subject),
+    }))} />}
     {!filtered.length ? <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>
-      : <div className="xp-ledger">
+      : <div className="xp-ledger" ref={ledger} data-frequency={frequent.length > 0 || undefined}>
         <table className="xp-table" data-view={view} data-stale={disabled || undefined}>
           <thead><tr>
             <th scope="col" className="is-subject">{title}</th>
@@ -347,7 +378,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
             <th className="is-expand"><span className="sr-only">Details</span></th>
           </tr></thead>
           <tbody>{shown.map(row => line(row))}</tbody>
-          {!all && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={7}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
+          {!expanded && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={7}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
         </table>
       </div>}
   </>;
