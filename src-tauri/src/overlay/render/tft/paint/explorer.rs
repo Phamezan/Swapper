@@ -1370,7 +1370,7 @@ impl Canvas<'_> {
             notes.push(partial.join(". "));
         }
         if !stale.is_empty() {
-            notes.push(format!("Saved: {}", stale.join(", ")));
+            notes.push(stale.join(". "));
         }
         let note_text = notes.join(". ");
         if teams.is_empty() {
@@ -1674,7 +1674,7 @@ impl Canvas<'_> {
 // Mirrors failed/partial/saved source notices in src/full-app/tft/TftExplorerTeams.tsx.
 pub(super) fn explorer_teams_notes(
     p: &Panel,
-) -> (Vec<String>, Vec<String>, Vec<&'static str>) {
+) -> (Vec<String>, Vec<String>, Vec<String>) {
     let mut failed = Vec::new();
     let mut partial = Vec::new();
     let mut stale = Vec::new();
@@ -1683,7 +1683,15 @@ pub(super) fn explorer_teams_notes(
         if p.comp_failed(s) {
             failed.push(super::comps::failure_copy(source(s), p.comp_failure(s)));
         } else if meta.is_some_and(|m| m.stale || m.old_set) {
-            stale.push(source(s));
+            let label = match meta.and_then(|m| m.failure) {
+                Some(kind) => format!(
+                    "Saved {} ({})",
+                    source(s),
+                    super::comps::failure_copy(source(s), Some(kind))
+                ),
+                None => format!("Saved {}", source(s)),
+            };
+            stale.push(label);
         } else if meta.is_some_and(|m| m.failure.is_some()) {
             partial.push(format!(
                 "Partial ({})",
@@ -1731,6 +1739,6 @@ mod tests {
         let (failed, partial, stale) = explorer_teams_notes(&p);
         assert_eq!(failed, vec!["Can't reach MetaTFT"]);
         assert_eq!(partial, vec!["Partial (TFTAcademy is rate-limiting, try again in a minute)"]);
-        assert_eq!(stale, vec!["La Casita"]);
+        assert_eq!(stale, vec!["Saved La Casita (Can't reach La Casita)"]);
     }
 }

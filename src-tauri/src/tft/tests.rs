@@ -2344,7 +2344,7 @@ fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
             Some(19),
             counts.get("jugg-vayne").copied(),
             2_000 + super::cache::TTL + 1,
-            async { Ok::<_, super::TftError>((vayne_trunc.clone(), None, Some(3))) },
+            async { Ok::<_, super::TftError>((vayne_trunc.clone(), None, Some((0, 0)))) },
         ))
         .unwrap();
     assert!(kept.stale);
@@ -2359,7 +2359,7 @@ fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
             Some(19),
             counts.get("jugg-vayne").copied(),
             2_000 + super::cache::TTL + 2,
-            async { Ok::<_, super::TftError>((vayne_trunc.clone(), Some(4), Some(4))) },
+            async { Ok::<_, super::TftError>((vayne_trunc.clone(), Some(4), Some((1, 0)))) },
         ))
         .unwrap();
     assert!(unresolved.stale);
@@ -2375,7 +2375,7 @@ fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
             Some(19),
             Some(4),
             2_000 + super::cache::TTL + 3,
-            async { Ok::<_, super::TftError>((vayne_trunc.clone(), Some(3), Some(3))) },
+            async { Ok::<_, super::TftError>((vayne_trunc.clone(), Some(3), Some((0, 0)))) },
         ))
         .unwrap();
     assert!(mismatched_counts.stale);
@@ -2389,11 +2389,40 @@ fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
             Some(19),
             Some(3),
             2_000 + super::cache::TTL + 4,
-            async { Ok::<_, super::TftError>((vayne_trunc, Some(3), Some(3))) },
+            async { Ok::<_, super::TftError>((vayne_trunc, Some(3), Some((0, 0)))) },
         ))
         .unwrap();
     assert!(!accepted.stale);
     assert_eq!(accepted.data.units.len(), 3);
+
+    // A complete reply with a resolved duplicate champion (0 unresolved) replaces the saved board.
+    let dup_state = json!({"casita-composition-page-v1": {"setId": 19, "tiers": [["S", [{
+        "slug": "double", "name": "Double", "unitCount": 3, "mainChampion": {"apiName": "SET19_vi"},
+        "champions": [
+            {"apiName": "SET19_vi", "items": [], "stars": 2, "boardIndex": 25},
+            {"apiName": "SET19_nasus", "items": ["TFT_Item_WarmogsArmor"], "stars": 3, "boardIndex": 1},
+            {"apiName": "SET19_vi", "items": ["TFT_Item_ThiefsGloves"], "stars": 3, "boardIndex": 27}
+        ]
+    }]]]}});
+    let dup_comp = parse::casita_detail(&dup_state, "double", Some(&catalog)).unwrap();
+    let (dup_declared, dup_unresolved, dup_duplicates) =
+        parse::casita_detail_counts(&dup_state, "double", Some(19), Some(&catalog));
+    assert_eq!((dup_declared, dup_unresolved, dup_duplicates), (Some(3), 0, 1));
+    let mut dup_saved = dup_comp.clone();
+    dup_saved.units.push(super::model::Unit { api_name: "DA_Jax19".into(), stars: Some(2), items: vec![], board_index: Some(7) });
+    super::save_casita_detail(&root, Some(19), "double", &dup_saved, 3_000).unwrap();
+    let dup_replaced = rt
+        .block_on(super::casita_detail_with_counts(
+            &root,
+            "double",
+            Some(19),
+            Some(3),
+            3_000 + super::cache::TTL + 1,
+            async { Ok::<_, super::TftError>((dup_comp, dup_declared, Some((dup_unresolved, dup_duplicates)))) },
+        ))
+        .unwrap();
+    assert!(!dup_replaced.stale);
+    assert_eq!(dup_replaced.data.units.len(), 2);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -2490,7 +2519,7 @@ fn provider_cooldown_blocks_repeat_request_until_expiry() {
             Ok(b"ok".to_vec())
         },
     ));
-    assert!(matches!(second, Err(super::FetchError::RateLimited { retry_after: Some(15) })));
+    assert!(matches!(second, Err(super::FetchError::Cooldown { retry_after: 15 })));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 
     // After cooldown expires, one request goes through.
@@ -2512,7 +2541,7 @@ fn provider_cooldown_blocks_repeat_request_until_expiry() {
     super::record_cooldown_in(&map2, "api-hc.metatft.com", base, Some(60));
     super::record_cooldown_in(&map2, "api-hc.metatft.com", base + Duration::from_secs(2), Some(5));
     let err = super::check_cooldown_in(&map2, "api-hc.metatft.com", base + Duration::from_secs(2)).unwrap_err();
-    assert!(matches!(err, super::FetchError::RateLimited { retry_after: Some(58) }));
+    assert!(matches!(err, super::FetchError::Cooldown { retry_after: 58 }));
 }
 
 #[test]

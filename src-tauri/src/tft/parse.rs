@@ -487,7 +487,16 @@ fn casita_list_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
 }
 
 fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
+    casita_detail_units_counted(comp, index).0
+}
+
+fn casita_detail_units_counted(
+    comp: &Value,
+    index: Option<&CatalogIndex>,
+) -> (Vec<Unit>, usize, usize) {
     let mut units: Vec<Unit> = Vec::new();
+    let mut unresolved = 0usize;
+    let mut duplicates = 0usize;
     for row in list(&comp["champions"]) {
         // When no matching catalog exists (e.g. older saved set), keep validated native ids.
         let Some(api_name) = (match index {
@@ -496,6 +505,7 @@ fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> 
                 .and_then(|raw| index.champion(raw)),
             None => identifier(&row["apiName"]).map(str::to_owned),
         }) else {
+            unresolved += 1;
             continue;
         };
         let items: Vec<String> = list(&row["items"])
@@ -507,6 +517,7 @@ fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> 
             .collect();
         // Double-trouble comps list a champion twice; the copy that holds the items wins.
         if let Some(prev) = units.iter_mut().find(|unit| unit.api_name == api_name) {
+            duplicates += 1;
             if prev.items.is_empty() && !items.is_empty() {
                 prev.items = items;
                 prev.stars = number(&row["stars"]).filter(|&stars| stars > 0);
@@ -521,7 +532,7 @@ fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> 
             board_index: number(&row["boardIndex"]).filter(|&index| index < 28),
         });
     }
-    units
+    (units, unresolved, duplicates)
 }
 
 fn casita_early_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
@@ -702,20 +713,32 @@ pub(super) fn casita_list_unit_counts(state: &Value) -> (Option<u32>, BTreeMap<S
     (set, counts)
 }
 
-pub(super) fn casita_detail_unit_counts(state: &Value, slug: &str) -> (Option<usize>, Option<usize>) {
+pub(super) fn casita_detail_counts(
+    state: &Value,
+    slug: &str,
+    expected_set: Option<u32>,
+    catalog: Option<&Catalog>,
+) -> (Option<usize>, usize, usize) {
     let Some(page) = casita_page(state) else {
-        return (None, None);
+        return (None, 0, 0);
     };
+    let set = number::<u32>(&page["setId"]);
+    let catalog = catalog.filter(|catalog| {
+        set.is_none_or(|have| catalog.assets.set == have)
+            && expected_set.is_none_or(|want| catalog.assets.set == want)
+    });
+    let index = catalog.map(CatalogIndex::new);
     for row in list(&page["tiers"]) {
         for comp in row.get(1).map(list).unwrap_or(&[]) {
             if identifier(&comp["slug"]) == Some(slug) {
                 let declared = number::<usize>(&comp["unitCount"]).filter(|&n| n > 0);
-                let raw_champions = list(&comp["champions"]).len();
-                return (declared, (raw_champions > 0).then_some(raw_champions));
+                let (_, unresolved, duplicates) =
+                    casita_detail_units_counted(comp, index.as_ref());
+                return (declared, unresolved, duplicates);
             }
         }
     }
-    (None, None)
+    (None, 0, 0)
 }
 
 pub(super) fn casita_comps(state: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {

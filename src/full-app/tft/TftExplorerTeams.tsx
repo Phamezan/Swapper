@@ -223,7 +223,11 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   if (partialSources.length > 0) {
     noticeParts.push(...partialSources.map(row => `Partial data (${failureCopy(row.source, row.kind)}).`));
   }
-  if (savedSources.length > 0) noticeParts.push(`Showing saved data for ${savedSources.map(row => row.source).join(", ")}.`);
+  if (savedSources.length > 0) {
+    noticeParts.push(...savedSources.map(row => row.kind
+      ? `Showing saved data for ${row.source} (${failureCopy(row.source, row.kind)}).`
+      : `Showing saved data for ${row.source}.`));
+  }
   const failedNotice = noticeParts.length > 0 ? <Notice
     tone={comps.length === 0 && !loading ? "error" : "warn"}
     action={<Button type="button" variant="outline" className="tft-button" onClick={() => {

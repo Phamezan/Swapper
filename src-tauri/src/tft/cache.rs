@@ -153,7 +153,7 @@ impl Cache {
         meta: impl Fn(&T) -> (Option<u32>, Option<String>),
         fetch: impl Future<Output = Result<T, E>>,
     ) -> Result<Entry<T>, E> {
-        self.load_entry_for_set_if(root, refresh, now, expected_set, meta, |_| true, fetch)
+        Box::pin(self.load_entry_for_set_if(root, refresh, now, expected_set, meta, |_| true, fetch))
             .await
     }
 
@@ -191,7 +191,7 @@ impl Cache {
         // A failed or empty network result must never become a fresh cache entry.
         // The TS side mirrors this in `refreshCached` and `cached` (`TftComps.tsx`,
         // `tftGuideData.ts`).
-        let fetched = match fetch.await {
+        let fetched = match Box::pin(fetch).await {
             Ok(data) if is_empty_data(&data) => {
                 Err(E::from(format!("Empty {} data from network", self.file)))
             }
