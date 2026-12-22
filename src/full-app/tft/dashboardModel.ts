@@ -39,6 +39,8 @@ export type SavedGame = {
   lp_delta?: number | null;
   duration?: number | null;
   set?: number | null;
+  /** Saved in Swapper's own tft-history folder; only these can trigger the finish. */
+  local?: boolean;
   units?: Unit[];
   traits?: Trait[];
   augments?: string[];
@@ -141,17 +143,20 @@ export type Summary = {
   strip: number[];
 };
 
-/** A ranked-points win. Double Up places are teams of two, so only 1st and 2nd gain. */
-const isTop4 = (game: SavedGame) => game.placement <= (game.queue === "double" ? 2 : 4);
+export type Queue = "ranked" | "double";
+const topLimit = (queue: Queue) => queue === "double" ? 2 : 4;
 
-export function summarize(games: SavedGame[], lp: number | null): Summary {
-  const places = games.map(game => game.placement);
-  const levels = games.flatMap(game => game.level == null ? [] : [game.level]);
+/** Summary for one queue only: mixing Double Up and ranked would compare different place scales. */
+export function summarize(games: SavedGame[], lp: number | null, queue: Queue = "ranked"): Summary {
+  const pool = games.filter(game => game.queue === queue);
+  const places = pool.map(game => game.placement);
+  const levels = pool.flatMap(game => game.level == null ? [] : [game.level]);
   const wins = places.filter(place => place === 1).length;
+  const top = topLimit(queue);
   return {
-    games: games.length,
+    games: places.length,
     avgPlace: mean(places),
-    top4: places.length ? games.filter(isTop4).length / places.length : null,
+    top4: places.length ? pool.filter(game => game.placement >= 1 && game.placement <= top).length / places.length : null,
     wins,
     winRate: places.length ? wins / places.length : null,
     avgLevel: mean(levels),
@@ -188,9 +193,13 @@ export function percentileMark(percent: number) {
   return (Math.log10(value) - Math.log10(0.1)) / (Math.log10(100) - Math.log10(0.1));
 }
 
-export function placementSpread(games: SavedGame[]) {
-  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
-  for (const game of games) if (game.placement >= 1 && game.placement <= 8) counts[game.placement - 1] += 1;
+/** Place counts for one queue: eight places in ranked, four teams in Double Up. */
+export function placementSpread(games: SavedGame[], queue: Queue = "ranked") {
+  const count = queue === "double" ? 4 : 8;
+  const counts = Array.from({ length: count }, () => 0);
+  for (const game of games) {
+    if (game.queue === queue && game.placement >= 1 && game.placement <= count) counts[game.placement - 1] += 1;
+  }
   return counts;
 }
 
@@ -208,7 +217,7 @@ export function durationLabel(seconds?: number | null) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-const SNAPSHOT_SLACK_MS = 5 * 60 * 1000;
+export const SNAPSHOT_SLACK_MS = 5 * 60 * 1000;
 
 /** A poll can capture several ranked results. Its dot represents the latest one. */
 export function chartPoints(lp: LpPoint[], games: SavedGame[], count: number) {
@@ -257,6 +266,13 @@ function boardTraits(game: SavedGame): MetaTrait[] {
     .sort((a, b) => (b.style ?? 0) - (a.style ?? 0) || (b.count ?? 0) - (a.count ?? 0))
     .slice(0, 2)
     .map(trait => ({ id: trait.api_name, count: trait.count ?? undefined, style: trait.style }));
+}
+
+/** The main unit: most items first, then stars, then board order. */
+export function carryUnit(game: SavedGame): Unit | null {
+  const units = [...(game.units ?? [])];
+  units.sort((a, b) => (b.items?.length ?? 0) - (a.items?.length ?? 0) || (b.stars ?? 0) - (a.stars ?? 0));
+  return units[0] ?? null;
 }
 
 export function meta(games: SavedGame[]) {

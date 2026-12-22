@@ -111,6 +111,9 @@ pub(crate) struct SavedGame {
     pub duration: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<u32>,
+    /// Saved in Swapper's own tft-history folder; only these can trigger the match finish.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub local: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<Unit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -522,6 +525,7 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
         duration: duration.map(|n| n.round() as u32),
         set: number(body, &["set", "setNumber", "tft_set_number"]).map(|n| n as u32)
             .or_else(|| text(stats, &["setCoreName"]).or_else(|| text(body, &["season"])).and_then(set_number)),
+        local: false,
         units: me.units,
         traits: me.traits,
         augments: me.augments,
@@ -551,10 +555,11 @@ fn read_games(dir: &Path, who: &Who, set: Option<u32>) -> Vec<SavedGame> {
             .ok()
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map(|time| time.as_millis() as i64);
-        let Some(game) = parse_game(&body, modified, who) else { continue };
+        let Some(mut game) = parse_game(&body, modified, who) else { continue };
         if set.is_some_and(|set| game.set.is_some_and(|game_set| game_set != set)) {
             continue;
         }
+        game.local = true;
         games.push(game);
     }
     games
@@ -563,6 +568,7 @@ fn read_games(dir: &Path, who: &Who, set: Option<u32>) -> Vec<SavedGame> {
 fn merge_games(local: Vec<SavedGame>, remote: Vec<SavedGame>) -> Vec<SavedGame> {
     let mut games: HashMap<_, _> = remote.into_iter().map(|game| (game.id, game)).collect();
     for mut game in local {
+        game.local = true;
         if let Some(backfill) = games.get(&game.id) {
             game.ended_at = game.ended_at.or(backfill.ended_at);
             game.at = game.ended_at.or(game.at).or(backfill.at);
@@ -1233,6 +1239,8 @@ mod tests {
         assert_eq!(game.augments, ["FixtureAugment"]);
         assert_eq!(game.ended_at, Some(1_795_000_000_000));
         assert_eq!(game.at, game.ended_at);
+        assert!(game.local);
+        assert!(!games.iter().find(|game| game.id != local.id).unwrap().local);
     }
 
     #[test]
