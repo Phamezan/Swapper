@@ -1,11 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { Pin, Rows3 } from "lucide-react";
+import { Pin } from "lucide-react";
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { LayoutGrid, List } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
-import { SearchField } from "@/components/ui/search-field";
 import { queryClient } from "../../lib/queryClient";
 import { freshFor, tftAssetsOptions } from "./queries";
 import { NearViewport } from "../NearViewport";
@@ -20,13 +18,15 @@ import { CompChangeChip, RankedTier, TftStripRow } from "./TftStripRow";
 import { TftTierRail, tierSectionId } from "./TftTierRail";
 import { VersionCount } from "./TftVersionTabs";
 import { COMP_ORIGIN_SELECTORS, pickCompControl } from "./compFocus";
-import { TftComponentFinder } from "./TftComponentFinder";
+import { TftCompList, type CompListRow } from "./TftCompList";
+import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isTieredSource, itemStartNote, mainVersion, matchCompGroups, mergeDetailMap, plainQuery, planLabel, presentTiers, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
-  type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
+  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isTieredSource, itemStartNote, listColumns, mainVersion, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCE_ICONS, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
+import "./tft-comps-list.css";
 
 const noDetails: Record<string, Comp> = {};
 const noDetailMeta: Record<string, Omit<CompDetail, "data">> = {};
@@ -90,36 +90,7 @@ export function prefetchTftComps() {
 
 function storedView(): OverviewView {
   const saved = readStored(VIEW_KEY);
-  return saved === "cards" || saved === "strip" || saved === "compact" ? saved : "compact";
-}
-
-const VIEW_OPTIONS = [
-  { id: "cards", label: "Cards", Icon: LayoutGrid },
-  { id: "compact", label: "Compact", Icon: List },
-  { id: "strip", label: "Strip", Icon: Rows3 },
-] as const;
-
-function ViewToggle({ view, onPick }: { view: OverviewView; onPick: (view: OverviewView) => void }) {
-  return <div className="tft-well tft-view-toggle" role="group" aria-label="View">
-    {VIEW_OPTIONS.map(({ id, label, Icon }) => <Tooltip key={id} label={label}>
-      <button type="button" className="tft-glyph tft-view-btn" aria-pressed={view === id} aria-label={label} onClick={() => onPick(id)}>
-        <Icon size={15} aria-hidden />
-      </button>
-    </Tooltip>)}
-  </div>;
-}
-
-function TierFilter({ value, options, source, onChange }: { value: Tier | null; options: readonly Tier[]; source: Source; onChange: (tier: Tier | null) => void }) {
-  return <div className="tft-well tft-tier-filter" role="group" aria-label="Tier">
-    <button type="button" className="tft-glyph tft-tier-btn tft-tier-all" aria-pressed={value === null} aria-label="All tiers" onClick={() => onChange(null)}>All</button>
-    {options.map(tier => {
-      const label = tierLabel(tier, source);
-      return <Tooltip key={tier} label={label}>
-        <button type="button" className="tft-glyph tft-tier-btn" data-tier={tier}
-          aria-pressed={value === tier} aria-label={label} onClick={() => onChange(tier)}>{tier}</button>
-      </Tooltip>;
-    })}
-  </div>;
+  return saved === "cards" || saved === "strip" ? saved : "list"; // older builds stored "compact"
 }
 
 function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager, rankedTier = false, onOpen, onPin }: {
@@ -189,44 +160,13 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
   </article>;
 }
 
-function CompChip({ group, assets, fit, fitNote, fitAlt = false, pinned = false, rankedTier = false, onOpen }: { group: CompGroup; assets?: Assets; fit?: Fit; fitNote?: string; fitAlt?: boolean; pinned?: boolean; rankedTier?: boolean; onOpen: (comp: Comp) => void }) {
-  const comp = group.comp;
-  const main = comp.units.find(unit => unit.api_name === comp.main_champion) ?? carries(comp)[0] ?? comp.units[0];
-  const planText = planLabel(comp);
-  const note = fitNote ? (fitAlt ? `Alt build: ${fitNote}` : fitNote) : undefined;
-  const tip = note ? `${comp.name}: ${note}` : comp.name;
-
-  return <Tooltip label={tip}>
-    <button type="button" className="tft-chip" data-tft-group={comp.id} data-fit={fit} data-pinned={pinned || undefined} onClick={() => onOpen(comp)}>
-      {main && <Art id={main.api_name} asset={assets?.champions[main.api_name]} />}
-      <span className="tft-chip-copy">
-        <span className="tft-chip-title">
-          {rankedTier && <RankedTier comp={comp} />}
-          <span className="tft-chip-name">{comp.name}</span>
-          <CompChangeChip comp={comp} />
-          {pinned && <span className="tft-chip-pin">
-            <Pin size={13} aria-hidden />
-            <span className="sr-only">Pinned</span>
-          </span>}
-        </span>
-        {(planText || group.variants.length > 1 || fit === "best") && <span className="tft-chip-meta">
-          {planText && <span className="tft-chip-style">
-            <RetryImg src={styleIcon(comp)} alt="" />
-            <span>{planText}</span>
-          </span>}
-          <VersionCount count={group.variants.length} />
-          {fit === "best" && <span className="tft-chip-fit">Best fit</span>}
-        </span>}
-      </span>
-    </button>
-  </Tooltip>;
-}
-
-function CompSkeleton() {
+function CompSkeleton({ view }: { view: OverviewView }) {
   return <div role="status" aria-label="Loading TFT comps">
-    <div className="tft-card-grid" aria-hidden>
+    {view === "list" ? <div className="tft-list-skeleton" aria-hidden>
+      {Array.from({ length: 6 }, (_, index) => <Skeleton rows={1} height={62} key={index} label="Comp row" />)}
+    </div> : <div className="tft-card-grid" aria-hidden>
       {Array.from({ length: 6 }, (_, index) => <Skeleton rows={1} height={290} key={index} label="Comp card" />)}
-    </div>
+    </div>}
   </div>;
 }
 
@@ -239,8 +179,7 @@ export default function TftComps() {
   const queryClient = useQueryClient();
   const [source, setSource] = useState<Source>(storedSource);
   const [view, setView] = useState<OverviewView>(storedView);
-  const [styles, setStyles] = useState<StyleFilter[]>([]);
-  const [tierFilter, setTierFilter] = useState<Tier | null>(null);
+  const [playStyle, setPlayStyle] = useState<PlayStyle>("all");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const listQuery = useQuery(compListOptions(source));
   const assetsQuery = useQuery(tftAssetsOptions());
@@ -330,7 +269,7 @@ export default function TftComps() {
 
     transition.current?.skipTransition();
     const from = findBoard(comp.id);
-    if ((!next && view === "compact") || !from || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (view === "list" || !from || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       update();
       return;
     }
@@ -396,13 +335,9 @@ export default function TftComps() {
   }), [result?.data, details, metaPositions]);
   // Filter before grouping so a search still hits every variant name, then collapse the matches.
   const groups = useMemo(() => compGroups(placed.filter(comp => {
-    const catalog = assetsFor(comp, assets);
-    if (styles.length) {
-      const cost = catalog?.champion_costs[comp.main_champion ?? ""];
-      if (!styleKeys(comp, cost).some(key => styles.includes(key))) return false;
-    }
-    return !search || searchRank(comp, search, catalog) !== null;
-  })), [placed, styles, search, assets]);
+    if (!matchesPlayStyle(comp, playStyle)) return false;
+    return !search || searchRank(comp, search, assetsFor(comp, assets)) !== null;
+  })), [placed, playStyle, search, assets]);
   const selectedBase = selected ? details[selected.id] ?? selected : null;
   const selectedComp = selectedBase && selectedBase.source === "MetaTFT"
     ? applyBoardPositions(selectedBase, metaPositions[selectedBase.id])
@@ -427,21 +362,10 @@ export default function TftComps() {
     () => search ? rankGroups(matchedGroups, search, comp => assetsFor(comp, assets), holding) : matchedGroups,
     [matchedGroups, search, assets, holding],
   );
-  // Mirrors search-then-reconcile in reconcile_tier (src-tauri/src/overlay/render/tft/paint/comps.rs):
-  // search first, then drop a tier selection that no visible comp carries.
-  const tierFilterOptions = useMemo((): readonly Tier[] => tiered ? presentTiers(visibleGroups) : [], [visibleGroups, tiered]);
-  const activeTier = tiered ? activeTierFilter(tierFilter, visibleGroups) : null;
-  useEffect(() => {
-    if (tierFilter && !activeTier) setTierFilter(null);
-  }, [tierFilter, activeTier]);
-  const shownGroups = useMemo(
-    () => tiered ? tierFilterGroups(visibleGroups, activeTier) : visibleGroups,
-    [visibleGroups, tiered, activeTier],
-  );
-  const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(shownGroups, tier) })) : [], [shownGroups, tiered]);
+  const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(visibleGroups, tier) })) : [], [visibleGroups, tiered]);
   const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
-  const showRail = tiered && tiers.length > 0 && view !== "strip";
-  const drawnGroups = useMemo(() => drawnCompGroups(shownGroups, tiered, Boolean(search)), [shownGroups, tiered, search]);
+  const showRail = tiered && tiers.length > 0 && view === "cards";
+  const drawnGroups = useMemo(() => drawnCompGroups(visibleGroups, tiered, Boolean(search)), [visibleGroups, tiered, search]);
   const preview = useMemo(() => previewSelection(drawnGroups, previewId), [drawnGroups, previewId]);
   const setNumber = result?.data.find(comp => comp.set != null)?.set;
   const finderAssets = assets && (setNumber == null || assets.set === setNumber) ? assets : undefined;
@@ -603,11 +527,11 @@ export default function TftComps() {
       observer.disconnect();
       window.removeEventListener("resize", align);
     };
-  }, [selected, view, source, query, styles, result]);
+  }, [selected, view, source, query, playStyle, result]);
 
-  const hasFilter = Boolean(search || styles.length || holding || activeTier);
+  const hasFilter = Boolean(search || playStyle !== "all" || holding);
   const pickSource = (value: Source) => {
-    setSource(value); setStyles([]); setTierFilter(null); setError(""); writeStored(SOURCE_KEY, value);
+    setSource(value); setPlayStyle("all"); setError(""); writeStored(SOURCE_KEY, value);
   };
   const pickView = (value: OverviewView) => { setView(value); writeStored(VIEW_KEY, value); };
 
@@ -684,6 +608,25 @@ export default function TftComps() {
       onOpen={showComp} />;
   };
 
+  // The list's letter column groups by tier unless the source is untiered or a search ranks rows.
+  const listCols = listColumns(placed, comp => assetsFor(comp, assets), tiered);
+  const listRows: CompListRow[] = view !== "list" ? [] : (() => {
+    const row = (group: CompGroup, tier: Tier | null, groupStart: boolean, label: string | null): CompListRow => {
+      const match = startFilter?.matches.get(group.comp.id);
+      return { group, tier, groupStart, tierLabel: label, fit: fits?.get(group.comp.id), fitNote: noteFor(group.comp), fitAlt: match?.alt ?? false };
+    };
+    if (!tiered) return visibleGroups.map((group, index) => row(group, null, index === 0, null));
+    if (search) return visibleGroups.map((group, index) => {
+      const tier = tierGroup(group.comp);
+      const label = tierLabel(tier, source);
+      return row(group, tier, index === 0, label !== `${tier} tier` ? label : null);
+    });
+    return tiers.flatMap(({ tier, groups: rows }) => {
+      const label = tierLabel(tier, source);
+      return rows.map((group, index) => row(group, index === 0 ? tier : null, index === 0, index === 0 && label !== `${tier} tier` ? label : null));
+    });
+  })();
+
   return <div className="tft-comps" ref={root} data-view={view}>
     {!selectedComp && <>
       <PageHeader title="Comps" actions={
@@ -694,27 +637,15 @@ export default function TftComps() {
           </button>)}
         </div>
       } />
-      <div className="tft-filter-row">
-        <SearchField wrapperClassName="tft-search" aria-label="Search comps, units, traits" placeholder="Find comp, unit or trait"
-          value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery("")} clearOnEscape />
-        <div className="tft-well" role="group" aria-label="Play style">
-          {STYLE_FILTERS.map(filter => <Tooltip key={filter.id} label={filter.hint}>
-            <button type="button" className="tft-glyph" aria-pressed={styles.includes(filter.id)} aria-label={filter.label}
-              onClick={() => setStyles(current => current.includes(filter.id) ? current.filter(id => id !== filter.id) : [...current, filter.id])}>
-              <RetryImg src={STYLE_ICONS[filter.icon]} alt="" />
-              <b>{filter.mark}</b>
-            </button>
-          </Tooltip>)}
-        </div>
-        {finderAssets && <TftComponentFinder assets={finderAssets} comps={placed} held={held} onChange={setHeld} />}
-        {tiered && <TierFilter value={activeTier} options={tierFilterOptions} source={source} onChange={setTierFilter} />}
-      </div>
-      <div className="tft-meta tft-chrome-meta">
-        {setNumber != null && <span className="tft-set">Set {setNumber}</span>}
-        {result && !result.stale && <p className="tft-updated">{compListAgeLabel(result)}</p>}
-        {fits && <p className="tft-updated tft-finder-summary" role="status">{used} of {groups.length} comps use what you hold{used > 0 && `, ${fitCount("best")} best ${fitCount("best") === 1 ? "fit" : "fits"}`}</p>}
-        <ViewToggle view={view} onPick={pickView} />
-      </div>
+      <TftCompsToolbar
+        query={query} onQuery={setQuery}
+        playStyle={playStyle} onPlayStyle={setPlayStyle}
+        finderAssets={finderAssets} comps={placed} held={held} onHeld={setHeld}
+        setNumber={setNumber ?? undefined}
+        updatedLabel={result && !result.stale ? compListAgeLabel(result) : undefined}
+        view={view} onView={pickView}
+        summary={fits ? <>{used} of {groups.length} comps use what you hold{used > 0 && `, ${fitCount("best")} best ${fitCount("best") === 1 ? "fit" : "fits"}`}</> : undefined}
+      />
     </>}
     {result?.stale && <Notice tone="warn" action={
       <Button type="button" variant="outline" className="tft-button" disabled={retryBlocked} onClick={() => {
@@ -739,14 +670,14 @@ export default function TftComps() {
         : undefined}
       onOpen={showComp} onSwitchVersion={switchGuideVersion} onBack={() => showComp(null)} onError={setError}
       pin={<PinButton pinned={pinned === selectedComp.id} busy={pinBusy} onPin={() => void togglePin(selectedComp.id)} />} />
-      : listQuery.isPending && !result ? <CompSkeleton />
+      : listQuery.isPending && !result ? <CompSkeleton view={view} />
       : !result ? <Notice action={
         <Button type="button" variant="outline" className="tft-button" disabled={retryBlocked} onClick={() => {
           void listQuery.refetch();
           void assetsQuery.refetch();
         }}>Retry</Button>
       }>{failureCopy(source, failureKindOf(listQuery.error))}. Retry or choose another source.</Notice>
-      : shownGroups.length === 0 ? <EmptyState
+      : visibleGroups.length === 0 ? <EmptyState
         title={hasFilter ? "No matching comps" : source === "Experimental" ? "No experimental comps yet" : "No comps available"}
         icon={<CompsIcon />}
       >{hasFilter
@@ -754,20 +685,17 @@ export default function TftComps() {
         : source === "Experimental"
           ? "Off-meta comps will appear here as they are discovered."
           : `${source} has no comps listed${setNumber != null ? ` for Set ${setNumber}` : ""}.`}</EmptyState>
+      : view === "list" ? <TftCompList rows={listRows} columns={listCols} assetsOf={comp => assetsFor(comp, assets)}
+        pinnedId={pinned} busy={pinBusy} onOpen={showComp} onPin={id => void togglePin(id)} />
       : !tiered || search ? (
         view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
           <section className="tft-strip-list" aria-label="Comps">
-            {shownGroups.map(stripRow)}
+            {visibleGroups.map(stripRow)}
           </section>
         </div>
         : <div className="tft-layout"><div className="tft-lists">
-          {view === "compact" ? <div className="tft-chip-row">
-            {shownGroups.map(group => <CompChip key={group.comp.id} group={group} rankedTier={tiered}
-              pinned={group.variants.some(variant => variant.id === pinned)}
-              assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)}
-              fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false} onOpen={showComp} />)}
-          </div> : <div className="tft-card-grid">
-            {shownGroups.map((group, index) => <CompCard key={group.comp.id} group={group} rankedTier={tiered}
+          <div className="tft-card-grid">
+            {visibleGroups.map((group, index) => <CompCard key={group.comp.id} group={group} rankedTier={tiered}
               assets={assetsFor(group.comp, assets)}
               fit={fits?.get(group.comp.id)}
               fitMatch={startFilter?.matches.get(group.comp.id)}
@@ -775,7 +703,7 @@ export default function TftComps() {
               eager={index < 3 || group.comp.id === returnBoardId.current}
               pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
               onOpen={showComp} />)}
-          </div>}
+          </div>
         </div></div>
       ) : view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
         {tiers.map(({ tier, groups: rows }) => {
@@ -795,22 +723,6 @@ export default function TftComps() {
       </div>
       : <div className="tft-layout" data-rail={showRail || undefined}><div className="tft-lists">{tiers.map(({ tier, groups: rows }) => {
         const label = tierLabel(tier, source);
-        if (view === "compact") {
-          return <section className="tft-tier tft-strip-section tft-compact-section" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
-            <header className="tft-strip-tier-head">
-              <Tooltip label={label}>
-                <span className="tft-strip-tier-letter" data-tier={tier} aria-hidden="true">{tier}</span>
-              </Tooltip>
-              <h2 id={`tft-tier-${tier}`} className={tier === "X" ? "tft-strip-tier-label is-named" : "tft-strip-tier-label"}>{label}</h2>
-            </header>
-            <div className="tft-chip-row">
-              {rows.map(group => <CompChip key={group.comp.id} group={group}
-                pinned={group.variants.some(variant => variant.id === pinned)}
-                assets={assetsFor(group.comp, assets)} fit={fits?.get(group.comp.id)} fitNote={noteFor(group.comp)}
-                fitAlt={startFilter?.matches.get(group.comp.id)?.alt ?? false} onOpen={showComp} />)}
-            </div>
-          </section>;
-        }
         return <section className="tft-tier" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
           <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2></header>

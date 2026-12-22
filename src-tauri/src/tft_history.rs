@@ -1,7 +1,7 @@
 //! Keeps every finished TFT game. The TFT client overwrites `TFTEoGStats.json` after each
 //! game, so Swapper copies it, unchanged, to `<data root>/tft-history/<gameId>.json`.
 
-use std::{fs, io, path::Path, path::PathBuf, time::Duration};
+use std::{fs::{self, File}, io::{self, Read, Write}, path::Path, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Emitter};
 
 const POLL: Duration = Duration::from_secs(3);
@@ -26,7 +26,15 @@ fn finished(game: &serde_json::Value) -> bool {
 /// Stores the finished game in `source`, replacing a stored copy of the same `gameId`
 /// only when the new one is longer (a stub saved by older builds, or a mid-game write).
 fn store(source: &Path, dir: &Path) -> io::Result<bool> {
-    let bytes = fs::read(source)?;
+    // One handle for bytes and time, so a game never gets the file time of the next one.
+    let mut input = File::open(source)?;
+    let modified = input.metadata()?.modified()?;
+    let mut bytes = Vec::new();
+    input.read_to_end(&mut bytes)?;
+    if input.metadata()?.modified()? != modified {
+        return Err(io::ErrorKind::InvalidData.into()); // rewritten while reading: retried next poll
+    }
+    drop(input);
     let game = serde_json::from_slice::<serde_json::Value>(&bytes)?;
     let id = game["gameId"].as_u64().ok_or(io::ErrorKind::InvalidData)?;
     if !finished(&game) {
@@ -46,7 +54,11 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
     fs::create_dir_all(dir)?;
     // Renamed into place, so a crash cannot leave a partial game that blocks the retry.
     let partial = target.with_extension("tmp");
-    fs::write(&partial, bytes)?;
+    let mut file = File::create(&partial)?;
+    file.write_all(&bytes)?;
+    // The source file time is the only clue when a game ended while Swapper was closed.
+    let _ = file.set_modified(modified);
+    drop(file);
     fs::rename(partial, target)?;
     Ok(!already_finished)
 }
@@ -55,11 +67,16 @@ fn record_game(
     source: &Path,
     dir: &Path,
     pin_expiry_pending: &mut bool,
+    on_stored: impl FnOnce(),
     expire_pin: impl FnOnce() -> Result<(), String>,
 ) -> io::Result<()> {
     // Retry an expiry write even if the client replaces or removes its end-of-game file.
     let stored = store(source, dir);
-    *pin_expiry_pending |= matches!(stored, Ok(true));
+    let newly_stored = matches!(stored, Ok(true));
+    *pin_expiry_pending |= newly_stored;
+    if newly_stored {
+        on_stored();
+    }
     if *pin_expiry_pending {
         expire_pin().map_err(io::Error::other)?;
         *pin_expiry_pending = false;
@@ -89,6 +106,10 @@ pub(crate) fn spawn_watch(app: AppHandle) {
             if pin_expiry_pending || (modified.is_some() && modified != seen) {
                 // `seen` only advances on success, so anything else is retried next round.
                 match record_game(&source, &dir, &mut pin_expiry_pending, || {
+                    if let Err(error) = app.emit("tft_game_saved", ()) {
+                        eprintln!("TFT save notification failed: {error}");
+                    }
+                }, || {
                     crate::tft::tft_pinned_comp_expire()?;
                     if let Err(error) = app.emit("tft_pinned_comp_cleared", ()) {
                         eprintln!("TFT pin notification failed: {error}");
@@ -177,20 +198,20 @@ mod tests {
             ));
 
             fs::write(&source, r#"{"gameId":10}"#).unwrap();
-            assert!(record_game(&source, &dir, &mut pending, || Err("locked".into())).is_err());
+            assert!(record_game(&source, &dir, &mut pending, || {}, || Err("locked".into())).is_err());
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), first);
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
             assert!(!crate::tft::pin_revision_explicit(
                 crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire)
             ));
 
             crate::tft::tft_pinned_comp_set(next.clone()).unwrap();
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), next);
 
             fs::write(&source, r#"{"gameId":11}"#).unwrap();
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
 
             // A longer mid-game/post-elimination write for the same finished gameId must not clear a newer pin again.
@@ -200,8 +221,47 @@ mod tests {
                 r#"{"gameId":11,"statsBlock":{"gameLengthSeconds":2100,"players":[{"ffaStanding":4}]}}"#,
             )
             .unwrap();
-            record_game(&source, &dir, &mut pending, clear).unwrap();
+            record_game(&source, &dir, &mut pending, || {}, clear).unwrap();
             assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), next);
         });
+    }
+
+    #[test]
+    fn save_event_fires_once_for_a_new_game_only() {
+        let root = std::env::temp_dir().join(format!("swapper-tft-{}", uuid::Uuid::new_v4()));
+        let (source, dir) = (root.join("TFTEoGStats.json"), root.join("tft-history"));
+        fs::create_dir_all(&root).unwrap();
+        let mut pending = false;
+        let mut announced = 0;
+        fs::write(&source, r#"{"gameId":20}"#).unwrap();
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 1);
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 1);
+        fs::write(
+            &source,
+            r#"{"gameId":20,"statsBlock":{"gameLengthSeconds":2100,"players":[{"ffaStanding":2}]}}"#,
+        )
+        .unwrap();
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 1);
+        fs::write(&source, r#"{"gameId":21}"#).unwrap();
+        record_game(&source, &dir, &mut pending, || announced += 1, || Ok(())).unwrap();
+        assert_eq!(announced, 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn saved_copy_keeps_the_source_modified_time() {
+        let root = std::env::temp_dir().join(format!("swapper-tft-{}", uuid::Uuid::new_v4()));
+        let (source, dir) = (root.join("TFTEoGStats.json"), root.join("tft-history"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(&source, r#"{"gameId":30}"#).unwrap();
+        let old = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        fs::OpenOptions::new().write(true).open(&source).unwrap().set_modified(old).unwrap();
+        assert!(store(&source, &dir).unwrap());
+        let saved = fs::metadata(dir.join("30.json")).unwrap().modified().unwrap();
+        assert_eq!(saved.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(), 1_700_000_000);
+        fs::remove_dir_all(root).unwrap();
     }
 }

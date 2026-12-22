@@ -7,7 +7,7 @@ import "../patch-notes.css";
 
 export type RailTier = { tier: Tier; groups: CompGroup[] };
 export const tierSectionId = (tier: Tier) => `tft-section-${tier}`;
-// Same pick as CompChip in TftComps.tsx.
+// Same pick as the List row in TftCompList.tsx.
 const mainUnit = (comp: Comp) => comp.units.find(unit => unit.api_name === comp.main_champion) ?? carries(comp)[0] ?? comp.units[0];
 
 /** `fits` rates each lead id against the held components. Undefined when nothing is held. */
@@ -21,7 +21,7 @@ export const TftTierRail = memo(function TftTierRail({ tiers, source, fits, asse
 
   const go = (target: HTMLElement | null | undefined, keyboard: boolean) => {
     if (!target) return;
-    const control = ".tft-open-card, .tft-guide-row, .tft-chip";
+    const control = ".tft-open-card, .tft-guide-row";
     if (keyboard) (target.matches(control) ? target : target.querySelector<HTMLElement>(control) ?? target).focus({ preventScroll: true });
     scrollToStop(target, .04);
   };
