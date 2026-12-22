@@ -7,8 +7,8 @@ import { DifficultyChip } from "./TftCompDetail";
 import { CompChangeChip } from "./TftStripRow";
 import { VersionCount } from "./TftVersionTabs";
 import {
-  buildItems, compCarry, planLabel, restOfBoard, styleIcon, traitRows,
-  type Assets, type CompGroup, type Fit, type ListColumns, type Tier,
+  assetName, buildItems, compCarry, planLabel, restOfBoard, styleIcon, traitRows,
+  type Assets, type Comp, type CompGroup, type Fit, type ListColumns, type Tier,
 } from "./model";
 
 export type CompListRow = {
@@ -27,12 +27,16 @@ function CompListRowView({ row, assets, pinnedId, busy, onOpen, onPin }: {
 }) {
   const { group, fit, fitNote = "", fitAlt = false } = row;
   const comp = group.comp;
-  const pinned = pinnedId === comp.id;
+  // Any pinned version marks the group, and its pin button unpins that version.
+  const pinnedComp = group.variants.find(variant => variant.id === pinnedId);
+  const pinned = pinnedComp != null;
+  const pinTarget = pinnedComp ?? comp;
   const carry = compCarry(comp);
   const items = carry ? buildItems(carry.items).slice(0, 3) : [];
   const rest = restOfBoard(comp, assets);
   const traits = traitRows(comp, assets).slice(0, 3);
   const planText = planLabel(comp);
+  const names = (ids: string[], art?: Assets["items"]) => ids.map(id => assetName(id, art?.[id])).join(", ");
   const hasSub = Boolean(planText || group.variants.length > 1 || fit === "best");
 
   return <article className="tft-list-row" data-tft-group={comp.id} data-tier-start={row.groupStart || undefined}
@@ -63,10 +67,12 @@ function CompListRowView({ row, assets, pinnedId, busy, onOpen, onPin }: {
         {fitNote && <span className="tft-list-note">{fitAlt ? `Alt build: ${fitNote}` : fitNote}</span>}
       </span>
       <span className="tft-list-cell tft-list-items-cell">
+        {items.length > 0 && <span className="sr-only">Carry items: {names(items, assets?.items)}.</span>}
         {items.map((id, index) => <Art key={`${id}-${index}`} id={id} asset={assets?.items[id]} />)}
       </span>
       <span className="tft-list-cell tft-list-rest-cell">
-        {rest.map(unit => <span key={unit.api_name} className="tft-unit tft-list-hex tft-list-hex-sm"
+        {rest.length > 0 && <span className="sr-only">Board: {names(rest.map(unit => unit.api_name), assets?.champions)}.</span>}
+        {rest.map((unit, index) => <span key={`${unit.api_name}-${index}`} className="tft-unit tft-list-hex tft-list-hex-sm"
           data-cost={assets?.champion_costs[unit.api_name]}>
           <span className="tft-unit-frame"><Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /></span>
         </span>)}
@@ -82,18 +88,18 @@ function CompListRowView({ row, assets, pinnedId, busy, onOpen, onPin }: {
     <Tooltip label={pinned ? "Pinned for next game" : "Show in the in-game overlay"}>
       <Button type="button" variant="ghost" className="tft-button tft-list-pin"
         aria-pressed={pinned} aria-disabled={busy}
-        aria-label={pinned ? `Unpin ${comp.name}` : `Pin ${comp.name}`}
-        onClick={event => { event.stopPropagation(); if (!busy) onPin(comp.id); }}>
+        aria-label={`${pinned ? "Unpin" : "Pin"} ${pinTarget.name}`}
+        onClick={event => { event.stopPropagation(); if (!busy) onPin(pinTarget.id); }}>
         <Pin size={16} aria-hidden />
       </Button>
     </Tooltip>
   </article>;
 }
 
-export function TftCompList({ rows, columns, assets, pinnedId, busy, onOpen, onPin }: {
+export function TftCompList({ rows, columns, assetsOf, pinnedId, busy, onOpen, onPin }: {
   rows: readonly CompListRow[];
   columns: ListColumns;
-  assets?: Assets;
+  assetsOf: (comp: Comp) => Assets | undefined;
   pinnedId: string | null;
   busy: boolean;
   onOpen: (comp: CompGroup["comp"]) => void;
@@ -112,7 +118,7 @@ export function TftCompList({ rows, columns, assets, pinnedId, busy, onOpen, onP
       <span className="tft-list-h-diff">Difficulty</span>
       <span className="tft-list-h-pin" />
     </div>
-    {rows.map(row => <CompListRowView key={row.group.comp.id} row={row} assets={assets}
+    {rows.map(row => <CompListRowView key={row.group.comp.id} row={row} assets={assetsOf(row.group.comp)}
       pinnedId={pinnedId} busy={busy} onOpen={onOpen} onPin={onPin} />)}
   </div>;
 }

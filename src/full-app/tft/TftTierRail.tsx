@@ -21,7 +21,7 @@ export const TftTierRail = memo(function TftTierRail({ tiers, source, fits, asse
 
   const go = (target: HTMLElement | null | undefined, keyboard: boolean) => {
     if (!target) return;
-    const control = ".tft-open-card, .tft-list-open, .tft-guide-row";
+    const control = ".tft-open-card, .tft-guide-row";
     if (keyboard) (target.matches(control) ? target : target.querySelector<HTMLElement>(control) ?? target).focus({ preventScroll: true });
     scrollToStop(target, .04);
   };

@@ -684,17 +684,20 @@ test("list columns omit data missing for the whole source and row pieces leave t
     main_champion: "v", difficulty: "Easy",
   };
   assert.equal(compCarry(full).api_name, "v");
-  assert.deepEqual(restOfBoard(full, assets).map(unit => unit.api_name), ["g"]);
-  assert.deepEqual(listColumns([full], assets, true), { tier: true, items: true, rest: true, traits: true, difficulty: true });
+  assert.deepEqual(restOfBoard(full, assets).map(unit => unit.api_name), ["g", "v"]);
+  assert.deepEqual(listColumns([full], () => assets, true), { tier: true, items: true, rest: true, traits: true, difficulty: true });
+
+  const twins = { ...full, units: [...full.units, { ...full.units.find(unit => unit.api_name === "g") }] };
+  assert.deepEqual(restOfBoard(twins, assets).map(unit => unit.api_name), ["g", "g", "v"]);
 
   const bare = { ...comp("bare", "Bare", "X", [items()]), main_champion: "v", difficulty: null };
-  assert.deepEqual(listColumns([bare], assets, false), { tier: false, items: false, rest: false, traits: false, difficulty: false });
-  assert.deepEqual(listColumns([full, bare], assets, true), { tier: true, items: true, rest: true, traits: true, difficulty: true });
+  assert.deepEqual(listColumns([bare], () => assets, false), { tier: false, items: false, rest: false, traits: false, difficulty: false });
+  assert.deepEqual(listColumns([full, bare], () => assets, true), { tier: true, items: true, rest: true, traits: true, difficulty: true });
   const noItems = { ...full, units: full.units.map(unit => ({ ...unit, items: [] })) };
-  assert.equal(listColumns([noItems], assets, true).items, false);
-  assert.equal(listColumns([noItems], assets, true).rest, true);
+  assert.equal(listColumns([noItems], () => assets, true).items, false);
+  assert.equal(listColumns([noItems], () => assets, true).rest, true);
   const noDiff = { ...full, difficulty: null };
-  assert.equal(listColumns([noDiff], assets, true).difficulty, false);
+  assert.equal(listColumns([noDiff], () => assets, true).difficulty, false);
 });
 
 test("comp search ranks name, then how many of the trait, then carry, then the rest", () => {

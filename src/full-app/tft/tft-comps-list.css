@@ -1,5 +1,5 @@
 /* Comps List view and its one toolbar. New names only; shared pages keep tft-comps.css. */
-.tft-comps button[data-slot="button"] { text-transform: none; letter-spacing: normal; }
+:is(.tft-comps-toolbar, .tft-itemstart-pop, .tft-list) button[data-slot="button"] { text-transform: none; letter-spacing: normal; }
 
 /* ---------- One toolbar ---------- */
 .tft-comps-toolbar { margin-bottom: 10px; }
@@ -145,6 +145,7 @@
 
 /* Narrow windows drop difficulty, then traits, then the rest of the board. */
 @container (max-width: 880px) {
+  .tft-comps-toolbar-row .tft-comps-toolbar-meta { order: 1; }
   .tft-list { --tft-list-diff: 0px; }
   .tft-list .tft-list-diff-cell, .tft-list .tft-list-h-diff { display: none; }
 }

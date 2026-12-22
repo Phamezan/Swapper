@@ -609,7 +609,7 @@ export default function TftComps() {
   };
 
   // The list's letter column groups by tier unless the source is untiered or a search ranks rows.
-  const listCols = listColumns(placed, assets ?? undefined, tiered);
+  const listCols = listColumns(placed, comp => assetsFor(comp, assets), tiered);
   const listRows: CompListRow[] = view !== "list" ? [] : (() => {
     const row = (group: CompGroup, tier: Tier | null, groupStart: boolean, label: string | null): CompListRow => {
       const match = startFilter?.matches.get(group.comp.id);
@@ -685,7 +685,7 @@ export default function TftComps() {
         : source === "Experimental"
           ? "Off-meta comps will appear here as they are discovered."
           : `${source} has no comps listed${setNumber != null ? ` for Set ${setNumber}` : ""}.`}</EmptyState>
-      : view === "list" ? <TftCompList rows={listRows} columns={listCols} assets={assets ?? undefined}
+      : view === "list" ? <TftCompList rows={listRows} columns={listCols} assetsOf={comp => assetsFor(comp, assets)}
         pinnedId={pinned} busy={pinBusy} onOpen={showComp} onPin={id => void togglePin(id)} />
       : !tiered || search ? (
         view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>

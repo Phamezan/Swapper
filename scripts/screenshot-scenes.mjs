@@ -430,7 +430,7 @@ export const scenes = [
   {
     files: ["tft-comps-narrow"],
     async run(ctx) {
-      await ctx.viewport(940, 820);
+      await ctx.viewport(1100, 700);
       await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
       await ctx.shot("tft-comps-narrow");
       await ctx.viewport(1280, 820);

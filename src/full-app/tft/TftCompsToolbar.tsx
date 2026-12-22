@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
@@ -23,8 +23,7 @@ function ItemStartControl({ assets, comps, held, onChange }: {
   const heldIds = Object.keys(held);
   if (!families.length && !heldIds.length) return null;
 
-  return <>
-    <Popover.Root open={open} onOpenChange={setOpen}>
+  return <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <Button type="button" variant="outline" className="tft-button tft-itemstart"
           aria-label={heldIds.length ? `Item start, ${heldIds.length} held` : "Item start"}>
@@ -44,12 +43,7 @@ function ItemStartControl({ assets, comps, held, onChange }: {
           <TftComponentFinder assets={assets} comps={comps} held={held} onChange={onChange} />
         </Popover.Content>
       </Popover.Portal>
-    </Popover.Root>
-    {heldIds.length > 0 && <Tooltip label="Clear held components">
-      <Button type="button" variant="ghost" className="tft-button tft-itemstart-clear"
-        aria-label="Clear held components" onClick={() => onChange({})}>Clear</Button>
-    </Tooltip>}
-  </>;
+    </Popover.Root>;
 }
 
 export function TftCompsToolbar({
@@ -67,8 +61,14 @@ export function TftCompsToolbar({
     {setNumber != null && <span className="tft-set">Set {setNumber}</span>}
     {updatedLabel && <span className="tft-updated">{updatedLabel}</span>}
   </div>;
+  const row = useRef<HTMLDivElement>(null);
+  // The Clear button leaves with the last held item, so focus moves on first.
+  const clearHeld = () => {
+    row.current?.querySelector<HTMLElement>(".tft-itemstart, input")?.focus();
+    onHeld({});
+  };
   return <div className="tft-comps-toolbar">
-    <div className="tft-comps-toolbar-row">
+    <div className="tft-comps-toolbar-row" ref={row}>
       <SearchField wrapperClassName="tft-comps-search" aria-label="Search comps, units, traits"
         placeholder="Find comp, unit or trait" value={query}
         onChange={event => onQuery(event.target.value)} onClear={() => onQuery("")} clearOnEscape />
@@ -77,6 +77,10 @@ export function TftCompsToolbar({
           aria-pressed={playStyle === style.id} onClick={() => onPlayStyle(style.id)}>{style.label}</button>)}
       </div>
       {finderAssets && <ItemStartControl assets={finderAssets} comps={comps} held={held} onChange={onHeld} />}
+      {Object.keys(held).length > 0 && <Tooltip label="Clear held components">
+        <Button type="button" variant="ghost" className="tft-button tft-itemstart-clear"
+          aria-label="Clear held components" onClick={clearHeld}>Clear</Button>
+      </Tooltip>}
       <span className="tft-comps-toolbar-spacer" />
       {!summary && meta}
       <div className="tft-well tft-view-toggle" role="group" aria-label="View">

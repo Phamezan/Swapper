@@ -466,23 +466,19 @@ export function compCarry(comp: Comp): Unit | undefined {
   return carries(comp)[0] ?? comp.units[0];
 }
 
-/** Board units after the carry, in board order, one hex per champion. */
+/** Board units after the carry, in board order. A second copy of a unit keeps its own hex. */
 export function restOfBoard(comp: Comp, assets?: Assets): Unit[] {
   const carry = compCarry(comp);
-  const seen = new Set<string>(carry ? [carry.api_name] : []);
-  return orderedBoardUnits(comp, assets).filter(unit => {
-    if (seen.has(unit.api_name)) return false;
-    seen.add(unit.api_name);
-    return true;
-  });
+  return orderedBoardUnits(comp, assets).filter(unit => unit !== carry);
 }
 
 export type ListColumns = { tier: boolean; items: boolean; rest: boolean; traits: boolean; difficulty: boolean };
 
 /** Columns with data somewhere in the source. A single missing value stays empty in its row. */
-export function listColumns(comps: readonly Comp[], assets: Assets | undefined, tiered: boolean): ListColumns {
+export function listColumns(comps: readonly Comp[], assetsOf: (comp: Comp) => Assets | undefined, tiered: boolean): ListColumns {
   const columns: ListColumns = { tier: tiered, items: false, rest: false, traits: false, difficulty: false };
   for (const comp of comps) {
+    const assets = assetsOf(comp);
     if (!columns.items && (compCarry(comp)?.items.length ?? 0) > 0) columns.items = true;
     if (!columns.rest && restOfBoard(comp, assets).length > 0) columns.rest = true;
     if (!columns.traits && traitRows(comp, assets).length > 0) columns.traits = true;
@@ -1130,7 +1126,7 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
     const active = level >= 0;
     // Some reported traits (for example Seraphine's Superstar) have no unit contributor.
     // Show the reached breakpoint count instead of dropping the number from the chip.
-    const count = reportedCount ?? (active ? breakpoints?.[Math.max(0, level)] ?? 1 : undefined);
+    const count = reportedCount ?? (active ? breakpoints?.[Math.max(0, level)] : undefined);
     const color = (beachPopFallback ? BEACH_POP_COLORS : assets?.trait_colors[id])?.[level];
     const tone = active ? breakpointTone(color, level) : "inactive";
     return { id, count, tone, active };
