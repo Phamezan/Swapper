@@ -741,7 +741,7 @@ export default function TftComps() {
           </div>
         </section>;
       })}</div>
-        {showRail && <TftTierRail tiers={tiers} source={source} fits={fits} />}
+        {showRail && <TftTierRail tiers={tiers} source={source} fits={fits} assets={assets ?? undefined} />}
       </div>}
   </div>;
 }

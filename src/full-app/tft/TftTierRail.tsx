@@ -1,14 +1,17 @@
 import { memo, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
-import { tierLabel, type CompGroup, type Fit, type Source, type Tier } from "./model";
+import { Art } from "./TftBoard";
+import { carries, tierLabel, type Assets, type Comp, type CompGroup, type Fit, type Source, type Tier } from "./model";
 import { scrollToStop, useRailMarker, useScrollSpy } from "./scrollRail";
 import "../patch-notes.css";
 
 export type RailTier = { tier: Tier; groups: CompGroup[] };
 export const tierSectionId = (tier: Tier) => `tft-section-${tier}`;
+// Same pick as CompChip in TftComps.tsx.
+const mainUnit = (comp: Comp) => comp.units.find(unit => unit.api_name === comp.main_champion) ?? carries(comp)[0] ?? comp.units[0];
 
 /** `fits` rates each lead id against the held components. Undefined when nothing is held. */
-export const TftTierRail = memo(function TftTierRail({ tiers, source, fits }: { tiers: RailTier[]; source: Source; fits?: Map<string, Fit> }) {
+export const TftTierRail = memo(function TftTierRail({ tiers, source, fits, assets }: { tiers: RailTier[]; source: Source; fits?: Map<string, Fit>; assets?: Assets }) {
   const rail = useRef<HTMLElement>(null);
   const [peek, setPeek] = useState<Tier | null>(null);
   const sections = useMemo(() => tiers.map(({ tier }) => ({ id: tierSectionId(tier) })), [tiers]);
@@ -58,10 +61,16 @@ export const TftTierRail = memo(function TftTierRail({ tiers, source, fits }: { 
             <small data-hit={hits ? true : undefined}>{hits == null ? groups.length : `${hits}/${groups.length}`}</small>
           </Button>
           {open && <div className="tft-rail-flyout" style={{ "--tft-rail-row": index } as CSSProperties}>
-            <ul aria-label={`${label} comps`}>{groups.map(group => <li key={group.comp.id}>
-              <Button variant="ghost" type="button" data-fit={fits?.get(group.comp.id)}
-                onClick={event => { aimed.current = tierSectionId(tier); goComp(group.comp.id, event.detail === 0); }}>{group.comp.name}</Button>
-            </li>)}</ul>
+            <ul aria-label={`${label} comps`}>{groups.map(group => {
+              const main = mainUnit(group.comp);
+              return <li key={group.comp.id}>
+                <Button variant="ghost" type="button" data-fit={fits?.get(group.comp.id)}
+                  onClick={event => { aimed.current = tierSectionId(tier); goComp(group.comp.id, event.detail === 0); }}>
+                  {main && <Art id={main.api_name} asset={assets?.champions[main.api_name]} />}
+                  <span>{group.comp.name}</span>
+                </Button>
+              </li>;
+            })}</ul>
           </div>}
         </li>;
       })}</ul>

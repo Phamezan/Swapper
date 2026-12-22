@@ -734,9 +734,8 @@ function TechVault({ assets }: { assets: Assets | null }) {
       : guide.status === "loading"
         ? <p className="tft-bamboo-empty" role="status">Loading Tech Vault tips…</p>
         : rows.length > 0
-          ? <div className="tft-bamboo-box tool-vault-list">
-            {rows.map((tip, index) => <BambooTipRow key={`${tip.subject ?? "none"}-${tip.date}-${index}`} tip={tip} assets={assets ?? undefined}
-              textFallback credit={<BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} />} />)}
+          ? <div className="tool-vault-list">
+            {rows.map((tip, index) => <BambooTipRow key={`${tip.subject ?? "none"}-${tip.date}-${index}`} tip={tip} assets={assets ?? undefined} textFallback />)}
           </div>
           : guide.tips.length > 0
             ? <p className="tft-bamboo-empty" role="status">No Tech Vault tips match that search.</p>
