@@ -1,24 +1,86 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { BOARD_UNITS, dealShop, opponentsForRound, PLAN_NAMES, PLAN_UNITS, PLAYER_HEALTH, shopVeilActive, xpLines } from "./overlayScene.ts";
+import {
+  ALL_SCENE_UNITS, BOARD_UNITS, PINNED_AUGMENT_IDS, PLAN_UNITS, PLAYER_HEALTH,
+  dealShop, opponentsForRound, panelScaleFor, selectSceneAugments, shopMarkFor,
+  shopVeilActive, starTarget, unitReached, xpLines,
+} from "./overlayScene.ts";
 
-test("a shop roll deals five cards with planned units to mark", () => {
+test("a shop roll deals five distinct cards with one or two marked units needing copies", () => {
   for (let round = 0; round < 12; round += 1) {
     const shop = dealShop(round);
     assert.equal(shop.length, 5);
-    assert.equal(new Set(shop.map(unit => unit.name)).size, 5);
-    assert.equal(shop.filter(unit => PLAN_NAMES.has(unit.name)).length, 2);
+    assert.equal(new Set(shop.map(unit => unit.apiName)).size, 5);
+    const pins = shop.filter(unit => shopMarkFor(unit.apiName, PLAN_UNITS, true, false) === "pin");
+    assert.ok(pins.length === 1 || pins.length === 2, `round ${round} had ${pins.length} pins`);
     assert.ok(shop.every(unit => unit.cost >= 2 && unit.cost <= 5));
   }
-  assert.notDeepEqual(dealShop(0).map(unit => unit.name), dealShop(1).map(unit => unit.name));
+  assert.notDeepEqual(dealShop(0).map(unit => unit.apiName), dealShop(1).map(unit => unit.apiName));
 });
 
-test("the board plans every unit at a distinct hex and the lobby has seven players", () => {
-  assert.equal(new Set(BOARD_UNITS.map(unit => unit.name)).size, PLAN_UNITS.length);
+test("shop marks follow native mark() rules for star targets and veil", () => {
+  assert.equal(starTarget({ targetStars: 3 }), 3);
+  assert.equal(starTarget({ targetStars: 2 }), 2);
+  const needing = PLAN_UNITS.find(unit => !unitReached(unit));
+  const reached = PLAN_UNITS.find(unit => unitReached(unit));
+  assert.ok(needing && reached, "plan should include both unreached and reached units");
+
+  // Unreached planned unit is pinned regardless of veil while shopMarks is on.
+  assert.equal(shopMarkFor(needing.apiName, PLAN_UNITS, true, false), "pin");
+  assert.equal(shopMarkFor(needing.apiName, PLAN_UNITS, true, true), "pin");
+
+  // Reached planned unit and non-planned units are veiled only when shopMarks and shopVeil are on.
+  assert.equal(shopMarkFor(reached.apiName, PLAN_UNITS, true, false), "none");
+  assert.equal(shopMarkFor(reached.apiName, PLAN_UNITS, true, true), "veil");
+  assert.equal(shopMarkFor("DA_Garen19", PLAN_UNITS, true, false), "none");
+  assert.equal(shopMarkFor("DA_Garen19", PLAN_UNITS, true, true), "veil");
+
+  // Shop marks off disables both pin and veil.
+  assert.equal(shopMarkFor(needing.apiName, PLAN_UNITS, false, true), "none");
+  assert.equal(shopMarkFor("DA_Garen19", PLAN_UNITS, false, true), "none");
+});
+
+test("every scene unit uses a catalog-shaped apiName and board stars agree with the plan", () => {
+  for (const unit of ALL_SCENE_UNITS) {
+    assert.match(unit.apiName, /^DA_[A-Za-z0-9]+19$/);
+  }
+  assert.equal(new Set(BOARD_UNITS.map(unit => unit.apiName)).size, PLAN_UNITS.length);
   assert.equal(new Set(BOARD_UNITS.map(unit => unit.cell)).size, BOARD_UNITS.length);
   assert.ok(BOARD_UNITS.every(unit => unit.cell >= 0 && unit.cell < 28));
+  for (const unit of PLAN_UNITS) {
+    const onBoard = BOARD_UNITS.find(item => item.apiName === unit.apiName);
+    assert.equal(onBoard?.stars, unit.boardStars);
+  }
   assert.equal(PLAYER_HEALTH.length, 7);
   assert.ok(PLAYER_HEALTH.every(health => health > 0 && health <= 100));
+});
+
+test("augment rows reflect real provider tiers and stay tierless without ratings", () => {
+  const ratings = [
+    { augment_api_name: "DA_19_PyramidScheme", provider: "TFTAcademy", tier: "S" },
+    { augment_api_name: "DA_TrueDamage19_PainIntoPassion", provider: "TFTAcademy", tier: "A" },
+    { augment_api_name: "DA_19_PyramidScheme", provider: "MetaTFT", tier: "B" },
+    { augment_api_name: "DA_TrueDamage19_PainIntoPassion", provider: "MetaTFT", tier: "S" },
+  ];
+  const academy = selectSceneAugments(PINNED_AUGMENT_IDS, undefined, ratings, "TFTAcademy", 5);
+  assert.equal(academy[0].id, "DA_19_PyramidScheme");
+  assert.equal(academy[0].tier, "S");
+  const meta = selectSceneAugments(PINNED_AUGMENT_IDS, undefined, ratings, "MetaTFT", 5);
+  assert.equal(meta[0].id, "DA_TrueDamage19_PainIntoPassion");
+  assert.equal(meta[0].tier, "S");
+  assert.equal(meta.find(row => row.id === "DA_19_PyramidScheme")?.tier, "B");
+  const empty = selectSceneAugments(PINNED_AUGMENT_IDS, undefined, [], "TFT Handbook", 5);
+  assert.equal(empty.length, 5);
+  assert.ok(empty.every(row => row.tier === null));
+});
+
+test("panel scales stay distinct at 1280x820 and 1100x700 scene widths", () => {
+  for (const sceneWidth of [590, 800, 524]) {
+    const values = [80, 100, 125, 150].map(scale => panelScaleFor(scale, sceneWidth));
+    for (let i = 1; i < values.length; i += 1) {
+      assert.ok(values[i] - values[i - 1] >= 0.05, `width ${sceneWidth}: ${values}`);
+    }
+  }
 });
 
 test("opponent plates pick three distinct players and change on a new round", () => {

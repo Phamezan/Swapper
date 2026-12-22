@@ -1,18 +1,24 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { useRetryableSource } from "../../lib/retryReact";
 import { DATA_STALE_MS } from "../../lib/queryClient";
 import { RetryImg } from "../ui/RetryImg";
 import { observeMotion } from "../ui/motionPause";
-import { SOURCE_ICONS, unitSplashUrls } from "./model";
+import { traitRows, unitSplashUrls, type Assets, type Comp } from "./model";
+import { tftAssetsOptions } from "./queries";
+import { useAugmentRatings } from "./useAugmentRatings";
+import { GOLD_ICON } from "./toolIcons";
 import {
-  BOARD_UNITS, PANEL_CARRIES, PLAYER_HEALTH, PLAN_NAMES, dealShop, opponentsForRound, shopVeilActive, xpLines,
+  BOARD_UNITS, PANEL_CARRIES, PINNED_AUGMENT_IDS, PINNED_COMP_NAME, PLAN_UNITS, PLAYER_HEALTH,
+  dealShop, opponentsForRound, panelScaleFor, selectSceneAugments, shopMarkFor, shopVeilActive,
+  unitReached, xpLines,
 } from "./overlayScene";
-import { hotkeyLabel, type TftOverlay } from "./overlaySettings";
+import type { TftOverlay } from "./overlaySettings";
 
 const ROLL_MS = 4000;
-const PANEL_SCALE: Record<TftOverlay["scale"], number> = { 80: 0.52, 100: 0.64, 125: 0.72, 150: 0.8 };
+const SIDE_SWAP_MS = 90;
+const SIDE_SHOW_MS = 200;
 const SOURCE_LABEL: Record<TftOverlay["augmentSource"], string> = {
   TFTAcademy: "TFTAcademy",
   MetaTFT: "MetaTFT",
@@ -26,19 +32,30 @@ const TABS = [
   { label: "Stats", glyph: "stats" },
   { label: "Tools", glyph: "tools" },
 ] as const;
-const TRAITS = [
-  { name: "Jazz", count: "1", tone: "silver" },
-  { name: "Marksman", count: "1", tone: "bronze" },
-  { name: "Bodyguard", count: "2", tone: "silver" },
-  { name: "Choreographer", count: "1", tone: "gold" },
-];
-const AUGMENT_ROWS = [
-  { tier: "S", name: "Glass Cannon II", rarity: "gold" },
-  { tier: "A", name: "Commerce Core", rarity: "gold" },
-  { tier: "A", name: "Staffsmith II", rarity: "silver" },
-  { tier: "B", name: "Caster Apprentice", rarity: "silver" },
-  { tier: "B", name: "Wand Overflow", rarity: "gold" },
-];
+const RARITY_CHIPS = [
+  { label: "All", tone: null },
+  { label: "Silver", tone: "silver" },
+  { label: "Gold", tone: "gold" },
+  { label: "Prismatic", tone: "prismatic" },
+] as const;
+const BOARD_CELLS = Array.from({ length: 28 }, (_, index) => index);
+const PINNED_COMP: Comp = {
+  id: "scene-pinned",
+  name: PINNED_COMP_NAME,
+  tier: null,
+  source: "TFTAcademy",
+  source_url: "",
+  set: 19,
+  units: PLAN_UNITS.map(unit => ({ api_name: unit.apiName, stars: unit.boardStars, items: [], board_index: unit.cell })),
+  traits: [],
+  augments: [...PINNED_AUGMENT_IDS],
+  stage_tips: [],
+  style: null,
+  difficulty: null,
+  main_champion: PLAN_UNITS[0].apiName,
+  early_units: [],
+  carousel: [],
+};
 
 function useOverlayBanner() {
   const latest = useQuery({
@@ -58,11 +75,26 @@ function useOverlayBanner() {
   return banner.data ?? null;
 }
 
-function UnitArt({ name, className = "" }: { name: string; className?: string }) {
-  const img = useRetryableSource(unitSplashUrls(name, name));
+function UnitArt({ apiName, name, assets, portrait = false, className = "" }: {
+  apiName: string; name: string; assets?: Assets; portrait?: boolean; className?: string;
+}) {
+  const icon = assets?.champions[apiName]?.icon_url;
+  const splash = useMemo(() => unitSplashUrls(apiName, name), [apiName, name]);
+  const sources = useMemo(() => (portrait && icon ? [icon, ...splash] : splash), [portrait, icon, splash]);
+  const img = useRetryableSource(sources);
   if (!img.src) return <span className={`tft-ov-unit-fallback ${className}`.trim()}>{name.slice(0, 1)}</span>;
   return <img key={img.key} className={className} src={img.src} alt="" draggable={false} loading="lazy" decoding="async"
     onError={img.onError} onLoad={img.onLoad} />;
+}
+
+function StarStrip({ count }: { count: number }) {
+  return <span className="tft-ov-stars" aria-hidden>
+    {Array.from({ length: Math.min(count, 3) }, (_, index) => (
+      <svg key={index} viewBox="0 0 12 12" aria-hidden>
+        <path d="M6 1l1.55 3.14 3.45.5-2.5 2.44.59 3.44L6 8.9l-3.09 1.62.59-3.44-2.5-2.44 3.45-.5L6 1z" />
+      </svg>
+    ))}
+  </span>;
 }
 
 function TabGlyph({ kind }: { kind: (typeof TABS)[number]["glyph"] }) {
@@ -75,70 +107,116 @@ function TabGlyph({ kind }: { kind: (typeof TABS)[number]["glyph"] }) {
   return <svg {...shared}><rect x="2.5" y="2.5" width="11" height="11" rx="1.6" /><path d="M5.6 5.6h.01M10.4 5.6h.01M8 8h.01M5.6 10.4h.01M10.4 10.4h.01" strokeWidth="2.1" /></svg>;
 }
 
-function HexBoard({ compact = false, stars = true }: { compact?: boolean; stars?: boolean }) {
+function HexBoard({ assets, compact = false, stars = true }: { assets?: Assets; compact?: boolean; stars?: boolean }) {
   return <div className={`tft-ov-hexboard${compact ? " is-compact" : ""}`}>
-    {Array.from({ length: 4 }, (_, row) => <div className="tft-ov-hexrow" key={row} data-odd={row % 2 === 1}>
-      {Array.from({ length: 7 }, (_, col) => {
-        const cell = row * 7 + col;
-        const unit = BOARD_UNITS.find(item => item.cell === cell);
-        return <span className="tft-ov-hex" key={cell} data-unit={Boolean(unit)}>
-          {unit && <>
-            <UnitArt name={unit.name} className="tft-ov-hex-art" />
-            {stars && <b className="tft-ov-stars">{"★".repeat(unit.stars)}</b>}
-          </>}
-        </span>;
-      })}
-    </div>)}
+    {BOARD_CELLS.map(cell => {
+      const row = Math.floor(cell / 7);
+      const column = cell % 7 + (row % 2) / 2;
+      const unit = BOARD_UNITS.find(item => item.cell === cell);
+      return <span className="tft-ov-hexcell" key={cell} style={{ "--row": row, "--column": column } as CSSProperties}>
+        {unit
+          ? <>
+            <span className="tft-ov-hex" data-unit="true" data-cost={unit.cost}>
+              <span className="tft-ov-hex-inner">
+                <UnitArt apiName={unit.apiName} name={unit.name} assets={assets} portrait className="tft-ov-hex-art" />
+              </span>
+            </span>
+            {stars && <StarStrip count={unit.stars} />}
+          </>
+          : <span className="tft-ov-hex" />}
+      </span>;
+    })}
   </div>;
 }
 
 function Coin() {
-  return <svg className="tft-ov-coin" viewBox="0 0 16 16" aria-hidden>
-    <ellipse cx="8" cy="9.5" rx="6.5" ry="4" opacity=".55" />
-    <ellipse cx="8" cy="7" rx="6.5" ry="4" />
-  </svg>;
+  return <img className="tft-ov-coin" src={GOLD_ICON} alt="" draggable={false} />;
 }
 
-function PanelBoard({ source }: { source: TftOverlay["augmentSource"] }) {
+function PanelBoard({ source, assets, ratings }: {
+  source: TftOverlay["augmentSource"]; assets?: Assets; ratings: ReturnType<typeof useAugmentRatings>;
+}) {
+  const traits = useMemo(() => (assets ? traitRows(PINNED_COMP, assets).slice(0, 3) : []), [assets]);
+  const augments = useMemo(
+    () => selectSceneAugments(PINNED_AUGMENT_IDS, assets?.augments, ratings, source, 5),
+    [assets, ratings, source],
+  );
+  let lastTier: string | null | undefined;
   return <div className="tft-ov-plan">
-    <div className="tft-ov-planhead"><i aria-hidden /><b>Custom team</b><span>5 units</span></div>
-    <div className="tft-ov-planmain">
-      <HexBoard compact stars={false} />
-      <div className="tft-ov-traits">
-        {TRAITS.map(trait => <span key={trait.name} className="tft-ov-trait">
-          <i data-tone={trait.tone} aria-hidden>{trait.count}</i>
-          <em>{trait.name}</em>
-        </span>)}
-      </div>
+    <div className="tft-ov-planhead">
+      <i aria-hidden />
+      <b>{PINNED_COMP_NAME}</b>
+      <span className="tft-ov-count">{PLAN_UNITS.length}</span>
+      <span className="tft-ov-modes" aria-hidden><em data-on="true">Plan</em><em>Smeech</em></span>
+      <span className="tft-ov-reset" aria-hidden>Reset</span>
     </div>
+    <div className="tft-ov-planboard"><HexBoard assets={assets} compact /></div>
     <div className="tft-ov-ribbon">
-      {PANEL_CARRIES.map(name => <span className="tft-ov-carry" key={name}>
-        <UnitArt name={name} className="tft-ov-carry-art" />
-        <b>{name}</b>
-        <i className="tft-ov-gears" aria-hidden><u /><u /><u /></i>
-      </span>)}
+      {PANEL_CARRIES.map(unit => {
+        const reached = unitReached(unit);
+        return <span className="tft-ov-carry" key={unit.apiName} data-cost={unit.cost} data-reached={reached}>
+          <span className="tft-ov-carry-port">
+            <UnitArt apiName={unit.apiName} name={unit.name} assets={assets} portrait className="tft-ov-carry-art" />
+          </span>
+          <b>{unit.name}</b>
+          <i className="tft-ov-gears" aria-hidden><u /><u /><u /></i>
+        </span>;
+      })}
     </div>
-    <div className="tft-ov-segments"><span>Units</span><span>Guide</span><span data-on>Augments</span></div>
-    <div className="tft-ov-source">
-      <span className="tft-ov-source-tile">
-        <RetryImg src={SOURCE_ICONS[source]} alt="" draggable={false} fallback={<span className="tft-ov-source-fallback">{source === "TFTAcademy" ? "TA" : source === "MetaTFT" ? "MT" : "TH"}</span>} />
-      </span>
-      <span>{SOURCE_LABEL[source]} tiers</span>
+    {traits.length > 0 && <div className="tft-ov-traits">
+      {traits.map(trait => <span key={trait.id} className="tft-ov-trait">
+        <i data-tone={trait.tone} aria-hidden>{trait.count}</i>
+        <em>{assets?.traits[trait.id]?.name ?? trait.id}</em>
+      </span>)}
+    </div>}
+    <div className="tft-ov-segrow">
+      <div className="tft-ov-segments"><span>Units</span><span>Guide</span><span data-on>Augments</span></div>
+      <span className="tft-ov-source">{SOURCE_LABEL[source]} tiers</span>
+    </div>
+    <div className="tft-ov-rarities">
+      {RARITY_CHIPS.map(chip => <span key={chip.label} className="tft-ov-rarity" data-on={chip.tone === null}>
+        {chip.tone && <i data-tone={chip.tone} aria-hidden />}
+        {chip.label}
+      </span>)}
     </div>
     <div className="tft-ov-augrows">
-      {AUGMENT_ROWS.map(row => <span className="tft-ov-augrow" key={row.name}>
-        <b data-tier={row.tier}>{row.tier}</b>
-        <i data-rarity={row.rarity} aria-hidden />
-        <em>{row.name}</em>
-      </span>)}
+      {augments.map(row => {
+        const showTier = row.tier !== null && row.tier !== lastTier;
+        lastTier = row.tier;
+        return <span className="tft-ov-augrow" key={row.id} data-tier={row.tier ?? undefined}>
+          <b>{showTier ? row.tier : ""}</b>
+          <i data-rarity={row.rarity.toLowerCase()} aria-hidden />
+          {row.iconUrl
+            ? <RetryImg className="tft-ov-aug-icon" src={row.iconUrl} alt="" draggable={false} />
+            : <span className="tft-ov-aug-ph" aria-hidden />}
+          <em>{row.name}</em>
+        </span>;
+      })}
     </div>
   </div>;
 }
 
+function FoldedUnits({ assets }: { assets?: Assets }) {
+  return <div className="tft-ov-foldunits">
+    {PLAN_UNITS.map(unit => {
+      const reached = unitReached(unit);
+      return <span className="tft-ov-foldunit" key={unit.apiName} data-cost={unit.cost} data-reached={reached}>
+        <span className="tft-ov-foldunit-hex">
+          <span className="tft-ov-foldunit-inner">
+            <UnitArt apiName={unit.apiName} name={unit.name} assets={assets} portrait className="tft-ov-hex-art" />
+          </span>
+        </span>
+        <StarStrip count={unit.boardStars} />
+      </span>;
+    })}
+  </div>;
+}
+
+/** Exact six-sided geometry from plate() in src-tauri/src/overlay/render/tft/paint/hud.rs. */
 function Plate() {
-  return <svg className="tft-ov-plate-svg" viewBox="0 0 49 26" aria-hidden>
-    <polygon points="24.5,0.7 47.6,12.5 47.6,13.5 24.5,25.3 1.4,13.5 1.4,12.5" fill="#c9a464" stroke="#030e17" strokeWidth="1.5" strokeLinejoin="round" />
-    <polygon points="24.5,3.9 43.2,13 24.5,22.1 5.8,13" fill="none" stroke="#f2dfb6" strokeWidth="0.9" strokeLinejoin="round" />
+  return <svg className="tft-ov-plate-svg" viewBox="0 -1.5 49 29" aria-hidden>
+    <polygon points="1.5,13 10.5,0 38.5,0 47.5,13 38.5,26 10.5,26" fill="#c9a464" stroke="#030e17" strokeWidth="3" strokeLinejoin="round" />
+    <polygon points="6,13 12.5,4 36.5,4 43,13 36.5,22 12.5,22" fill="none" stroke="#f2dfb6" strokeWidth="1" strokeLinejoin="round" />
     <g fill="#030e17" transform="translate(14.54 3.04) scale(0.83)">
       <polygon points="2,2 7.2,3.6 17.2,14.7 19.7,12.2 21.5,14.1 19.2,16.4 22.4,19.7 19.7,22.4 16.4,19.2 14.1,21.5 12.2,19.7 14.7,17.2 3.6,7.2" />
       <polygon points="22,2 16.8,3.6 13.1,7.8 16.2,10.9 20.4,7.2" />
@@ -149,20 +227,24 @@ function Plate() {
 
 export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [inView, setInView] = useState(true);
   const [sceneWidth, setSceneWidth] = useState(0);
   const [paused, setPaused] = useState(() => typeof document !== "undefined" && (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches));
+  const [freeSide, setFreeSide] = useState(tft.side);
+  const [freeHidden, setFreeHidden] = useState(false);
+  const prevRef = useRef({ side: tft.side, scale: tft.scale, collapsed: tft.startCollapsed, enabled: tft.enabled });
   const banner = useOverlayBanner();
+  const assetsQuery = useQuery(tftAssetsOptions());
+  const ratings = useAugmentRatings();
+  const assets = assetsQuery.data;
   const shop = useMemo(() => dealShop(round), [round]);
   const opponents = useMemo(() => new Set(opponentsForRound(round)), [round]);
   const xp = xpLines(52, 28);
   const off = !tft.enabled;
   const veil = !off && shopVeilActive(tft.shopMarks, tft.shopVeil);
-  const foldKey = hotkeyLabel(tft.foldAlt, tft.foldKey).replace(" + ", "+");
-  const baseScale = PANEL_SCALE[tft.scale];
-  const maxPanelWidth = sceneWidth > 0 ? Math.max(0, sceneWidth - 38 - 150) : 380 * baseScale;
-  const panelScale = baseScale * Math.min(1, maxPanelWidth / (380 * baseScale));
+  const panelScale = panelScaleFor(tft.scale, sceneWidth);
 
   useLayoutEffect(() => observeMotion(document, matchMedia("(prefers-reduced-motion: reduce)"), setPaused), []);
   useLayoutEffect(() => {
@@ -191,6 +273,40 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
     return () => window.clearInterval(timer);
   }, [off, paused, inView]);
 
+  // Fade players, board and XP out while the panel crosses the scene so nothing overlaps mid-slide.
+  useEffect(() => {
+    const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || off) {
+      setFreeSide(tft.side);
+      setFreeHidden(false);
+      return;
+    }
+    if (freeSide === tft.side) {
+      setFreeHidden(false);
+      return;
+    }
+    setFreeHidden(true);
+    const swapTimer = window.setTimeout(() => setFreeSide(tft.side), SIDE_SWAP_MS);
+    const showTimer = window.setTimeout(() => setFreeHidden(false), SIDE_SHOW_MS);
+    return () => {
+      window.clearTimeout(swapTimer);
+      window.clearTimeout(showTimer);
+    };
+  }, [tft.side, freeSide, off]);
+
+  // Under reduced motion, geometry snaps and the panel gets a short opacity fade on key changes.
+  useLayoutEffect(() => {
+    const prev = prevRef.current;
+    const changed = prev.side !== tft.side || prev.scale !== tft.scale || prev.collapsed !== tft.startCollapsed || prev.enabled !== tft.enabled;
+    prevRef.current = { side: tft.side, scale: tft.scale, collapsed: tft.startCollapsed, enabled: tft.enabled };
+    if (!changed || off) return;
+    if (typeof matchMedia === "undefined" || !matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    panelRef.current?.animate?.(
+      [{ opacity: 0.25 }, { opacity: tft.opacity / 100 }],
+      { duration: 140, easing: "ease-out" },
+    );
+  }, [tft.side, tft.scale, tft.startCollapsed, tft.enabled, tft.opacity, off]);
+
   const style = {
     "--ov-panel-scale": panelScale,
     "--ov-opacity": tft.opacity / 100,
@@ -200,7 +316,7 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
     data-veil={veil} style={style} aria-hidden="true">
     <RetryImg className="tft-ov-art" src={banner} alt="" draggable={false} />
     <div className="tft-ov-shade" />
-    {!off && <div className="tft-ov-panel" data-folded={tft.startCollapsed}>
+    {!off && <div ref={panelRef} className="tft-ov-panel" data-folded={tft.startCollapsed}>
       <div className="tft-ov-dock">
         <span className="tft-ov-brand"><img src="/swapper.svg" alt="" draggable={false} /></span>
         <div className="tft-ov-tabs">
@@ -211,10 +327,10 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
         </div>
       </div>
       {tft.startCollapsed
-        ? <div className="tft-ov-foldrow"><span>Open planner</span><kbd>{foldKey}</kbd></div>
-        : <PanelBoard source={tft.augmentSource} />}
+        ? <FoldedUnits assets={assets} />
+        : <PanelBoard source={tft.augmentSource} assets={assets} ratings={ratings} />}
     </div>}
-    <div className="tft-ov-free">
+    <div className="tft-ov-free" data-free-side={freeSide} data-free-hidden={freeHidden}>
       <div className="tft-ov-players">
         {PLAYER_HEALTH.map((health, seat) => <div className="tft-ov-player" key={seat}>
           <span className="tft-ov-plate" data-on={!off && tft.opponentMarks && opponents.has(seat)}>
@@ -226,7 +342,7 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
           </span>
         </div>)}
       </div>
-      <div className="tft-ov-board"><HexBoard /></div>
+      <div className="tft-ov-board"><HexBoard assets={assets} /></div>
       <div className="tft-ov-xp" data-on={!off && tft.xpHelper}>
         <div><Coin /><b>{xp.cost}</b><span>to level</span></div>
         {xp.left != null && <div>
@@ -238,13 +354,15 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
     </div>
     <div className="tft-ov-shop">
       {shop.map((unit, index) => {
-        const planned = PLAN_NAMES.has(unit.name);
-        return <div className="tft-ov-shopcard" key={`${round}-${index}`} data-cost={unit.cost} data-planned={planned}
+        const mark = off ? "none" : shopMarkFor(unit.apiName, PLAN_UNITS, tft.shopMarks, tft.shopVeil);
+        return <div className="tft-ov-shopcard" key={`${round}-${index}`} data-cost={unit.cost} data-mark={mark}
           style={{ "--i": index } as CSSProperties}>
-          <UnitArt name={unit.name} className="tft-ov-shop-art" />
+          <UnitArt apiName={unit.apiName} name={unit.name} assets={assets} className="tft-ov-shop-art" />
           <span className="tft-ov-shop-veil" />
           <span className="tft-ov-shop-name"><span>{unit.name}</span><b>{unit.cost}</b></span>
-          {planned && <span className="tft-ov-mark" data-on={!off && tft.shopMarks}><i className="tft-ov-mark-inner">★</i></span>}
+          {mark === "pin" && <span className="tft-ov-pin" aria-hidden>
+            <img className="tft-ov-pin-icon" src="/swapper.svg" alt="" draggable={false} />
+          </span>}
         </div>;
       })}
     </div>

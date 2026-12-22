@@ -50,20 +50,21 @@ const overlaySwitch = async (ctx, label, checked) => {
   await ctx.page.click(selector);
   await ctx.page.wait(`document.querySelector(${JSON.stringify(selector)})?.getAttribute("aria-checked") === "${checked}"`, `${label} switch ${checked}`);
 };
-const overlayScene = (file, { viewport = full, steps } = {}) => ({
-  files: [file],
-  async run(ctx) {
-    await viewport(ctx);
-    await ctx.go(`${FULL}?page=TFT%20Overlay`, OL);
-    if (steps) await steps(ctx);
-    await ctx.page.settle();
-    const issues = await ctx.page.evaluate(`(() => {
+const overlayIssues = `(() => {
       const scene = document.querySelector(${JSON.stringify(OL)});
       const sr = scene.getBoundingClientRect();
       const parts = [".tft-ov-panel", ".tft-ov-players", ".tft-ov-board", ".tft-ov-xp", ".tft-ov-shop"]
         .map(selector => [selector, scene.querySelector(selector)]).filter(([, el]) => el)
         .filter(([selector, el]) => selector !== ".tft-ov-xp" || el.dataset.on === "true")
-        .filter(([, el]) => el.getClientRects().length && Number(getComputedStyle(el).opacity) > 0)
+        .filter(([, el]) => {
+          if (!el.getClientRects().length) return false;
+          let node = el;
+          while (node && node !== scene.parentElement) {
+            if (Number(getComputedStyle(node).opacity) === 0) return false;
+            node = node.parentElement;
+          }
+          return true;
+        })
         .map(([selector, el]) => [selector, el.getBoundingClientRect()]);
       const out = [];
       for (const [name, r] of parts) {
@@ -73,14 +74,26 @@ const overlayScene = (file, { viewport = full, steps } = {}) => ({
         const [an, a] = parts[i], [bn, b] = parts[j];
         if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(an + " overlaps " + bn);
       }
+      const panel = scene.querySelector(".tft-ov-panel");
+      if (panel && panel.scrollHeight > panel.clientHeight + 1) out.push("panel clips content " + panel.scrollHeight + ">" + panel.clientHeight);
       for (const el of document.querySelectorAll(".tft-ov *")) {
+        if (el.closest(".tft-ov-panel")) continue;
         if (!el.getClientRects().length || !Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) continue;
         if (parseFloat(getComputedStyle(el).fontSize) < 12) out.push("small text: " + el.className + " " + el.textContent.trim().slice(0, 20));
       }
       const main = scene.closest(".dashboard-main");
       if (main && main.scrollWidth > main.clientWidth + 1) out.push("page scrolls sideways");
       return [...new Set(out)];
-    })()`);
+    })()`;
+const overlayScene = (file, { viewport = full, steps } = {}) => ({
+  files: [file],
+  async run(ctx) {
+    await viewport(ctx);
+    await ctx.go(`${FULL}?page=TFT%20Overlay`, OL);
+    if (steps) await steps(ctx);
+    await ctx.page.evaluate(`document.querySelector(".tft-ov-stage-wrap")?.scrollIntoView({ block: "start" })`);
+    await ctx.page.settle();
+    const issues = await ctx.page.evaluate(overlayIssues);
     if (issues.length) throw new Error(`${file}: ${issues.join("; ")}`);
     await ctx.shot(file);
   },
@@ -709,6 +722,10 @@ export const scenes = [
   overlayScene("tft-overlay-settings-right-scale", {
     steps: async ctx => {
       await overlayPick(ctx, "Side", "Right");
+      await new Promise(resolve => setTimeout(resolve, 120));
+      const midIssues = await ctx.page.evaluate(overlayIssues);
+      if (midIssues.length) throw new Error(`mid-slide (120ms): ${midIssues.join("; ")}`);
+      await new Promise(resolve => setTimeout(resolve, 220));
       await overlayPick(ctx, "Scale", "150%");
       await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.side === "right"`);
     },
@@ -727,11 +744,27 @@ export const scenes = [
       await ctx.page.wait(`!!document.querySelector(".tft-ov-panel")`);
     },
   }),
+  overlayScene("tft-overlay-settings-veil", {
+    steps: async ctx => {
+      await ctx.page.click('.tft-ov-card button[aria-controls="shopMarks-custom"]');
+      await overlaySwitch(ctx, "Shop veil", "true");
+      await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.veil === "true"`);
+    },
+  }),
   overlayScene("tft-overlay-settings-off", {
     steps: async ctx => {
       await overlaySwitch(ctx, "In-game overlay", "false");
       await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.enabled === "false"`);
       await ctx.page.text(".tft-ov-off", "Overlay is off");
+    },
+  }),
+  overlayScene("tft-overlay-settings-1100-right-scale", {
+    viewport: ctx => ctx.viewport(1100, 700),
+    steps: async ctx => {
+      await overlayPick(ctx, "Side", "Right");
+      await overlayPick(ctx, "Scale", "150%");
+      await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.side === "right"`);
+      await new Promise(resolve => setTimeout(resolve, 320));
     },
   }),
   overlayScene("tft-overlay-settings-narrow", {
