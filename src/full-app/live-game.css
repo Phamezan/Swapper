@@ -5,26 +5,26 @@
 .lg-status i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ui-text-3); }
 .lg-status.is-live i { background: var(--ui-brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-brand) 22%, transparent); }
 .lg-clock { color: var(--ui-text-1); font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
-.lg-bar > small { color: var(--ui-text-3); font-size: var(--ui-caption); }
+.lg-bar > small { color: var(--ui-text-1); font-size: var(--ui-label); }
 .lg-averages { display: flex; align-items: center; gap: 18px; margin-left: auto; }
 .lg-avg { display: flex; align-items: center; gap: 8px; padding-left: 10px; box-shadow: inset 2px 0 0 var(--side); }
 .lg-avg.is-blue { --side: var(--lg-ap); }
 .lg-avg.is-red { --side: var(--lg-ad); }
 .lg-avg > .rank-crest, .lg-avg > .rank-crest-fallback { flex: none; object-fit: contain; }
 .lg-avg small, .lg-avg strong { display: block; }
-.lg-avg small { color: var(--ui-text-3); font-size: var(--ui-caption); }
+.lg-avg small { color: var(--ui-text-1); font-size: var(--ui-caption); }
 .lg-avg strong { color: var(--ui-text-1); font-size: var(--ui-label); font-weight: 550; }
 
 .lg-team { --side: var(--lg-ap); overflow: hidden; container-type: inline-size; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-md); background: var(--ui-surface-2); }
 .lg-team.is-red { --side: var(--lg-ad); }
 .lg-team-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; min-height: 50px; padding: 8px 16px; border-bottom: 1px solid var(--ui-line-1); box-shadow: inset 3px 0 0 var(--side); }
 .lg-team-head h2 { margin: 0; color: var(--side); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.lg-your-team { padding: 1px 7px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); color: var(--ui-text-2); font-size: var(--ui-caption); }
+.lg-your-team { padding: 1px 7px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); color: var(--ui-text-1); font-size: var(--ui-caption); }
 .lg-team-score { display: flex; align-items: baseline; gap: 5px; }
 .lg-team-kills { color: var(--ui-text-1); font-size: 18px; font-weight: 600; line-height: 1; }
 .lg-team-score small { color: var(--ui-text-3); font-size: var(--ui-caption); }
 .lg-dmg { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: var(--ui-caption); }
-.lg-dmg-part { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-text-3); white-space: nowrap; }
+.lg-dmg-part { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-text-1); white-space: nowrap; }
 .lg-dmg-part b { font-weight: 600; }
 .lg-dmg-part.is-ad :is(svg, b) { color: var(--lg-ad); }
 .lg-dmg-part.is-ap :is(svg, b) { color: var(--lg-ap); }
@@ -46,7 +46,7 @@
 :is(.lg-cols, .lg-row) > .lg-live { grid-area: live; }
 :is(.lg-cols, .lg-row) > .lg-scout { grid-area: scout; }
 .lg-row > .lg-streamer { grid-row: 1; grid-column: rank-start / champ-end; }
-.lg-cols { min-height: 30px; border-bottom: 1px solid var(--ui-line-1); color: var(--ui-text-3); font-size: var(--ui-caption); }
+.lg-cols { min-height: 30px; border-bottom: 1px solid var(--ui-line-1); color: var(--ui-text-1); font-size: var(--ui-label); }
 
 .lg-team ol { margin: 0; padding: 0; list-style: none; }
 .lg-team li + li { border-top: 1px solid var(--ui-line-1); }
@@ -59,7 +59,7 @@
 .lg-row.is-self .lg-portrait { box-shadow: 0 0 0 1px var(--ui-line-3); }
 .lg-row.is-dead .lg-portrait img { filter: grayscale(1) brightness(.6); }
 .lg-row > span, .lg-name, .lg-rank > span { min-width: 0; }
-.lg-row small { display: block; color: var(--ui-text-3); font-size: var(--ui-caption); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-row small { display: block; color: var(--ui-text-1); font-size: var(--ui-caption); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lg-row strong { font-weight: 550; white-space: nowrap; }
 .lg-row .up { color: var(--ui-win); }
 .lg-row .down { color: var(--ui-loss); }
@@ -76,7 +76,7 @@
 .lg-portrait b { position: absolute; right: -4px; bottom: -4px; min-width: 18px; padding: 0 3px; border: 2px solid var(--ui-surface-2); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 600; line-height: 14px; text-align: center; }
 .lg-name > strong { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: 14px; line-height: 18px; }
 .lg-name .riot-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lg-name .riot-tag { flex: none; overflow: visible; color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 400; white-space: nowrap; }
+.lg-name .riot-tag { flex: none; overflow: visible; color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 400; white-space: nowrap; }
 .lg-player-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-width: 0; }
 .lg-you { flex: none; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; background: var(--ui-surface-2); color: var(--ui-text-1); font-size: var(--ui-caption); font-style: normal; font-weight: 550; line-height: 1.35; }
 .lg-name .lg-hidden-name { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-2); font-style: italic; }
@@ -92,18 +92,19 @@
 .lg-rank > .rank-crest, .lg-rank > .rank-crest-fallback { flex: none; object-fit: contain; }
 .lg-rank > span { display: grid; gap: 3px; }
 .lg-rank strong { display: flex; align-items: baseline; gap: 6px; font-size: 14px; }
-.lg-rank strong b { color: var(--ui-text-2); font-size: var(--ui-caption); font-weight: 500; }
+.lg-rank strong b { color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 500; }
 .lg-row :is(.lg-rank-record, .lg-form small, .lg-oncha small, .lg-live small) { display: flex; align-items: center; gap: 8px; }
+.lg-row :is(.lg-form, .lg-oncha) small > span:not(.lg-kda-ratio) { color: var(--ui-text-3); }
 .lg-rank-record { flex-wrap: wrap; row-gap: 2px; }
-.lg-flex-badge { flex: none; max-width: 100%; overflow: hidden; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; color: var(--ui-text-2); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.lg-rank.is-unranked strong { color: var(--ui-text-3); font-weight: 500; }
+.lg-flex-badge { flex: none; max-width: 100%; overflow: hidden; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; color: var(--ui-text-1); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.lg-rank.is-unranked strong { color: var(--ui-text-1); font-weight: 500; }
 
 /* Win-rate micro bar under every rate so the table scans without reading numbers. */
 .lg-rate-bar { display: block; width: 100%; max-width: 96px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--bar) 0 var(--rate), var(--ui-line-1) var(--rate)); }
 .lg-rate-bar.is-up { --bar: var(--ui-win); }
 .lg-rate-bar.is-down { --bar: var(--ui-loss); }
 .lg-form, .lg-oncha { display: grid; gap: 3px; }
-.lg-kda-ratio { color: var(--ui-text-2); }
+.lg-kda-ratio { color: var(--ui-text-1); }
 .lg-kda-ratio.is-great { color: var(--ui-brand); }
 .lg-kda-ratio.is-good { color: var(--ui-text-1); }
 .lg-kda-ratio.is-low { color: var(--ui-text-3); }
@@ -117,24 +118,24 @@
 .lg-live { display: grid; gap: 4px; }
 .lg-live strong { display: flex; gap: 5px; font-size: 14px; line-height: 1.25; }
 .lg-live strong > span, .lg-live strong > em { min-width: 1.2ch; text-align: center; }
-.lg-cs { padding: 0 5px; border-radius: 4px; background: var(--ui-well); color: var(--ui-text-3); }
+.lg-cs { padding: 0 5px; border-radius: 4px; background: var(--ui-well); color: var(--ui-text-1); }
 .lg-cs b { color: var(--ui-text-1); font-weight: 500; }
 .lg-live i, .lg-recent i { color: var(--ui-text-3); font-size: var(--ui-caption); font-style: normal; font-weight: 400; }
 .lg-live em, .lg-recent em { color: color-mix(in srgb, var(--ui-loss) 70%, var(--ui-text-2)); font-style: normal; }
 .lg-live .lg-dead { color: var(--ui-loss); }
 
 .lg-scout { display: flex; flex-wrap: wrap; gap: 4px; }
-.lg-badge { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; width: fit-content; padding: 2px 6px; border: 1px solid var(--ui-line-2); border-radius: 4px; color: var(--ui-text-2); font-size: var(--ui-caption); font-weight: 500; line-height: 1.2; white-space: nowrap; }
+.lg-badge { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; width: fit-content; padding: 2px 6px; border: 1px solid var(--ui-line-2); border-radius: 4px; color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 500; line-height: 1.2; white-space: nowrap; }
 .lg-badge.is-streak-win { color: var(--ui-win); border-color: color-mix(in srgb, var(--ui-win) 35%, transparent); }
 .lg-badge.is-streak-loss { color: var(--ui-loss); border-color: color-mix(in srgb, var(--ui-loss) 35%, transparent); }
 .lg-badge.is-new-champ, .lg-badge.is-off-role { color: var(--ui-warn); border-color: color-mix(in srgb, var(--ui-warn) 35%, transparent); }
 .lg-badge.is-one-trick { color: var(--ui-text-1); }
 
 /* Streamer mode: one hatched band across rank and form instead of a row of "Unavailable". */
-.lg-streamer { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px dashed var(--ui-line-3); border-radius: var(--ui-radius-sm); color: var(--ui-text-2);
+.lg-streamer { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px dashed var(--ui-line-3); border-radius: var(--ui-radius-sm); color: var(--ui-text-1);
   background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--ui-text-3) 10%, transparent) 8px 9px); }
 .lg-streamer strong { display: block; color: var(--ui-text-1); font-size: var(--ui-label); }
-.lg-row .lg-streamer small { color: var(--ui-text-2); white-space: normal; }
+.lg-row .lg-streamer small { color: var(--ui-text-1); white-space: normal; }
 .lg-empty p { max-width: 420px; }
 
 /* Mid widths: the lane keeps its icon, the loadout folds into a 2 by 2 block. */
@@ -167,31 +168,31 @@
 .lg-profile-head .champion-icon, .lg-profile-head .champion-icon-fallback { width: 52px; height: 52px; border-radius: var(--ui-radius-sm); }
 .lg-profile-head h2 { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 18px; font-weight: 600; }
 .lg-profile-head .lg-hidden-name { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-2); font-style: italic; }
-.lg-profile-head .riot-tag { color: var(--ui-text-3); font-size: 13px; font-weight: 400; }
-.lg-profile-head p { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; color: var(--ui-text-2); font-size: var(--ui-label); }
+.lg-profile-head .riot-tag { color: var(--ui-text-1); font-size: 13px; font-weight: 400; }
+.lg-profile-head p { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; color: var(--ui-text-1); font-size: var(--ui-label); }
 :where(.dash-scope) .lg-close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: rgb(0 0 0 / .35); color: var(--ui-text-2); }
 :where(.dash-scope) .lg-close:hover { background: var(--ui-hover); color: var(--ui-text-1); }
 :where(.dash-scope) .lg-close:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 .lg-rank-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .lg-rank-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); overflow: hidden; }
 .lg-rank-card > .rank-crest { flex: none; }
-.lg-rank-card small { color: var(--ui-text-3); font-size: var(--ui-caption); }
+.lg-rank-card small { color: var(--ui-text-1); font-size: var(--ui-caption); }
 .lg-rank-card strong { display: block; font-size: 15px; font-weight: 600; }
-.lg-rank-card p { display: grid; gap: 2px; margin: 2px 0 0; color: var(--ui-text-2); font-size: var(--ui-caption); }
+.lg-rank-card p { display: grid; gap: 2px; margin: 2px 0 0; color: var(--ui-text-1); font-size: var(--ui-caption); }
 .lg-rank-card p b { color: var(--ui-text-1); font-weight: 500; }
 .lg-rank-card .up { color: var(--ui-win); }
 .lg-rank-card .down { color: var(--ui-loss); }
 .lg-rank-card > i { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--rate); background: var(--ui-win); }
-.lg-rank-card.is-unranked strong { color: var(--ui-text-2); }
+.lg-rank-card.is-unranked strong { color: var(--ui-text-1); }
 .lg-facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 0; margin-bottom: 0; border-top: 1px solid var(--ui-line-1); border-bottom: 1px solid var(--ui-line-1); }
 .lg-facts div { min-width: 0; padding: 10px 10px 10px 0; }
 .lg-facts div + div { padding-left: 10px; border-left: 1px solid var(--ui-line-1); }
-.lg-facts dt { color: var(--ui-text-3); font-size: var(--ui-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-facts dt { color: var(--ui-text-1); font-size: var(--ui-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lg-facts dd { margin: 3px 0 0; display: flex; align-items: baseline; gap: 4px; font-size: 14px; font-weight: 600; }
 .lg-facts dd small { color: var(--ui-text-3); font-size: var(--ui-caption); font-weight: 400; }
 .lg-facts .up { color: var(--ui-win); }
 .lg-facts .down { color: var(--ui-loss); }
-.lg-badge-list { margin-top: 0; margin-bottom: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--ui-caption); color: var(--ui-text-2); }
+.lg-badge-list { margin-top: 0; margin-bottom: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--ui-label); color: var(--ui-text-1); }
 .lg-badge-list li { display: flex; align-items: center; gap: 8px; }
 .lg-profile h3 { margin-bottom: -6px; color: var(--ui-text-1); font-size: 14px; font-weight: 600; }
 .lg-recent { padding: 0; list-style: none; display: grid; margin-top: 0; }

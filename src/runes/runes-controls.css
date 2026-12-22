@@ -25,16 +25,16 @@
   border-radius: 5px;
   color: var(--text-primary);
   background: var(--surface-raised);
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 800;
-  line-height: 13px;
+  line-height: 15px;
   text-align: center;
 }
 
 .runes-remote .rune-spell-slot { width: 46px; height: 46px; }
 .runes-remote .rune-spell-slot .spell-icon,
 .runes-remote .rune-spell-slot .spell-icon-fallback { width: 34px; height: 34px; }
-.runes-remote .rune-spell-key { min-width: 15px; font-size: 10px; line-height: 15px; }
+.runes-remote .rune-spell-key { min-width: 15px; font-size: 12px; line-height: 15px; }
 
 .rune-preset-spell { width: 18px !important; height: 18px !important; border-radius: 5px; }
 
@@ -69,9 +69,9 @@
   padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
 }
 .runes-spell-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -83,11 +83,11 @@
   padding: 8px 4px;
   border: 1px solid var(--line-subtle);
   border-radius: 10px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background: var(--surface-panel);
 }
 .rune-spell-option .spell-icon, .rune-spell-option .spell-icon-fallback { width: 38px; height: 38px; }
-.rune-spell-option span { max-width: 100%; overflow: hidden; font-size: 9px; font-weight: 650; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.rune-spell-option span { max-width: 100%; overflow: hidden; font-size: 12px; font-weight: 650; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .rune-spell-option.is-active { border-color: #d8b25a; color: var(--text-primary); background: #2a2413; }
 .runes-remote .rune-spell-option { min-height: 78px; }
 
@@ -112,11 +112,11 @@
   border-radius: 5px;
   color: var(--text-primary);
   background: var(--surface-raised);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 750;
 }
 .preset-skill-key:first-child { color: #fff; border-color: #1d4ed8; background: #1d4ed8; }
-.preset-skill-sep { color: var(--text-muted); font-size: 11px; }
+.preset-skill-sep { color: var(--text-muted); font-size: 12px; }
 .runes-remote .preset-skill-key { width: 22px; height: 22px; font-size: 12px; }
 .preset-build {
   display: flex;
@@ -189,7 +189,7 @@
   padding: 0 8px;
   border: 0;
   border-radius: 7px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background: transparent;
   font-size: 12px;
   font-weight: 600;
@@ -198,7 +198,7 @@
 .rank-option.is-active { background: var(--surface-hover); }
 .rank-option.is-selected { color: var(--text-primary); }
 .rank-option-label { flex: 1; }
-.rank-option-games { color: var(--text-muted); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rank-option-games { color: var(--text-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rank-option-check { flex: none; color: #52dfa6; }
 
 .rank-sheet {
@@ -230,9 +230,9 @@
   padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
 }
 .rank-sheet-list { display: flex; flex-direction: column; gap: 4px; }

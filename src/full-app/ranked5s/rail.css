@@ -1,7 +1,7 @@
 /* The scouting column of a Ranked 5s draft: one sculpted card, the roster above a recessed well. Tokens and layout: ranked5s.css. */
 .fa-frame .r5-rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 6px 6px; border-radius: var(--ui-radius-lg); background: var(--ui-surface-1); box-shadow: inset 0 0 0 1px var(--ui-card-edge, var(--ui-line-1)); }
 .fa-frame .r5-rail h2 { margin: 0; padding: 0 12px; font-size: 16px; font-weight: 600; line-height: 20px; letter-spacing: 0; }
-.fa-frame .r5-quiet { margin: 0; color: var(--ui-text-2); font-size: 13px; }
+.fa-frame .r5-quiet { margin: 0; color: var(--ui-text-1); font-size: 13px; }
 .fa-frame .r5-empty { padding: 4px 12px 12px; }
 .fa-frame .r5-note { padding: 8px 12px 4px; }
 .r5-rail .is-loss { color: var(--ui-loss); }
@@ -15,12 +15,12 @@
 .fa-frame .r5-name { display: grid; align-content: center; min-width: 0; padding: 0 2px 0 10px; border: 0; border-radius: var(--ui-radius-sm); background: none; color: var(--ui-text-1); text-align: left; cursor: pointer; }
 .r5-name b { min-width: 0; font-size: 14px; font-weight: 600; line-height: 18px; }
 .fa-frame .r5-name:is(:hover, [data-state="open"]) b { text-decoration: underline; text-decoration-color: var(--ui-text-3); text-underline-offset: 3px; }
-.fa-frame .r5-name small { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--ui-text-2); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.fa-frame .r5-name small { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--ui-text-1); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .r5-name small > .r5-fit { flex: 1; min-width: 0; }
 .r5-name :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 16px; height: 16px; }
 .fa-frame .r5-page .r5-rail .r5-row .r5-name:focus-visible { outline-offset: -3px; }
 .r5-strip { display: grid; grid-template-columns: minmax(0, 1fr) var(--grid); gap: 6px; min-width: 0; padding: 4px 6px 4px 0; }
-.fa-frame .r5-none { grid-column: 1 / -1; align-self: center; margin: 0 6px; color: var(--ui-text-3); font-size: 13px; line-height: 20px; }
+.fa-frame .r5-none { grid-column: 1 / -1; align-self: center; margin: 0 6px; color: var(--ui-text-1); font-size: 13px; line-height: 20px; }
 .fa-frame .r5-page .r5-rail .r5-strip .r5-cell:focus-visible { outline-offset: -2px; }
 .fa-frame .r5-cell { position: relative; isolation: isolate; min-width: 0; padding: 0; border: 0; border-radius: 6px; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease), box-shadow var(--ui-fast) var(--ui-ease); }
 .r5-cell .role-icon { display: block; flex: none; }
@@ -33,10 +33,10 @@
 .fa-frame .r5-cell.is-hero:is(:hover, [data-state="open"]) .r5-cell-art { filter: brightness(1.2); }
 .r5-cell-role { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ui-text-2); }
 .r5-cell.is-hero b { color: var(--ui-text-1); font-size: 20px; line-height: 24px; letter-spacing: -.01em; }
-.fa-frame .r5-cell.is-hero > small { min-width: 0; overflow: hidden; color: var(--ui-text-2); font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+.fa-frame .r5-cell.is-hero > small { min-width: 0; overflow: hidden; color: var(--ui-text-1); font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
 /* Off-roles and more of the main role: one size, two by two. */
 .r5-off-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; min-width: 0; }
-.fa-frame .r5-cell.is-mini { display: flex; align-items: center; gap: 5px; padding: 0 6px 0 2px; background: #222228; color: var(--ui-text-2); font-size: 12px; line-height: 16px; }
+.fa-frame .r5-cell.is-mini { display: flex; align-items: center; gap: 5px; padding: 0 6px 0 2px; background: #222228; color: var(--ui-text-1); font-size: 12px; line-height: 16px; }
 .fa-frame .r5-cell.is-mini:is(:hover, [data-state="open"]) { background: #2b2b32; color: var(--ui-text-1); }
 .r5-cell.is-mini > :is(.champion-icon, .champion-icon-fallback, .r5-mini-blank) { flex: none; width: 18px; height: 18px; border-radius: 4px; object-fit: cover; }
 .r5-cell.is-mini .role-icon { color: var(--ui-text-3); }
@@ -78,11 +78,11 @@
 /* A gradient of the well's own colour costs less to paint than a mask on 60 rows. It is strongest under the names and the figures. */
 .r5-pick-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #17171a, rgb(17 17 20 / .78) 40%, rgb(17 17 20 / .4) 62%, rgb(17 17 20 / .22) 70%, rgb(17 17 20 / .86) 86%); }
 .r5-pick > :is(.champion-icon, .champion-icon-fallback) { width: 34px; height: 34px; border-radius: var(--ui-radius-sm); object-fit: cover; }
-.r5-pick-place { color: var(--ui-text-2); font-size: 14px; font-weight: 500; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.r5-pick-place { color: var(--ui-text-1); font-size: 14px; font-weight: 500; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .r5-pick-copy { min-width: 0; text-shadow: 0 1px 2px rgb(0 0 0 / .55); }
 .r5-pick-copy > b { display: flex; align-items: center; gap: 0 6px; min-width: 0; font-size: 15px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .r5-pick-copy > b > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fa-frame .r5-pick-copy > small { display: flex; gap: 0 10px; min-width: 0; overflow: hidden; color: #cfcfd5; font-size: 12.5px; line-height: 16px; white-space: nowrap; }
+.fa-frame .r5-pick-copy > small { display: flex; gap: 0 10px; min-width: 0; overflow: hidden; color: var(--ui-text-1); font-size: 12.5px; line-height: 16px; white-space: nowrap; }
 .r5-pick-copy > small > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .r5-pick-copy .role-icon { flex: none; }
 /* Lifetime mastery: bare winged crest + number, no pill box. */
@@ -97,7 +97,7 @@
 .r5-pick-stats { position: relative; align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; min-width: var(--stats); padding: 0 10px 0 4px; background: #0e0e11; text-align: right; font-variant-numeric: tabular-nums; }
 .r5-pick-stats::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 18px; background: linear-gradient(90deg, rgb(14 14 17 / 0), #0e0e11); pointer-events: none; }
 .r5-pick-stats > b { display: block; color: var(--ui-text-1); font-size: 17px; font-weight: 600; line-height: 21px; letter-spacing: -.01em; }
-.fa-frame .r5-pick-stats > small { display: block; color: #cfcfd5; font-size: 12px; font-weight: 400; line-height: 15px; white-space: nowrap; }
+.fa-frame .r5-pick-stats > small { display: block; color: var(--ui-text-1); font-size: 12px; font-weight: 400; line-height: 15px; white-space: nowrap; }
 .r5-pick-stats em { color: var(--ui-win); font-style: normal; font-weight: 500; }
 .r5-pick > u { position: absolute; inset: auto var(--stats) 0 0; height: 2px; background: rgb(229 72 77 / .55); transform-origin: 0; transition: transform 320ms var(--ui-ease); pointer-events: none; }
 

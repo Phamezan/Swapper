@@ -15,7 +15,7 @@ const buttonVariants = cva(
         secondary:
           "border-[var(--ui-btn-secondary-border)] bg-[var(--ui-btn-secondary)] text-[var(--ui-btn-secondary-ink)] hover:border-[var(--ui-btn-secondary-border-hover)] hover:bg-[var(--ui-btn-secondary-hover)] hover:text-white active:bg-[var(--ui-btn-secondary-press)]",
         ghost:
-          "text-[var(--ui-text-2)] hover:border-[var(--ui-btn-secondary-border-hover)] hover:bg-[var(--ui-btn-secondary-hover)] hover:text-white active:bg-[var(--ui-btn-secondary-press)]",
+          "text-[var(--ui-text-1)] hover:border-[var(--ui-btn-secondary-border-hover)] hover:bg-[var(--ui-btn-secondary-hover)] hover:text-white active:bg-[var(--ui-btn-secondary-press)] disabled:text-[var(--ui-text-2)]",
         destructive:
           "border-[var(--ui-error)] bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:outline-[var(--ui-error)] dark:bg-destructive/20 dark:hover:bg-destructive/30",
         link: "text-primary underline-offset-4 hover:underline",

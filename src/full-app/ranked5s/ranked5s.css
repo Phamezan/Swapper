@@ -53,12 +53,12 @@
 .fa-frame .r5-page .r5-band .cs-slot-role { top: 8px; left: 8px; width: 28px; height: 28px; border-radius: var(--ui-radius-xs); color: var(--ui-text-2); }
 .fa-frame .r5-page .r5-band .cs-slot-locked { top: 16px; right: 8px; width: 12px; }
 .fa-frame .r5-page .r5-band .cs-slot-copy { inset: auto 12px 8px; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.fa-frame .r5-page .r5-band .cs-slot-state { margin: 0; color: var(--ui-text-2); font-size: 13px; font-weight: 500; line-height: 16px; }
+.fa-frame .r5-page .r5-band .cs-slot-state { margin: 0; color: var(--ui-text-1); font-size: 13px; font-weight: 500; line-height: 16px; }
 .fa-frame .r5-page .r5-band .cs-slot-copy strong { overflow: visible; color: var(--ui-text-1); font-size: 16px; font-weight: 600; letter-spacing: 0; line-height: 20px; text-shadow: none; white-space: normal; }
 .r5-fit { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r5-fit > span { display: inline-block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fa-frame .r5-page .r5-card { display: block; min-width: 0; padding: 0; border: 0; border-radius: var(--ui-radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.fa-frame .r5-page .r5-band .cs-slot-copy > small { color: var(--ui-text-2); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.fa-frame .r5-page .r5-band .cs-slot-copy > small { color: var(--ui-text-1); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .fa-frame .r5-page .r5-band .cs-slot.is-you .cs-slot-state { color: var(--ui-text-1); font-weight: 600; }
 .fa-frame .r5-page .r5-band .cs-slot.is-laner .cs-slot-state { color: var(--ui-gold); font-weight: 600; }
 .fa-frame .r5-page .r5-band .cs-slot.is-you { border: 2px solid var(--ui-text-1); }
@@ -95,7 +95,7 @@
 /* ---------- Clock ---------- */
 .r5-clock { display: grid; align-content: center; gap: 8px; text-align: center; }
 .r5-clock > strong { font-size: 40px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
-.r5-clock > span { color: var(--ui-text-2); font-size: 13px; font-weight: 500; line-height: 16px; }
+.r5-clock > span { color: var(--ui-text-1); font-size: 13px; font-weight: 500; line-height: 16px; }
 .r5-clock.is-yours > span { color: var(--ui-text-1); font-weight: 600; }
 .r5-clock > i { height: 3px; overflow: hidden; border-radius: 2px; background: var(--ui-line-1); }
 /* Linear: the bar tracks a clock, and an eased step would make every second lurch. */
@@ -108,7 +108,7 @@
 .fa-frame .r5-page .cs-picks .cs-picks-head { gap: 12px; padding: 16px 16px 8px; border: 0; }
 .r5-page .cs-picks-tools { flex-wrap: nowrap; min-width: 0; }
 .fa-frame .r5-page .cs-planning .fa-seg { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); box-shadow: none; }
-.fa-frame .r5-page .cs-planning .fa-seg button { flex: 1; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; transition: none; }
+.fa-frame .r5-page .cs-planning .fa-seg button { flex: 1; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-1); font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; transition: none; }
 .fa-frame .r5-page .cs-planning .fa-seg button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .fa-frame .r5-page .cs-planning .fa-seg button[aria-pressed="true"] { background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); font-weight: 650; }
 .fa-frame .r5-page .cs-planning .fa-seg button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }

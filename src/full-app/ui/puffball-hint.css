@@ -19,10 +19,10 @@
 .puffball-hint-mascot { margin-top: -4px; }
 .puffball-hint-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-top: 2px; }
 .puffball-hint-copy strong { font-size: 14px; font-weight: 650; line-height: 1.3; letter-spacing: .005em; }
-.puffball-hint-copy p { margin: 4px 0 12px; color: var(--ui-text-2); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.puffball-hint-copy p { margin: 4px 0 12px; color: var(--ui-text-1); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
 .puffball-hint-dismiss {
   height: 28px; padding: 0 14px; border: 1px solid var(--ui-btn-primary-border); border-radius: 999px;
-  background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font: 600 12.5px/1 "Outfit", sans-serif; cursor: pointer;
+  background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font: 600 13px/1 "Outfit", sans-serif; cursor: pointer;
   transition: background var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease);
 }
 .puffball-hint-dismiss:hover { border-color: var(--ui-btn-primary-border-hover); background: var(--ui-btn-primary-hover); color: var(--ui-btn-primary-ink-hover); }
