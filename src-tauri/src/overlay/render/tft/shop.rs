@@ -276,9 +276,9 @@ fn targets_require_direct_evidence_and_respect_corrections() {
     p.log_stars(true, &[]);
     assert_eq!(mark(&p, &["a"], None), Mark::Pin);
     // Hand mark and undo flow through Panel::reached() into shop marks.
-    p.act(Action::ToggleDone("a".into()), None, false);
+    p.act(Action::ToggleDone(Some(1), 0), None, false);
     assert_eq!(mark(&p, &["a"], None), Mark::Veil);
-    p.act(Action::ToggleDone("a".into()), None, false);
+    p.act(Action::ToggleDone(Some(1), 0), None, false);
     assert_eq!(mark(&p, &["a"], None), Mark::Pin);
     p.settings.shop_marks = false;
     assert_eq!(mark(&p, &["a"], None), Mark::None);

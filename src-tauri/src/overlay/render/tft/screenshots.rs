@@ -650,32 +650,36 @@ fn render_overlay_screenshots() {
 
     p.act(Action::Fold, None, false);
     assert!(p.folded);
-    let mut strip_ids = p
+    let mut strip_slots = p
         .units
         .iter()
-        .filter(|u| p.playable(&u.api_name))
-        .map(|u| u.api_name.clone());
-    let strip_done = strip_ids.next().expect("pinned comp needs a playable unit");
-    let strip_hover = strip_ids.next().unwrap_or_else(|| strip_done.clone());
-    p.act(Action::ToggleDone(strip_done.clone()), None, false);
+        .enumerate()
+        .filter(|(_, u)| p.playable(&u.api_name))
+        .map(|(idx, u)| (u.board_index, idx));
+    let strip_done = strip_slots.next().expect("pinned comp needs a playable unit");
+    let strip_hover = strip_slots.next().unwrap_or(strip_done);
+    p.act(Action::ToggleDone(strip_done.0, strip_done.1), None, false);
     input.hover_index = None;
-    input.hover = Some(Action::ToggleDone(strip_hover.clone()));
+    input.hover = Some(Action::ToggleDone(strip_hover.0, strip_hover.1));
     shot(&out, "overlay-planner-pin-done", &mut r, &p, &mut input, game, true, false);
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(strip_hover.clone())));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(strip_hover.0, strip_hover.1)));
     p.act(Action::Fold, None, false);
 
     p.act(Action::Open(Tab::Plan), None, false);
     let board_hover = p
         .units
         .iter()
-        .find(|u| p.playable(&u.api_name) && u.api_name != strip_done && u.board_index.is_some())
-        .map(|u| u.api_name.clone())
-        .unwrap_or_else(|| strip_done.clone());
+        .enumerate()
+        .find(|(idx, u)| {
+            p.playable(&u.api_name) && (u.board_index, *idx) != strip_done && u.board_index.is_some()
+        })
+        .map(|(idx, u)| (u.board_index, idx))
+        .unwrap_or(strip_done);
     input.hover_index = None;
-    input.hover = Some(Action::ToggleDone(board_hover.clone()));
+    input.hover = Some(Action::ToggleDone(board_hover.0, board_hover.1));
     shot(&out, "overlay-planner-done", &mut r, &p, &mut input, game, false, false);
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(board_hover.clone())));
-    p.act(Action::ToggleDone(strip_done), None, false);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(board_hover.0, board_hover.1)));
+    p.act(Action::ToggleDone(strip_done.0, strip_done.1), None, false);
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -1757,7 +1757,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             logged.joined_at,
             &logged.stars,
         );
-        dirty |= panel.clear_undone_for_live(&logged.live_stars);
+        dirty |= panel.apply_live_stars(&logged.live_stars);
         if let Some((old_start, new_start, id)) = panel.augment_reconcile.take() {
             if let Some(account) = crate::tft::augment_picks::active_account() {
                 crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
