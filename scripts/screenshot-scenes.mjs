@@ -699,8 +699,9 @@ export const scenes = [
       await ctx.page.evaluate("document.querySelector('.xp-family[aria-pressed=true]').focus({ preventScroll: true })");
       await ctx.key("Tab", 9);
       if (!await ctx.page.evaluate(`document.activeElement.matches("${stripItems}")`)) throw new Error("Frequency item did not receive Tab");
-      await ctx.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
-      await ctx.cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      for (const type of ["rawKeyDown", "keyUp"]) {
+        await ctx.cdp.send("Input.dispatchKeyEvent", { type, key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+      }
       await ctx.page.visible(".xp-slot.is-filled");
       await ctx.page.click(".xp-head-button", "Undo");
       await ctx.page.wait("!document.querySelector('.xp-slot.is-filled')", "Undo removed the held item");
