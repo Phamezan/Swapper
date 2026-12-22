@@ -997,13 +997,15 @@ fn catalog_fails_then_recovers_generates_smeech_boards() {
 
     // A slow comp feed arrives before `Loaded`; Smeech must still be scheduled.
     assert!(!p.loaded);
-    p.receive(Update::CompSource(Source::MetaTft, vec![comp], FeedMeta::default()));
-    let (gen, solver_cat, solver_comps) =
+    p.receive(Update::CompSource(Source::MetaTft, vec![comp.clone()], FeedMeta::default()));
+    let (gen, _, _) =
         p.take_smeech_refresh().expect("smeech must run for feed arriving before Loaded");
     // Only one solver job runs at a time.
     assert!(p.take_smeech_refresh().is_none());
-    // A superseded result is discarded and keeps Smeech dirty.
-    p.receive(Update::Smeech(gen.wrapping_sub(1), tft::smeech::Unlock { rule: None, rows: vec![] }));
+    // Comps change while that job runs: its result is discarded and Smeech stays dirty.
+    p.receive(Update::CompSource(Source::MetaTft, vec![comp], FeedMeta::default()));
+    assert!(p.take_smeech_refresh().is_none());
+    p.receive(Update::Smeech(gen, tft::smeech::Unlock { rule: None, rows: vec![] }));
     assert!(p.tools.smeech.is_none());
     let (gen, solver_cat, solver_comps) =
         p.take_smeech_refresh().expect("superseded result must leave smeech dirty");
