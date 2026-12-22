@@ -58,7 +58,6 @@
 .tft-card-breaks li[data-state="active"] { border-color: var(--tft-trait, var(--ui-line-3)); background: color-mix(in srgb, var(--tft-trait, var(--ui-text-3)) 12%, var(--ui-surface-2)); }
 .tft-card-breaks li[data-state="active"] b { background: var(--tft-trait, var(--ui-text-1)); color: var(--ui-surface-0); }
 .tft-card-breaks li[data-state="active"] .tft-card-text { color: var(--ui-text-1); }
-.tft-card-breaks li[data-state="idle"] .tft-card-text { color: var(--ui-text-3); }
 
 .tft-unit-splash { position: relative; min-height: 128px; display: flex; align-items: flex-end; padding: 14px 14px 12px; overflow: hidden; }
 .tft-unit-splash img { position: absolute; inset: 0; width: 100%; height: 148px; object-fit: cover; object-position: center 30%; opacity: .85; }

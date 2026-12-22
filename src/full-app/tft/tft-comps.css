@@ -826,7 +826,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-curve > span { display: grid; justify-items: center; gap: 2px; min-width: 36px; color: var(--ui-text-1); }
 .tft-curve img { width: 18px; height: 18px; object-fit: contain; }
 .tft-curve b { font-size: 16px; font-weight: 700; color: var(--ui-text-1); }
-.tft-curve small { font-size: 12px; }
+.tft-detail .tft-curve small { color: var(--ui-text-1); font-size: 12px; }
 .tft-curve [data-roll] { color: var(--ui-brand); }
 .tft-curve [data-roll] b { color: var(--ui-brand); }
 .tft-curve-note { margin: 10px 0 0; color: var(--ui-text-1); font-size: 14px; }
@@ -1081,8 +1081,8 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-rail .pn-checkpoint small[data-hit] { color: var(--ui-text-1); font-weight: 650; }
 .tft-rail .pn-checkpoint:is(:hover, .is-current) { background: var(--ui-surface-3); }
 .tft-rail-flyout { position: absolute; top: 0; right: calc(100% + 6px); border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: color-mix(in srgb, var(--ui-surface-2) 70%, transparent); backdrop-filter: blur(14px) saturate(1.2); box-shadow: var(--ui-elev-3); }
-/* Transparent bridge across the 6px gap so moving from rail to flyout keeps hover. */
-.tft-rail-flyout::after { content: ""; position: absolute; top: 0; left: 100%; width: 7px; height: 100%; }
+/* Transparent bridge across the 6px gap, capped at the 48px trigger row height so lower tiers stay reachable. */
+.tft-rail-flyout::after { content: ""; position: absolute; top: 0; left: 100%; width: 7px; height: 48px; }
 /* See-through flyout: blur stays on the shell, not the scrolling list. */
 .tft-rail-flyout ul { width: 240px; max-height: max(160px, calc(100dvh - 190px - var(--tft-rail-row) * 48px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: inherit; scrollbar-width: thin; }
 .tft-rail-flyout button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 30px; min-height: 0; padding: 0 8px 0 4px; color: var(--ui-text-1); font-size: 14px; font-weight: 600; text-align: left; }

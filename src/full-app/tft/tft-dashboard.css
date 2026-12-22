@@ -116,6 +116,9 @@
 .tft-dash-duo-line { display: flex; align-items: center; gap: 8px; }
 .tft-dash-duo-stats { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--ui-text-1); font-size: 13px; }
 .tft-dash-duo-stats b { color: var(--ui-text-1); font-weight: 600; }
+/* "N games" sample count is first whenever top2 or avg is also shown; avoid muting an avg-only row. */
+.tft-dash-duo-stats > span:first-child:not(:only-child) { color: var(--ui-text-3); }
+.tft-dash-duo-stats > span:first-child:not(:only-child) b { color: inherit; }
 .tft-source-avatar { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ui-surface-3); font-size: 12px; }
 .tft-source-avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 
@@ -203,7 +206,7 @@
 .tft-dash-meta .ui-empty { margin: 0; padding: 24px 12px; border: 0; background: transparent; gap: 4px; }
 .tft-dash-meta .ui-empty .ui-miso-sm { margin-top: -6px; }
 .tft-dash-meta .ui-empty h2 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.tft-dash-meta .ui-empty p { font-size: 13px; }
+.tft-dash-meta .ui-empty p { color: var(--ui-text-1); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
   .tft-dash-meta .ui-empty .ui-miso-sm { margin-top: 0; }
 }
@@ -275,7 +278,7 @@
 .tft-place b { position: relative; font-weight: 800; line-height: 1; }
 .tft-place-rim { fill: color-mix(in srgb, var(--tft-place-tone) 68%, var(--ui-surface-0)); }
 .tft-place-face { fill: var(--tft-place-tone); }
-.tft-place[data-tone="low"] { color: var(--ui-text-1); }
+.tft-place[data-tone="low"] { color: var(--ui-text-2); }
 .tft-place[data-tone="low"] .tft-place-face { fill: var(--ui-surface-hover); }
 .tft-place[data-tone="low"] .tft-place-rim { fill: var(--ui-line-3); }
 .tft-dash-strip .tft-place { width: 100%; max-width: 38px; font-size: 15px; }

@@ -147,7 +147,7 @@
 .xp-loadout:not(.is-follow) .xp-loadout-name { font-size: 18px; letter-spacing: -.02em; }
 button.xp-loadout-name { cursor: pointer; }
 button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underline; }
-.xp-loadout-traits { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-1); font-size: 13px; line-height: 15px; }
+.xp .xp-loadout-traits { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-1); font-size: 12px; line-height: 15px; }
 .xp-loadout-x, .xp-swap { width: 22px; height: 22px; }
 .xp-loadout-x { margin-left: auto; }
 .xp-icon { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-3); cursor: pointer; }
@@ -456,14 +456,14 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 .xp [data-place-tone="neutral"] { --place-color: var(--xp-place-neutral); }
 .xp [data-place-tone="bad"] { --place-color: var(--xp-place-bad); }
 .xp [data-place-tone="worse"] { --place-color: var(--xp-place-worse); }
-.xp .xp-compare-avg, .xp-table td.is-avg { color: var(--place-color, var(--ui-text-1)); }
+.xp-table td.is-avg { color: var(--place-color, var(--ui-text-1)); }
 /* Compare strip */
 .xp-compare { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .xp-compare li { flex: 1 1 260px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 38px; padding: 6px 0; border-top: 1px solid var(--ui-line-1); font-size: 12px; }
 .xp-compare-kind { color: var(--ui-text-1); font-size: 12px; font-weight: 600; }
 .xp-compare-open { flex: 1 1 120px; min-width: 0; height: 30px; padding: 0 4px; border: 0; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-1); text-align: left; overflow: hidden; cursor: pointer; }
 .xp-compare-open:hover { background: var(--ui-surface-hover); }
-.xp-compare-avg { font-size: 14.5px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.xp-compare-avg { color: var(--ui-text-2); font-size: 14.5px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
 .xp-compare-games { color: var(--ui-text-3); text-align: right; white-space: nowrap; }
 .xp-compare-change { color: var(--ui-text-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .xp-compare-change b { margin-right: 4px; font-weight: 650; }
