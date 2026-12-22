@@ -1,0 +1,38 @@
+/* Painted "Daylight" backdrop for the TFT dashboard. */
+/* Whole-page backdrop: sits behind the dashboard, fades into the page below. */
+.tft-dash:has(> .tft-daylight) { position: relative; isolation: isolate; }
+.tft-daylight { position: absolute; z-index: -1; top: -18px; inset-inline: calc(-1 * clamp(18px, 2vw, 36px)); aspect-ratio: 7 / 3; max-height: 900px; overflow: hidden; pointer-events: none;
+  mask-image: linear-gradient(#000 45%, transparent 98%); }
+.tft-daylight::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(19 19 22 / .72), rgb(19 19 22 / .55) 40%, rgb(19 19 22 / .7)); }
+.tft-daylight .dl-scene { position: absolute; inset: 0 0 auto; aspect-ratio: 7 / 3; container-type: inline-size; }
+.tft-dash:has(> .tft-daylight) > .tft-dash-title { text-shadow: 0 1px 2px rgb(0 0 0 / .8), 0 0 14px rgb(0 0 0 / .6); }
+.tft-dash:has(> .tft-daylight) .tft-dash-top { background: rgb(25 25 29 / .8); backdrop-filter: blur(12px); }
+.tft-daylight .dl-scene img, .tft-daylight .dl-depth, .tft-daylight .dl-drift, .tft-daylight .dl-light, .tft-daylight .dl-fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tft-daylight .dl-bleed { left: -1.238095%; top: -1.555556%; width: 102.47619%; height: 103.111111%; }
+.tft-daylight .dl-light { inset: 0 auto auto 24%; width: 52%; height: 52%; transform-origin: 49% 96%;
+  background: repeating-conic-gradient(from 254deg at 49% 96%, transparent 0deg 7deg, rgba(255,244,179,.26) 11deg, transparent 16deg 23deg);
+  mask-image: radial-gradient(ellipse at 49% 96%, #000 14%, transparent 70%); animation: daylight-shine 8s ease-in-out infinite alternate; }
+@keyframes daylight-shine { from { opacity: .12; transform: rotate(-3deg); } to { opacity: .85; transform: rotate(3deg); } }
+.tft-daylight .dl-drift { animation: daylight-drift 36s ease-in-out infinite alternate; }
+@keyframes daylight-drift { from { transform: translateX(-.48%); } to { transform: translateX(.48%); } }
+.tft-daylight .dl-water { position: absolute; overflow: hidden; mask-image: linear-gradient(transparent, #000 14%, #000 60%, transparent); transform: skewX(var(--angle)); transform-origin: top; }
+.tft-daylight .dl-water i { position: absolute; inset: -100% 0 0; background:
+  radial-gradient(ellipse 4% 12% at 19% 23%, #e0fffeab, transparent),
+  radial-gradient(ellipse 5% 7% at 48% 36%, #ffffff9c, transparent),
+  radial-gradient(ellipse 4% 9% at 77% 71%, #cefdffb8, transparent),
+  radial-gradient(ellipse 9% 13% at 35% 83%, #affbff7d, transparent),
+  radial-gradient(ellipse 2% 7% at 95% 11%, white, transparent);
+  background-size: 100% 50%; animation: daylight-flow var(--time) linear infinite; }
+.tft-daylight .dl-water i + i { animation-duration: calc(1.37 * var(--time)); animation-delay: -.71s; opacity: .65; left: 13%; right: 7%; }
+@keyframes daylight-flow { to { transform: translateY(50%); } }
+.tft-daylight .dl-petal { position: absolute; aspect-ratio: 1.75; border-radius: 95% 5% 90% 15% / 90% 8% 85% 12%;
+  background: linear-gradient(142deg, #fff1ed 12%, #ffb8ce 46%, #f273a7 85%); animation: daylight-fall var(--time) linear var(--delay) infinite; }
+@keyframes daylight-fall {
+  0% { transform: translate(0, 0) rotate(var(--tilt)); opacity: 0; }
+  12% { opacity: var(--alpha); }
+  28% { transform: translate(calc(.23 * var(--dx)), 5cqw) rotate(125deg) scaleY(.38); }
+  50% { transform: translate(calc(.55 * var(--dx)), 12cqw) rotate(233deg) scaleY(.95); }
+  70% { opacity: var(--alpha); transform: translate(calc(.64 * var(--dx)), 18cqw) rotate(321deg) scaleY(.26); }
+  100% { transform: translate(var(--dx), 28cqw) rotate(491deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .tft-daylight * { animation: none; } }
