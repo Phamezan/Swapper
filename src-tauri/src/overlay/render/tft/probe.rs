@@ -4804,7 +4804,7 @@ fn comp_items_tips_preview_probe() {
         .build()
         .unwrap();
     let guide = runtime
-        .block_on(crate::tft::tft_bamboo_tips())
+        .block_on(crate::tft::tft_bamboo_tips(None))
         .expect("real Bamboo guide from cached provider data");
     drop(runtime);
     p.bamboo.set_guide(guide);

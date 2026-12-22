@@ -18,8 +18,42 @@ export type GuideCompsState = {
   failed: GuideSourceFailure[];
   stale: GuideSourceFailure[];
   listVersions: Partial<Record<Source, string>>;
+  listSets: Partial<Record<Source, number | null>>;
+  listFetchedAt: Partial<Record<Source, number>>;
   done: boolean;
 };
+
+// Mirrors recheck_comp_sets in src-tauri/src/overlay/render/tft/data.rs.
+export function recheckGuideCompsState(
+  state: Pick<GuideCompsState, "stale" | "failed" | "listSets" | "listFetchedAt">,
+  currentSet?: number | null,
+): GuideSourceFailure[] {
+  if (currentSet == null) return state.stale;
+  const seen = new Set(state.stale.map(row => row.source));
+  const failed = new Set(state.failed.map(row => row.source));
+  const next = state.stale.map(row => {
+    const feedSet = row.set ?? state.listSets[row.source];
+    if (feedSet != null && feedSet !== currentSet && !row.oldSet) {
+      return { ...row, set: feedSet, stale: true, oldSet: true };
+    }
+    return row;
+  });
+  for (const source of SOURCES) {
+    if (seen.has(source) || failed.has(source)) continue;
+    const feedSet = state.listSets[source];
+    if (feedSet != null && feedSet !== currentSet) {
+      next.push({
+        source,
+        kind: null,
+        fetchedAt: state.listFetchedAt[source],
+        stale: true,
+        oldSet: true,
+        set: feedSet,
+      });
+    }
+  }
+  return next;
+}
 
 // Mirrors casita_detail_key in src-tauri/src/tft/mod.rs, plus the list version for cache invalidation.
 export function casitaDetailKey(comp: Pick<Comp, "id" | "set">, listVersion = ""): string {
@@ -47,27 +81,34 @@ export async function loadGuideCompsProgressWith(
   const failed: GuideSourceFailure[] = [];
   const stale: GuideSourceFailure[] = [];
   const listVersions: Partial<Record<Source, string>> = {};
+  const listSets: Partial<Record<Source, number | null>> = {};
+  const listFetchedAt: Partial<Record<Source, number>> = {};
   const snapshot = (): GuideCompsState => ({
     comps: sources.flatMap(source => bySource.get(source) ?? []),
     pending: sources.filter(source => pending.has(source)),
     failed: [...failed],
     stale: [...stale],
     listVersions: { ...listVersions },
+    listSets: { ...listSets },
+    listFetchedAt: { ...listFetchedAt },
     done: pending.size === 0,
   });
   await Promise.all(sources.map(source =>
     loader(source).then(
       list => {
         bySource.set(source, list.data);
+        const feedSet = list.set ?? list.data.find(comp => comp.set != null)?.set ?? null;
         listVersions[source] = `${list.set ?? ""}:${list.fetched_at}`;
-        if (list.stale || list.old_set) {
+        listSets[source] = feedSet;
+        listFetchedAt[source] = list.fetched_at;
+        if (list.stale || list.old_set || list.failure) {
           stale.push({
             source,
             kind: list.failure ?? null,
             fetchedAt: list.fetched_at,
             stale: list.stale,
             oldSet: list.old_set,
-            set: list.set,
+            set: feedSet,
           });
         }
       },

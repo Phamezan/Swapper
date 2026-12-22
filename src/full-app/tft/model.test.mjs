@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, mergeDetailMap, orderedVersions, rankGroups, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, mergeDetailMap, orderedVersions, rankGroups, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -727,4 +727,11 @@ test("failure copy, failure kind parsing and comp list age labels are honest", (
   const freshBoard = comp("lacasita:jax", "Fresh", "S", unit("v", "g"));
   assert.equal(mergeDetailMap({ [staleBoard.id]: staleBoard }, [freshBoard], false), null);
   assert.equal(mergeDetailMap({ [staleBoard.id]: staleBoard }, [freshBoard], true)[freshBoard.id].name, "Fresh");
+
+  const oldList = { data: [{ ...staleBoard, set: 18 }], fetched_at: twoHoursAgo, stale: false, set: 18 };
+  const rechecked = recheckCompListSet(oldList, 19);
+  assert.equal(rechecked.stale, true);
+  assert.equal(rechecked.old_set, true);
+  assert.equal(rechecked.set, 18);
+  assert.equal(recheckCompListSet(oldList, 18).old_set, undefined);
 });

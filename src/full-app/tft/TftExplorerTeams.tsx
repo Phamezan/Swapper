@@ -13,7 +13,7 @@ import {
   type Assets, type Comp, type Unit,
 } from "./model";
 import { invalidateCompListCache, loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
-import { casitaDetailKey, unitTeams } from "./teamsModel";
+import { casitaDetailKey, recheckGuideCompsState, unitTeams } from "./teamsModel";
 import { useTftPin } from "./useTftPin";
 import { useLevelRows } from "./useLevelAdds";
 import type { Question, UnitTerm } from "./explorerQuery";
@@ -138,6 +138,8 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   const [loading, setLoading] = useState(true);
   const [failedSources, setFailedSources] = useState<GuideSourceFailure[]>([]);
   const [staleSources, setStaleSources] = useState<GuideSourceFailure[]>([]);
+  const [listSets, setListSets] = useState<Partial<Record<Source, number | null>>>({});
+  const [listFetchedAt, setListFetchedAt] = useState<Partial<Record<Source, number>>>({});
   const [casitaVersion, setCasitaVersion] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -152,11 +154,15 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     setLoading(true);
     setFailedSources([]);
     setStaleSources([]);
+    setListSets({});
+    setListFetchedAt({});
     void loadGuideCompsProgress(state => {
       if (!active) return;
       setComps(state.comps);
       setFailedSources(state.failed);
       setStaleSources(state.stale);
+      setListSets(state.listSets);
+      setListFetchedAt(state.listFetchedAt);
       const nextCasitaVersion = state.listVersions["La Casita"] ?? "";
       setCasitaVersion(prev => {
         if (prev !== nextCasitaVersion) {
@@ -182,7 +188,7 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     if (!rows.length) return;
     const byId = new Map(rows.map(comp => [comp.id, comp]));
     let active = true;
-    const load = (id: string) => loadTftCompDetail(id).then(row => {
+    const load = (id: string) => loadTftCompDetail(id, expectedSetOf(id)).then(row => {
       const expected = byId.get(id);
       if (row && expected && active && detailGenRef.current === gen && row.set === expected.set) {
         const key = casitaDetailKey(expected, casitaVersion);
@@ -190,6 +196,9 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
       }
       return row;
     });
+    function expectedSetOf(id: string) {
+      return byId.get(id)?.set ?? null;
+    }
     void fillDetails(rows.map(comp => comp.id), load, () => {}, () => active && detailGenRef.current === gen).catch(() => {});
     return () => { active = false; };
   }, [comps, details, casitaVersion]);
@@ -201,13 +210,20 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   const assetsFor = (comp: Comp) => assets && (comp.set == null || assets.set === comp.set) ? assets : undefined;
   const names = units.map(id => assetName(id, assets?.champions[id]));
   const selectedNames = names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const effectiveStaleSources = useMemo(
+    () => recheckGuideCompsState({ stale: staleSources, failed: failedSources, listSets, listFetchedAt }, assets?.set),
+    [staleSources, failedSources, listSets, listFetchedAt, assets?.set],
+  );
+  const partialSources = effectiveStaleSources.filter(row => !row.stale && !row.oldSet && row.kind != null);
+  const savedSources = effectiveStaleSources.filter(row => row.stale || row.oldSet);
   const noticeParts: string[] = [];
   if (failedSources.length > 0) noticeParts.push(`Couldn't load ${failedSources.map(row => row.source).join(", ")}.`);
-  if (staleSources.length > 0) noticeParts.push(`Showing saved data for ${staleSources.map(row => row.source).join(", ")}.`);
+  if (partialSources.length > 0) noticeParts.push(`Partial data from ${partialSources.map(row => row.source).join(", ")}.`);
+  if (savedSources.length > 0) noticeParts.push(`Showing saved data for ${savedSources.map(row => row.source).join(", ")}.`);
   const failedNotice = noticeParts.length > 0 ? <Notice
     tone={comps.length === 0 && !loading ? "error" : "warn"}
     action={<Button type="button" variant="outline" className="tft-button" onClick={() => {
-      invalidateCompListCache([...failedSources, ...staleSources].map(row => row.source));
+      invalidateCompListCache([...failedSources, ...effectiveStaleSources].map(row => row.source));
       setAttempt(n => n + 1);
     }}>Retry</Button>}
   >{noticeParts.join(" ")}</Notice> : null;

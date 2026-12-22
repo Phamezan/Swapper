@@ -229,11 +229,18 @@ impl Canvas<'_> {
         }
         let mut list_top = TOP;
         if let Some(guide) = p.bamboo.guide.as_ref().filter(|g| g.stale) {
-            let note = format!(
-                "{}. Saved {}",
-                super::comps::failure_copy("Bamboo", guide.failure),
-                super::comps::data_age(guide.fetched_at)
-            );
+            // Mirrors TechVault notice in src/full-app/tft/TftTools.tsx.
+            let lead = if guide.old_set {
+                match guide.set {
+                    Some(set) => format!("Saved Set {set} tips"),
+                    None => "Saved old-set tips".into(),
+                }
+            } else if let Some(kind) = guide.failure.filter(|&k| k != crate::tft::FailureKind::BadData) {
+                super::comps::failure_copy("Bamboo", Some(kind))
+            } else {
+                "Bamboo's reply had no tips".into()
+            };
+            let note = format!("{lead}. Saved {}", super::comps::data_age(guide.fetched_at));
             self.text([12, TOP, 366, 20], &note, 12, false, GOLD, false)?;
             let retry = [385, TOP - 1, 28, 22];
             let hot = self.hit(retry, Action::BambooGuideRetry);

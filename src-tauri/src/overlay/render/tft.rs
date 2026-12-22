@@ -1851,22 +1851,26 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             dirty = true;
             tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), resume));
         }
+        if let Some((catalog, comps)) = panel.take_smeech_refresh() {
+            tauri::async_runtime::spawn(data::smeech(tx.clone(), catalog, comps));
+        }
         let r = renderer.as_mut().unwrap();
         let previous = panel.comp_detail.clone();
         dirty |= input.poll(r.hwnd, &mut panel, game);
         if let Some(target) = panel.take_feed_retry().or_else(|| panel.take_recovery_retry()) {
             dirty = true;
             if target == plan::RetryTarget::Catalog {
-                tauri::async_runtime::spawn(data::retry_catalog(tx.clone()));
+                tauri::async_runtime::spawn(data::retry_catalog(tx.clone(), panel.comps.clone()));
             } else {
                 tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), target));
             }
         }
         if panel.comp_detail != previous {
             if let Some(id) = panel.comp_detail.clone().filter(|id| id.starts_with("lacasita:")) {
+                let set = panel.comps.iter().find(|c| c.id == id).and_then(|c| c.set);
                 let tx = tx.clone();
                 tauri::async_runtime::spawn(async move {
-                    match crate::tft::tft_comp_detail(id.clone()).await {
+                    match crate::tft::tft_comp_detail(id.clone(), set).await {
                         Ok(Some(entry)) => {
                             let meta = plan::FeedMeta {
                                 fetched_at: entry.fetched_at,

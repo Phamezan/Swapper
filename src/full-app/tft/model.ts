@@ -142,6 +142,7 @@ export type CompList = {
   bundled?: boolean;
   old_set?: boolean;
   failure?: FailureKind | null;
+  retry_after?: number | null;
 };
 export type CompDetail = {
   data: Comp;
@@ -150,6 +151,7 @@ export type CompDetail = {
   set?: number | null;
   old_set?: boolean;
   failure?: FailureKind | null;
+  retry_after?: number | null;
 };
 export type Asset = {
   name: string; icon_url: string | null; description?: string | null; tier?: number | null;
@@ -1185,6 +1187,19 @@ export function compListAgeLabel(list: Pick<CompList, "fetched_at" | "stale" | "
   if (list.old_set && list.set != null) return `Saved from Set ${list.set} (${dataAge(list.fetched_at)})`;
   if (list.stale) return `Saved ${dataAge(list.fetched_at)}`;
   return `Updated ${dataAge(list.fetched_at)}`;
+}
+
+// Mirrors recheck_comp_sets in src-tauri/src/overlay/render/tft/data.rs.
+export function recheckCompListSet(list: CompList, currentSet?: number | null): CompList {
+  if (currentSet == null) return list;
+  const feedSet = list.set ?? list.data.find(comp => comp.set != null)?.set;
+  if (feedSet == null || feedSet === currentSet) return list;
+  return {
+    ...list,
+    set: feedSet,
+    old_set: true,
+    stale: true,
+  };
 }
 
 export function shouldAutoRefetch(failure?: FailureKind | null): boolean {

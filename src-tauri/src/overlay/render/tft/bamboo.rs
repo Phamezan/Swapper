@@ -267,13 +267,20 @@ pub(super) struct BambooState {
     pub failure: Option<crate::tft::FailureKind>,
     pending: Option<oneshot::Receiver<Result<BambooGuide, crate::tft::TftFailure>>>,
     needs_fetch: bool,
+    retry_refresh: bool,
 }
 
 impl BambooState {
     pub fn retry(&mut self) {
+        // Keep the pending receiver so repeated clicks stay single-flight.
+        if self.pending.is_some() {
+            return;
+        }
         if self.guide.is_none() || self.guide.as_ref().is_some_and(|g| g.stale) {
-            self.status = GuideStatus::Loading;
-            self.pending = None;
+            if self.guide.is_none() {
+                self.status = GuideStatus::Loading;
+            }
+            self.retry_refresh = true;
             self.needs_fetch = true;
         }
     }
@@ -287,11 +294,14 @@ impl BambooState {
             && (self.needs_fetch || (self.guide.is_none() && self.status == GuideStatus::Idle))
         {
             self.needs_fetch = false;
-            self.status = GuideStatus::Loading;
+            let force = std::mem::take(&mut self.retry_refresh);
+            if self.guide.is_none() {
+                self.status = GuideStatus::Loading;
+            }
             let (tx, rx) = oneshot::channel();
             self.pending = Some(rx);
             tauri::async_runtime::spawn(async move {
-                let result = crate::tft::tft_bamboo_tips().await;
+                let result = crate::tft::tft_bamboo_tips(force.then_some(true)).await;
                 let _ = tx.send(result);
             });
             changed = true;
@@ -326,6 +336,7 @@ impl BambooState {
         self.status = GuideStatus::Ready;
         self.pending = None;
         self.needs_fetch = false;
+        self.retry_refresh = false;
     }
 
     #[cfg(test)]
@@ -333,6 +344,7 @@ impl BambooState {
         self.status = status;
         self.pending = None;
         self.needs_fetch = false;
+        self.retry_refresh = false;
         if status != GuideStatus::Ready {
             self.guide = None;
         }
@@ -388,6 +400,16 @@ impl Panel {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn retry_keeps_pending_receiver_single_flight() {
+        let mut state = BambooState::default();
+        let (_tx, rx) = oneshot::channel();
+        state.pending = Some(rx);
+        state.retry();
+        assert!(state.pending.is_some());
+        assert!(!state.needs_fetch);
+    }
 
     fn itemization(value: serde_json::Value) -> UnitItemization {
         let mut base = json!({

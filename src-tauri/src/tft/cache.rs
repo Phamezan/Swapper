@@ -12,6 +12,9 @@ pub(super) trait CacheError: From<String> + std::fmt::Display {
     fn failure_kind(&self) -> Option<super::FailureKind> {
         None
     }
+    fn retry_after_secs(&self) -> Option<u64> {
+        None
+    }
 }
 
 impl CacheError for String {
@@ -26,6 +29,9 @@ impl CacheError for super::TftError {
     }
     fn failure_kind(&self) -> Option<super::FailureKind> {
         Some(self.kind())
+    }
+    fn retry_after_secs(&self) -> Option<u64> {
+        super::TftError::retry_after_secs(self)
     }
 }
 
@@ -45,6 +51,8 @@ pub(crate) struct Entry<T> {
     pub old_set: bool,
     #[serde(skip_deserializing, default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureKind>,
+    #[serde(skip_deserializing, default, skip_serializing_if = "Option::is_none")]
+    pub retry_after: Option<u64>,
 }
 
 impl<T> Entry<T> {
@@ -58,6 +66,7 @@ impl<T> Entry<T> {
             bundled: false,
             old_set: false,
             failure: None,
+            retry_after: None,
         }
     }
 
@@ -71,6 +80,7 @@ impl<T> Entry<T> {
             bundled: self.bundled,
             old_set: self.old_set,
             failure: self.failure,
+            retry_after: self.retry_after,
         }
     }
 }
@@ -198,6 +208,7 @@ impl Cache {
                                     entry.stale = true;
                                     entry.old_set = cached_set != Some(want);
                                     entry.failure = Some(super::FailureKind::BadData);
+                                    entry.retry_after = None;
                                     entry
                                 })
                                 .ok_or_else(|| {
@@ -211,6 +222,30 @@ impl Cache {
                         };
                     }
                 }
+                // Unknown current set is unverified: still show the fetched rows, but never
+                // overwrite a saved snapshot from a newer set (or any tagged set with an untagged reply).
+                let would_downgrade = expected_set.is_none()
+                    && cached.as_ref().is_some_and(|entry| {
+                        let saved_set = entry.set.or_else(|| meta(&entry.data).0);
+                        match (saved_set, data_set) {
+                            (Some(saved), Some(have)) => have < saved,
+                            (Some(_), None) => true,
+                            _ => false,
+                        }
+                    });
+                if would_downgrade {
+                    return Ok(Entry {
+                        fetched_at: now,
+                        data,
+                        set: data_set,
+                        patch: data_patch,
+                        stale: true,
+                        bundled: false,
+                        old_set: true,
+                        failure: Some(super::FailureKind::BadData),
+                        retry_after: None,
+                    });
+                }
                 let entry = Entry {
                     fetched_at: now,
                     data,
@@ -220,6 +255,7 @@ impl Cache {
                     bundled: false,
                     old_set: false,
                     failure: None,
+                    retry_after: None,
                 };
                 save_json(&path, &entry).map_err(|error| E::from(error))?;
                 Ok(entry)
@@ -233,6 +269,7 @@ impl Cache {
                     entry.stale = true;
                     entry.old_set = expected_set.is_some_and(|want| cached_set != Some(want));
                     entry.failure = error.failure_kind();
+                    entry.retry_after = error.retry_after_secs();
                     entry
                 })
                 .ok_or_else(|| {

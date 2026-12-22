@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { casitaDetailKey, loadGuideCompsProgressWith, sourceOf, unitTeams } from "./teamsModel.ts";
+import { casitaDetailKey, loadGuideCompsProgressWith, recheckGuideCompsState, sourceOf, unitTeams } from "./teamsModel.ts";
 
 const { catalog: assets } = JSON.parse(readFileSync(new URL("./explorerFixture.json", import.meta.url), "utf8"));
 const Kayle = "DA_Kayle19";
@@ -89,4 +89,27 @@ test("loadGuideCompsProgressWith tracks stale fulfilled snapshots and keys La Ca
     casitaDetailKey({ id: "lacasita:jax", set: 18 }, "18:100"),
     casitaDetailKey({ id: "lacasita:jax", set: 19 }, "19:200"),
   );
+});
+
+test("loadGuideCompsProgressWith keeps failure metadata on partial responses and rechecks old sets", async () => {
+  const updates = [];
+  await loadGuideCompsProgressWith(
+    source => source === "MetaTFT"
+      ? Promise.resolve({ data: [comps[1]], fetched_at: 200, set: 19, stale: false, failure: "rate_limited" })
+      : Promise.resolve({ data: [{ ...comps[0], set: 18 }], fetched_at: 100, set: 18, stale: false }),
+    state => updates.push(state),
+    ["TFTAcademy", "MetaTFT"],
+  );
+  const done = updates.at(-1);
+  assert.equal(done.stale.length, 1);
+  assert.equal(done.stale[0].source, "MetaTFT");
+  assert.equal(done.stale[0].kind, "rate_limited");
+  assert.equal(done.stale[0].stale, false);
+
+  const rechecked = recheckGuideCompsState(done, 19);
+  assert.equal(rechecked.length, 2);
+  const academy = rechecked.find(row => row.source === "TFTAcademy");
+  assert.equal(academy.oldSet, true);
+  assert.equal(academy.stale, true);
+  assert.equal(academy.set, 18);
 });

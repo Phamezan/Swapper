@@ -457,7 +457,10 @@ fn casita_page(state: &Value) -> Option<&Value> {
 /// champion is trusted; the real items come from the comp page's `champions` rows.
 fn casita_main(comp: &Value, index: Option<&CatalogIndex>) -> Option<String> {
     let main = &comp["mainChampion"];
-    index?.champion(text(&main["displayName"]).or_else(|| text(&main["apiName"]))?)
+    match index {
+        Some(index) => index.champion(text(&main["displayName"]).or_else(|| text(&main["apiName"]))?),
+        None => identifier(&main["apiName"]).map(str::to_owned),
+    }
 }
 
 fn casita_list_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
@@ -486,14 +489,21 @@ fn casita_list_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
 fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
     let mut units: Vec<Unit> = Vec::new();
     for row in list(&comp["champions"]) {
-        let Some(api_name) = index.and_then(|index| {
-            index.champion(text(&row["apiName"]).or_else(|| text(&row["displayName"]))?)
+        // When no matching catalog exists (e.g. older saved set), keep validated native ids.
+        let Some(api_name) = (match index {
+            Some(index) => text(&row["apiName"])
+                .or_else(|| text(&row["displayName"]))
+                .and_then(|raw| index.champion(raw)),
+            None => identifier(&row["apiName"]).map(str::to_owned),
         }) else {
             continue;
         };
         let items: Vec<String> = list(&row["items"])
             .iter()
-            .filter_map(|item| index?.item(text(item)?))
+            .filter_map(|item| match index {
+                Some(index) => index.item(text(item)?),
+                None => identifier(item).map(str::to_owned),
+            })
             .collect();
         // Double-trouble comps list a champion twice; the copy that holds the items wins.
         if let Some(prev) = units.iter_mut().find(|unit| unit.api_name == api_name) {
@@ -671,6 +681,41 @@ fn casita_comp(
         special_items: Vec::new(),
         variations: Vec::new(),
     })
+}
+
+pub(super) fn casita_list_unit_counts(state: &Value) -> (Option<u32>, BTreeMap<String, usize>) {
+    let Some(page) = casita_page(state) else {
+        return (None, BTreeMap::new());
+    };
+    let set = number::<u32>(&page["setId"]);
+    let mut counts = BTreeMap::new();
+    for row in list(&page["tiers"]) {
+        for comp in row.get(1).map(list).unwrap_or(&[]) {
+            if let (Some(slug), Some(count)) = (
+                identifier(&comp["slug"]),
+                number::<usize>(&comp["unitCount"]).filter(|&n| n > 0),
+            ) {
+                counts.insert(slug.to_owned(), count);
+            }
+        }
+    }
+    (set, counts)
+}
+
+pub(super) fn casita_detail_unit_counts(state: &Value, slug: &str) -> (Option<usize>, Option<usize>) {
+    let Some(page) = casita_page(state) else {
+        return (None, None);
+    };
+    for row in list(&page["tiers"]) {
+        for comp in row.get(1).map(list).unwrap_or(&[]) {
+            if identifier(&comp["slug"]) == Some(slug) {
+                let declared = number::<usize>(&comp["unitCount"]).filter(|&n| n > 0);
+                let raw_champions = list(&comp["champions"]).len();
+                return (declared, (raw_champions > 0).then_some(raw_champions));
+            }
+        }
+    }
+    (None, None)
 }
 
 pub(super) fn casita_comps(state: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {
@@ -1852,6 +1897,16 @@ fn csv(value: &Value) -> impl Iterator<Item = &str> {
         .filter(|part| !part.is_empty())
 }
 
+pub(super) fn meta_augments_valid(data: &Value, augments: &Value) -> bool {
+    let data_cluster = data["cluster_id"].as_u64();
+    data_cluster.is_some()
+        && augments["cluster_id"].as_u64() == data_cluster
+        && augments["tft_set"] == data["tft_set"]
+        && augments["results"]
+            .as_object()
+            .is_some_and(|map| !map.is_empty())
+}
+
 pub(super) fn meta_comps(
     data: &Value,
     augment_data: Option<&Value>,
@@ -1861,11 +1916,7 @@ pub(super) fn meta_comps(
         .and_then(|set| set.strip_prefix("TFTSet"))
         .and_then(|set| set.parse().ok());
     let catalog = catalog.filter(|catalog| Some(catalog.assets.set) == set);
-    let augment_data = augment_data.filter(|augments| {
-        augments["cluster_id"].is_u64()
-            && augments["cluster_id"] == data["cluster_id"]
-            && augments["tft_set"] == data["tft_set"]
-    });
+    let augment_data = augment_data.filter(|augments| meta_augments_valid(data, augments));
     let rows = data
         .pointer("/results/data/cluster_details")
         .and_then(Value::as_object)

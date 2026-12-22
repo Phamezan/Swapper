@@ -703,9 +703,14 @@ type BambooGuideState = {
 function useBambooGuide() {
   const [failed, setFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const forceRef = useRef(false);
   const query = useQuery({
     queryKey: ["tft_bamboo_tips"],
-    queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
+    queryFn: () => {
+      const refresh = forceRef.current;
+      forceRef.current = false;
+      return invoke<BambooGuide>("tft_bamboo_tips", refresh ? { refresh: true } : {});
+    },
     staleTime: freshFor,
     retry: false,
   });
@@ -724,7 +729,11 @@ function useBambooGuide() {
     oldSet: Boolean(query.data?.old_set),
     set: query.data?.set ?? null,
     failure,
-    reload: () => { setRetrying(true); void query.refetch().finally(() => setRetrying(false)); },
+    reload: () => {
+      forceRef.current = true;
+      setRetrying(true);
+      void query.refetch().finally(() => setRetrying(false));
+    },
   };
 }
 
@@ -750,9 +759,10 @@ function TechVault({ assets }: { assets: Assets | null }) {
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
     {guide.status === "ready" && guide.stale && <Notice tone="warn" action={<Button type="button" variant="outline" className="tft-button"
       aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>
-      {failureCopy("Bamboo", guide.failure)}. {guide.oldSet && guide.set != null
+      {/* Mirrors tech_vault banner in src-tauri/src/overlay/render/tft/paint/sheets.rs. */}
+      {guide.oldSet && guide.set != null
         ? `Showing saved Set ${guide.set} tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`
-        : `Showing saved tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`}
+        : `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}. Showing saved tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`}
     </Notice>}
     {guide.status === "error"
       ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button"

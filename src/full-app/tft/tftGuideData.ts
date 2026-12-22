@@ -82,7 +82,7 @@ export async function loadPinnedComp(): Promise<Comp | null> {
 }
 
 /** Fetches a single comp detail for the few guide rows whose list omits items or cells. */
-export async function loadTftCompDetail(id: string): Promise<Comp | null> {
-  const entry = await invoke<CompDetail | null>("tft_comp_detail", { id });
+export async function loadTftCompDetail(id: string, set?: number | null): Promise<Comp | null> {
+  const entry = await invoke<CompDetail | null>("tft_comp_detail", { id, set: set ?? null });
   return entry?.data ?? null;
 }

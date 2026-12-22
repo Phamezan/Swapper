@@ -364,6 +364,7 @@ pub(super) struct Panel {
     pub retry_ready: Option<std::time::Instant>,
     pub recovery_at: BTreeMap<RetryTarget, std::time::Instant>,
     pub waiting_for_catalog: BTreeSet<RetryTarget>,
+    pub smeech_dirty: bool,
     pub feed_retry: Option<RetryTarget>,
     pub pin_failed: bool,
     pub reset_pin_failed: bool,
@@ -459,6 +460,15 @@ impl Panel {
             self.retrying.insert(*target);
         }
         targets
+    }
+
+    pub fn take_smeech_refresh(&mut self) -> Option<(Catalog, Vec<Comp>)> {
+        if !self.smeech_dirty || self.comps.is_empty() {
+            return None;
+        }
+        let catalog = self.catalog.clone()?;
+        self.smeech_dirty = false;
+        Some((catalog, self.comps.clone()))
     }
 
     pub fn take_recovery_retry(&mut self) -> Option<RetryTarget> {

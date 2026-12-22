@@ -94,6 +94,7 @@ impl Panel {
                 self.recovery_at.remove(&RetryTarget::Catalog);
                 self.retry_ready = None;
                 self.catalog = Some(*c);
+                self.recheck_comp_sets();
                 self.recanonicalize_stars();
                 self.sync_beach_pop();
                 self.reconcile_comp_tier();
@@ -151,7 +152,12 @@ impl Panel {
                 }
                 self.retry_ready = None;
                 self.comps.retain(|comp| comp.source != source);
+                let has_rows = !rows.is_empty();
                 self.comps.extend(rows);
+                self.recheck_comp_sets();
+                if self.loaded && has_rows {
+                    self.smeech_dirty = true;
+                }
                 self.refresh_pin_guide();
                 self.reconcile_comp_tier();
             }
@@ -231,6 +237,27 @@ impl Panel {
             }
             Update::Icons(batch) => self.icons.extend(batch),
             Update::Loaded => self.loaded = true,
+        }
+    }
+
+    // Mirrors recheckCompListSet in src/full-app/tft/model.ts.
+    fn recheck_comp_sets(&mut self) {
+        let Some(catalog_set) = self.catalog.as_ref().map(|c| c.assets.set) else {
+            return;
+        };
+        for source in COMP_SOURCES {
+            if let Some(meta) = self.comp_meta.get_mut(&source) {
+                let feed_set = meta.set.or_else(|| {
+                    self.comps.iter().find(|c| c.source == source).and_then(|c| c.set)
+                });
+                if let Some(have) = feed_set {
+                    if have != catalog_set {
+                        meta.set = Some(have);
+                        meta.old_set = true;
+                        meta.stale = true;
+                    }
+                }
+            }
         }
     }
 
@@ -360,7 +387,7 @@ pub(super) async fn guide(tx: Sender<Update>, id: String) {
         Some("bamboo") => Some(Source::Bamboo),
         _ => None,
     };
-    let comp = match tft::tft_comp_detail(id.clone()).await {
+    let comp = match tft::tft_comp_detail(id.clone(), None).await {
         Ok(Some(entry)) => Some(entry.data),
         _ => tft::tft_comps(provider)
             .await
@@ -397,9 +424,20 @@ pub(super) const STAT_ICONS: &[StatIcon] = &[
 /// overlay on empty assets for the whole match. The desktop app does the same
 /// on its `online` event (`src/lib/retry.ts`).
 async fn retryable_catalog(tx: &Sender<Update>) -> Result<Catalog, tft::FailureKind> {
+    retryable_catalog_with(tx, tft::overlay_catalog).await
+}
+
+async fn retryable_catalog_with<F, Fut>(
+    tx: &Sender<Update>,
+    mut fetch: F,
+) -> Result<Catalog, tft::FailureKind>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<Catalog, tft::TftError>>,
+{
     let mut attempt = 0usize;
     loop {
-        match tft::overlay_catalog().await {
+        match fetch().await {
             Ok(catalog) => return Ok(catalog),
             Err(error) => {
                 if !error.retryable() || attempt >= MAX_FEED_RETRIES {
@@ -417,6 +455,17 @@ async fn retryable_catalog(tx: &Sender<Update>) -> Result<Catalog, tft::FailureK
                 attempt += 1;
             }
         }
+    }
+}
+
+pub(super) async fn smeech(tx: Sender<Update>, catalog: Catalog, comps: Vec<Comp>) {
+    if comps.is_empty() {
+        return;
+    }
+    if let Ok(unlock) =
+        tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&catalog, &comps)).await
+    {
+        let _ = tx.send(Update::Smeech(unlock));
     }
 }
 
@@ -820,9 +869,22 @@ fn terminal_feed_errors_stop_retrying_and_429_honours_retry_after() {
     assert_eq!(*waits.lock().unwrap(), vec![12_000, 60_000]);
 }
 
-pub(super) async fn retry_catalog(tx: Sender<Update>) {
+pub(super) async fn retry_catalog(tx: Sender<Update>, comps: Vec<Comp>) {
+    retry_catalog_with(tx, comps, tft::overlay_catalog, true).await;
+}
+
+async fn retry_catalog_with<F, Fut>(
+    tx: Sender<Update>,
+    comps: Vec<Comp>,
+    fetch: F,
+    fetch_icons: bool,
+)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<Catalog, tft::TftError>>,
+{
     let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
-    match retryable_catalog(&tx).await {
+    match retryable_catalog_with(&tx, fetch).await {
         Ok(catalog) => {
             let a = &catalog.assets;
             let wanted: Vec<Job> = [&a.champions, &a.traits, &a.items]
@@ -837,10 +899,16 @@ pub(super) async fn retry_catalog(tx: Sender<Update>) {
                     .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
                     .map(|(id, url)| Job::plain(id.clone(), url.clone())))
                 .collect();
-            if tx.send(Update::Catalog(Box::new(catalog))).is_ok() {
-                if let Ok(dir) = &icon_dir {
-                    if !wanted.is_empty() {
-                        icons(tx, dir, wanted).await;
+            let sent = catalog.clone();
+            if tx.send(Update::Catalog(Box::new(sent))).is_ok() {
+                if !comps.is_empty() {
+                    smeech(tx.clone(), catalog, comps).await;
+                }
+                if fetch_icons {
+                    if let Ok(dir) = &icon_dir {
+                        if !wanted.is_empty() {
+                            icons(tx, dir, wanted).await;
+                        }
                     }
                 }
             }
@@ -849,6 +917,82 @@ pub(super) async fn retry_catalog(tx: Sender<Update>) {
             let _ = tx.send(Update::Failed(RetryTarget::Catalog, kind));
         }
     }
+}
+
+#[test]
+fn catalog_fails_then_recovers_generates_smeech_boards() {
+    let comp: Comp = serde_json::from_value(serde_json::json!({
+        "id": "metatft:a", "name": "A", "tier": "S", "source": "MetaTFT", "source_url": "",
+        "set": 19, "units": [{"api_name": "DA_Vayne19", "stars": 2, "items": [], "board_index": 21}]
+    }))
+    .unwrap();
+    let catalog: Catalog = serde_json::from_value(serde_json::json!({
+        "assets": { "set": 19, "champions": {"DA_Vayne19": {"name": "Vayne"}}, "items": {}, "augments": {}, "wisps": {}, "traits": {} },
+        "champion_traits": {"DA_Vayne19": {}}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+    }))
+    .unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut p = Panel::default();
+    p.receive(Update::Failed(RetryTarget::Catalog, tft::FailureKind::Offline));
+    p.receive(Update::CompSource(Source::MetaTft, vec![comp], FeedMeta::default()));
+    p.receive(Update::Loaded);
+    assert!(p.tools.smeech.is_none());
+
+    let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    rt.block_on(retry_catalog_with(
+        tx,
+        p.comps.clone(),
+        {
+            let calls = calls.clone();
+            let catalog = catalog.clone();
+            move || {
+                let calls = calls.clone();
+                let catalog = catalog.clone();
+                async move {
+                    calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Ok(catalog)
+                }
+            }
+        },
+        false,
+    ));
+    while let Ok(update) = rx.try_recv() {
+        p.receive(update);
+    }
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(p.catalog.is_some());
+    assert!(p.tools.smeech.is_some());
+}
+
+#[test]
+fn old_set_feed_before_catalog_becomes_old_set_stale_without_refetch() {
+    let old_comp: Comp = serde_json::from_value(serde_json::json!({
+        "id": "metatft:old", "name": "Old 18", "tier": "S", "source": "MetaTFT", "source_url": "",
+        "set": 18, "units": []
+    }))
+    .unwrap();
+    let catalog: Catalog = serde_json::from_value(serde_json::json!({
+        "assets": { "set": 19, "champions": {}, "items": {}, "augments": {}, "wisps": {}, "traits": {} },
+        "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+    }))
+    .unwrap();
+    let mut p = Panel::default();
+    p.receive(Update::CompSource(
+        Source::MetaTft,
+        vec![old_comp],
+        FeedMeta { fetched_at: 100, set: Some(18), stale: false, old_set: false, bundled: false, failure: None },
+    ));
+    let before = p.comp_meta(Source::MetaTft).unwrap();
+    assert!(!before.old_set && !before.stale);
+
+    p.receive(Update::Catalog(Box::new(catalog)));
+    let after = p.comp_meta(Source::MetaTft).unwrap();
+    assert!(after.old_set && after.stale);
+    assert_eq!(after.set, Some(18));
+    assert_eq!(p.take_feed_retry(), None);
+    assert!(p.take_catalog_resumes().is_empty());
+    assert_eq!(p.take_recovery_retry(), None);
 }
 
 pub(super) async fn retry_feed(tx: Sender<Update>, catalog: Option<Catalog>, target: RetryTarget) {
