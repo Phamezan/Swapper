@@ -225,6 +225,10 @@ fn message((stamp, event): (NaiveDateTime, Event)) -> Message {
 struct Tail {
     id: Option<(u32, u32, u32)>,
     offset: u64,
+    /// Bytes already covered by `replay_match` after rotation/reattach; match and
+    /// `StarUp` lines ending at or before this offset must not be emitted again.
+    /// 0 when the replay found no match, as it then kept no star-ups either.
+    replayed_through: u64,
     line: Vec<u8>,
     discard: bool,
 }
@@ -249,6 +253,7 @@ impl Tail {
         if self.id.is_none() {
             self.offset = len;
             self.id = Some(id);
+            self.replayed_through = 0;
             on_replay(replay_match(BufReader::new(file.take(len))), false);
             return Ok(());
         }
@@ -258,21 +263,30 @@ impl Tail {
             self.line.clear();
             self.discard = false;
             file.seek(SeekFrom::Start(0))?;
-            let replay = replay_match(BufReader::new(&file));
+            let replay = replay_match(BufReader::new((&file).take(len)));
             file.seek(SeekFrom::Start(0))?;
+            self.replayed_through = if replay.match_id.is_some() { len } else { 0 };
             on_replay(replay, true);
         }
         if len <= self.offset { return Ok(()); }
         file.seek(SeekFrom::Start(self.offset))?;
         let mut bytes = [0; 64 * 1024];
         let n = file.read(&mut bytes)?;
+        let mut cursor = self.offset;
         self.offset += n as u64;
         for piece in bytes[..n].split_inclusive(|&byte| byte == b'\n') {
+            cursor += piece.len() as u64;
             let ends = piece.ends_with(b"\n");
             if !self.discard && self.line.len() + piece.len() <= MAX_LINE {
                 self.line.extend_from_slice(piece);
                 if ends {
-                    if let Some(event) = parse(&self.line) { on_line(event); }
+                    if let Some(event) = parse(&self.line) {
+                        let covered = cursor <= self.replayed_through
+                            && matches!(event.1, Event::Match(_) | Event::StarUp { .. });
+                        if !covered {
+                            on_line(event);
+                        }
+                    }
                 }
             } else {
                 self.discard = true;
@@ -281,6 +295,9 @@ impl Tail {
                 self.line.clear();
                 self.discard = false;
             }
+        }
+        if self.offset >= self.replayed_through {
+            self.replayed_through = 0;
         }
         Ok(())
     }
@@ -297,6 +314,8 @@ pub(in super::super) struct Update {
     pub purchases: Vec<Purchase>,
     /// (unit id, stars), after any match join in this batch.
     pub stars: Vec<(String, u8)>,
+    /// Live `StarUp` lines (not from attach/reattach history replay).
+    pub live_stars: Vec<(String, u8)>,
     /// A match joined just now: the same id again after a reconnect.
     pub joined: Option<String>,
     pub joined_at: Option<u64>,
@@ -421,10 +440,14 @@ impl ClientLog {
                 Event::Purchase(unit) if age <= MAX_BUY_AGE => {
                     update.purchases.push(Purchase { unit, when });
                 }
-                Event::StarUp { unit, stars } if age <= MAX_STATE_AGE => update.stars.push((unit, stars)),
+                Event::StarUp { unit, stars } if age <= MAX_STATE_AGE => {
+                    update.live_stars.push((unit.clone(), stars));
+                    update.stars.push((unit, stars));
+                }
                 Event::Match(id) if age <= MAX_STATE_AGE => {
                     if replayed_id.as_deref() != Some(id.as_str()) {
                         update.stars.clear();
+                        update.live_stars.clear();
                     }
                     update.joined = Some(id);
                     update.joined_at = Some(at);
@@ -682,5 +705,88 @@ mod tests {
         drop(log);
         std::thread::sleep(Duration::from_millis(40));
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn rotation_emits_only_what_the_replay_left_out() {
+        crate::vault::with_test_data(|root| {
+            let path = root.join("TFT.log");
+            let star = line(0, &star_up("DA_Viego19", 2));
+            let after_rotation = |content: String| {
+                std::fs::write(&path, "an older and much longer log file\n".repeat(50)).unwrap();
+                let mut tail = Tail::default();
+                tail.poll(&path, |_| (), |_, _| ()).unwrap();
+                std::fs::write(&path, content).unwrap();
+                let (mut events, mut replays) = (vec![], vec![]);
+                tail.poll(&path, |e| events.push(e.1), |r, _| replays.push(r)).unwrap();
+                (events, replays.pop().expect("replay"))
+            };
+            let (events, replay) = after_rotation([line(0, &join(1)), line(0, &join(2)), star.clone()].concat());
+            assert!(events.is_empty(), "an older match must not come back: {events:?}");
+            assert_eq!(replay.match_id.as_deref(), Some("00000000-0000-0000-0000-000000000002"));
+            assert_eq!(replay.stars, [("DA_Viego19".to_string(), 2)]);
+
+            let (events, replay) = after_rotation(star.clone());
+            assert!(replay.stars.is_empty());
+            assert_eq!(events, [Event::StarUp { unit: "DA_Viego19".into(), stars: 2 }], "a star-up without a join is live");
+        });
+    }
+
+    #[test]
+    fn rotation_replay_never_clears_undo_until_a_new_live_star_up() {
+        crate::vault::with_test_data(|root| {
+            let path = root.join("TFT.log");
+            let backup = root.join("TFT-backup.log");
+            let same = format!("{}{}", line(0, &join(11)), line(0, &star_up("DA_Viego19", 2)));
+            std::fs::write(&path, &same).unwrap();
+            let mut log = ClientLog::follow(path.clone()).unwrap();
+            let first = (0..200)
+                .find_map(|_| {
+                    std::thread::sleep(Duration::from_millis(10));
+                    let u = log.poll();
+                    u.seen.is_some().then_some(u)
+                })
+                .expect("initial replay");
+            assert!(first.live_stars.is_empty());
+
+            let mut p = super::super::Panel::default();
+            p.act(super::super::Action::Add("DA_Viego19".into()), Some(4), false);
+            p.log_match_at(first.seen.as_deref(), first.seen_at, first.joined.as_deref(), first.joined_at, &first.stars);
+            assert!(p.reached(&p.units[0]));
+
+            // Undo the logged unit, then rotate the log with the same recent line.
+            p.act(super::super::Action::ToggleDone(Some(4), 0), None, false);
+            assert!(!p.reached(&p.units[0]));
+            std::fs::rename(&path, &backup).unwrap();
+            std::fs::write(&path, &same).unwrap();
+            let rotated = (0..200)
+                .find_map(|_| {
+                    std::thread::sleep(Duration::from_millis(10));
+                    let u = log.poll();
+                    (u.joined.is_some() || !u.stars.is_empty()).then_some(u)
+                })
+                .expect("rotation replay");
+            assert!(rotated.live_stars.is_empty(), "replayed line must not count as live");
+            p.log_match_at(rotated.seen.as_deref(), rotated.seen_at, rotated.joined.as_deref(), rotated.joined_at, &rotated.stars);
+            p.apply_live_stars(&rotated.live_stars);
+            assert!(!p.reached(&p.units[0]), "undo must survive rotation replay");
+
+            // A genuinely new live StarUp after rotation clears the undo.
+            use std::io::Write;
+            OpenOptions::new().append(true).open(&path).unwrap()
+                .write_all(line(0, &star_up("DA_Viego19", 2)).as_bytes()).unwrap();
+            let live = (0..200)
+                .find_map(|_| {
+                    std::thread::sleep(Duration::from_millis(10));
+                    let u = log.poll();
+                    (!u.live_stars.is_empty()).then_some(u)
+                })
+                .expect("new live star-up");
+            p.log_match_at(live.seen.as_deref(), live.seen_at, live.joined.as_deref(), live.joined_at, &live.stars);
+            p.apply_live_stars(&live.live_stars);
+            assert!(p.reached(&p.units[0]), "new live star-up must clear undo");
+            drop(log);
+            std::thread::sleep(Duration::from_millis(40));
+        });
     }
 }

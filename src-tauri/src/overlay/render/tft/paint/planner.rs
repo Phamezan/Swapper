@@ -187,7 +187,78 @@ fn folded_shows_items(u: &Unit) -> bool {
     u.stars.is_some_and(|s| s >= 2)
 }
 
+/// Hit box for the Done/Undo button on a planner portrait.
+/// Collapsed strip uses the bottom-right corner (16x16, 1px overhang, clear of neighbours at 12 units).
+/// Open planner board uses the free top-left corner so item slots (bottom) and unlock lock (top-right)
+/// stay usable and the button stays strictly inside its own hex hit cell.
+pub(super) fn done_button_box(b: Box2, edit: bool, row_step: Option<i32>) -> Box2 {
+    let [x, y, w, h] = b;
+    if edit {
+        let d = if h >= 50 { 18 } else { 16 };
+        let dy = match (row_step.is_some(), h >= 50) {
+            (true, true) => 10,
+            (true, false) => 8,
+            (false, _) => 2,
+        };
+        [x, y + dy, d, d]
+    } else {
+        let d = 16;
+        [x + w - d + 1, y + h - d + 1, d, d]
+    }
+}
+
+fn board_cell(center: i32, y: i32, i: u8, small: bool) -> (Box2, i32) {
+    let (w, h, step) = if small { (37, 36, 39) } else { (49, 54, 48) };
+    let origin = center - (w + 3) * 15 / 4;
+    let row = i as i32 / 7;
+    (
+        [
+            origin + (i as i32 % 7) * (w + 3) + (row % 2) * (w + 3) / 2,
+            y + row * step,
+            w,
+            h,
+        ],
+        step,
+    )
+}
+
+fn unit_slot(units: &[Unit], target: &Unit) -> (Option<u8>, usize) {
+    let index = units
+        .iter()
+        .position(|u| std::ptr::eq(u, target))
+        .unwrap_or_default();
+    (target.board_index, index)
+}
+
+fn matches_done_hover(hover: Option<&Action>, slot: (Option<u8>, usize)) -> bool {
+    matches!(hover, Some(ToggleDone(c, idx)) if match slot.0 {
+        Some(_) => *c == slot.0,
+        None => c.is_none() && *idx == slot.1,
+    })
+}
+
 impl Canvas<'_> {
+    fn draw_done_button(
+        &mut self,
+        b: Box2,
+        u: &Unit,
+        edit: bool,
+        row_step: Option<i32>,
+    ) -> Result<(), String> {
+        let btn = done_button_box(b, edit, row_step);
+        let slot = unit_slot(&self.panel.units, u);
+        let btn_hot = self.hit(btn, ToggleDone(slot.0, slot.1));
+        let fill = if btn_hot { 0xff34343c } else { HOVER };
+        let edge = if btn_hot { 0x99ffffff } else { 0x55ffffff };
+        self.slab(btn, 4, fill, Some(edge))?;
+        let icon = if self.panel.reached(u) {
+            Glyph::Undo
+        } else {
+            Glyph::Check
+        };
+        self.glyph(inset(btn, 3), icon, INK)
+    }
+
     fn lock(&self, [x, y, w, _]: Box2, id: &str) -> Result<(), String> {
         if self
             .panel
@@ -240,7 +311,13 @@ impl Canvas<'_> {
                 )?;
             }
         }
-        let editing = show_items && edit && self.drag.is_none() && (hot || matches!(self.hover, Some(ItemSlot(Some((i,_)))) if Some(i) == u.board_index));
+        let btn_hot = edit && matches_done_hover(self.hover.as_ref(), unit_slot(&self.panel.units, u));
+        let editing = show_items
+            && edit
+            && self.drag.is_none()
+            && (hot
+                || btn_hot
+                || matches!(self.hover, Some(ItemSlot(Some((i,_)))) if Some(i) == u.board_index));
         let slots = if show_items { (u.items.len() + usize::from(editing)).min(3) } else { 0 };
         let left = x + (w - size * slots as i32) / 2;
         for j in 0..slots {
@@ -251,7 +328,11 @@ impl Canvas<'_> {
                 self.icon(slot, &u.items[j])?;
             }
         }
-        self.lock([x, y + 8, w, h], &u.api_name)
+        self.lock([x, y + 8, w, h], &u.api_name)?;
+        if edit && self.drag.is_none() && (hot || btn_hot) {
+            self.draw_done_button(b, u, true, row_step)?;
+        }
+        Ok(())
     }
 
     pub(super) fn board(
@@ -262,23 +343,14 @@ impl Canvas<'_> {
         editable: bool,
         small: bool,
     ) -> Result<(), String> {
-        let (w, h, step) = if small { (37, 36, 39) } else { (49, 54, 48) };
-        let origin = center - (w + 3) * 15 / 4;
-        let cell = |i: u8| {
-            let row = i as i32 / 7;
-            [
-                origin + (i as i32 % 7) * (w + 3) + (row % 2) * (w + 3) / 2,
-                y + row * step,
-                w,
-                h,
-            ]
-        };
+        let cell = |i: u8| board_cell(center, y, i, small);
         for i in 0..28 {
-            let b = cell(i);
+            let (b, step) = cell(i);
+            let w = b[2];
             let hot = editable && self.hit([b[0], b[1], w, step], Cell(i)) && self.drag.is_none();
             if let Some(u) = units.iter().find(|u| u.board_index == Some(i)) {
                 let crowded = units.iter().filter_map(|other| other.board_index).any(|j| {
-                    (i / 7).abs_diff(j / 7) == 1 && (cell(j)[0] - b[0]).abs() < w
+                    (i / 7).abs_diff(j / 7) == 1 && (cell(j).0[0] - b[0]).abs() < w
                 });
                 self.face(b, u, hot, editable, crowded.then_some(step), true)?;
             } else {
@@ -288,7 +360,7 @@ impl Canvas<'_> {
         }
         if editable && self.drag.is_some() {
             if let Some(i) = self.drag.and_then(|d| d.target) {
-                let b = cell(i);
+                let (b, _) = cell(i);
                 let points = hex_points(self.rect(b));
                 #[cfg(feature = "d2d")]
                 if let Target::Gpu(g) = self.surface {
@@ -386,13 +458,24 @@ impl Canvas<'_> {
         }
         let team = ranked_units(p);
         let pitch = (400 / team.len().clamp(1, 12) as i32).min(50);
+        let mut hovered_done: Option<(Box2, &Unit)> = None;
         for (i, row) in team.chunks(12).enumerate() {
             for (j, u) in row.iter().enumerate() {
                 let w = (pitch - 3).min(42);
                 let b = [13 + j as i32 * pitch, 62 + i as i32 * 68, w, w + 4];
+                let portrait_idx = self.hits.len();
                 self.hit(b, Open(Tab::Plan));
+                let portrait_hot = self.hover_index == Some(portrait_idx)
+                    && self.hover == Some(Open(Tab::Plan));
+                let btn_hot = matches_done_hover(self.hover.as_ref(), unit_slot(&p.units, u));
+                if p.playable(&u.api_name) && (portrait_hot || btn_hot) {
+                    hovered_done = Some((b, *u));
+                }
                 self.face(b, u, false, false, None, folded_shows_items(u))?;
             }
+        }
+        if let Some((b, u)) = hovered_done {
+            self.draw_done_button(b, u, false, None)?;
         }
         let order = p.carousel();
         if !order.is_empty() {
@@ -1129,5 +1212,220 @@ mod tests {
         assert_eq!(pool_rows(696 - 484), 5);
         assert_eq!(pool_rows(540 - 427), 2);
         assert_eq!(pool_rows(540 - 431), 2);
+    }
+
+    fn rects_overlap(a: Box2, b: Box2) -> bool {
+        a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+    }
+
+    #[test]
+    fn strip_done_button_is_easy_to_hit_and_never_steals_neighbours() {
+        let mut p = Panel::default();
+        p.folded = true;
+        for i in 0..12 {
+            p.units.push(Unit {
+                api_name: format!("U{i}"),
+                stars: Some(2),
+                items: vec!["item".into(); 3],
+                board_index: Some(i as u8),
+            });
+        }
+        let pitch = (400 / p.units.len() as i32).min(50);
+        let w = (pitch - 3).min(42);
+        let boxes: Vec<Box2> = (0..12).map(|j| [13 + j * pitch, 62, w, w + 4]).collect();
+        for j in 0..12 {
+            let btn = done_button_box(boxes[j], false, None);
+            assert!(btn[2] >= 16 && btn[3] >= 16, "button {j} too small: {btn:?}");
+            assert!(rects_overlap(btn, boxes[j]), "button {j} must overlap its portrait");
+            assert!(btn[0] + btn[2] <= WIDTH, "button {j} overflows panel");
+            for k in 0..12 {
+                if k == j { continue; }
+                assert!(!rects_overlap(btn, boxes[k]), "button {j} steals portrait {k}");
+                assert!(!rects_overlap(btn, done_button_box(boxes[k], false, None)));
+            }
+        }
+
+        // Real paint + hit-test: button yields ToggleDone, rest of portrait yields Open(Plan).
+        let _running = Renderer::create(false).unwrap();
+        let mut surface = Surface::new(WIDTH, 160).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut canvas = Canvas {
+            surface: Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: 0,
+            height: 160,
+            focus: None,
+            hover_index: Some(3),
+            scrollbar: None,
+            picker_hits: None,
+            clip_y: None,
+            hover: Some(Open(Tab::Plan)),
+            drag: None,
+            flyout: None,
+        };
+        canvas.folded().unwrap();
+        let mut input = Input::default();
+        input.hits = canvas.hits;
+        let btn = done_button_box(boxes[3], false, None);
+        assert_eq!(input.resolve_at(btn[0] + btn[2] / 2, btn[1] + btn[3] / 2).1, Some(ToggleDone(Some(3), 3)));
+        assert_eq!(input.resolve_at(boxes[3][0] + 6, boxes[3][1] + 10).1, Some(Open(Tab::Plan)));
+        assert_eq!(input.resolve_at(boxes[4][0] + 6, boxes[4][1] + 10).1, Some(Open(Tab::Plan)));
+
+        // Three copies of one unit in the strip: hovering the first copy's button keeps it on the first copy.
+        let mut dup = Panel::default();
+        dup.folded = true;
+        dup.units = (0..3)
+            .map(|i| Unit { api_name: "DA_Rakan19".into(), stars: Some(2), items: vec![], board_index: Some(i) })
+            .collect();
+        let mut cdup = Canvas {
+            surface: Target::Gdi(&surface),
+            panel: &dup,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: 0,
+            height: 160,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            picker_hits: None,
+            clip_y: None,
+            hover: Some(ToggleDone(Some(0), 0)),
+            drag: None,
+            flyout: None,
+        };
+        cdup.folded().unwrap();
+        let btns: Vec<_> = cdup.hits.iter().filter(|(_, a)| matches!(a, ToggleDone(..))).collect();
+        assert_eq!(btns.len(), 1);
+        assert_eq!(btns[0].1, ToggleDone(Some(0), 0));
+    }
+
+    #[test]
+    fn board_done_button_avoids_items_lock_and_neighbour_hexes() {
+        for small in [false, true] {
+            for crowded in [false, true] {
+                let (b, step) = board_cell(213, 100, 8, small);
+                let [x, y, w, h] = b;
+                let row_step = crowded.then_some(step);
+                let btn = done_button_box(b, true, row_step);
+                assert!(btn[2] >= 16 && btn[3] >= 16);
+                let cell_hit = [x, y, w, step];
+                assert!(
+                    btn[0] >= cell_hit[0]
+                        && btn[1] >= cell_hit[1]
+                        && btn[0] + btn[2] <= cell_hit[0] + cell_hit[2]
+                        && btn[1] + btn[3] <= cell_hit[1] + cell_hit[3],
+                    "button {btn:?} escapes hex cell {cell_hit:?} (small={small}, crowded={crowded})"
+                );
+                // Clear of all 3 item slots at bottom.
+                let (bottom, size) = if let Some(s) = row_step {
+                    (y + s.min(h) - 2, w / 4)
+                } else {
+                    (y + h, (w / 3).min(16))
+                };
+                let left = x + (w - size * 3) / 2;
+                for j in 0..3 {
+                    let slot = [left + j * size, bottom - size, size, size];
+                    assert!(!rects_overlap(btn, slot), "button {btn:?} overlaps slot {j} {slot:?}");
+                }
+                // Clear of unlock lock icon at top-right.
+                let lock_d = (w / 3).clamp(10, 13);
+                let lock_box = [x + w - lock_d, y + 8, lock_d, lock_d];
+                assert!(!rects_overlap(btn, lock_box), "button {btn:?} overlaps lock {lock_box:?}");
+                // Clear of every other hex cell hit box.
+                for other in 0u8..28 {
+                    if other == 8 { continue; }
+                    let (ob, ostep) = board_cell(213, 100, other, small);
+                    assert!(!rects_overlap(btn, [ob[0], ob[1], ob[2], ostep]));
+                }
+            }
+        }
+
+        let mut p = Panel::default();
+        p.units.push(Unit {
+            api_name: "U0".into(),
+            stars: Some(2),
+            items: vec!["i1".into(), "i2".into(), "i3".into()],
+            board_index: Some(8),
+        });
+        let _running = Renderer::create(false).unwrap();
+        let mut surface = Surface::new(WIDTH, 400).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut canvas = Canvas {
+            surface: Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: 0,
+            height: 400,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            picker_hits: None,
+            clip_y: None,
+            hover: Some(Cell(8)),
+            drag: None,
+            flyout: None,
+        };
+        canvas.board(213, 100, &p.units, true, false).unwrap();
+        let mut input = Input::default();
+        input.hits = canvas.hits;
+        let (b, _) = board_cell(213, 100, 8, false);
+        let btn = done_button_box(b, true, None);
+        assert_eq!(input.resolve_at(btn[0] + btn[2] / 2, btn[1] + btn[3] / 2).1, Some(ToggleDone(Some(8), 0)));
+        assert_eq!(input.resolve_at(b[0] + 24, b[1] + 24).1, Some(Cell(8)));
+        assert_eq!(input.resolve_at(b[0] + 40, b[1] + 46).1, Some(ItemSlot(Some((8, 2)))));
+
+        // Three copies on the board: hovering the first copy's button shows only one button, on that copy.
+        let mut dup = Panel::default();
+        dup.units = (0..3)
+            .map(|i| Unit { api_name: "DA_Rakan19".into(), stars: Some(2), items: vec![], board_index: Some(i) })
+            .collect();
+        let mut cdup = Canvas {
+            surface: Target::Gdi(&surface),
+            panel: &dup,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: 0,
+            height: 400,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            picker_hits: None,
+            clip_y: None,
+            hover: Some(ToggleDone(Some(0), 0)),
+            drag: None,
+            flyout: None,
+        };
+        cdup.board(213, 100, &dup.units, true, false).unwrap();
+        let btns: Vec<_> = cdup.hits.iter().filter(|(_, a)| matches!(a, ToggleDone(..))).collect();
+        assert_eq!(btns.len(), 1);
+        assert_eq!(btns[0].1, ToggleDone(Some(0), 0));
+
+        // Read-only board (Smeech / comp preview) must never emit ToggleDone.
+        let mut ro = Canvas {
+            surface: Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: 0,
+            height: 400,
+            focus: None,
+            hover_index: None,
+            scrollbar: None,
+            picker_hits: None,
+            clip_y: None,
+            hover: Some(Cell(8)),
+            drag: None,
+            flyout: None,
+        };
+        ro.board(213, 100, &p.units, false, false).unwrap();
+        assert!(!ro.hits.iter().any(|(_, a)| matches!(a, ToggleDone(..))));
     }
 }
