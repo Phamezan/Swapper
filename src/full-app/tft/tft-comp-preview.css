@@ -148,8 +148,8 @@
 }
 .tft-preview-none {
   margin: 0;
-  color: var(--ui-text-3);
-  font-size: var(--ui-caption);
+  color: var(--ui-text-1);
+  font-size: 14px;
 }
 @container (max-width: 640px) {
   .tft-preview {

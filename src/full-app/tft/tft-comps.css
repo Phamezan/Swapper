@@ -58,7 +58,7 @@
   height: 28px;
   gap: 6px;
   padding-inline: 10px;
-  color: var(--ui-text-2);
+  color: var(--ui-text-1);
   border: 1px solid transparent;
   border-radius: var(--ui-btn-r);
   font-size: var(--ui-label);
@@ -384,7 +384,7 @@
   border: 1px solid var(--ui-line-2);
   border-radius: var(--ui-btn-r);
   background: var(--ui-surface-3);
-  color: var(--ui-text-2);
+  color: var(--ui-text-1);
   font-size: 12px;
   font-weight: 550;
   line-height: 1;
@@ -438,7 +438,7 @@
   max-width: calc(100% - 24px);
 }
 .tft-roster .tft-unit { width: clamp(26px, 10.5cqw, 44px); }
-.tft-board-empty { color: var(--ui-text-3); font-size: var(--ui-label); }
+.tft-board-empty { color: var(--ui-text-1); font-size: 14px; }
 .tft-unit {
   --tft-item: clamp(11px, 3.2cqw, 19px);
   position: relative;
@@ -485,7 +485,7 @@
   gap: 5px;
   min-height: 22px;
   border-radius: var(--ui-btn-r);
-  color: var(--ui-text-2);
+  color: var(--ui-text-1);
   font-size: var(--ui-label);
 }
 .tft-trait strong { color: var(--ui-text-1); font-weight: 600; }
@@ -505,7 +505,7 @@
 .tft-trait[data-tone="prismatic"], [data-trait-tone="prismatic"] { --tft-trait: #cfe9f2; }
 .tft-trait[data-tone="unique"], [data-trait-tone="unique"] { --tft-trait: #e0855a; }
 
-.tft-comps .tft-back { margin-left: -6px; height: 30px; color: var(--ui-text-2); }
+.tft-comps .tft-back { margin-left: -6px; height: 30px; color: var(--ui-text-1); }
 .tft-detail .ui-page-header { margin-top: 4px; }
 .tft-detail .ui-page-title { gap: 12px; }
 .tft-detail .ui-page-title h1 { font-size: var(--ui-display); letter-spacing: -.025em; line-height: 1.15; }
@@ -555,7 +555,7 @@
 .tft-aug-full-row .tft-art { width: 34px; height: 34px; border-radius: 4px; }
 .tft-aug-full-copy { display: grid; gap: 2px; min-width: 0; }
 .tft-aug-full-copy strong { overflow: hidden; color: var(--ui-text-1); font-size: 14px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.tft-aug-full-copy em { overflow: hidden; color: var(--ui-text-3); font-size: 12px; font-style: normal; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.tft-aug-full-copy em { overflow: hidden; color: var(--ui-text-1); font-size: 13px; font-style: normal; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .tft-detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(240px, .9fr);
@@ -590,7 +590,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--ui-text-2);
+  color: var(--ui-text-1);
   font-size: var(--ui-label);
   overflow-wrap: anywhere;
 }
@@ -622,15 +622,15 @@
 /* Main and Alt as two rows with inline labels: three-item builds don't fit side by side in the side column. */
 .tft-carry-builds { display: grid; gap: 6px; min-width: 0; }
 .tft-carry-build-group { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; }
-.tft-carry-build-group > small { color: var(--ui-text-3); font-size: 12px; font-weight: 500; line-height: 16px; }
+.tft-carry-build-group > small { color: var(--ui-text-1); font-size: 12px; font-weight: 500; line-height: 16px; }
 .tft-solo-build {
   display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px 4px 5px;
   border: 1px solid color-mix(in srgb, var(--ui-gold) 50%, transparent); border-radius: 4px;
   background: repeating-linear-gradient(-45deg, transparent, transparent 7px, rgb(255 255 255 / .03) 7px, rgb(255 255 255 / .03) 14px), var(--ui-well-deep);
 }
 .tft-solo-build .tft-art { width: 28px; height: 28px; flex: none; }
-.tft-solo-build b { color: var(--ui-gold); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
-.tft-solo-build span { margin-left: auto; color: var(--ui-text-3); font-size: 12px; white-space: nowrap; }
+.tft-solo-build b { color: var(--ui-gold); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.tft-solo-build span { margin-left: auto; color: var(--ui-text-1); font-size: 13px; white-space: nowrap; }
 .tft-recommendations {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
@@ -713,7 +713,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-tab {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent;
-  color: var(--ui-text-2); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none;
+  color: var(--ui-text-1); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none;
 }
 .tft-tab:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
 .tft-tab[aria-selected="true"] { background: transparent; color: var(--ui-btn-primary-hover); border-bottom-color: var(--ui-btn-primary-hover); font-weight: 650; }
@@ -724,7 +724,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-well { display: inline-flex; align-items: center; white-space: nowrap; gap: 2px; height: 36px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); overflow: hidden; }
 .tft-glyph {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 28px; height: 28px; padding: 0 10px;
-  border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-2);
+  border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-1);
   font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; cursor: pointer; transition: none;
 }
 .tft-glyph img { width: 16px; height: 16px; object-fit: contain; opacity: .7; }
@@ -738,7 +738,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-sources { display: flex; flex-wrap: wrap; gap: 8px; }
 .tft-source-chip {
   display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px;
-  border: 1px solid var(--ui-line-2); border-radius: 3px; background: transparent; color: var(--ui-text-2);
+  border: 1px solid var(--ui-line-2); border-radius: 3px; background: transparent; color: var(--ui-text-1);
   font: 500 13px inherit; cursor: pointer; transition: transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 120ms ease, color 120ms ease;
 }
 .tft-source-chip img { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
@@ -802,7 +802,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-chip-style > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tft-tier-empty { margin: 2px 0 6px 78px; }
 .tft-tier-empty b { display: block; font-size: 14.5px; font-weight: 650; }
-.tft-tier-empty p { margin: 3px 0 0; font-size: 13px; color: var(--ui-text-2); }
+.tft-tier-empty p { margin: 3px 0 0; font-size: 14px; color: var(--ui-text-1); }
 .tft-plan { display: flex; flex-wrap: wrap; gap: 8px; }
 .tft-plan-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; border-radius: 3px; background: var(--ui-well); color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
 .tft-plan-chip img { width: 16px; height: 16px; object-fit: contain; }
@@ -816,32 +816,32 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-board-open { position: relative; z-index: 1; }
 .tft-board-open > header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
 .tft-board-open > header h2 { margin: 0; font-size: 16px; font-weight: 650; }
-.tft-board-open > header small { color: var(--ui-text-3); font-size: 12px; }
+.tft-board-open > header small { color: var(--ui-text-1); font-size: 13px; }
 .tft-detail-stage { position: relative; }
 .tft-detail-board { position: relative; z-index: 1; }
 .tft-stage-plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px 22px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ui-line-2); }
 .tft-stage-plan h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
 .tft-stage-plan p { margin: 0; color: var(--ui-text-1); font-size: 15px; line-height: 1.45; }
 .tft-curve { display: flex; flex-wrap: wrap; gap: 10px 14px; }
-.tft-curve > span { display: grid; justify-items: center; gap: 2px; min-width: 36px; color: var(--ui-text-2); }
+.tft-curve > span { display: grid; justify-items: center; gap: 2px; min-width: 36px; color: var(--ui-text-1); }
 .tft-curve img { width: 18px; height: 18px; object-fit: contain; }
 .tft-curve b { font-size: 16px; font-weight: 700; color: var(--ui-text-1); }
 .tft-curve small { font-size: 12px; }
 .tft-curve [data-roll] { color: var(--ui-brand); }
 .tft-curve [data-roll] b { color: var(--ui-brand); }
-.tft-curve-note { margin: 10px 0 0; color: var(--ui-text-2); font-size: 13px; }
+.tft-curve-note { margin: 10px 0 0; color: var(--ui-text-1); font-size: 14px; }
 .tft-icon-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .tft-icon-row .tft-art, .tft-carry-items .tft-art { width: 32px; height: 32px; }
 .tft-level-row { display: grid; grid-template-columns: 108px 1fr; gap: 8px; align-items: center; padding-block: 8px; }
 .tft-level-row + .tft-level-row { border-top: 1px solid var(--ui-line-1); }
 .tft-level-row b { display: block; font-size: 14px; }
-.tft-level-row small { display: inline-flex; gap: 6px; color: var(--ui-text-3); font-size: 12px; }
+.tft-level-row small { display: inline-flex; gap: 6px; color: var(--ui-text-1); font-size: 12px; }
 .tft-detail-stage .tft-panel { position: relative; z-index: 1; }
 .tft-level-switch { display: flex; gap: 4px; }
 .tft-level { height: 30px; gap: 6px; }
-.tft-level small { color: var(--ui-text-3); font-size: 12px; }
+.tft-level small { color: var(--ui-text-1); font-size: 12px; }
 .tft-level[aria-pressed="true"] small { color: var(--ui-text-1); }
-.tft-level-stat { margin: 0 0 8px; color: var(--ui-text-2); font-size: 13px; }
+.tft-level-stat { margin: 0 0 8px; color: var(--ui-text-1); font-size: 13px; }
 .tft-level-stat b { color: var(--ui-text-1); font-size: 16px; font-weight: 650; }
 .tft-level-units { display: flex; flex-wrap: wrap; gap: 6px; }
 .tft-level-unit { display: inline-flex; border-radius: 4px; }
@@ -991,7 +991,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   border: 1px solid var(--ui-line-2);
   border-radius: var(--ui-btn-r);
   background: var(--ui-surface-2);
-  color: var(--ui-text-2);
+  color: var(--ui-text-1);
   font-size: 12px;
   font-weight: 500;
 }
@@ -1007,7 +1007,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   border: 1px solid var(--ui-line-1);
   border-radius: var(--ui-btn-r);
   background: var(--ui-well);
-  color: var(--ui-text-2);
+  color: var(--ui-text-1);
   font-size: 12px;
   font-weight: 550;
   white-space: nowrap;
@@ -1054,7 +1054,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 }
 .tft-strip-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .tft-strip-stat { display: grid; justify-items: start; gap: 1px; min-width: 48px; }
-.tft-strip-stat > span { color: var(--ui-text-3); font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.tft-strip-stat > span { color: var(--ui-text-1); font-size: 12px; line-height: 1.2; white-space: nowrap; }
 .tft-strip-stat > strong { color: var(--ui-text-1); font-size: 13px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
 .tft-strip-stat > strong[data-tone="good"] { color: var(--ui-win); }
 .tft-strip-stat > strong[data-tone="bad"] { color: var(--ui-loss); }
@@ -1117,8 +1117,8 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-finder-families button[aria-pressed="true"]:not(:disabled) { background: var(--ui-surface-3); }
 .tft-finder-families button:focus-visible { outline: 2px solid var(--ui-text-1); outline-offset: -2px; box-shadow: none; }
 .tft-finder-held { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.tft-fit-note { color: var(--ui-text-2); }
-.tft-strip-tag.tft-fit-note { border-color: var(--ui-line-2); color: var(--ui-text-2); }
+.tft-fit-note { color: var(--ui-text-1); }
+.tft-strip-tag.tft-fit-note { border-color: var(--ui-line-2); color: var(--ui-text-1); }
 .tft-finder-well {
   display: flex; flex-wrap: nowrap; align-items: center; gap: 3px;
   height: 44px; padding: 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
@@ -1132,8 +1132,8 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-finder-item:hover > *, .tft-finder-item[aria-pressed="true"] > * { opacity: 1; }
 .tft-finder-item[aria-pressed="true"]:not(:disabled) { border-color: var(--ui-line-3); background: var(--ui-surface-3); }
 .tft-finder-count { position: absolute; right: -4px; bottom: -5px; display: grid; width: 16px; height: 16px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--ui-text-1); color: var(--ui-surface-0); font-family: inherit; font-size: 12px; font-weight: 750; line-height: 1; cursor: pointer; }
-.tft-comps .tft-finder-clear { height: 28px; padding-inline: 8px; color: var(--ui-text-2); font-size: 12px; }
-.tft-finder-summary { color: var(--ui-text-2); }
+.tft-comps .tft-finder-clear { height: 28px; padding-inline: 8px; color: var(--ui-text-1); font-size: 13px; }
+.tft-finder-summary { color: var(--ui-text-1); }
 .tft-lists [data-fit="none"] { opacity: .3; }
 .tft-lists [data-fit="none"]:is(:hover, :focus-within) { opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .tft-finder-item:active, .tft-finder-families button:active { transform: none; } }
@@ -1144,7 +1144,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-source-chip {
   height: 34px; padding: 0 12px; gap: 7px;
   border: 1px solid transparent; border-radius: var(--ui-btn-r);
-  background: transparent; color: var(--ui-text-2); font: 550 13px inherit;
+  background: transparent; color: var(--ui-text-1); font: 550 13px inherit;
 }
 .tft-source-chip img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
 .tft-source-chip:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-text-1); }
@@ -1161,7 +1161,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-filter-row .tft-glyph { height: 28px; min-width: 28px; }
 .tft-filter-row .tft-finder-start { display: contents; }
 .tft-filter-row .tft-finder-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; }
-.tft-filter-row .tft-finder-label { color: var(--ui-text-2); font-size: 13px; font-weight: 550; }
+.tft-filter-row .tft-finder-label { color: var(--ui-text-1); font-size: 13px; font-weight: 550; }
 .tft-filter-row .tft-finder-families { gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); background: var(--ui-well); }
 .tft-filter-row .tft-finder-families button {
   width: 28px; height: 28px; border: 1px solid transparent; border-radius: var(--ui-btn-r);
@@ -1179,14 +1179,14 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-tier-filter .tft-tier-btn[data-tier="B"] { color: var(--ui-tier-b); }
 .tft-tier-filter .tft-tier-btn[data-tier="C"] { color: var(--ui-tier-c); }
 .tft-tier-filter .tft-tier-btn[data-tier="D"] { color: var(--ui-tier-d); }
-.tft-tier-filter .tft-tier-btn[data-tier="X"] { color: var(--ui-text-2); }
+.tft-tier-filter .tft-tier-btn[data-tier="X"] { color: var(--ui-text-1); }
 .tft-tier-filter .tft-tier-btn[data-tier="X"]:hover,
 .tft-tier-filter .tft-tier-btn.tft-tier-all:hover { color: var(--ui-text-1); }
 .tft-tier-filter .tft-tier-btn[aria-pressed="true"]:not([data-tier]),
 .tft-tier-filter .tft-tier-btn[data-tier="X"][aria-pressed="true"] { color: var(--ui-text-1); }
 .tft-chrome-meta { margin-bottom: 2px; }
 .tft-chrome-meta .tft-set {
-  height: auto; padding: 0; border: 0; color: var(--ui-text-3);
+  height: auto; padding: 0; border: 0; color: var(--ui-text-1);
   font-size: var(--ui-caption); font-weight: 500;
 }
 .tft-tier-heading .tft-crest { width: 39px; height: 34px; }
