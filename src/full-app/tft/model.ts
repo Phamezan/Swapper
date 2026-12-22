@@ -1186,3 +1186,24 @@ export function compListAgeLabel(list: Pick<CompList, "fetched_at" | "stale" | "
   if (list.stale) return `Saved ${dataAge(list.fetched_at)}`;
   return `Updated ${dataAge(list.fetched_at)}`;
 }
+
+export function shouldAutoRefetch(failure?: FailureKind | null): boolean {
+  return failure !== "blocked" && failure !== "rate_limited";
+}
+
+export function retryAfterMs(error: unknown): number {
+  if (!error || typeof error !== "object" || !("retry_after" in error)) return 0;
+  const secs = Number((error as { retry_after?: unknown }).retry_after);
+  if (!Number.isFinite(secs) || secs <= 0) return 0;
+  return Math.min(secs, 60) * 1000;
+}
+
+export function mergeDetailMap(
+  prev: Record<string, Comp>,
+  next: readonly Comp[],
+  replace = false,
+): Record<string, Comp> | null {
+  const incoming = replace ? next : next.filter(comp => !(comp.id in prev));
+  if (!incoming.length) return null;
+  return { ...prev, ...Object.fromEntries(incoming.map(comp => [comp.id, comp])) };
+}

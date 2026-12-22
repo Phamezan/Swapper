@@ -23,7 +23,7 @@ import { COMP_ORIGIN_SELECTORS, pickCompControl } from "./compFocus";
 import { TftComponentFinder } from "./TftComponentFinder";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isTieredSource, itemStartNote, mainVersion, matchCompGroups, plainQuery, planLabel, presentTiers, previewSelection, rankGroups, readStored, relatedComps, returnPreviewId, searchRank, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, activeTierFilter, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isTieredSource, itemStartNote, mainVersion, matchCompGroups, mergeDetailMap, plainQuery, planLabel, presentTiers, previewSelection, rankGroups, readStored, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCE_ICONS, SOURCES, STYLE_FILTERS, STYLE_ICONS, styleIcon, styleKeys, syncBeachPopInstruments, tierFilterGroups, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type Source, type StyleFilter, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -33,18 +33,37 @@ const noDetailMeta: Record<string, Omit<CompDetail, "data">> = {};
 const noDetailErrors: Record<string, FailureKind> = {};
 const EMPTY_META_POSITIONS: Record<string, Record<string, number>> = {};
 const COMP_LIST_STALE_MS = 60_000;
+const rateLimitUntil = new Map<Source, number>();
 
 function compListOptions(source: Source) {
   return {
     queryKey: ["tft_comp_list", source],
     queryFn: async () => {
-      const value = await invoke<CompList>("tft_comp_list", { source });
-      if (!value.data.length) throw new Error("Empty response");
-      return value;
+      try {
+        const value = await invoke<CompList>("tft_comp_list", { source });
+        if (!value.data.length) throw new Error("Empty response");
+        if (value.failure === "rate_limited") {
+          rateLimitUntil.set(source, Date.now() + COMP_LIST_STALE_MS);
+        } else {
+          rateLimitUntil.delete(source);
+        }
+        return value;
+      } catch (error) {
+        if (failureKindOf(error) === "rate_limited") {
+          rateLimitUntil.set(source, Date.now() + (retryAfterMs(error) || COMP_LIST_STALE_MS));
+        }
+        throw error;
+      }
     },
     staleTime: COMP_LIST_STALE_MS,
-    refetchInterval: COMP_LIST_STALE_MS,
-    refetchOnWindowFocus: true,
+    refetchInterval: (query: { state: { error: unknown; data?: CompList } }) => {
+      const failure = query.state.error ? failureKindOf(query.state.error) : query.state.data?.failure;
+      return shouldAutoRefetch(failure) ? COMP_LIST_STALE_MS : false;
+    },
+    refetchOnWindowFocus: (query: { state: { error: unknown; data?: CompList } }) => {
+      const failure = query.state.error ? failureKindOf(query.state.error) : query.state.data?.failure;
+      return shouldAutoRefetch(failure);
+    },
     retry: false,
   };
 }
@@ -428,13 +447,17 @@ export default function TftComps() {
     return hit ? itemStartNote(hit, assetsFor(comp, assets)) : undefined;
   };
 
-  const getDetail = useCallback((id: string) => {
-    const pending = detailCache.get(id);
-    if (pending) return pending;
+  const getDetail = useCallback((id: string, force = false) => {
+    if (force) {
+      detailCache.delete(id);
+    } else {
+      const pending = detailCache.get(id);
+      if (pending) return pending;
+    }
     const request = queryClient.fetchQuery<CompDetail | null>({
       queryKey: ["tft_comp_detail", casitaVersion ?? "", id],
       queryFn: () => invoke<CompDetail | null>("tft_comp_detail", { id }),
-      staleTime: freshFor,
+      staleTime: force ? 0 : freshFor,
       retry: false,
     }).then(next => {
       if (!next) {
@@ -466,14 +489,14 @@ export default function TftComps() {
     return request;
   }, [casitaVersion, detailCache, queryClient]);
 
-  const publishDetails = useCallback((next: Comp[]) => {
+  const publishDetails = useCallback((next: Comp[], replace = false) => {
     setDetailSnapshot(previous => {
       const comps = previous?.cache === detailCache ? previous.comps : noDetails;
       const meta = previous?.cache === detailCache ? previous.meta : noDetailMeta;
       const errors = previous?.cache === detailCache ? previous.errors : noDetailErrors;
-      const missing = next.filter(comp => !(comp.id in comps));
-      if (!missing.length) return previous;
-      return { cache: detailCache, meta, errors, comps: { ...comps, ...Object.fromEntries(missing.map(comp => [comp.id, comp])) } };
+      const updated = mergeDetailMap(comps, next, replace);
+      if (!updated) return previous;
+      return { cache: detailCache, meta, errors, comps: updated };
     });
   }, [detailCache]);
 
@@ -688,6 +711,7 @@ export default function TftComps() {
     </>}
     {result?.stale && <Notice tone="warn" action={
       <Button type="button" variant="outline" className="tft-button" onClick={() => {
+        if ((rateLimitUntil.get(source) ?? 0) > Date.now()) return;
         void listQuery.refetch();
         void assetsQuery.refetch();
       }}>Retry</Button>
@@ -699,7 +723,7 @@ export default function TftComps() {
       detailNotice={selectedComp.source === "La Casita" && (selectedDetailMeta?.stale || selectedDetailError)
         ? <Notice tone="warn" action={
           <Button type="button" variant="outline" className="tft-button" onClick={() => {
-            void getDetail(selectedComp.id).then(next => { if (next) publishDetails([next]); }, () => {});
+            void getDetail(selectedComp.id, true).then(next => { if (next) publishDetails([next], true); }, () => {});
           }}>Retry</Button>
         }>{selectedDetailMeta?.stale
           ? `Board saved from ${dataAge(selectedDetailMeta.fetched_at)}. ${failureCopy("La Casita", selectedDetailMeta.failure)}.`
@@ -710,6 +734,7 @@ export default function TftComps() {
       : listQuery.isPending && !result ? <CompSkeleton />
       : !result ? <Notice action={
         <Button type="button" variant="outline" className="tft-button" onClick={() => {
+          if ((rateLimitUntil.get(source) ?? 0) > Date.now()) return;
           void listQuery.refetch();
           void assetsQuery.refetch();
         }}>Retry</Button>

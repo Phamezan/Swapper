@@ -1070,6 +1070,7 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
             &dir,
             false,
             1_000,
+            Some(19),
             async { Err::<Value, String>("404 Not Found".into()) },
         ))
         .unwrap();
@@ -1089,7 +1090,7 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
         "traits": []
     }]);
     let fetched = rt
-        .block_on(super::experimental_comps_with(&dir, true, 2_000, async {
+        .block_on(super::experimental_comps_with(&dir, true, 2_000, Some(19), async {
             Ok::<Value, String>(payload)
         }))
         .unwrap();
@@ -1103,6 +1104,7 @@ fn experimental_bundled_fallback_is_not_stale_while_cached_fallback_is_stale() {
             &dir,
             false,
             2_000 + super::cache::TTL + 1,
+            Some(19),
             async { Err::<Value, String>("offline".into()) },
         ))
         .unwrap();
@@ -1936,7 +1938,8 @@ fn provider_set_mismatch_and_unsupported_planner_codes_are_rejected() {
 #[test]
 fn partial_refreshes_keep_saved_snapshots() {
     let catalog = test_catalog();
-    // 1. TFTAcademy guide with an empty final board is skipped.
+    // 1. TFTAcademy guide with an empty final board is skipped without a saved row,
+    // and keeps the saved row when the same set and slug were saved earlier.
     let academy = json!({"guides": [
         {"compSlug": "empty-board", "title": "Empty", "tier": "S", "set": 19, "finalComp": []},
         {"compSlug": "real-board", "title": "Real", "tier": "A", "set": 19,
@@ -1945,6 +1948,17 @@ fn partial_refreshes_keep_saved_snapshots() {
     let parsed_academy = parse::academy_comps(&academy, Some(&catalog)).unwrap();
     assert_eq!(parsed_academy.len(), 1);
     assert_eq!(parsed_academy[0].id, "tftacademy:real-board");
+    let saved_empty_slug = serde_json::from_value::<super::model::Comp>(json!({
+        "id": "tftacademy:empty-board", "name": "Saved Empty", "tier": "S",
+        "source": "TFTAcademy", "source_url": "", "set": 19,
+        "units": [{"api_name": "DA_Vayne19", "stars": 2, "items": [], "board_index": 21}]
+    }))
+    .unwrap();
+    let kept_academy =
+        parse::academy_comps_with_saved(&academy, Some(&catalog), Some(&[saved_empty_slug]))
+            .unwrap();
+    assert_eq!(kept_academy.len(), 2);
+    assert!(kept_academy.iter().any(|c| c.id == "tftacademy:empty-board" && c.units.len() == 1));
     let all_empty = json!({"guides": [
         {"compSlug": "empty-board", "title": "Empty", "tier": "S", "set": 19, "finalComp": []}
     ]});
@@ -1955,7 +1969,7 @@ fn partial_refreshes_keep_saved_snapshots() {
     missing_champions["casita-composition-page-v1"]["tiers"][0][1][0]["champions"] = json!([]);
     assert!(parse::casita_detail(&missing_champions, "edm-jax", Some(&catalog)).is_err());
 
-    // 3. MetaTFT failed augment request keeps last-good augments and retries next load.
+    // 3. MetaTFT failed or mismatched augment request keeps last-good augments and retries next load.
     let root = std::env::temp_dir().join(format!("swapper-meta-partial-{}", uuid::Uuid::new_v4()));
     let rt = tokio::runtime::Runtime::new().unwrap();
     let meta_data = json!({
@@ -1978,27 +1992,45 @@ fn partial_refreshes_keep_saved_snapshots() {
     });
     let seeded = rt
         .block_on(super::meta_comps_with(&root, false, 1_000, Some(19), async {
-            Ok::<_, super::TftError>((meta_data.clone(), Some(aug_data.clone()), Some(catalog.clone())))
+            Ok::<_, super::TftError>((meta_data.clone(), Ok(aug_data.clone()), Some(catalog.clone())))
         }))
         .unwrap();
     assert!(!seeded.data.augments_unavailable);
+    assert_eq!(seeded.data.augments_failure, None);
     assert_eq!(seeded.data.comps[0].augments, vec!["DA_Ascension"]);
 
     let partial = rt
         .block_on(super::meta_comps_with(&root, true, 1_100, Some(19), async {
-            Ok::<_, super::TftError>((meta_data.clone(), None, Some(catalog.clone())))
+            Ok::<_, super::TftError>((meta_data.clone(), Err(super::FailureKind::RateLimited), Some(catalog.clone())))
         }))
         .unwrap();
     assert!(partial.data.augments_unavailable);
+    assert_eq!(partial.data.augments_failure, Some(super::FailureKind::RateLimited));
     assert_eq!(partial.data.comps[0].augments, vec!["DA_Ascension"]);
+
+    // Valid JSON augment payload with wrong cluster_id/set is also treated as unavailable.
+    let wrong_aug = json!({
+        "tft_set": "TFTSet18",
+        "cluster_id": 999,
+        "results": {"430001": {"augments": [{"id": "DA_PartialAscension"}]}}
+    });
+    let mismatched = rt
+        .block_on(super::meta_comps_with(&root, true, 1_150, Some(19), async {
+            Ok::<_, super::TftError>((meta_data.clone(), Ok(wrong_aug), Some(catalog.clone())))
+        }))
+        .unwrap();
+    assert!(mismatched.data.augments_unavailable);
+    assert_eq!(mismatched.data.augments_failure, Some(super::FailureKind::BadData));
+    assert_eq!(mismatched.data.comps[0].augments, vec!["DA_Ascension"]);
 
     // Because augments_unavailable is set, next load within TTL retries and heals.
     let healed = rt
-        .block_on(super::meta_comps_with(&root, false, 1_101, Some(19), async {
-            Ok::<_, super::TftError>((meta_data, Some(aug_data), Some(catalog.clone())))
+        .block_on(super::meta_comps_with(&root, false, 1_151, Some(19), async {
+            Ok::<_, super::TftError>((meta_data, Ok(aug_data), Some(catalog.clone())))
         }))
         .unwrap();
     assert!(!healed.data.augments_unavailable);
+    assert_eq!(healed.data.augments_failure, None);
     assert_eq!(healed.data.comps[0].augments, vec!["DA_Ascension"]);
     let _ = std::fs::remove_dir_all(&root);
 
@@ -2086,6 +2118,7 @@ fn casita_detail_cache_keys_by_set_and_slug() {
             &root,
             "edm-jax",
             Some(19),
+            Some(9),
             2_000 + super::cache::TTL + 1,
             async { Err::<super::model::Comp, _>(super::TftError::from(super::FetchError::Status(503))) },
         ))
@@ -2094,5 +2127,135 @@ fn casita_detail_cache_keys_by_set_and_slug() {
     assert_eq!(fallback.fetched_at, 2_000);
     assert_eq!(fallback.set, Some(19));
     assert_eq!(fallback.failure, Some(super::FailureKind::Server));
+
+    // Truncated roster with an item is rejected and returns preserved saved board with original timestamp.
+    let mut truncated = detail_19.clone();
+    truncated.units.truncate(2);
+    truncated.units[0].items = vec!["DA_Bloodthirster".into()];
+    let rejected = rt
+        .block_on(super::casita_detail_with(
+            &root,
+            "edm-jax",
+            Some(19),
+            Some(9),
+            2_000 + super::cache::TTL + 2,
+            async { Ok::<_, super::TftError>(truncated) },
+        ))
+        .unwrap();
+    assert!(rejected.stale);
+    assert_eq!(rejected.fetched_at, 2_000);
+    assert_eq!(rejected.data.units.len(), 9);
+    assert_eq!(rejected.failure, Some(super::FailureKind::BadData));
+
+    // Complete itemless update with placed hexes replaces saved board.
+    let mut itemless = detail_19.clone();
+    for unit in &mut itemless.units {
+        unit.items.clear();
+    }
+    let accepted = rt
+        .block_on(super::casita_detail_with(
+            &root,
+            "edm-jax",
+            Some(19),
+            Some(9),
+            2_000 + super::cache::TTL + 3,
+            async { Ok::<_, super::TftError>(itemless) },
+        ))
+        .unwrap();
+    assert!(!accepted.stale);
+    assert!(accepted.data.units.iter().all(|u| u.items.is_empty()));
+
+    // Set mismatch against target_set is rejected even with a different catalog loaded.
+    let mut wrong_set_html = casita_detail_state();
+    wrong_set_html["casita-composition-page-v1"]["setId"] = json!(19);
+    assert!(parse::casita_detail_for_set(&wrong_set_html, "edm-jax", Some(18), Some(&catalog)).is_err());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn old_set_success_does_not_overwrite_saved_snapshot() {
+    let root = std::env::temp_dir().join(format!("swapper-old-set-ok-{}", uuid::Uuid::new_v4()));
+    let cache = Cache::with_ttl("comps.json", 3_600);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let comp = |set: u32, name: &str| {
+        serde_json::from_value::<super::model::Comp>(json!({
+            "id": "tftacademy:a", "name": name, "tier": "S",
+            "source": "TFTAcademy", "source_url": "", "set": set, "units": []
+        }))
+        .unwrap()
+    };
+    let seeded = rt
+        .block_on(cache.load_entry_for_set(
+            &root, false, 1_000, Some(18),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(18, "Saved 18")]) },
+        ))
+        .unwrap();
+    assert_eq!(seeded.set, Some(18));
+
+    // Provider succeeds with old set 18 while Set 19 is expected -> must stay stale old_set.
+    let rolled = rt
+        .block_on(cache.load_entry_for_set(
+            &root, false, 2_000, Some(19),
+            |comps: &Vec<super::model::Comp>| super::comps_meta(comps),
+            async { Ok::<_, super::TftError>(vec![comp(18, "Bad Fresh 18")]) },
+        ))
+        .unwrap();
+    assert!(rolled.stale);
+    assert!(rolled.old_set);
+    assert_eq!(rolled.set, Some(18));
+    assert_eq!(rolled.fetched_at, 1_000);
+    assert_eq!(rolled.data[0].name, "Saved 18");
+    assert_eq!(rolled.failure, Some(super::FailureKind::BadData));
+
+    // Experimental returning old set 18 when Set 19 is expected is also rejected.
+    let exp_root = std::env::temp_dir().join(format!("swapper-exp-old-set-{}", uuid::Uuid::new_v4()));
+    let exp_old = json!([{
+        "id": "experimental:old18", "name": "Old 18", "set": 18,
+        "source": "experimental", "source_url": "", "tier": "X", "units": [], "traits": []
+    }]);
+    let exp = rt
+        .block_on(super::experimental_comps_with(&exp_root, false, 1_000, Some(19), async {
+            Ok::<Value, String>(exp_old)
+        }))
+        .unwrap();
+    assert!(exp.bundled);
+    assert_eq!(exp.fetched_at, 0);
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&exp_root);
+}
+
+#[test]
+fn challenge_check_handles_multibyte_utf8_across_8192_bytes() {
+    let mut bytes = vec![b'a'; 8191];
+    bytes.extend_from_slice("é".as_bytes()); // 2-byte UTF-8 straddling byte 8192
+    let html = String::from_utf8(bytes.clone()).unwrap();
+    assert!(!super::is_challenge_page_bytes(&bytes));
+    assert!(!super::is_challenge_page(&html));
+    let mut body = vec![b'<'];
+    body.extend_from_slice(&bytes);
+    assert!(!super::looks_like_html_or_challenge(&body));
+}
+
+#[test]
+fn peek_catalog_does_not_block_on_catalog_lock() {
+    let root = std::env::temp_dir().join(format!("swapper-peek-cat-{}", uuid::Uuid::new_v4()));
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let cat = test_catalog();
+    super::cache::save_json(
+        &root.join("tftacademy-assets-v4.json"),
+        &super::Entry::fresh(100, cat),
+    )
+    .unwrap();
+    // peek_catalog reads directly from disk even while CATALOG's mutex is held by an in-flight fetch.
+    let peeked = rt.block_on(async {
+        let _guard = super::CATALOG.hold_lock().await;
+        tokio::time::timeout(std::time::Duration::from_millis(200), async {
+            super::peek_catalog(&root)
+        })
+        .await
+        .expect("peek_catalog must not wait on CATALOG lock")
+    });
+    assert_eq!(peeked.map(|c| c.assets.set), Some(19));
     let _ = std::fs::remove_dir_all(&root);
 }

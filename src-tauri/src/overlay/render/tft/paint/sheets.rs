@@ -201,7 +201,8 @@ impl Canvas<'_> {
             let y = TOP;
             match status {
                 bamboo::GuideStatus::Failed => {
-                    self.text([12, y, 350, 26], "Couldn't load Tech Vault tips.", 13, false, MUTED, false)?;
+                    let msg = super::comps::failure_copy("Bamboo", p.bamboo.failure);
+                    self.text([12, y, 350, 26], &msg, 13, false, MUTED, false)?;
                     let retry = [385, y + 1, 28, 24];
                     let hot = self.hit(retry, Action::BambooGuideRetry);
                     self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
@@ -225,6 +226,20 @@ impl Canvas<'_> {
                 self.bamboo_credit(12, credit_y + 8)?;
             }
             return Ok(());
+        }
+        let mut list_top = TOP;
+        if let Some(guide) = p.bamboo.guide.as_ref().filter(|g| g.stale) {
+            let note = format!(
+                "{}. Saved {}",
+                super::comps::failure_copy("Bamboo", guide.failure),
+                super::comps::data_age(guide.fetched_at)
+            );
+            self.text([12, TOP, 366, 20], &note, 12, false, GOLD, false)?;
+            let retry = [385, TOP - 1, 28, 22];
+            let hot = self.hit(retry, Action::BambooGuideRetry);
+            self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
+            self.glyph(inset(retry, 5), Glyph::Retry, MUTED)?;
+            list_top += 24;
         }
 
         struct VaultRow {
@@ -280,15 +295,15 @@ impl Canvas<'_> {
         }
 
         let content_h: i32 = rows_view.iter().map(|row| row.h).sum::<i32>() + CREDIT_H;
-        let scroll_y = self.scroll_pixels(TOP, content_h, 44);
+        let scroll_y = self.scroll_pixels(list_top, content_h, 44);
         let bottom = self.height - 8;
-        self.clip_scroll(TOP, bottom, |canvas| {
-            let mut y = TOP - scroll_y;
+        self.clip_scroll(list_top, bottom, |canvas| {
+            let mut y = list_top - scroll_y;
             for row in &rows_view {
                 if y >= bottom {
                     break;
                 }
-                if y + row.h >= TOP {
+                if y + row.h >= list_top {
                     let b = [2, y, 416, row.h];
                     let hot = canvas.hit(b, Tool(Edit::Vault(row.key.clone())));
                     if hot {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pin } from "lucide-react";
 import { ChevronDown } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,8 @@ import {
   assetName, buildItems, compGroups, dataAge, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
   type Assets, type Comp, type Unit,
 } from "./model";
-import { loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
-import { unitTeams } from "./teamsModel";
+import { invalidateCompListCache, loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
+import { casitaDetailKey, unitTeams } from "./teamsModel";
 import { useTftPin } from "./useTftPin";
 import { useLevelRows } from "./useLevelAdds";
 import type { Question, UnitTerm } from "./explorerQuery";
@@ -137,9 +137,12 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   const [comps, setComps] = useState<Comp[]>([]);
   const [loading, setLoading] = useState(true);
   const [failedSources, setFailedSources] = useState<GuideSourceFailure[]>([]);
+  const [staleSources, setStaleSources] = useState<GuideSourceFailure[]>([]);
+  const [casitaVersion, setCasitaVersion] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [details, setDetails] = useState<Record<string, Comp>>({});
+  const detailGenRef = useRef(0);
   const [detail, setDetail] = useState<Comp | null>(null);
   const pin = useTftPin();
 
@@ -148,10 +151,20 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     setError("");
     setLoading(true);
     setFailedSources([]);
+    setStaleSources([]);
     void loadGuideCompsProgress(state => {
       if (!active) return;
       setComps(state.comps);
       setFailedSources(state.failed);
+      setStaleSources(state.stale);
+      const nextCasitaVersion = state.listVersions["La Casita"] ?? "";
+      setCasitaVersion(prev => {
+        if (prev !== nextCasitaVersion) {
+          detailGenRef.current += 1;
+          setDetails({});
+        }
+        return nextCasitaVersion;
+      });
       setLoading(!state.done);
     }).catch(() => {
       if (active) setLoading(false);
@@ -162,26 +175,42 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   // La Casita's tier list omits items and cells; fill those guide rows from their comp pages.
   useEffect(() => {
     if (!comps.length) return;
-    const missing = comps.filter(comp => comp.source === "La Casita" && !details[comp.id]).slice(0, 40).map(comp => comp.id);
-    if (!missing.length) return;
+    const gen = detailGenRef.current;
+    const rows = comps
+      .filter(comp => comp.source === "La Casita" && !details[casitaDetailKey(comp, casitaVersion)])
+      .slice(0, 40);
+    if (!rows.length) return;
+    const byId = new Map(rows.map(comp => [comp.id, comp]));
     let active = true;
     const load = (id: string) => loadTftCompDetail(id).then(row => {
-      if (row && active) setDetails(prev => ({ ...prev, [row.id]: row }));
+      const expected = byId.get(id);
+      if (row && expected && active && detailGenRef.current === gen && row.set === expected.set) {
+        const key = casitaDetailKey(expected, casitaVersion);
+        setDetails(prev => ({ ...prev, [key]: row }));
+      }
       return row;
     });
-    void fillDetails(missing, load, () => {}, () => active).catch(() => {});
+    void fillDetails(rows.map(comp => comp.id), load, () => {}, () => active && detailGenRef.current === gen).catch(() => {});
     return () => { active = false; };
-  }, [comps, details]);
+  }, [comps, details, casitaVersion]);
 
-  const merged = useMemo(() => comps.map(comp => details[comp.id] ?? comp), [comps, details]);
+  const merged = useMemo(() => comps.map(comp => (
+    comp.source === "La Casita" ? details[casitaDetailKey(comp, casitaVersion)] ?? comp : comp
+  )), [comps, details, casitaVersion]);
   const groups = useMemo(() => compGroups(unitTeams(merged, units, "", assets)), [merged, units, assets]);
   const assetsFor = (comp: Comp) => assets && (comp.set == null || assets.set === comp.set) ? assets : undefined;
   const names = units.map(id => assetName(id, assets?.champions[id]));
   const selectedNames = names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  const failedNotice = failedSources.length > 0 ? <Notice
+  const noticeParts: string[] = [];
+  if (failedSources.length > 0) noticeParts.push(`Couldn't load ${failedSources.map(row => row.source).join(", ")}.`);
+  if (staleSources.length > 0) noticeParts.push(`Showing saved data for ${staleSources.map(row => row.source).join(", ")}.`);
+  const failedNotice = noticeParts.length > 0 ? <Notice
     tone={comps.length === 0 && !loading ? "error" : "warn"}
-    action={<Button type="button" variant="outline" className="tft-button" onClick={() => setAttempt(n => n + 1)}>Retry</Button>}
-  >Couldn't load {failedSources.map(row => row.source).join(", ")}.</Notice> : null;
+    action={<Button type="button" variant="outline" className="tft-button" onClick={() => {
+      invalidateCompListCache([...failedSources, ...staleSources].map(row => row.source));
+      setAttempt(n => n + 1);
+    }}>Retry</Button>}
+  >{noticeParts.join(" ")}</Notice> : null;
 
   function openDetail(comp: Comp) {
     setDetail(comp);
@@ -197,7 +226,7 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   </>;
 
   if (detail) {
-    const open = details[detail.id] ?? detail;
+    const open = (detail.source === "La Casita" ? details[casitaDetailKey(detail, casitaVersion)] : undefined) ?? detail;
     const variants = relatedComps(open, merged);
     return <TftCompDetail comp={open} assets={assetsFor(open)} traits={traitRows(open, assetsFor(open))} variants={variants}
       onOpen={openDetail} onBack={() => setDetail(null)} onError={setError}

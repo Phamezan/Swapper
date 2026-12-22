@@ -1847,13 +1847,17 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             dirty = true;
             panel.receive(change);
         }
+        for resume in panel.take_catalog_resumes() {
+            dirty = true;
+            tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), resume));
+        }
         let r = renderer.as_mut().unwrap();
         let previous = panel.comp_detail.clone();
         dirty |= input.poll(r.hwnd, &mut panel, game);
         if let Some(target) = panel.take_feed_retry().or_else(|| panel.take_recovery_retry()) {
             dirty = true;
             if target == plan::RetryTarget::Catalog {
-                tauri::async_runtime::spawn(data::load(tx.clone()));
+                tauri::async_runtime::spawn(data::retry_catalog(tx.clone()));
             } else {
                 tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), target));
             }

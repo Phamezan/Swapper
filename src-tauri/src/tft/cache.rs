@@ -101,6 +101,11 @@ impl Cache {
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
     }
 
+    #[cfg(test)]
+    pub(super) async fn hold_lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.lock.lock().await
+    }
+
     pub(super) async fn load<T: DeserializeOwned + Serialize, E: CacheError>(
         &self,
         root: &Path,
@@ -178,6 +183,34 @@ impl Cache {
         match fetched {
             Ok(data) => {
                 let (data_set, data_patch) = meta(&data);
+                if let (Some(want), Some(have)) = (expected_set, data_set) {
+                    if have != want {
+                        let set_err = E::from(format!(
+                            "set mismatch: expected set {want}, got set {have}"
+                        ));
+                        return if !refresh {
+                            cached
+                                .map(|mut entry| {
+                                    let (saved_set, saved_patch) = meta(&entry.data);
+                                    let cached_set = entry.set.or(saved_set);
+                                    entry.set = cached_set;
+                                    entry.patch = entry.patch.or(saved_patch);
+                                    entry.stale = true;
+                                    entry.old_set = cached_set != Some(want);
+                                    entry.failure = Some(super::FailureKind::BadData);
+                                    entry
+                                })
+                                .ok_or_else(|| {
+                                    set_err.with_context(format!(
+                                        "No cached {} data available.",
+                                        self.file
+                                    ))
+                                })
+                        } else {
+                            Err(set_err)
+                        };
+                    }
+                }
                 let entry = Entry {
                     fetched_at: now,
                     data,

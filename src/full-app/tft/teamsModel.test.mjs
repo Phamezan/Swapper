@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { loadGuideCompsProgressWith, sourceOf, unitTeams } from "./teamsModel.ts";
+import { casitaDetailKey, loadGuideCompsProgressWith, sourceOf, unitTeams } from "./teamsModel.ts";
 
 const { catalog: assets } = JSON.parse(readFileSync(new URL("./explorerFixture.json", import.meta.url), "utf8"));
 const Kayle = "DA_Kayle19";
@@ -69,4 +69,24 @@ test("loadGuideCompsProgressWith reports partial rows as sources settle and name
   assert.deepEqual(rows.map(row => row.id), ["a", "c"]);
   assert.equal(updates.at(-1).done, true);
   assert.deepEqual(updates.at(-1).failed, [{ source: "MetaTFT", kind: "blocked" }]);
+});
+
+test("loadGuideCompsProgressWith tracks stale fulfilled snapshots and keys La Casita details by set and version", async () => {
+  const updates = [];
+  await loadGuideCompsProgressWith(
+    source => source === "La Casita"
+      ? Promise.resolve({ data: [comps[2]], fetched_at: 123, set: 19, stale: true, failure: "offline" })
+      : Promise.resolve({ data: [comps[0]], fetched_at: 456, set: 19, stale: false }),
+    state => updates.push(state),
+    ["TFTAcademy", "La Casita"],
+  );
+  const done = updates.at(-1);
+  assert.equal(done.stale.length, 1);
+  assert.equal(done.stale[0].source, "La Casita");
+  assert.equal(done.stale[0].kind, "offline");
+  assert.equal(done.listVersions["La Casita"], "19:123");
+  assert.notEqual(
+    casitaDetailKey({ id: "lacasita:jax", set: 18 }, "18:100"),
+    casitaDetailKey({ id: "lacasita:jax", set: 19 }, "19:200"),
+  );
 });

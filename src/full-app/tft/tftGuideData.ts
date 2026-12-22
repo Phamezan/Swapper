@@ -40,6 +40,16 @@ export function loadTftAssets() {
   return cached(assetsCache, () => invoke<Assets>("tft_assets"), value => Object.keys(value.champions).length > 0);
 }
 
+export function invalidateCompListCache(sources: readonly Source[] = SOURCES) {
+  for (const source of sources) {
+    const entry = compCaches.get(source);
+    if (entry) {
+      entry.value = undefined;
+      entry.at = undefined;
+    }
+  }
+}
+
 export function loadTftCompList(source: Source) {
   return cached(compCaches.get(source)!, () => invoke<CompList>("tft_comp_list", { source }), value => value.data.length > 0);
 }

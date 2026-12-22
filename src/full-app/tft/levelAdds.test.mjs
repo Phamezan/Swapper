@@ -70,4 +70,8 @@ test("level 10 excludes the level 9 pick only when patch and ranks match", () =>
   assert.deepEqual(level10Exclude(nine, diffPatch), []);
   assert.equal(sameLevelAddCohort(nine, diffRanks), false);
   assert.deepEqual(level10Exclude(nine, diffRanks), []);
+  const unknown = { patch: null, ranks_used: null, fetched_at: 100, stale: false };
+  assert.equal(sameLevelAddCohort({ ...unknown, pick: ninePick }, unknown), false);
+  assert.deepEqual(level10Exclude({ ...unknown, pick: ninePick }, unknown), []);
+  assert.equal(sameLevelAddCohort({ ...nine, patch: "" }, { ...same, patch: "" }), false);
 });

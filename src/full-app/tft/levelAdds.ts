@@ -13,12 +13,14 @@ export type LevelAddMeta = {
 /** MetaTFT row keys carry a copy suffix (`-1`); the unit id is the base. */
 export const baseUnitId = (key: string) => key.replace(/-\d+$/, "");
 
-/** True when level 9 and level 10 replies describe the same patch and rank cohort. */
+/** True when level 9 and level 10 replies share a known patch and effective rank cohort. */
 export function sameLevelAddCohort(
   nine: Pick<LevelAddMeta, "patch" | "ranks_used">,
   ten: Pick<LevelAddMeta, "patch" | "ranks_used">,
 ): boolean {
-  return nine.patch === ten.patch && nine.ranks_used === ten.ranks_used;
+  return Boolean(nine.patch && ten.patch)
+    && nine.patch === ten.patch
+    && nine.ranks_used === ten.ranks_used;
 }
 
 /** Excludes the level 9 pick from level 10 only when both answers share patch and ranks. */

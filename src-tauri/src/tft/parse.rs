@@ -704,16 +704,28 @@ pub(super) fn casita_detail(
     slug: &str,
     catalog: Option<&Catalog>,
 ) -> Result<Comp, String> {
+    casita_detail_for_set(state, slug, catalog.map(|catalog| catalog.assets.set), catalog)
+}
+
+pub(super) fn casita_detail_for_set(
+    state: &Value,
+    slug: &str,
+    expected_set: Option<u32>,
+    catalog: Option<&Catalog>,
+) -> Result<Comp, String> {
     let page = casita_page(state).ok_or("La Casita detail missing the composition page")?;
     let set = number::<u32>(&page["setId"]);
-    if let (Some(set), Some(catalog)) = (set, catalog) {
-        if set != catalog.assets.set {
+    if let (Some(want), Some(have)) = (expected_set, set) {
+        if have != want {
             return Err(format!(
-                "La Casita set mismatch: expected set {}, got set {set}",
-                catalog.assets.set
+                "La Casita set mismatch: expected set {want}, got set {have}"
             ));
         }
     }
+    let catalog = catalog.filter(|catalog| {
+        set.is_none_or(|have| catalog.assets.set == have)
+            && expected_set.is_none_or(|want| catalog.assets.set == want)
+    });
     let index = catalog.map(CatalogIndex::new);
     let guide = page.get("selectedGuideMetadata");
     for row in list(&page["tiers"]) {
@@ -1718,15 +1730,29 @@ fn academy_units(value: &Value) -> Vec<Unit> {
 }
 
 pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {
+    academy_comps_with_saved(data, catalog, None)
+}
+
+pub(super) fn academy_comps_with_saved(
+    data: &Value,
+    catalog: Option<&Catalog>,
+    saved: Option<&[Comp]>,
+) -> Result<Vec<Comp>, String> {
     let comps = list(&data["guides"])
         .iter()
         .filter_map(|row| {
             let slug = identifier(&row["compSlug"])?;
+            let id = format!("tftacademy:{slug}");
             let set = number(&row["set"]);
             let catalog = catalog.filter(|catalog| Some(catalog.assets.set) == set);
             let units = academy_units(&row["finalComp"]);
             if units.is_empty() {
-                return None;
+                // Keep a previously saved row for the same set and slug instead of dropping it.
+                return saved.and_then(|rows| {
+                    rows.iter()
+                        .find(|comp| comp.id == id && comp.set == set && !comp.units.is_empty())
+                        .cloned()
+                });
             }
             let stage_tips = list(&row["tips"])
                 .iter()
@@ -1747,7 +1773,7 @@ pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<V
                 .map(str::to_owned)
                 .collect();
             Some(Comp {
-                id: format!("tftacademy:{slug}"),
+                id,
                 name: text(&row["title"])?.into(),
                 tier: text(&row["tier"]).map(str::to_owned),
                 source: Source::TftAcademy,

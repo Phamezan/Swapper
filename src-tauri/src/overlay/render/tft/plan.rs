@@ -363,6 +363,7 @@ pub(super) struct Panel {
     pub retrying: BTreeSet<RetryTarget>,
     pub retry_ready: Option<std::time::Instant>,
     pub recovery_at: BTreeMap<RetryTarget, std::time::Instant>,
+    pub waiting_for_catalog: BTreeSet<RetryTarget>,
     pub feed_retry: Option<RetryTarget>,
     pub pin_failed: bool,
     pub reset_pin_failed: bool,
@@ -442,12 +443,34 @@ impl Panel {
             .or_else(|| self.comp_meta.get(&source).and_then(|meta| meta.failure))
     }
 
+    pub fn take_catalog_resumes(&mut self) -> Vec<RetryTarget> {
+        if self.catalog.is_none() || self.waiting_for_catalog.is_empty() {
+            return Vec::new();
+        }
+        let targets: Vec<RetryTarget> = self
+            .waiting_for_catalog
+            .iter()
+            .copied()
+            .filter(|target| !self.retrying.contains(target))
+            .collect();
+        self.waiting_for_catalog.clear();
+        for target in &targets {
+            self.recovery_at.remove(target);
+            self.retrying.insert(*target);
+        }
+        targets
+    }
+
     pub fn take_recovery_retry(&mut self) -> Option<RetryTarget> {
         let now = std::time::Instant::now();
         let due = self
             .recovery_at
             .iter()
-            .find(|(target, at)| !self.retrying.contains(target) && **at <= now)
+            .find(|(target, at)| {
+                !self.retrying.contains(target)
+                    && !self.waiting_for_catalog.contains(target)
+                    && **at <= now
+            })
             .map(|(&target, _)| target)?;
         self.recovery_at.remove(&due);
         self.retrying.insert(due);

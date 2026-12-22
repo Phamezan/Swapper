@@ -271,7 +271,7 @@ pub(super) struct BambooState {
 
 impl BambooState {
     pub fn retry(&mut self) {
-        if self.guide.is_none() {
+        if self.guide.is_none() || self.guide.as_ref().is_some_and(|g| g.stale) {
             self.status = GuideStatus::Loading;
             self.pending = None;
             self.needs_fetch = true;
@@ -283,9 +283,8 @@ impl BambooState {
     pub fn sync(&mut self, active: bool) -> bool {
         let mut changed = false;
         if active
-            && self.guide.is_none()
             && self.pending.is_none()
-            && (self.needs_fetch || self.status == GuideStatus::Idle)
+            && (self.needs_fetch || (self.guide.is_none() && self.status == GuideStatus::Idle))
         {
             self.needs_fetch = false;
             self.status = GuideStatus::Loading;

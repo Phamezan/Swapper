@@ -137,6 +137,7 @@ impl Panel {
                 self.comp_state.insert(source, LoadState::Loaded);
                 self.comp_meta.insert(source, meta);
                 self.comp_failure.remove(&source);
+                self.waiting_for_catalog.remove(&RetryTarget::Comps(source));
                 self.comps_loaded =
                     COMP_SOURCES.iter().all(|source| self.comp_state.contains_key(source));
                 self.retrying.remove(&RetryTarget::Comps(source));
@@ -163,6 +164,7 @@ impl Panel {
                 self.add_missing_augments(&rows);
                 self.augment_state.insert(source, LoadState::Loaded);
                 self.augment_failure.remove(&source);
+                self.waiting_for_catalog.remove(&RetryTarget::Ratings(source));
                 self.retrying.remove(&RetryTarget::Ratings(source));
                 self.recovery_at.remove(&RetryTarget::Ratings(source));
                 self.retry_ready = None;
@@ -198,12 +200,28 @@ impl Panel {
                     RetryTarget::Comps(source) => {
                         self.comp_state.insert(source, LoadState::Failed);
                         self.comp_failure.insert(source, kind);
+                        if self.catalog.is_none()
+                            && kind == tft::FailureKind::BadData
+                            && matches!(source, Source::TftHandbook | Source::Bamboo)
+                        {
+                            self.waiting_for_catalog.insert(target);
+                        } else {
+                            self.waiting_for_catalog.remove(&target);
+                        }
                         self.comps_loaded =
                             COMP_SOURCES.iter().all(|source| self.comp_state.contains_key(source));
                     }
                     RetryTarget::Ratings(source) => {
                         self.augment_state.insert(source, LoadState::Failed);
                         self.augment_failure.insert(source, kind);
+                        if self.catalog.is_none()
+                            && kind == tft::FailureKind::BadData
+                            && source == Source::TftHandbook
+                        {
+                            self.waiting_for_catalog.insert(target);
+                        } else {
+                            self.waiting_for_catalog.remove(&target);
+                        }
                     }
                     RetryTarget::Items => {
                         self.items_state = LoadState::Failed;
@@ -682,6 +700,30 @@ fn catalog_failure_does_not_block_independent_overlay_providers() {
 }
 
 #[test]
+fn catalog_recovery_resumes_only_feeds_waiting_on_catalog() {
+    let comp = |id: &str, source: Source| -> Comp {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "tier": "S", "source": source, "source_url": "", "units": []
+        }))
+        .unwrap()
+    };
+    let catalog: Catalog = serde_json::from_value(serde_json::json!({
+        "assets": { "set": 19, "champions": {}, "items": {}, "augments": {}, "wisps": {}, "traits": {} },
+        "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+    }))
+    .unwrap();
+    let mut p = Panel::default();
+    p.receive(Update::Failed(RetryTarget::Catalog, tft::FailureKind::Offline));
+    p.receive(Update::CompSource(Source::MetaTft, vec![comp("metatft:a", Source::MetaTft)], FeedMeta::default()));
+    p.receive(Update::Failed(RetryTarget::Comps(Source::LaCasita), tft::FailureKind::Blocked));
+    p.receive(Update::Failed(RetryTarget::Comps(Source::TftHandbook), tft::FailureKind::BadData));
+    assert_eq!(p.take_catalog_resumes(), Vec::<RetryTarget>::new());
+    p.receive(Update::Catalog(Box::new(catalog)));
+    assert_eq!(p.take_catalog_resumes(), vec![RetryTarget::Comps(Source::TftHandbook)]);
+    assert_eq!(p.take_catalog_resumes(), Vec::<RetryTarget>::new());
+}
+
+#[test]
 fn provider_failure_keeps_cached_rows_and_survives_filter_misses() {
     let comp = |id: &str, source: Source| -> Comp {
         serde_json::from_value(serde_json::json!({
@@ -776,6 +818,37 @@ fn terminal_feed_errors_stop_retrying_and_429_honours_retry_after() {
     ));
     assert_eq!(rate_result.unwrap(), vec![1u32]);
     assert_eq!(*waits.lock().unwrap(), vec![12_000, 60_000]);
+}
+
+pub(super) async fn retry_catalog(tx: Sender<Update>) {
+    let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
+    match retryable_catalog(&tx).await {
+        Ok(catalog) => {
+            let a = &catalog.assets;
+            let wanted: Vec<Job> = [&a.champions, &a.traits, &a.items]
+                .into_iter()
+                .flatten()
+                .filter_map(|(id, asset)| Some(Job::plain(id.clone(), asset.icon_url.clone()?)))
+                .chain(a.augments.iter().filter_map(|(id, asset)| {
+                    let tier = catalog.augment_tiers.get(id).copied().or(asset.tier);
+                    Some(Job::augment(id.clone(), asset.icon_url.clone()?, tier))
+                }))
+                .chain(super::tools::DATA.art.iter()
+                    .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
+                    .map(|(id, url)| Job::plain(id.clone(), url.clone())))
+                .collect();
+            if tx.send(Update::Catalog(Box::new(catalog))).is_ok() {
+                if let Ok(dir) = &icon_dir {
+                    if !wanted.is_empty() {
+                        icons(tx, dir, wanted).await;
+                    }
+                }
+            }
+        }
+        Err(kind) => {
+            let _ = tx.send(Update::Failed(RetryTarget::Catalog, kind));
+        }
+    }
 }
 
 pub(super) async fn retry_feed(tx: Sender<Update>, catalog: Option<Catalog>, target: RetryTarget) {

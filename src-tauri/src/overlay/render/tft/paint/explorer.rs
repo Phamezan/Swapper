@@ -1357,12 +1357,20 @@ impl Canvas<'_> {
         let q = &p.stats.question;
         let unit_ids: Vec<String> = q.units.iter().map(|u| u.id.clone()).collect();
         let teams = stats::unit_teams(&p.comps, &unit_ids, query, |id| name(p, id));
+        let failed: Vec<&str> = super::super::plan::COMP_SOURCES
+            .into_iter()
+            .filter(|&s| p.comp_unavailable(s))
+            .map(source)
+            .collect();
+        let stale: Vec<&str> = super::super::plan::COMP_SOURCES
+            .into_iter()
+            .filter(|&s| {
+                !p.comp_unavailable(s)
+                    && p.comp_meta(s).is_some_and(|meta| meta.stale || meta.old_set)
+            })
+            .map(source)
+            .collect();
         if teams.is_empty() {
-            let failed: Vec<&str> = super::super::plan::COMP_SOURCES
-                .into_iter()
-                .filter(|&s| p.comp_unavailable(s))
-                .map(source)
-                .collect();
             let msg = if !p.comps_loaded {
                 "Loading comps…"
             } else if !query.is_empty() {
@@ -1372,13 +1380,27 @@ impl Canvas<'_> {
             } else {
                 "No guide teams include these units"
             };
-            let sub = if failed.is_empty() {
-                String::new()
-            } else {
-                format!("Failed: {}", failed.join(", "))
-            };
+            let mut notes = Vec::new();
+            if !failed.is_empty() {
+                notes.push(format!("Failed: {}", failed.join(", ")));
+            }
+            if !stale.is_empty() {
+                notes.push(format!("Saved: {}", stale.join(", ")));
+            }
+            let sub = notes.join(". ");
             let pose = if p.comps_loaded { Miso::Loaf } else { Miso::Busy };
             return self.status_message(y+12, pose, msg, &sub);
+        }
+        if !failed.is_empty() || !stale.is_empty() {
+            let mut notes = Vec::new();
+            if !failed.is_empty() {
+                notes.push(format!("Failed: {}", failed.join(", ")));
+            }
+            if !stale.is_empty() {
+                notes.push(format!("Saved: {}", stale.join(", ")));
+            }
+            self.label([RIGHT_X + 13, y, RIGHT_W - 26, 18], &notes.join(". "), 12, GOLD, false)?;
+            y += 18;
         }
         let row_h = 84;
         let visible = ((self.height - y - 5) / row_h).max(1) as usize;
