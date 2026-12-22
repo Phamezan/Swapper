@@ -271,7 +271,10 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     return <EmptyState title={`No ${kind} rows`}>MetaTFT found games for this question, but returned no {kind} rows for this view.</EmptyState>;
   }
   const { solid, thin } = sortRows(filtered, answer.total, sort);
-  const shown = inlineRows(solid, thin, all);
+  const firstPage = inlineRows(solid, thin, false);
+  // A previewed row past the first page opens the rest only while it is previewed.
+  const expanded = all || (activePreview !== null && !firstPage.some(row => row.key === activePreview));
+  const shown = expanded ? inlineRows(solid, thin, true) : firstPage;
   const shownTotal = solid.length + thin.length;
   const maxGames = Math.max(1, ...filtered.map(row => row.stats.games));
   const title = view === "holders" || (view === "items" && holder) ? "Unit & Item" : SUBJECT[view];
@@ -280,10 +283,6 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     if (disabled || view !== "items" || row.kind !== "item") return undefined;
     const next = holdItem(question, subject, row.id);
     return next === question ? undefined : () => onChange(next);
-  };
-  const previewItem = (key: string | null) => {
-    if (key && !shown.some(row => row.key === key)) setAll(true);
-    setPreviewKey(key);
   };
 
   const addRow = (row: Row) => {
@@ -366,7 +365,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   };
 
   return <>
-    {frequent.length > 0 && <TftExplorerFrequency assets={assets} onPreview={previewItem} items={frequent.map(({ key, subject, stats }) => ({
+    {frequent.length > 0 && <TftExplorerFrequency assets={assets} onPreview={setPreviewKey} items={frequent.map(({ key, subject, stats }) => ({
       key, id: subject.id, name: `${subject.copy > 1 ? `${ordinal(subject.copy)} ` : ""}${assetName(subject.id, assets.items[subject.id])}`,
       avg: stats.avg, onHold: itemAction(subject),
     }))} />}
@@ -379,7 +378,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
             <th className="is-expand"><span className="sr-only">Details</span></th>
           </tr></thead>
           <tbody>{shown.map(row => line(row))}</tbody>
-          {!all && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={7}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
+          {!expanded && shownTotal > PAGE && <tbody><tr className="xp-more"><td colSpan={7}><Button variant="ghost" type="button" onClick={() => setAll(true)}>Show {shownTotal - PAGE} more</Button></td></tr></tbody>}
         </table>
       </div>}
   </>;

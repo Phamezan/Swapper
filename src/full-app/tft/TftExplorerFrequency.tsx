@@ -20,6 +20,18 @@ export function TftExplorerFrequency({ items, assets, onPreview }: {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
 
+  // An item that leaves the strip under the pointer or focus sends no leave or blur event.
+  const keys = items.map(item => item.key).join("|");
+  useEffect(() => {
+    const present = new Set(keys.split("|"));
+    const gone = (key: string | null) => key !== null && !present.has(key);
+    if (!gone(hovered.current) && !gone(focused.current)) return;
+    if (gone(hovered.current)) hovered.current = null;
+    if (gone(focused.current)) { focused.current = null; setKeyboard(false); }
+    onPreview(hovered.current ?? focused.current);
+  }, [keys, onPreview]);
+  useEffect(() => () => onPreview(null), [onPreview]);
+
   const moving = items.length >= 5;
   const renderItem = ({ key, id, name, avg, onHold }: Item, copy: boolean) => {
     const value = avg.toFixed(2);

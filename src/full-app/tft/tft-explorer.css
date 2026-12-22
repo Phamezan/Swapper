@@ -394,7 +394,7 @@ button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underli
 .xp-frequency-item .xp-item { width: 32px; height: 32px; }
 .xp-frequency-item [data-place-tone] { color: var(--place-color, var(--ui-text-1)); }
 .xp .xp-frequency-item:hover { background: var(--ui-surface-hover); }
-.xp-frequency-item[aria-disabled="true"] { cursor: default; opacity: .65; }
+.xp-frequency-item[aria-disabled="true"] { cursor: default; opacity: .8; }
 .xp .xp-frequency-item:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
 .xp-frequency-copy { display: none; }
 @media (prefers-reduced-motion: no-preference) {

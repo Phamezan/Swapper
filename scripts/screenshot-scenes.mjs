@@ -696,6 +696,16 @@ export const scenes = [
           && getComputedStyle(document.querySelector(".xp-frequency-track")).animationName === "none";
       })()`)) throw new Error("Frequency strip did not filter to a stationary set of matching rows");
       await ctx.shot("tft-explorer-items");
+      const redPoint = await ctx.page.evaluate(`(() => { const r = document.querySelector("${stripItems}").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...redPoint });
+      await ctx.page.visible(".xp-table tr[data-preview]");
+      await ctx.page.type(".xp-row-search input", "zzzzzz");
+      await ctx.page.wait('!document.querySelector(".xp-frequency")', "strip gone without matches");
+      await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+      await ctx.page.click(".xp-row-search .sw-search-clear");
+      await ctx.page.type(".xp-row-search input", "red");
+      await ctx.page.visible(stripItems);
+      if (await ctx.page.evaluate('!!document.querySelector(".xp-table tr[data-preview]")')) throw new Error("A row stayed highlighted after its item left the strip");
       await ctx.page.evaluate("document.querySelector('.xp-family[aria-pressed=true]').focus({ preventScroll: true })");
       await ctx.key("Tab", 9);
       if (!await ctx.page.evaluate(`document.activeElement.matches("${stripItems}")`)) throw new Error("Frequency item did not receive Tab");
