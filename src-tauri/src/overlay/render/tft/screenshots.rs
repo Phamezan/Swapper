@@ -661,7 +661,7 @@ fn render_overlay_screenshots() {
     input.hover_index = None;
     input.hover = Some(Action::ToggleDone(strip_hover.clone()));
     shot(&out, "overlay-planner-pin-done", &mut r, &p, &mut input, game, true, false);
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(strip_hover)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(strip_hover.clone())));
     p.act(Action::Fold, None, false);
 
     p.act(Action::Open(Tab::Plan), None, false);
@@ -674,7 +674,7 @@ fn render_overlay_screenshots() {
     input.hover_index = None;
     input.hover = Some(Action::ToggleDone(board_hover.clone()));
     shot(&out, "overlay-planner-done", &mut r, &p, &mut input, game, false, false);
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(board_hover)));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(board_hover.clone())));
     p.act(Action::ToggleDone(strip_done), None, false);
 
     let now = std::time::SystemTime::now()

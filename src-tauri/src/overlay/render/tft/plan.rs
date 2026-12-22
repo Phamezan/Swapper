@@ -2100,6 +2100,8 @@ mod tests {
         p.catalog = Some(catalog);
         p.act(Add("DA_Viego19".into()), Some(4), false);
 
+        p.edited = false;
+
         // Mark and unmark manually at default target (2★).
         assert!(!p.reached(&p.units[0]));
         p.act(ToggleDone("DA_Viego19".into()), None, false);
