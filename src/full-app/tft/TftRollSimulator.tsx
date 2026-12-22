@@ -21,6 +21,13 @@ type RollSimulatorProps = {
   assets: Assets | null;
 };
 
+/** Card effects in ms. Rolling down is quicker so every hit lands before the next shop. */
+const PACE = {
+  normal: { step: 42, flip: 260, flyDelay: 240, fly: 360 },
+  fast: { step: 20, flip: 160, flyDelay: 120, fly: 200 },
+};
+const AUTO_ROLL_MS = 430;
+
 const BLOCKING_SELECTOR = [
   "input", "textarea", "select", "[contenteditable=\"true\"]", "[contenteditable=\"\"]",
   "[role=\"textbox\"]", "[role=\"combobox\"]", "[data-control=\"picker\"]", "[data-control=\"menu\"]",
@@ -61,6 +68,8 @@ export function TftRollSimulator({
   const stateRef = useRef(state);
   stateRef.current = state;
   const [running, setRunning] = useState(false);
+  const [fast, setFast] = useState(false);
+  const [landedTurn, setLandedTurn] = useState(0);
   const autoRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLElement>(null);
@@ -82,7 +91,10 @@ export function TftRollSimulator({
     return next;
   }, []);
 
-  const roll = useCallback(() => commit(rollOnce(stateRef.current, configRef.current)), [commit]);
+  const roll = useCallback(() => {
+    setFast(autoRef.current);
+    return commit(rollOnce(stateRef.current, configRef.current));
+  }, [commit]);
 
   const singleRoll = useCallback(() => {
     const next = roll();
@@ -91,6 +103,7 @@ export function TftRollSimulator({
 
   const reset = useCallback(() => {
     stopAuto();
+    setLandedTurn(0);
     commit(startSim(configRef.current.gold));
   }, [commit, stopAuto]);
 
@@ -104,7 +117,7 @@ export function TftRollSimulator({
       const next = roll();
       if (!autoRef.current) return;
       if (next.gold < 2) { stopAuto(); return; }
-      timerRef.current = window.setTimeout(tick, 330);
+      timerRef.current = window.setTimeout(tick, AUTO_ROLL_MS);
     };
     tick();
   }, [roll, stopAuto]);
@@ -141,11 +154,22 @@ export function TftRollSimulator({
     }
   }, [state.turn]);
 
-  const totalOwned = Math.max(0, owned) + state.found;
+  // Copies reach the bench when they land. A new roll shows the previous ones at once.
+  const pace = fast ? PACE.fast : PACE.normal;
+  const lastHit = state.shop.reduce((last, slot, index) => slot.hit ? index : last, -1);
+  useEffect(() => {
+    if (lastHit < 0) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setLandedTurn(state.turn), still ? 0 : lastHit * pace.step + pace.flyDelay + pace.fly);
+    return () => window.clearTimeout(timer);
+  }, [state.turn, lastHit, pace]);
+  const inFlight = landedTurn === state.turn ? 0 : state.shop.filter(slot => slot.hit).length;
+  const found = state.found - inFlight;
+  const totalOwned = Math.max(0, owned) + found;
   const bench = benchSlots(totalOwned);
   const targetAsset = assets?.champions[targetId];
   const message = state.rolls
-    ? `${state.rolls} ${state.rolls === 1 ? "roll" : "rolls"}, ${state.found} ${targetName}`
+    ? `${state.rolls} ${state.rolls === 1 ? "roll" : "rolls"}, ${found} ${targetName}`
     : "Practice rolls with the real odds.";
 
   return <section ref={rootRef} className="tool-sim" aria-label={`${targetName} roll simulator`}>
@@ -172,7 +196,8 @@ export function TftRollSimulator({
       </div>
     </div>
 
-    <div className="tool-sim-shop" aria-label={`Shop roll ${state.rolls}`}>
+    <div className="tool-sim-shop" role="group" aria-label={`Shop roll ${state.rolls}`}
+      style={{ "--step": `${pace.step}ms`, "--flip": `${pace.flip}ms`, "--fly-delay": `${pace.flyDelay}ms`, "--fly": `${pace.fly}ms` } as CSSProperties}>
       {state.shop.length
         ? state.shop.map((slot, index) => <div key={`${state.turn}-${index}`} className="tool-sim-slot" data-hit={slot.hit} style={iconStyle(index)}>
           <div className="tool-sim-card" data-cost={slot.unit.cost} data-hit={slot.hit}>

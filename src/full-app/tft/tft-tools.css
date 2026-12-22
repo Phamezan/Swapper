@@ -31,6 +31,7 @@
 .tool-nav-group-btn:hover { background: var(--ui-surface-2); }
 .tool-nav-group-btn small { color: var(--ui-text-2); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .tool-nav-tools { display: grid; gap: 2px; padding: 0 0 8px; }
+.tool-nav-tools[hidden] { display: none; }
 .tool-nav-tool {
   display: flex; align-items: center; width: 100%; min-height: 34px; padding: 0 10px 0 12px;
   border: 0; border-radius: 4px; background: transparent; color: var(--ui-text-1);
@@ -43,7 +44,7 @@
   .tool-page-body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .tool-nav { position: static; display: flex; flex-wrap: wrap; gap: 0 6px; }
   .tool-nav-group { flex: 1 1 110px; border-top: 0; border-bottom: 1px solid var(--ui-line-1); }
-  .tool-nav-group[data-open="true"] { flex: 1 1 100%; order: 10; border-top: 1px solid var(--ui-line-1); }
+  .tool-nav-group[data-open="true"] { flex: 1 1 100%; border-top: 1px solid var(--ui-line-1); }
   .tool-nav-group-btn { height: 34px; padding: 0 4px; font-size: 14px; }
   .tool-nav-tools { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 2px 6px; padding-bottom: 6px; }
   .tool-nav-tool { min-height: 32px; }
@@ -306,20 +307,11 @@
 .tft-tools [data-cost="5"] { --tool-cost-tone: var(--ui-tft-cost-5); }
 .tft-tools [data-cost="7"] { --tool-cost-tone: var(--ui-tft-cost-7); }
 
-.tool-shop-layout { display: grid; gap: 20px; }
 .tool-shop-head { flex-wrap: wrap; }
-.tool-shop-head .tool-calc-jump { margin-left: auto; }
-.tool-switch.tool-augment-index {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(192px, 1fr)); margin-block: 14px;
-}
 .tool-item-jumps { margin: 0 auto 0 0; }
 .tool-head:has(.tool-item-jumps) { align-items: center; flex-wrap: wrap; }
 .tool-recipe button { scroll-margin-block-start: 60px; }
 @container (min-width: 1010px) {
-  .tool-shop-layout { grid-template-columns: minmax(580px, 1.35fr) minmax(410px, 1fr); gap: 16px; }
-  .tool-shop-head .tool-calc-jump { display: none; }
-  .tool-shop-layout .tool-shop :is(th, td) { padding-inline: 4px; }
-  .tool-shop-layout .tool-calc-section { margin-top: 14px; }
   .tool-calc .tool-controls { grid-template-columns: 1fr; gap: 10px; }
   .tool-calc .tool-steppers { grid-template-columns: 1fr; gap: 8px; }
   .tool-steppers .tool-field { grid-template-columns: 110px 1fr; align-items: center; }
@@ -395,13 +387,12 @@
 
 .tool-layout { display: grid; grid-template-columns: minmax(0, 1fr) 174px; gap: 18px; align-items: start; }
 .tool-index { position: sticky; top: 18px; display: grid; gap: 0; }
-.tool-index-k { margin: 3px 0 8px 12px; color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
 .tool-index button {
   justify-content: start; height: 34px; padding: 0 8px 0 10px; border: 0; border-left: 2px solid var(--ui-line-2);
   border-radius: 0 var(--ui-btn-r) var(--ui-btn-r) 0; color: var(--ui-text-1); font-size: 13px; text-align: left;
 }
 .tool-index button[aria-current] { border-left-color: transparent; color: var(--ui-text-1); background: var(--ui-brand-tint); }
-.tool-checkpoints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 16px 0 0 8px; padding-top: 8px; border-top: 1px solid var(--ui-line-2); }
+.tool-checkpoints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-left: 8px; }
 .tool-checkpoints[data-long="true"] { grid-template-columns: 1fr; }
 .tool-checkpoints b { grid-column: 1/-1; margin: 0 0 3px; color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
 .tool-checkpoints button { height: 27px; justify-content: center; padding: 0 4px; border-left: 0; border-radius: var(--ui-btn-r); }
@@ -554,7 +545,7 @@
   .tool-vault-bar { flex-wrap: wrap; }
   .tool-vault-bar .sw-search { flex-basis: 100%; max-width: none; }
   .tool-index { grid-row: 1; position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tool-index-k, .tool-checkpoints { grid-column: 1/-1; }
+  .tool-checkpoints { grid-column: 1/-1; }
   .tool-checkpoints, .tool-checkpoints[data-long="true"] { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); margin: 6px 0; }
   .odds-row { grid-template-columns: 1fr; }
   .tool-cost img, .tool-bag span, .tool-shop .tool-level-badge { display: none; }
@@ -591,6 +582,8 @@
 .tool-odds-unit-btn:active { transform: scale(.97); }
 .tool-target-picker .tft-art, .tool-level-picker .tft-art { flex: none; width: 24px; height: 24px; border-radius: 4px; object-fit: cover; }
 .tool-target-picker > span:not(.tft-art), .tool-level-picker > span:not(.tool-level-badge) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The shared picker stretches its first span; here that is the portrait or level badge. */
+.fa-frame .tool-level-picker.fa-picker[data-control="picker"] > span[aria-hidden="true"] { display: grid; flex: none; }
 .tool-odds-body { display: grid; gap: 14px; align-items: start; min-width: 0; }
 .tool-odds-main, .tool-odds-side { min-width: 0; padding: 14px 16px; }
 .tool-odds-main .tool-head { margin: 0 0 12px; }
@@ -656,7 +649,7 @@
 .tool-sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .tool-sim-btn { gap: 6px; }
 .tool-sim-btn kbd {
-  padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; background: rgb(0 0 0 / .16);
+  padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; background: rgb(0 0 0 / .1); color: inherit;
   font: 600 12px/1.2 "Outfit", "Segoe UI", sans-serif;
 }
 .tool-sim-icon { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; }
@@ -673,7 +666,7 @@
 .tool-sim-card {
   position: absolute; inset: 0; overflow: hidden; border: 2px solid var(--tool-cost-tone, var(--ui-line-2)); border-radius: 5px;
   background: var(--ui-surface-2); transform-style: preserve-3d; backface-visibility: hidden;
-  animation: tool-sim-flip 260ms var(--ui-ease) both; animation-delay: calc(var(--i, 0) * 42ms);
+  animation: tool-sim-flip var(--flip) var(--ui-ease) both; animation-delay: calc(var(--i, 0) * var(--step));
 }
 .tool-sim-card.is-empty { border-color: var(--ui-line-2); background: var(--ui-surface-2); animation: none; }
 .tool-sim-card > .tft-art { position: absolute; inset: 0 0 27px; width: auto; height: auto; border-radius: 0; background: var(--ui-well); }
@@ -687,14 +680,15 @@
 .tool-sim-card-name b { flex: none; }
 .tool-sim-card[data-hit="true"]::after {
   content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 4px #fff, inset 0 0 24px rgb(255 255 255 / .5);
-  opacity: 0; animation: tool-sim-flash 600ms ease-out both; animation-delay: calc(var(--i, 0) * 42ms + 200ms);
+  opacity: 0; animation: tool-sim-flash 600ms ease-out both; animation-delay: calc(var(--i, 0) * var(--step) + var(--flip) * .8);
 }
 .tool-sim-fly {
   position: absolute; left: 50%; top: 50%; z-index: 4; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none;
-  opacity: 0; animation: tool-sim-fly 360ms var(--ui-ease) both; animation-delay: calc(var(--i, 0) * 42ms + 240ms);
+  opacity: 0; animation: tool-sim-fly var(--fly) var(--ui-ease) both; animation-delay: calc(var(--i, 0) * var(--step) + var(--fly-delay));
 }
 .tool-sim-fly .tft-art { width: 100%; height: 100%; border: 2px solid var(--ui-text-1); border-radius: 6px; background: var(--ui-surface-0); }
 .tool-sim-fly .tft-art > img { object-position: 50% 20%; }
+.tool-sim-wait { margin: 0; color: var(--ui-text-1); font-size: 14px; }
 .tool-sim-msg { margin: 8px 0 0; color: var(--ui-text-1); font-size: 15px; font-weight: 600; }
 @keyframes tool-sim-flip {
   from { opacity: 0; transform: rotateY(-95deg); }

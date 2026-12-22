@@ -117,3 +117,20 @@ test("three copies merge into a two-star on the bench", () => {
   assert.deepEqual(benchSlots(4).map(slot => slot.stars), [1, 2]);
   assert.deepEqual(benchSlots(6).map(slot => slot.stars), [2, 2]);
 });
+
+test("slots draw in order from a pool that shrinks with every copy", () => {
+  // Owned 1 and out 1 leave 2 of 8: a 25% share, then 1 of 7 after the first hit.
+  const target = { id: "Vayne", name: "Vayne", cost: 4 };
+  const config = scenario(target, { copies: 4, pool: 10, odds: [0, 0, 0, 100, 0], owned: 1, taken: 1, gold: 2 });
+  const script = [
+    .5, .24,    // hit: misses if owned or out stay in the pool
+    .5, .2, 0,  // miss: hits if the copies left do not drop
+    .5, .13,    // hit: misses if the pool does not drop
+    .5, .4,     // no copies left, so only the unit is drawn
+    .5, .9,
+  ];
+  const state = rollOnce(startSim(2), config, () => script.shift());
+  assert.deepEqual(state.shop.map(slot => slot.unit.id), ["Vayne", "4-unit-1", "Vayne", "4-unit-2", "4-unit-3"]);
+  assert.equal(state.found, 2);
+  assert.equal(script.length, 0);
+});

@@ -247,12 +247,9 @@ function Groups({ groups, matches }: { groups: LootGroup[]; matches: Matches }) 
   })}</div>;
 }
 
-function SetRail({ current, jumps, onOpen }: { current: string; jumps: { id: string; label: string }[]; onOpen: (id: string) => void }) {
-  const pages = TOOL_TABLES.filter(table => table.tab === "set19");
+function SetRail({ jumps }: { jumps: { id: string; label: string }[] }) {
   const { rail, active, go } = useTracked(jumps.map(jump => jump.id));
-  return <nav ref={rail} className="tool-index" aria-label="Set 19 sections">
-    <span className="tool-index-k">On this tab</span>
-    {pages.map(page => <Button variant="ghost" key={page.id} aria-current={page.id === current ? "page" : undefined} onClick={() => onOpen(page.id)}>{page.title}</Button>)}
+  return <nav ref={rail} className="tool-index" aria-label="Checkpoints">
     {jumps.length > 1 && <div className="tool-checkpoints" data-long={jumps.some(jump => jump.label.length > 7)}>
       <b>Jump to checkpoint</b>
       {jumps.map(jump => <Button variant="ghost" key={jump.id} aria-current={jump.id === active ? "location" : undefined} onClick={() => go(jump.id)}>{jump.label}</Button>)}
@@ -260,7 +257,7 @@ function SetRail({ current, jumps, onOpen }: { current: string; jumps: { id: str
   </nav>;
 }
 
-function Track({ rows, current, onOpen, matches }: { rows: Checkpoint[]; current: string; onOpen: (id: string) => void; matches: Matches }) {
+function Track({ rows, current, matches }: { rows: Checkpoint[]; current: string; matches: Matches }) {
   return <div className="tool-layout">
     <div className="lad">{rows.map((row, index) => <section className="ckp" id={row.id} key={row.id}
       data-cost={LADDER_TONES[index]} data-match={matches?.has(row.id)} aria-label={`Checkpoint ${row.value}`}>
@@ -268,7 +265,7 @@ function Track({ rows, current, onOpen, matches }: { rows: Checkpoint[]; current
       <div className="ckp-value"><strong>{row.value}</strong><span>{current === "true-damage" ? "Bling" : "Score"}</span></div>
       <RewardRows rows={row.rows} group={row.id} matches={matches} />
     </section>)}</div>
-    <SetRail current={current} jumps={rows.map(row => ({ id: row.id, label: row.value }))} onOpen={onOpen} />
+    <SetRail jumps={rows.map(row => ({ id: row.id, label: row.value }))} />
   </div>;
 }
 
@@ -415,9 +412,10 @@ function ShopTable({ assets }: { assets: Assets | null }) {
       </div>
     </section>
 
-    <TftRollSimulator key={`${targetId}|${level}|${owned}|${taken}|${gold}`}
+    {/* An unknown cost would roll for the wrong odds, so wait for the unit data. */}
+    {assets?.champion_costs[targetId] == null ? <p className="tool-sim-wait">The roll simulator needs unit data, which hasn't loaded.</p> : <TftRollSimulator key={`${targetId}|${level}|${owned}|${taken}|${gold}`}
       targetId={targetId} targetName={name} targetCost={cost} copies={bag.copies} pool={bag.pool} odds={levelOdds}
-      owned={owned} taken={taken} gold={gold} assets={assets} />
+      owned={owned} taken={taken} gold={gold} assets={assets} />}
 
     <div className="tool-odds-body">
       <div className="tool-odds-main">
@@ -633,9 +631,9 @@ function Recipes({ assets, matches }: { assets: Assets | null; matches: Matches 
   </div>;
 }
 
-function TableBody({ table, assets, matches, first, second, onFirst, onSecond, onOpen }: {
+function TableBody({ table, assets, matches, first, second, onFirst, onSecond }: {
   table: ToolTable; assets: Assets | null; matches: Matches; first: AugmentTierName | null; second: AugmentTierName | null;
-  onFirst: (tier: AugmentTierName | null) => void; onSecond: (tier: AugmentTierName | null) => void; onOpen: (id: string) => void;
+  onFirst: (tier: AugmentTierName | null) => void; onSecond: (tier: AugmentTierName | null) => void;
 }) {
   if (table.id === "player-damage") return <PlayerDamageTables />;
   if (table.id === "cheat-code") return <CheatCodeTable />;
@@ -677,22 +675,22 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond, o
     <Groups key="pve" groups={PVE_GROUPS} matches={matches} />
     <p className="tool-note">Stage 4 totals include a component anvil.</p>
   </>;
-  if (table.id === "prismatic") return <PrismaticBoard onOpen={onOpen} matches={matches} />;
+  if (table.id === "prismatic") return <PrismaticBoard matches={matches} />;
   if (table.id === "true-damage") return <>
-    <Track rows={TRUE_DAMAGE} current="true-damage" onOpen={onOpen} matches={matches} />
+    <Track rows={TRUE_DAMAGE} current="true-damage" matches={matches} />
     <p className="tool-note">Sources disagree on the 300+ gold amount. Shown without one.</p>
   </>;
-  if (table.id === "eight-bit") return <Track rows={EIGHT_BIT} current="eight-bit" onOpen={onOpen} matches={matches} />;
-  return <Encounters onOpen={onOpen} matches={matches} />;
+  if (table.id === "eight-bit") return <Track rows={EIGHT_BIT} current="eight-bit" matches={matches} />;
+  return <Encounters matches={matches} />;
 }
 
-function PrismaticBoard({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {
+function PrismaticBoard({ matches }: { matches: Matches }) {
   return <div className="tool-layout">
     <div className="tool-groups">{PRISMATIC.map(quest => <section className="quest" id={quest.id} key={quest.id} data-match={matches?.has(quest.id)}>
       <div className="quest-copy"><img src={TRAIT_ICONS[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p></div>
       <div className="quest-bundles">{quest.bundles.map(bundle => <div className="quest-bundle" key={bundle.when}><b>{bundle.when}</b><Icons icons={bundle.icons} label={bundleQty(quest.name, bundle.when)} />{bundle.note && <span>{bundle.note}</span>}</div>)}</div>
     </section>)}</div>
-    <SetRail current="prismatic" jumps={PRISMATIC.map(quest => ({ id: quest.id, label: quest.name }))} onOpen={onOpen} />
+    <SetRail jumps={PRISMATIC.map(quest => ({ id: quest.id, label: quest.name }))} />
   </div>;
 }
 
@@ -788,7 +786,7 @@ function TechVault({ assets }: { assets: Assets | null }) {
   </section>;
 }
 
-function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches: Matches }) {
+function Encounters({ matches }: { matches: Matches }) {
   const bands = ENCOUNTERS.map((band, index) => ({
     ...band, index, rows: band.rows.map((row, i) => ({ ...row, id: encounterId(band.chance, i) })),
   }));
@@ -818,7 +816,7 @@ function Encounters({ onOpen, matches }: { onOpen: (id: string) => void; matches
       </div>;
     })}</div>
   </section>)}</div>
-  <SetRail current="encounters" jumps={bands.map(band => ({ id: `encounters-${band.chance}`, label: band.chance }))} onOpen={onOpen} />
+  <SetRail jumps={bands.map(band => ({ id: `encounters-${band.chance}`, label: band.chance }))} />
   {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
   <p className="tool-note">MetaTFT lists 4% for every encounter. These odds are TFTAcademy, matched by LittleBuddyBot.</p></div>;
 }
@@ -958,12 +956,12 @@ export default function TftTools() {
               onClick={() => openGroup(group.id)}>
               <span>{group.label}</span><small>{list.length}</small>
             </button>
-            {open && <div id={`tool-group-${group.id}`} className="tool-nav-tools">
+            <div id={`tool-group-${group.id}`} className="tool-nav-tools" hidden={!open}>
               {list.map(item => <button type="button" key={item.id} className="tool-nav-tool" aria-current={item.id === table?.id ? "page" : undefined}
                 onClick={() => openTable(item.id)}>
                 <span>{item.title}</span>
               </button>)}
-            </div>}
+            </div>
           </section>;
         })}
       </nav>
@@ -988,7 +986,7 @@ export default function TftTools() {
             : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
             : table.id === "smeech-unlock" ? <SmeechBoards key={picked.n} data={smeech} failed={smeechFailed} pin={pin} assets={assets} anchor={picked.anchor} />
             : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
-            onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} onOpen={openTable} />}
+            onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} />}
         </>}
       </div>
     </div>
