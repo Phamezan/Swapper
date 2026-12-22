@@ -628,7 +628,7 @@ pub(super) async fn load(tx: Sender<Update>) {
     };
     // Independent provider lists start immediately without waiting for the Academy catalog.
     let cat_tx = tx.clone();
-    let cat_icon_dir = icon_dir.clone();
+    let (icon_tx, icon_rx) = tokio::sync::oneshot::channel();
     let catalog_work = Box::pin(async move {
         match Box::pin(retryable_catalog(&cat_tx)).await {
             Ok(catalog) => {
@@ -649,11 +649,7 @@ pub(super) async fn load(tx: Sender<Update>) {
                 if cat_tx.send(Update::Catalog(Box::new(sent))).is_err() {
                     return None;
                 }
-                if let Ok(dir) = &cat_icon_dir {
-                    if !wanted.is_empty() {
-                        Box::pin(icons(cat_tx, dir, wanted)).await;
-                    }
-                }
+                let _ = icon_tx.send(wanted);
                 Some(catalog)
             }
             Err(kind) => {
@@ -705,30 +701,39 @@ pub(super) async fn load(tx: Sender<Update>) {
         received
     });
     let emblems = Box::pin(load_emblems(tx.clone()));
-    let (catalog, _rows, received_ratings, _) =
-        tokio::join!(catalog_work, comps_work, ratings_work, emblems);
-    if let Some(catalog) = catalog {
-        let legends = catalog.legends.clone();
-        let mut known_augments: std::collections::BTreeSet<_> =
-            catalog.assets.augments.keys().cloned().collect();
-        let mut extra = Vec::new();
-        for (source, mut rating_rows) in received_ratings {
-            rating_rows.retain(|r| {
-                r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
-            });
-            for row in &rating_rows {
-                let id = &row.augment_api_name;
-                if known_augments.insert(id.clone()) {
-                    extra.push(Job::augment(id.clone(), rating_icon(id), None));
-                }
-            }
-            let _ = tx.send(Update::RatingSource(source, rating_rows));
+    // Icons can wait out rate limits for minutes, so `Loaded` never waits for them.
+    let icons_work = Box::pin(async {
+        if let Ok(wanted) = icon_rx.await {
+            fetch_icons(wanted).await;
         }
-        let _ = tx.send(Update::Loaded);
-        Box::pin(fetch_icons(extra)).await;
-    } else {
-        let _ = tx.send(Update::Loaded);
-    }
+    });
+    let data_work = Box::pin(async {
+        let (catalog, _rows, received_ratings, _) =
+            tokio::join!(catalog_work, comps_work, ratings_work, emblems);
+        if let Some(catalog) = catalog {
+            let legends = catalog.legends.clone();
+            let mut known_augments: std::collections::BTreeSet<_> =
+                catalog.assets.augments.keys().cloned().collect();
+            let mut extra = Vec::new();
+            for (source, mut rating_rows) in received_ratings {
+                rating_rows.retain(|r| {
+                    r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
+                });
+                for row in &rating_rows {
+                    let id = &row.augment_api_name;
+                    if known_augments.insert(id.clone()) {
+                        extra.push(Job::augment(id.clone(), rating_icon(id), None));
+                    }
+                }
+                let _ = tx.send(Update::RatingSource(source, rating_rows));
+            }
+            let _ = tx.send(Update::Loaded);
+            Box::pin(fetch_icons(extra)).await;
+        } else {
+            let _ = tx.send(Update::Loaded);
+        }
+    });
+    tokio::join!(data_work, icons_work);
 }
 
 #[test]
@@ -1361,21 +1366,21 @@ async fn icons_with<F, Fut, D>(
             let mut batch = Vec::with_capacity(outcomes.len());
             for (job, pixels, retryable, cooldown_secs, rate_limit_secs) in outcomes {
                 batch.push((job.id.clone(), pixels));
-                if let Some(secs) = cooldown_secs {
-                    // Only a local cooldown skip (no request made) waits without spending a retry.
-                    cooldown_wait_ms = cooldown_wait_ms.max(secs.clamp(1, tft::MAX_RETRY_AFTER_SECS) * 1000);
-                    retry.push(job);
-                } else if retryable {
+                let wait_ms = cooldown_secs
+                    .max(rate_limit_secs)
+                    .map_or(0, |secs| secs.clamp(1, tft::MAX_RETRY_AFTER_SECS) * 1000);
+                if retryable {
                     let failures = retry_counts.entry(job.id.clone()).or_default();
                     *failures += 1;
                     if *failures <= MAX_ICON_RETRIES {
                         saw_retryable = true;
-                        if let Some(secs) = rate_limit_secs {
-                            cooldown_wait_ms =
-                                cooldown_wait_ms.max(secs.clamp(1, tft::MAX_RETRY_AFTER_SECS) * 1000);
-                        }
+                        cooldown_wait_ms = cooldown_wait_ms.max(wait_ms);
                         retry.push(job);
                     }
+                } else if cooldown_secs.is_some() {
+                    // Only a local cooldown skip (no request made) waits without spending a retry.
+                    cooldown_wait_ms = cooldown_wait_ms.max(wait_ms);
+                    retry.push(job);
                 }
             }
             if tx.send(Update::Icons(batch)).is_err() {
@@ -1504,6 +1509,38 @@ fn always_429_icons_stop_after_retry_budget() {
         .block_on(icons_with(tx, &dir, wanted, fetch, |_| 0));
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), MAX_ICON_RETRIES + 1);
+}
+
+#[test]
+fn a_cooldown_on_one_host_does_not_make_429s_on_the_other_free() {
+    let dir = std::env::temp_dir().join(format!("swapper-icons-mixed-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = Job::plain("mixed".into(), "https://a.invalid/items/a.webp".into());
+    job.urls.push("https://b.invalid/items/b.webp".into());
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let fetch = {
+        let calls = calls.clone();
+        move |_dir: PathBuf, url: String, _job: Job| {
+            let calls = calls.clone();
+            async move {
+                if url.contains("a.invalid") {
+                    return Fetch::Cooldown(60);
+                }
+                let made = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                assert!(made <= MAX_ICON_RETRIES, "the retry budget must end the loop");
+                Fetch::RateLimited(Some(5))
+            }
+        }
+    };
+    let (tx, _rx) = std::sync::mpsc::channel();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap()
+        .block_on(icons_with(tx, &dir, vec![job], fetch, |_| 0));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), MAX_ICON_RETRIES + 1);
 }
 
 #[test]

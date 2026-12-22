@@ -343,7 +343,8 @@ where
 }
 
 pub(crate) async fn fetch_bytes(url: &str) -> Result<Vec<u8>, FetchError> {
-    Box::pin(fetch_bytes_with_cooldown(cooldown_map(), url, std::time::Instant::now, || async {
+    // Type-erased: every loader awaits this, and the nested type is too deep for the compiler's `Send` check.
+    let request: futures_util::future::BoxFuture<'_, _> = Box::pin(fetch_bytes_with_cooldown(cooldown_map(), url, std::time::Instant::now, || async {
         let client = HTTP
             .get_or_init(|| {
                 reqwest::Client::builder()
@@ -376,8 +377,8 @@ pub(crate) async fn fetch_bytes(url: &str) -> Result<Vec<u8>, FetchError> {
             body.extend_from_slice(&chunk);
         }
         Ok(body)
-    }))
-    .await
+    }));
+    request.await
 }
 
 pub(crate) async fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
