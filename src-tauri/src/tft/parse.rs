@@ -1052,11 +1052,6 @@ fn bamboo_roster_units(comp: &Value, index: &CatalogIndex, skipped: &mut usize) 
         }
     };
     if let Some(code) = text(&comp["tc"]) {
-        if let Some(set) = team_planner_set(code).filter(|&set| set != TEAM_PLANNER_SET) {
-            *skipped += 1;
-            eprintln!("Bamboo: skipped comp with unsupported team planner set {set}");
-            return Vec::new();
-        }
         if let Some((_, names)) = decode_team_planner(code) {
             for unit_name in names {
                 match index.champion(unit_name) {
@@ -1064,6 +1059,10 @@ fn bamboo_roster_units(comp: &Value, index: &CatalogIndex, skipped: &mut usize) 
                     None => *skipped += 1,
                 }
             }
+        } else if team_planner_set(code).is_some_and(|set| set != TEAM_PLANNER_SET) {
+            // Leave native `un` units eligible when the planner code uses an unsupported set.
+            *skipped += 1;
+            eprintln!("Bamboo: planner code uses unsupported set; trying native units");
         }
     }
     if units.is_empty() {
@@ -1255,9 +1254,9 @@ fn bamboo_comp(
     let name = text(&comp["n"])?.to_owned();
     let tier = bamboo_tier(text(&comp["t"])?)?;
     let tc_set = text(&comp["tc"]).and_then(team_planner_set);
-    if let Some(code_set) = tc_set.filter(|&set| set != TEAM_PLANNER_SET) {
+    if let Some(code_set) = tc_set.filter(|&set| set != catalog.assets.set) {
         *skipped += 1;
-        eprintln!("Bamboo: skipped {name} with unsupported team planner set {code_set}");
+        eprintln!("Bamboo: skipped {name} with mismatched team planner set {code_set}");
         return None;
     }
     let set = tc_set.or(payload_set);

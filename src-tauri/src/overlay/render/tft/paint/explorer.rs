@@ -1364,10 +1364,10 @@ impl Canvas<'_> {
             .count();
         let mut notes = Vec::new();
         if !failed.is_empty() {
-            notes.push(format!("Failed: {}", failed.join(", ")));
+            notes.push(failed.join(". "));
         }
         if !partial.is_empty() {
-            notes.push(format!("Partial: {}", partial.join(", ")));
+            notes.push(partial.join(". "));
         }
         if !stale.is_empty() {
             notes.push(format!("Saved: {}", stale.join(", ")));
@@ -1674,18 +1674,21 @@ impl Canvas<'_> {
 // Mirrors failed/partial/saved source notices in src/full-app/tft/TftExplorerTeams.tsx.
 pub(super) fn explorer_teams_notes(
     p: &Panel,
-) -> (Vec<&'static str>, Vec<&'static str>, Vec<&'static str>) {
+) -> (Vec<String>, Vec<String>, Vec<&'static str>) {
     let mut failed = Vec::new();
     let mut partial = Vec::new();
     let mut stale = Vec::new();
     for s in super::super::plan::COMP_SOURCES {
         let meta = p.comp_meta(s);
         if p.comp_failed(s) {
-            failed.push(source(s));
+            failed.push(super::comps::failure_copy(source(s), p.comp_failure(s)));
         } else if meta.is_some_and(|m| m.stale || m.old_set) {
             stale.push(source(s));
         } else if meta.is_some_and(|m| m.failure.is_some()) {
-            partial.push(source(s));
+            partial.push(format!(
+                "Partial ({})",
+                super::comps::failure_copy(source(s), meta.and_then(|m| m.failure))
+            ));
         }
     }
     (failed, partial, stale)
@@ -1726,8 +1729,8 @@ mod tests {
             FeedMeta { fetched_at: 100, stale: true, old_set: false, bundled: false, set: Some(19), failure: Some(crate::tft::FailureKind::Offline) },
         ));
         let (failed, partial, stale) = explorer_teams_notes(&p);
-        assert_eq!(failed, vec!["MetaTFT"]);
-        assert_eq!(partial, vec!["TFTAcademy"]);
+        assert_eq!(failed, vec!["Can't reach MetaTFT"]);
+        assert_eq!(partial, vec!["Partial (TFTAcademy is rate-limiting, try again in a minute)"]);
         assert_eq!(stale, vec!["La Casita"]);
     }
 }

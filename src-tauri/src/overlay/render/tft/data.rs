@@ -41,7 +41,7 @@ pub(super) enum Update {
     #[cfg(test)]
     Comps(Vec<Comp>),
     CompSource(Source, Vec<Comp>, FeedMeta),
-    Smeech(tft::smeech::Unlock),
+    Smeech(u64, tft::smeech::Unlock),
     CompDetail(Box<Comp>, FeedMeta),
     CompDetailFailed(String, tft::FailureKind),
     RatingSource(Source, Vec<AugmentRating>),
@@ -94,6 +94,8 @@ impl Panel {
                 self.recovery_at.remove(&RetryTarget::Catalog);
                 self.retry_ready = None;
                 self.catalog = Some(*c);
+                self.smeech_gen = self.smeech_gen.wrapping_add(1);
+                self.smeech_dirty = !self.comps.is_empty();
                 self.recheck_comp_sets();
                 self.recanonicalize_stars();
                 self.sync_beach_pop();
@@ -131,6 +133,8 @@ impl Panel {
                     self.retrying.remove(&RetryTarget::Comps(source));
                 }
                 self.retry_ready = None;
+                self.smeech_gen = self.smeech_gen.wrapping_add(1);
+                self.smeech_dirty = !self.comps.is_empty() && self.catalog.is_some();
                 self.refresh_pin_guide();
                 self.reconcile_comp_tier();
             }
@@ -155,13 +159,23 @@ impl Panel {
                 let has_rows = !rows.is_empty();
                 self.comps.extend(rows);
                 self.recheck_comp_sets();
-                if self.loaded && has_rows {
+                // Mark Smeech dirty regardless of `Loaded` so late feeds and cold-start
+                // catalog retries always converge on one up-to-date solver run.
+                self.smeech_gen = self.smeech_gen.wrapping_add(1);
+                if !self.comps.is_empty() && (has_rows || self.catalog.is_some()) {
                     self.smeech_dirty = true;
                 }
                 self.refresh_pin_guide();
                 self.reconcile_comp_tier();
             }
-            Update::Smeech(unlock) => {
+            Update::Smeech(gen, unlock) => {
+                self.smeech_in_flight = None;
+                if gen != self.smeech_gen {
+                    if self.catalog.is_some() && !self.comps.is_empty() {
+                        self.smeech_dirty = true;
+                    }
+                    return;
+                }
                 self.smeech_pick = super::smeech_plan::prune_pick(self.smeech_pick.take(), &unlock.rows);
                 self.tools.smeech_version = self.tools.smeech_version.wrapping_add(1);
                 self.tools.smeech = Some(unlock);
@@ -458,14 +472,14 @@ where
     }
 }
 
-pub(super) async fn smeech(tx: Sender<Update>, catalog: Catalog, comps: Vec<Comp>) {
+pub(super) async fn smeech(tx: Sender<Update>, gen: u64, catalog: Catalog, comps: Vec<Comp>) {
     if comps.is_empty() {
         return;
     }
     if let Ok(unlock) =
         tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&catalog, &comps)).await
     {
-        let _ = tx.send(Update::Smeech(unlock));
+        let _ = tx.send(Update::Smeech(gen, unlock));
     }
 }
 
@@ -657,7 +671,7 @@ pub(super) async fn load(tx: Sender<Update>) {
         received
     };
     let emblems = load_emblems(tx.clone());
-    let (catalog, rows, received_ratings, _) =
+    let (catalog, _rows, received_ratings, _) =
         tokio::join!(catalog_work, comps_work, ratings_work, emblems);
     if let Some(catalog) = catalog {
         let legends = catalog.legends.clone();
@@ -675,14 +689,6 @@ pub(super) async fn load(tx: Sender<Update>) {
                 }
             }
             let _ = tx.send(Update::RatingSource(source, rating_rows));
-        }
-        if !rows.is_empty() {
-            let solver_catalog = catalog.clone();
-            if let Ok(unlock) =
-                tokio::task::spawn_blocking(move || tft::smeech::Unlock::new(&solver_catalog, &rows)).await
-            {
-                let _ = tx.send(Update::Smeech(unlock));
-            }
         }
         let _ = tx.send(Update::Loaded);
         fetch_icons(extra).await;
@@ -869,13 +875,12 @@ fn terminal_feed_errors_stop_retrying_and_429_honours_retry_after() {
     assert_eq!(*waits.lock().unwrap(), vec![12_000, 60_000]);
 }
 
-pub(super) async fn retry_catalog(tx: Sender<Update>, comps: Vec<Comp>) {
-    retry_catalog_with(tx, comps, tft::overlay_catalog, true).await;
+pub(super) async fn retry_catalog(tx: Sender<Update>) {
+    retry_catalog_with(tx, tft::overlay_catalog, true).await;
 }
 
 async fn retry_catalog_with<F, Fut>(
     tx: Sender<Update>,
-    comps: Vec<Comp>,
     fetch: F,
     fetch_icons: bool,
 )
@@ -899,16 +904,10 @@ where
                     .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
                     .map(|(id, url)| Job::plain(id.clone(), url.clone())))
                 .collect();
-            let sent = catalog.clone();
-            if tx.send(Update::Catalog(Box::new(sent))).is_ok() {
-                if !comps.is_empty() {
-                    smeech(tx.clone(), catalog, comps).await;
-                }
-                if fetch_icons {
-                    if let Ok(dir) = &icon_dir {
-                        if !wanted.is_empty() {
-                            icons(tx, dir, wanted).await;
-                        }
+            if tx.send(Update::Catalog(Box::new(catalog))).is_ok() && fetch_icons {
+                if let Ok(dir) = &icon_dir {
+                    if !wanted.is_empty() {
+                        icons(tx, dir, wanted).await;
                     }
                 }
             }
@@ -934,15 +933,13 @@ fn catalog_fails_then_recovers_generates_smeech_boards() {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut p = Panel::default();
     p.receive(Update::Failed(RetryTarget::Catalog, tft::FailureKind::Offline));
-    p.receive(Update::CompSource(Source::MetaTft, vec![comp], FeedMeta::default()));
-    p.receive(Update::Loaded);
-    assert!(p.tools.smeech.is_none());
+    assert!(p.comps.is_empty());
 
+    // Retry succeeds with zero comps loaded yet.
     let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
     let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     rt.block_on(retry_catalog_with(
-        tx,
-        p.comps.clone(),
+        tx.clone(),
         {
             let calls = calls.clone();
             let catalog = catalog.clone();
@@ -962,7 +959,26 @@ fn catalog_fails_then_recovers_generates_smeech_boards() {
     }
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert!(p.catalog.is_some());
+    assert!(p.take_smeech_refresh().is_none());
+
+    // A slow comp feed arrives before `Loaded`; Smeech must still be scheduled.
+    assert!(!p.loaded);
+    p.receive(Update::CompSource(Source::MetaTft, vec![comp], FeedMeta::default()));
+    let (gen, solver_cat, solver_comps) =
+        p.take_smeech_refresh().expect("smeech must run for feed arriving before Loaded");
+    // Only one solver job runs at a time.
+    assert!(p.take_smeech_refresh().is_none());
+    // A superseded result is discarded and keeps Smeech dirty.
+    p.receive(Update::Smeech(gen.wrapping_sub(1), tft::smeech::Unlock { rule: None, rows: vec![] }));
+    assert!(p.tools.smeech.is_none());
+    let (gen, solver_cat, solver_comps) =
+        p.take_smeech_refresh().expect("superseded result must leave smeech dirty");
+    rt.block_on(smeech(tx, gen, solver_cat, solver_comps));
+    while let Ok(update) = rx.try_recv() {
+        p.receive(update);
+    }
     assert!(p.tools.smeech.is_some());
+    assert!(p.take_smeech_refresh().is_none());
 }
 
 #[test]
@@ -1265,6 +1281,8 @@ async fn icons_with<F, Fut, D>(
     let mut retry_counts = std::collections::HashMap::<String, usize>::new();
     while !pending.is_empty() {
         let mut retry = Vec::new();
+        let mut cooldown_wait_ms = 0u64;
+        let mut saw_retryable = false;
         for group in pending.chunks(GROUP) {
             let outcomes = stream::iter(group.to_vec())
                 .map(|job| {
@@ -1272,29 +1290,41 @@ async fn icons_with<F, Fut, D>(
                     async move {
                         let mut pixels = None;
                         let mut retryable = false;
+                        let mut cooldown_secs = None::<u64>;
                         for url in &job.urls {
                             match fetch(dir.to_owned(), url.clone(), job.clone()).await {
                                 Fetch::Loaded(image) => {
                                     pixels = Some(image);
+                                    retryable = false;
+                                    cooldown_secs = None;
                                     break;
+                                }
+                                Fetch::Cooldown(secs) => {
+                                    cooldown_secs =
+                                        Some(cooldown_secs.map_or(secs, |cur| cur.max(secs)));
                                 }
                                 Fetch::Retryable => retryable = true,
                                 Fetch::Missing => {}
                             }
                         }
-                        (job, pixels, retryable)
+                        (job, pixels, retryable, cooldown_secs)
                     }
                 })
                 .buffer_unordered(8)
                 .collect::<Vec<_>>()
                 .await;
             let mut batch = Vec::with_capacity(outcomes.len());
-            for (job, pixels, retryable) in outcomes {
+            for (job, pixels, retryable, cooldown_secs) in outcomes {
                 batch.push((job.id.clone(), pixels));
-                if retryable {
+                if let Some(secs) = cooldown_secs {
+                    // Cooldown waits out the remaining Retry-After without consuming a retry.
+                    cooldown_wait_ms = cooldown_wait_ms.max(secs.clamp(1, tft::MAX_RETRY_AFTER_SECS) * 1000);
+                    retry.push(job);
+                } else if retryable {
                     let failures = retry_counts.entry(job.id.clone()).or_default();
                     *failures += 1;
                     if *failures <= MAX_ICON_RETRIES {
+                        saw_retryable = true;
                         retry.push(job);
                     }
                 }
@@ -1306,8 +1336,20 @@ async fn icons_with<F, Fut, D>(
         if retry.is_empty() {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(delay(attempt))).await;
-        attempt += 1;
+        if cooldown_wait_ms > 0 {
+            let wait_ms = if saw_retryable {
+                cooldown_wait_ms.max(delay(attempt))
+            } else {
+                cooldown_wait_ms
+            };
+            tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+            if saw_retryable {
+                attempt += 1;
+            }
+        } else {
+            tokio::time::sleep(Duration::from_millis(delay(attempt))).await;
+            attempt += 1;
+        }
         pending = retry;
     }
 }
@@ -1318,6 +1360,8 @@ enum Fetch {
     Missing,
     /// A transient network failure; retry on the shared backoff.
     Retryable,
+    /// Active provider cooldown in seconds; wait without using up a retry.
+    Cooldown(u64),
 }
 
 fn allowed_icon_url(url: &str) -> bool {
@@ -1334,6 +1378,9 @@ async fn download(dir: &Path, url: &str, job: &Job) -> Fetch {
     }
     let bytes = match tft::fetch_bytes(url).await {
         Ok(bytes) => bytes,
+        Err(tft::FetchError::RateLimited { retry_after: Some(secs) }) => {
+            return Fetch::Cooldown(secs.clamp(1, tft::MAX_RETRY_AFTER_SECS));
+        }
         Err(error) if error.retryable() => return Fetch::Retryable,
         Err(_) => return Fetch::Missing,
     };

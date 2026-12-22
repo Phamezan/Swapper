@@ -762,7 +762,9 @@ function TechVault({ assets }: { assets: Assets | null }) {
       {/* Mirrors tech_vault banner in src-tauri/src/overlay/render/tft/paint/sheets.rs. */}
       {guide.oldSet && guide.set != null
         ? `Showing saved Set ${guide.set} tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`
-        : `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}. Showing saved tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`}
+        : guide.tips.length === 0
+          ? `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}.`
+          : `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}. Showing saved tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`}
     </Notice>}
     {guide.status === "error"
       ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button"
@@ -775,7 +777,7 @@ function TechVault({ assets }: { assets: Assets | null }) {
           </div>
           : guide.tips.length > 0
             ? <p className="tft-bamboo-empty" role="status">No Tech Vault tips match that search.</p>
-            : <p className="tft-bamboo-empty" role="status">No Tech Vault tips yet.</p>}
+            : guide.stale ? null : <p className="tft-bamboo-empty" role="status">No Tech Vault tips yet.</p>}
   </section>;
 }
 

@@ -1851,8 +1851,8 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             dirty = true;
             tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), resume));
         }
-        if let Some((catalog, comps)) = panel.take_smeech_refresh() {
-            tauri::async_runtime::spawn(data::smeech(tx.clone(), catalog, comps));
+        if let Some((gen, catalog, comps)) = panel.take_smeech_refresh() {
+            tauri::async_runtime::spawn(data::smeech(tx.clone(), gen, catalog, comps));
         }
         let r = renderer.as_mut().unwrap();
         let previous = panel.comp_detail.clone();
@@ -1860,7 +1860,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         if let Some(target) = panel.take_feed_retry().or_else(|| panel.take_recovery_retry()) {
             dirty = true;
             if target == plan::RetryTarget::Catalog {
-                tauri::async_runtime::spawn(data::retry_catalog(tx.clone(), panel.comps.clone()));
+                tauri::async_runtime::spawn(data::retry_catalog(tx.clone()));
             } else {
                 tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), target));
             }

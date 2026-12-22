@@ -365,6 +365,8 @@ pub(super) struct Panel {
     pub recovery_at: BTreeMap<RetryTarget, std::time::Instant>,
     pub waiting_for_catalog: BTreeSet<RetryTarget>,
     pub smeech_dirty: bool,
+    pub smeech_gen: u64,
+    pub smeech_in_flight: Option<u64>,
     pub feed_retry: Option<RetryTarget>,
     pub pin_failed: bool,
     pub reset_pin_failed: bool,
@@ -462,13 +464,14 @@ impl Panel {
         targets
     }
 
-    pub fn take_smeech_refresh(&mut self) -> Option<(Catalog, Vec<Comp>)> {
-        if !self.smeech_dirty || self.comps.is_empty() {
+    pub fn take_smeech_refresh(&mut self) -> Option<(u64, Catalog, Vec<Comp>)> {
+        if !self.smeech_dirty || self.smeech_in_flight.is_some() || self.comps.is_empty() {
             return None;
         }
         let catalog = self.catalog.clone()?;
         self.smeech_dirty = false;
-        Some((catalog, self.comps.clone()))
+        self.smeech_in_flight = Some(self.smeech_gen);
+        Some((self.smeech_gen, catalog, self.comps.clone()))
     }
 
     pub fn take_recovery_retry(&mut self) -> Option<RetryTarget> {
@@ -1909,11 +1912,11 @@ mod tests {
         let key = super::super::smeech_plan::pick_key(&board);
         let mut p = Panel::default();
         p.smeech_pick = Some("comp".into());
-        p.receive(Update::Smeech(Unlock { rule: None, rows: vec![board.clone()] }));
+        p.receive(Update::Smeech(p.smeech_gen, Unlock { rule: None, rows: vec![board.clone()] }));
         assert!(p.smeech_pick.is_none(), "old comp-id-only pick is stale");
         assert_eq!(p.tools.smeech_version, 1);
         p.smeech_pick = Some(key.clone());
-        p.receive(Update::Smeech(Unlock { rule: None, rows: vec![board] }));
+        p.receive(Update::Smeech(p.smeech_gen, Unlock { rule: None, rows: vec![board] }));
         assert_eq!(p.smeech_pick.as_deref(), Some(key.as_str()));
         assert_eq!(p.tools.smeech_version, 2);
     }

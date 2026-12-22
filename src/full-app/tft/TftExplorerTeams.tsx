@@ -9,7 +9,7 @@ import { Art } from "./TftBoard";
 import { PinButton, TftCompDetail } from "./TftCompDetail";
 import { level10Exclude, pickLevelAdd, type LevelAddMeta, type LevelPick } from "./levelAdds";
 import {
-  assetName, buildItems, compGroups, dataAge, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
+  assetName, buildItems, compGroups, dataAge, failureCopy, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
   type Assets, type Comp, type Unit, type Source,
 } from "./model";
 import { invalidateCompListCache, loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
@@ -217,8 +217,12 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   const partialSources = effectiveStaleSources.filter(row => !row.stale && !row.oldSet && row.kind != null);
   const savedSources = effectiveStaleSources.filter(row => row.stale || row.oldSet);
   const noticeParts: string[] = [];
-  if (failedSources.length > 0) noticeParts.push(`Couldn't load ${failedSources.map(row => row.source).join(", ")}.`);
-  if (partialSources.length > 0) noticeParts.push(`Partial data from ${partialSources.map(row => row.source).join(", ")}.`);
+  if (failedSources.length > 0) {
+    noticeParts.push(...failedSources.map(row => `${failureCopy(row.source, row.kind)}.`));
+  }
+  if (partialSources.length > 0) {
+    noticeParts.push(...partialSources.map(row => `Partial data (${failureCopy(row.source, row.kind)}).`));
+  }
   if (savedSources.length > 0) noticeParts.push(`Showing saved data for ${savedSources.map(row => row.source).join(", ")}.`);
   const failedNotice = noticeParts.length > 0 ? <Notice
     tone={comps.length === 0 && !loading ? "error" : "warn"}

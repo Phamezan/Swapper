@@ -50,16 +50,16 @@ const META_POSITIONS_FILE: &str = "metatft-positions.json";
 const CASITA_DETAILS_FILE: &str = "lacasita-details.json";
 const CASITA_UNIT_COUNTS_FILE: &str = "lacasita-unit-counts.json";
 static HTTP: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
-static COOLDOWNS: OnceLock<std::sync::Mutex<BTreeMap<String, u64>>> = OnceLock::new();
-static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json");
+static COOLDOWNS: OnceLock<std::sync::Mutex<BTreeMap<String, std::time::Instant>>> = OnceLock::new();
+static ACADEMY_COMPS: Cache = Cache::new("tftacademy-comps.json").declaring_set();
 // La Casita publishes comps and moves tiers during the day, so its list expires sooner.
 const CASITA_LIST_TTL: u64 = 30 * 60;
-static CASITA_COMPS_CACHE: Cache = Cache::with_ttl("lacasita-comps.json", CASITA_LIST_TTL);
-// Bamboo updates its list and tier moves just as often.
+static CASITA_COMPS_CACHE: Cache = Cache::with_ttl("lacasita-comps.json", CASITA_LIST_TTL).declaring_set();
+// Bamboo updates its list and tier moves just as often; set/tc are optional in Bamboo payloads.
 static BAMBOO_CACHE: Cache = Cache::with_ttl("bamboo-comps-v2.json", CASITA_LIST_TTL);
-static HANDBOOK_COMPS_CACHE: Cache = Cache::new("tfthandbook-comps.json");
-static METATFT_COMPS: Cache = Cache::new("metatft-comps.json");
-static EXPERIMENTAL_COMPS_CACHE: Cache = Cache::new("experimental-comps.json");
+static HANDBOOK_COMPS_CACHE: Cache = Cache::new("tfthandbook-comps.json").declaring_set();
+static METATFT_COMPS: Cache = Cache::new("metatft-comps.json").declaring_set();
+static EXPERIMENTAL_COMPS_CACHE: Cache = Cache::new("experimental-comps.json").declaring_set();
 static META_POSITIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CASITA_DETAIL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static ACADEMY_RATINGS: Cache = Cache::new("tftacademy-augments.json");
@@ -259,7 +259,7 @@ pub(crate) fn is_challenge_page(html: &str) -> bool {
     is_challenge_page_bytes(html.as_bytes())
 }
 
-fn cooldown_map() -> &'static std::sync::Mutex<BTreeMap<String, u64>> {
+fn cooldown_map() -> &'static std::sync::Mutex<BTreeMap<String, std::time::Instant>> {
     COOLDOWNS.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
 }
 
@@ -272,14 +272,16 @@ fn provider_host(url: &str) -> String {
 }
 
 fn check_cooldown_in(
-    map: &std::sync::Mutex<BTreeMap<String, u64>>,
+    map: &std::sync::Mutex<BTreeMap<String, std::time::Instant>>,
     key: &str,
-    now_secs: u64,
+    now_at: std::time::Instant,
 ) -> Result<(), FetchError> {
     let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(&until) = guard.get(key) {
-        if now_secs < until {
-            let remaining = (until - now_secs).min(MAX_RETRY_AFTER_SECS);
+        if now_at < until {
+            let d = until.saturating_duration_since(now_at);
+            let remaining = (d.as_secs() + u64::from(d.subsec_nanos() > 0))
+                .clamp(1, MAX_RETRY_AFTER_SECS);
             return Err(FetchError::RateLimited {
                 retry_after: Some(remaining),
             });
@@ -290,20 +292,29 @@ fn check_cooldown_in(
 }
 
 fn record_cooldown_in(
-    map: &std::sync::Mutex<BTreeMap<String, u64>>,
+    map: &std::sync::Mutex<BTreeMap<String, std::time::Instant>>,
     key: &str,
-    now_secs: u64,
+    now_at: std::time::Instant,
     retry_after: Option<u64>,
 ) {
     let wait = retry_after
         .unwrap_or(MAX_RETRY_AFTER_SECS)
         .clamp(1, MAX_RETRY_AFTER_SECS);
+    let candidate = now_at + Duration::from_secs(wait);
     let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
-    guard.insert(key.to_owned(), now_secs.saturating_add(wait));
+    // Never let a shorter Retry-After shorten an active longer cooldown.
+    guard
+        .entry(key.to_owned())
+        .and_modify(|existing| {
+            if candidate > *existing {
+                *existing = candidate;
+            }
+        })
+        .or_insert(candidate);
 }
 
 async fn fetch_bytes_with_cooldown<F, Fut, N>(
-    map: &std::sync::Mutex<BTreeMap<String, u64>>,
+    map: &std::sync::Mutex<BTreeMap<String, std::time::Instant>>,
     url: &str,
     now_fn: N,
     send: F,
@@ -311,7 +322,7 @@ async fn fetch_bytes_with_cooldown<F, Fut, N>(
 where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<Vec<u8>, FetchError>>,
-    N: Fn() -> u64,
+    N: Fn() -> std::time::Instant,
 {
     let key = provider_host(url);
     check_cooldown_in(map, &key, now_fn())?;
@@ -324,7 +335,7 @@ where
 }
 
 pub(crate) async fn fetch_bytes(url: &str) -> Result<Vec<u8>, FetchError> {
-    fetch_bytes_with_cooldown(cooldown_map(), url, now, || async {
+    fetch_bytes_with_cooldown(cooldown_map(), url, std::time::Instant::now, || async {
         let client = HTTP
             .get_or_init(|| {
                 reqwest::Client::builder()
@@ -792,16 +803,21 @@ fn casita_detail_incomplete(
     {
         return true;
     }
+    let existing_placed = existing.units.iter().any(|u| u.board_index.is_some());
+    let incoming_placed = incoming.units.iter().any(|u| u.board_index.is_some());
+    if existing_placed && !incoming_placed {
+        return true;
+    }
+    let has_unresolved = incoming_raw_units.is_some_and(|raw| raw > incoming.units.len());
+    // Same-set reply with unresolved rows must not replace a larger saved board.
+    if has_unresolved && incoming.units.len() < existing.units.len() {
+        return true;
+    }
     let incoming_count = incoming_raw_units.unwrap_or(incoming.units.len());
     if let Some(expected) = expected_units.filter(|&n| n > 0) {
         if incoming_count < expected {
             return true;
         }
-    }
-    let existing_placed = existing.units.iter().any(|u| u.board_index.is_some());
-    let incoming_placed = incoming.units.iter().any(|u| u.board_index.is_some());
-    if existing_placed && !incoming_placed {
-        return true;
     }
     false
 }
@@ -1245,7 +1261,10 @@ where
     }
     match fetch.await {
         Ok((comp, payload_declared, raw_champions)) => {
-            let expected_units = payload_declared.or(fallback_expected_units);
+            let expected_units = match (payload_declared, fallback_expected_units) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (a, b) => a.or(b),
+            };
             if let (Some(want), Some(have)) = (target_set, comp.set) {
                 if have != want {
                     let mismatch = TftError::Final(format!(
@@ -1646,14 +1665,21 @@ where
         }
         Err(error) => return Err(error),
     };
+    let no_tips = entry.data.tips.is_empty();
+    let failure = if no_tips && entry.failure.is_none() {
+        Some(FailureKind::BadData)
+    } else {
+        entry.failure
+    };
+    let stale = entry.stale || entry.data.tips_stale || no_tips;
     Ok(BambooGuide {
         tips: entry.data.tips,
         champion_items: entry.data.champion_items,
         fetched_at: entry.data.tips_fetched_at.unwrap_or(entry.fetched_at),
-        stale: entry.stale || entry.data.tips_stale,
+        stale,
         old_set: entry.old_set,
         set: entry.set,
-        failure: entry.failure,
+        failure,
     })
 }
 

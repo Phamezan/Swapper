@@ -211,6 +211,21 @@ impl Canvas<'_> {
                 bamboo::GuideStatus::Loading | bamboo::GuideStatus::Idle => {
                     self.text([12, y, 400, 26], "Loading Tech Vault tips.", 13, false, MUTED, false)?;
                 }
+                bamboo::GuideStatus::Ready
+                    if p.query.trim().is_empty()
+                        && p.bamboo.guide.as_ref().is_some_and(|g| g.tips.is_empty() && g.stale) =>
+                {
+                    let guide = p.bamboo.guide.as_ref().unwrap();
+                    let msg = match guide.failure.filter(|&k| k != crate::tft::FailureKind::BadData) {
+                        Some(kind) => super::comps::failure_copy("Bamboo", Some(kind)),
+                        None => "Bamboo's reply had no tips".into(),
+                    };
+                    self.text([12, y, 350, 26], &msg, 13, false, GOLD, false)?;
+                    let retry = [385, y + 1, 28, 24];
+                    let hot = self.hit(retry, Action::BambooGuideRetry);
+                    self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
+                    self.glyph(inset(retry, 6), Glyph::Retry, MUTED)?;
+                }
                 bamboo::GuideStatus::Ready => {
                     let message = if p.query.trim().is_empty() {
                         "No Tech Vault tips yet."

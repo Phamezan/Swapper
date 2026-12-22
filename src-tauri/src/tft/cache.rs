@@ -89,6 +89,7 @@ pub(super) struct Cache {
     file: &'static str,
     lock: Mutex<()>,
     ttl: u64,
+    declares_set: bool,
 }
 
 impl Cache {
@@ -101,7 +102,13 @@ impl Cache {
             file,
             lock: Mutex::const_new(()),
             ttl,
+            declares_set: false,
         }
+    }
+
+    pub(super) const fn declaring_set(mut self) -> Self {
+        self.declares_set = true;
+        self
     }
 
     /// The saved entry, however old, without fetching.
@@ -193,6 +200,33 @@ impl Cache {
         match fetched {
             Ok(data) => {
                 let (data_set, data_patch) = meta(&data);
+                if self.declares_set && data_set.is_none() {
+                    let missing_err =
+                        E::from(format!("{} response did not declare a set", self.file));
+                    return if !refresh {
+                        cached
+                            .map(|mut entry| {
+                                let (saved_set, saved_patch) = meta(&entry.data);
+                                let cached_set = entry.set.or(saved_set);
+                                entry.set = cached_set;
+                                entry.patch = entry.patch.or(saved_patch);
+                                entry.stale = true;
+                                entry.old_set =
+                                    expected_set.is_some_and(|want| cached_set != Some(want));
+                                entry.failure = Some(super::FailureKind::BadData);
+                                entry.retry_after = None;
+                                entry
+                            })
+                            .ok_or_else(|| {
+                                missing_err.with_context(format!(
+                                    "No cached {} data available.",
+                                    self.file
+                                ))
+                            })
+                    } else {
+                        Err(missing_err)
+                    };
+                }
                 if let (Some(want), Some(have)) = (expected_set, data_set) {
                     if have != want {
                         let set_err = E::from(format!(
@@ -223,13 +257,13 @@ impl Cache {
                     }
                 }
                 // Unknown current set is unverified: still show the fetched rows, but never
-                // overwrite a saved snapshot from a newer set (or any tagged set with an untagged reply).
+                // overwrite a saved snapshot from a newer set (or any tagged set with an untagged reply from a declaring source).
                 let would_downgrade = expected_set.is_none()
                     && cached.as_ref().is_some_and(|entry| {
                         let saved_set = entry.set.or_else(|| meta(&entry.data).0);
                         match (saved_set, data_set) {
                             (Some(saved), Some(have)) => have < saved,
-                            (Some(_), None) => true,
+                            (Some(_), None) => self.declares_set,
                             _ => false,
                         }
                     });
