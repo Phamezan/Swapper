@@ -10,7 +10,7 @@ import { PinButton, TftCompDetail } from "./TftCompDetail";
 import { level10Exclude, pickLevelAdd, type LevelAddMeta, type LevelPick } from "./levelAdds";
 import {
   assetName, buildItems, compGroups, dataAge, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
-  type Assets, type Comp, type Unit,
+  type Assets, type Comp, type Unit, type Source,
 } from "./model";
 import { invalidateCompListCache, loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
 import { casitaDetailKey, recheckGuideCompsState, unitTeams } from "./teamsModel";
