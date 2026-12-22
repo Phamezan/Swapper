@@ -6,11 +6,12 @@ import type { AugmentRating } from "./compAugments";
 const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 /** Tier letters for every augment, from all providers. Fetched once per session and reused across comps. */
-export function useAugmentRatings(): AugmentRating[] {
+export function useAugmentRatings(enabled = true): AugmentRating[] {
   const query = useQuery({
     queryKey: ["tft_augment_ratings"],
     queryFn: () => invoke<AugmentRating[]>("tft_augment_ratings"),
     staleTime: freshFor,
+    enabled,
   });
   return query.data ?? [];
 }
