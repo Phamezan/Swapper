@@ -387,7 +387,55 @@ export const scenes = [
       }
     },
   })),
-  fullPage("tft-comps", "?page=TFT%20Comps", ".tft-chip"),
+  fullPage("tft-comps", "?page=TFT%20Comps", ".tft-list-row"),
+  {
+    files: ["tft-comps-item-start"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
+      await ctx.page.click(".tft-itemstart");
+      await ctx.page.visible(".tft-itemstart-pop .tft-finder-families");
+      await ctx.shot("tft-comps-item-start");
+    },
+  },
+  {
+    files: ["tft-comps-held"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
+      await ctx.page.click(".tft-itemstart");
+      await ctx.page.visible(".tft-itemstart-pop .tft-finder-families");
+      await ctx.page.click('.tft-itemstart-pop button[aria-label="Add Tear of the Goddess"]');
+      await ctx.page.click('.tft-itemstart-pop button[aria-label="Completed"]');
+      await ctx.page.visible('.tft-itemstart-pop button[aria-label="Add Infinity Edge"]');
+      await ctx.page.click('.tft-itemstart-pop button[aria-label="Add Infinity Edge"]');
+      await ctx.page.visible(".tft-itemstart-held-item");
+      await ctx.page.click(".tft-itemstart");
+      await ctx.page.visible(".tft-finder-summary");
+      await ctx.shot("tft-comps-held");
+    },
+  },
+  {
+    files: ["tft-comps-no-tiers"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
+      await ctx.page.click(".tft-source-chip", "Experimental");
+      await ctx.page.wait('Array.from(document.querySelectorAll(".tft-source-chip")).some(e => e.getAttribute("aria-pressed") === "true" && e.textContent.includes("Experimental"))', "Experimental source");
+      await ctx.page.visible(".tft-list:not([data-tier]) .tft-list-row");
+      await ctx.shot("tft-comps-no-tiers");
+      await ctx.page.evaluate('localStorage.removeItem("swapper.tft.source")');
+    },
+  },
+  {
+    files: ["tft-comps-narrow"],
+    async run(ctx) {
+      await ctx.viewport(940, 820);
+      await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
+      await ctx.shot("tft-comps-narrow");
+      await ctx.viewport(1280, 820);
+    },
+  },
   {
     files: ["tft-comps-cards", "tft-comps-cards-hover"],
     async run(ctx) {
@@ -432,8 +480,8 @@ export const scenes = [
       }
     },
   },
-  fullPage("tft-comp-detail", "?page=TFT%20Comps", ".tft-chip", async ctx => {
-    await ctx.page.click(".tft-chip");
+  fullPage("tft-comp-detail", "?page=TFT%20Comps", ".tft-list-row", async ctx => {
+    await ctx.page.click(".tft-list-open");
     await ctx.page.visible(".tft-detail .tft-board-open");
     if (!await ctx.page.evaluate(`(() => {
       const row = document.querySelector(".tft-carry-build");
@@ -763,7 +811,7 @@ export const scenes = [
     async run(ctx) {
       await full(ctx);
       const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: 'localStorage.setItem("swapper.tft.view", "compact");',
+        source: 'localStorage.setItem("swapper.tft.view", "cards");',
       });
       try {
         await ctx.go(FULL + "?page=TFT%20Comps", ".tft-rail");

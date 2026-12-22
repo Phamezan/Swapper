@@ -99,7 +99,7 @@ export type Comp = {
   variations?: BambooVariation[];
 };
 
-export type OverviewView = "cards" | "compact" | "strip";
+export type OverviewView = "cards" | "list" | "strip";
 
 export type LevelBoard = {
   level: number;
@@ -249,14 +249,13 @@ export function itemHolders(comp: Comp, assets?: Assets): Unit[] {
     .map(({ unit }) => unit);
 }
 
-export const STYLE_FILTERS = [
-  { id: "fast8", label: "Fast 8", mark: "8", icon: "boost", hint: "Fast 8. Level to 8, then roll for a 4-cost carry." },
-  { id: "fast9", label: "Fast 9", mark: "9", icon: "boost", hint: "Fast 9. Level to 9 for a 5-cost carry." },
-  { id: "rr1", label: "1-cost reroll", mark: "1", icon: "reroll", hint: "1-cost reroll. Stay low and roll for copies of a 1-cost carry." },
-  { id: "rr2", label: "2-cost reroll", mark: "2", icon: "reroll", hint: "2-cost reroll. Stay low and roll for copies of a 2-cost carry." },
-  { id: "rr3", label: "3-cost reroll", mark: "3", icon: "reroll", hint: "3-cost reroll. Stay low and roll for copies of a 3-cost carry." },
+export const PLAY_STYLES = [
+  { id: "all", label: "All" },
+  { id: "fast8", label: "Fast 8" },
+  { id: "fast9", label: "Fast 9" },
+  { id: "reroll", label: "Reroll" },
 ] as const;
-export type StyleFilter = typeof STYLE_FILTERS[number]["id"];
+export type PlayStyle = typeof PLAY_STYLES[number]["id"];
 
 const BOOST_ICON = "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/boost_default.png";
 const REROLL_ICON = "https://raw.communitydragon.org/latest/game/assets/ux/tft/shopbuttonicons/reroll_default.png";
@@ -267,17 +266,18 @@ export function styleIcon(comp: Comp) {
   return /reroll/i.test(style) && !/fast/i.test(style) ? STYLE_ICONS.reroll : STYLE_ICONS.boost;
 }
 
-export function styleKeys(comp: Comp, cost?: number | null): StyleFilter[] {
+/** Play styles a comp belongs to. Reroll covers every reroll style in the data. */
+export function playStyleKeys(comp: Comp): PlayStyle[] {
   const style = comp.style ?? "";
-  const keys: StyleFilter[] = [];
+  const keys: PlayStyle[] = [];
   if (/fast\s*8/i.test(style)) keys.push("fast8");
   if (/fast\s*9/i.test(style)) keys.push("fast9");
-  if (/reroll/i.test(style)) {
-    const named = style.match(/(\d)\s*-?\s*cost/i);
-    const level = named ? Number(named[1]) : cost;
-    if (level === 1 || level === 2 || level === 3) keys.push(`rr${level}` as StyleFilter);
-  }
+  if (/reroll/i.test(style)) keys.push("reroll");
   return keys;
+}
+
+export function matchesPlayStyle(comp: Comp, style: PlayStyle): boolean {
+  return style === "all" || playStyleKeys(comp).includes(style);
 }
 
 export function planLabel(comp: Comp) {
@@ -461,6 +461,37 @@ export function relatedComps(comp: Comp, comps: Comp[]) {
 
 export type CompGroup = { comp: Comp; variants: Comp[] };
 
+/** Main carry: the named carry, else the most itemized unit, else the first unit. */
+export function compCarry(comp: Comp): Unit | undefined {
+  return carries(comp)[0] ?? comp.units[0];
+}
+
+/** Board units after the carry, in board order, one hex per champion. */
+export function restOfBoard(comp: Comp, assets?: Assets): Unit[] {
+  const carry = compCarry(comp);
+  const seen = new Set<string>(carry ? [carry.api_name] : []);
+  return orderedBoardUnits(comp, assets).filter(unit => {
+    if (seen.has(unit.api_name)) return false;
+    seen.add(unit.api_name);
+    return true;
+  });
+}
+
+export type ListColumns = { tier: boolean; items: boolean; rest: boolean; traits: boolean; difficulty: boolean };
+
+/** Columns with data somewhere in the source. A single missing value stays empty in its row. */
+export function listColumns(comps: readonly Comp[], assets: Assets | undefined, tiered: boolean): ListColumns {
+  const columns: ListColumns = { tier: tiered, items: false, rest: false, traits: false, difficulty: false };
+  for (const comp of comps) {
+    if (!columns.items && (compCarry(comp)?.items.length ?? 0) > 0) columns.items = true;
+    if (!columns.rest && restOfBoard(comp, assets).length > 0) columns.rest = true;
+    if (!columns.traits && traitRows(comp, assets).length > 0) columns.traits = true;
+    if (!columns.difficulty && difficultyLabel(comp.difficulty) != null) columns.difficulty = true;
+    if (columns.items && columns.rest && columns.traits && columns.difficulty) break;
+  }
+  return columns;
+}
+
 export function pickGroupLead(members: readonly Comp[]): Comp {
   return members.reduce((pick, row) =>
     TIERS.indexOf(tierGroup(row)) < TIERS.indexOf(tierGroup(pick)) ? row : pick);
@@ -554,22 +585,6 @@ export function rankGroups(groups: readonly CompGroup[], query: string, assetsOf
     return { group: keepHead || comp === group.comp ? group : { ...group, comp }, rank };
   }).sort((a, b) => compareRank(b.rank, a.rank) || TIERS.indexOf(tierGroup(a.group.comp)) - TIERS.indexOf(tierGroup(b.group.comp)))
     .map(row => row.group);
-}
-
-/** Tiers present in `groups`, in tier order. */
-export function presentTiers(groups: readonly CompGroup[]): Tier[] {
-  const present = new Set(groups.map(group => tierGroup(group.comp)));
-  return TIERS.filter(tier => present.has(tier));
-}
-
-/** Keeps a selected tier while it is still present; otherwise falls back to All (null). */
-export function activeTierFilter(filter: Tier | null, groups: readonly CompGroup[]): Tier | null {
-  if (!filter) return null;
-  return presentTiers(groups).includes(filter) ? filter : null;
-}
-
-export function tierFilterGroups(groups: readonly CompGroup[], tier: Tier | null): CompGroup[] {
-  return tier ? groups.filter(group => tierGroup(group.comp) === tier) : [...groups];
 }
 
 export const CLOSED_PREVIEW = "";
