@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, activeTierFilter, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, mergeDetailMap, orderedVersions, rankGroups, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, presentTiers, previewSelection, returnPreviewId, sortExperimentalGroups, tierFilterGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compCarry, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, listColumns, matchesPlayStyle, mergeDetailMap, orderedVersions, playStyleKeys, rankGroups, restOfBoard, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, previewSelection, returnPreviewId, sortExperimentalGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -578,7 +578,7 @@ test("preview selection distinguishes explicit closed state from default first c
   assert.equal(previewSelection(groups, "b-alt").comp.id, "b-alt");
   assert.equal(previewSelection(groups, "b-alt").group.comp.id, "b");
 
-  const filtered = tierFilterGroups(groups, "B");
+  const filtered = tierGroups(groups, "B");
   assert.deepEqual(filtered.map(group => group.comp.id), ["b"]);
   assert.equal(previewSelection(filtered, "a").comp.id, "b");
   assert.equal(previewSelection(filtered, CLOSED_PREVIEW), null);
@@ -652,18 +652,52 @@ test("the main version stays the same when a filter promotes or removes versions
   assert.deepEqual(orderedVersions(v2, [v1]).map(c => c.id), ["v1"]);
 });
 
-test("tier filter options follow present groups in tier order and a vanished selection falls back to All", () => {
-  const groups = compGroups([
-    comp("c", "Charlie", "C", unit("c")),
-    comp("s", "Sierra", "S", unit("s")),
-    comp("x", "Situational", "X", unit("x")),
-    comp("a", "Alpha", "A", unit("a")),
-  ]);
-  assert.deepEqual(presentTiers(groups), ["S", "A", "C", "X"]);
-  assert.equal(activeTierFilter("A", groups), "A");
-  assert.equal(activeTierFilter("B", groups), null);
-  assert.equal(activeTierFilter(null, groups), null);
-  assert.equal(activeTierFilter("A", groups.filter(group => group.comp.id !== "a")), null);
+test("play style matching names Fast 8, Fast 9 and every reroll style", () => {
+  const styled = style => ({ ...comp("s", "Styled", "A", unit("v")), style });
+  assert.deepEqual(playStyleKeys(styled("4-Cost Fast 8")), ["fast8"]);
+  assert.deepEqual(playStyleKeys(styled("Fast 9")), ["fast9"]);
+  assert.deepEqual(playStyleKeys(styled("2-Cost Reroll")), ["reroll"]);
+  assert.deepEqual(playStyleKeys(styled("1-Cost Reroll")), ["reroll"]);
+  assert.deepEqual(playStyleKeys(styled("3-Cost Reroll")), ["reroll"]);
+  assert.deepEqual(playStyleKeys(styled("Reroll")), ["reroll"]);
+  assert.deepEqual(playStyleKeys(styled("4-Cost Reroll")), ["reroll"]);
+  assert.deepEqual(playStyleKeys(styled("Lvl 6")), []);
+  assert.deepEqual(playStyleKeys(styled(null)), []);
+  assert.equal(matchesPlayStyle(styled(null), "all"), true);
+  assert.equal(matchesPlayStyle(styled("4-Cost Fast 8"), "fast8"), true);
+  assert.equal(matchesPlayStyle(styled("4-Cost Fast 8"), "fast9"), false);
+  assert.equal(matchesPlayStyle(styled("Fast 9"), "fast9"), true);
+  assert.equal(matchesPlayStyle(styled("3-Cost Reroll"), "reroll"), true);
+  assert.equal(matchesPlayStyle(styled("4-Cost Reroll"), "reroll"), true);
+  assert.equal(matchesPlayStyle(styled("Fast 8"), "reroll"), false);
+});
+
+test("list columns omit data missing for the whole source and row pieces leave the carry out", () => {
+  const items = (...ids) => ({ api_name: "v", stars: null, items: ids, board_index: null });
+  const assets = {
+    set: 19, champions: { v: { name: "Vayne" }, g: { name: "Graves" } }, items: {}, traits: {}, augments: {},
+    champion_costs: { v: 4, g: 4 }, champion_traits: { v: { t: 1 }, g: { t: 1 } },
+    trait_breakpoints: { t: [2] }, trait_colors: { t: [1] }, item_traits: {},
+  };
+  const full = {
+    ...comp("full", "Vayne Graves", "A", [items("i1", "i2"), { api_name: "g", stars: null, items: [], board_index: 1 }, { api_name: "v", stars: null, items: [], board_index: 2 }]),
+    main_champion: "v", difficulty: "Easy",
+  };
+  assert.equal(compCarry(full).api_name, "v");
+  assert.deepEqual(restOfBoard(full, assets).map(unit => unit.api_name), ["g", "v"]);
+  assert.deepEqual(listColumns([full], () => assets, true), { tier: true, items: true, rest: true, traits: true, difficulty: true });
+
+  const twins = { ...full, units: [...full.units, { ...full.units.find(unit => unit.api_name === "g") }] };
+  assert.deepEqual(restOfBoard(twins, assets).map(unit => unit.api_name), ["g", "g", "v"]);
+
+  const bare = { ...comp("bare", "Bare", "X", [items()]), main_champion: "v", difficulty: null };
+  assert.deepEqual(listColumns([bare], () => assets, false), { tier: false, items: false, rest: false, traits: false, difficulty: false });
+  assert.deepEqual(listColumns([full, bare], () => assets, true), { tier: true, items: true, rest: true, traits: true, difficulty: true });
+  const noItems = { ...full, units: full.units.map(unit => ({ ...unit, items: [] })) };
+  assert.equal(listColumns([noItems], () => assets, true).items, false);
+  assert.equal(listColumns([noItems], () => assets, true).rest, true);
+  const noDiff = { ...full, difficulty: null };
+  assert.equal(listColumns([noDiff], () => assets, true).difficulty, false);
 });
 
 test("comp search ranks name, then how many of the trait, then carry, then the rest", () => {
