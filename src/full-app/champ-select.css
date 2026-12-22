@@ -487,6 +487,7 @@
 .cs-match-who, .cs-match-vs, .cs-match-score { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cs-match-who strong { flex: none; max-width: 72%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .cs-match-list small, .cs-match-team { color: var(--ui-text-1); font-size: 12px; white-space: nowrap; }
+.cs-match-vs small { color: var(--ui-text-2); }
 /* The player name wins the row: the team gives up its width first (full name in the tooltip). */
 .cs-match-team { display: inline-flex; align-items: center; gap: 4px; min-width: 16px; }
 .cs-match-team .team-logo { flex: none; }

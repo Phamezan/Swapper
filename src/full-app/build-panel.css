@@ -272,7 +272,7 @@
 .cv-runway-core svg { margin-top: 14px; }
 .cv-skill-priority > svg, .cv-purchase-path > svg { margin-top: 0; }
 .cv-runway-path > div:not(.cv-runway-core) { min-width: 0; max-width: 24%; }
-.cv-runway-path small { display: block; margin-top: 5px; line-height: 1.2; }
+.cv-page .cv-runway-path small { display: block; margin-top: 5px; color: var(--ui-text-1); line-height: 1.2; }
 .cv-runway-icons { display: flex; flex-wrap: wrap; gap: 4px; }
 .cv-stack { display: inline-flex; position: relative; }
 .cv-stack > b { position: absolute; right: 0; bottom: 0; padding: 0 2px; background: #131419; color: var(--cv-ink); line-height: 1; font-size: 12px; }

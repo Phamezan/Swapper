@@ -300,7 +300,7 @@
   line-height: 1.4;
 }
 
-.runes-note { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.runes-note { margin: 0; color: var(--text-primary); font-size: 13px; line-height: 1.45; }
 .runes-auto-note { color: #7fd6b3; }
 .runes-champ { display: flex; align-items: center; gap: 5px; }
 

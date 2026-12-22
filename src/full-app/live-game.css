@@ -94,6 +94,7 @@
 .lg-rank strong { display: flex; align-items: baseline; gap: 6px; font-size: 14px; }
 .lg-rank strong b { color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 500; }
 .lg-row :is(.lg-rank-record, .lg-form small, .lg-oncha small, .lg-live small) { display: flex; align-items: center; gap: 8px; }
+.lg-row :is(.lg-form, .lg-oncha) small > span:not(.lg-kda-ratio) { color: var(--ui-text-3); }
 .lg-rank-record { flex-wrap: wrap; row-gap: 2px; }
 .lg-flex-badge { flex: none; max-width: 100%; overflow: hidden; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 4px; color: var(--ui-text-1); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .lg-rank.is-unranked strong { color: var(--ui-text-1); font-weight: 500; }

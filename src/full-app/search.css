@@ -49,7 +49,7 @@
 .palette-option[aria-selected="true"]::after { content: "↵"; flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-left: 10px; border: 1px solid var(--ui-line-2); border-radius: 7px; background: rgb(0 0 0 / .28); color: var(--ui-text-1); font-size: 13px; font-weight: 500; }
 .palette-option:not(:has(> small)):not(:has(.nav-badge))[aria-selected="true"]::after { margin-left: auto; }
 .palette-option:is(:has(> .palette-nav-icon), :has(> .champion-icon), :has(> .champion-icon-fallback)) > small { opacity: 0; transition: opacity var(--ui-fast) var(--ui-ease); }
-.palette-option[aria-selected="true"] > small { opacity: 1; color: var(--ui-text-1); }
+.palette-option[aria-selected="true"] > small { opacity: 1; color: var(--ui-text-2); }
 .palette-option .champion-icon, .palette-option .champion-icon-fallback, .palette-option .search-profile-icon { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 0 1px var(--ui-line-2); }
 .palette-nav-icon { border: 1px solid var(--ui-line-1); border-radius: 9px; background: var(--ui-well); }
 .palette-option[aria-selected="true"] .palette-nav-icon { border-color: var(--ui-line-3); color: var(--ui-text-1); }

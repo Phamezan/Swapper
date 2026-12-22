@@ -614,7 +614,7 @@
 .cv-tier-table th.cv-col-pick, .cv-tier-table th.cv-col-ban { width: 10%; }
 .cv-tier-table th.cv-col-counters { width: 17%; }
 .cv-tier-table .cv-col-rank { color: var(--ui-text-1); }
-.cv-tier-table .cv-col-games { color: var(--cv-muted); }
+.cv-tier-table td.cv-col-games { color: var(--cv-muted); }
 .cv-tier-table .cv-col-games { text-align: right; }
 .cv-tier-letter { font-size: 17px; font-weight: 800; }
 .cv-tier-champ { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 0; background: none; cursor: pointer; text-align: left; }

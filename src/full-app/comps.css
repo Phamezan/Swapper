@@ -7,7 +7,7 @@
 .cp-page-sub { margin: 0; font-size: 14px; color: var(--ui-text-1); line-height: 1.4; text-shadow: 0 1px 8px rgb(0 0 0 / .65); }
 .fa-frame[data-look^="glass-"] .dashboard-shell .cp-page > .ui-page-header,
 .cp-page .ui-page-header { margin: 0; min-height: 36px; gap: 12px; flex-wrap: wrap; background: transparent; padding: 4px 0 0; border-radius: 0; }
-.cp-muted { color: var(--ui-text-3); font-size: 12.5px; }
+.cp-muted, .fa-frame .cp-meta > p.cp-muted { color: var(--ui-text-3); font-size: 12.5px; }
 
 .cp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--ui-btn-h); padding: 0 var(--ui-btn-px); border: 1px solid var(--ui-btn-secondary-border); border-radius: var(--ui-btn-r); background: var(--ui-btn-secondary); color: var(--ui-btn-secondary-ink); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); letter-spacing: var(--ui-btn-ls); cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease), transform var(--ui-fast) var(--ui-ease); }
 .cp-btn:hover:not(:disabled) { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }

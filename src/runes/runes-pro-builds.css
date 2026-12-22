@@ -95,9 +95,9 @@
 .pro-skill-row { display: flex; align-items: center; gap: 2px; }
 .pro-skill-label {
   flex: none;
-  width: 14px;
+  width: 12px;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 750;
   text-align: center;
 }
@@ -105,12 +105,12 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   border-radius: 3px;
   color: var(--text-primary);
   background: var(--surface-raised);
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -125,6 +125,6 @@
 .runes-remote .pro-details-caption { font-size: 12px; }
 .runes-remote .pro-path-icon { width: 26px !important; height: 26px !important; }
 .runes-remote .pro-path-minute { font-size: 12px; }
-.runes-remote .pro-skill-cell { width: 18px; height: 18px; font-size: 12px; }
-.runes-remote .pro-skill-label { width: 14px; font-size: 12px; }
+.runes-remote .pro-skill-cell { width: 18px; height: 18px; font-size: 10px; }
+.runes-remote .pro-skill-label { width: 14px; font-size: 11px; }
 
