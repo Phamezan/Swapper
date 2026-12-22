@@ -87,6 +87,7 @@ Canonical CSS variables live in `src/theme.css`. Reference `--ui-*` tokens direc
 - **Swapper Sage** (`--ui-brand: #c5e39e`, `--ui-brand-strong: #d6eeb5`, `--ui-brand-ink: #15200d`, `--ui-brand-tint: rgb(197 227 158 / .12)`, `--ui-brand-line: rgb(197 227 158 / .45)`).
 - Reserved for primary actions, active navigation, active account indicator, LP progress, pick-rate emphasis, and focus rings.
 - **Never** use sage for decorative icons, card background washes, or the closed Title Bar `Launch` button (which stays neutral so it does not compete on every page).
+- **Never** use sage on neutral data chips, stat chips, or secondary buttons (`Pin`, `+N` variants). On cards and rows, sage marks only selection and match highlight.
 
 ### Semantic & Data Tokens (Separate Meaning, Even When Hues Align)
 | Semantic Role | Token | Value | Notes |
@@ -140,6 +141,15 @@ Canonical CSS variables live in `src/theme.css`. Reference `--ui-*` tokens direc
 - **Icons own identity; tooltips own long names:** In high-density rows and build runways, let crisp item/spell/rune icons carry visual identity and put full names/descriptions in `<Tooltip>` rather than wrapping truncated text under every icon.
 - **When to pair icons with labels:** In pickers where unfamiliar users or fast glances benefit from explicit naming (e.g., Rank bracket picker), pair official crests with full tier names (`Gold+`, `Emerald+`, `Diamond+`) rather than cryptic abbreviations (`Em+`, `Dia+`).
 - **Keep game marks recognizable:** Retain the 4 authentic game icons (`Riot Client`, `League`, `TFT`, `VALORANT`) on launch pickers; do not flatten them into text-only buttons.
+
+### TFT & Game-System Assets
+- **Bundled, one source per asset:** Stat icons (`src/full-app/tft/statIcons.ts` ↔ overlay `tft/stats/`), loot and item-family icons (`lootIcons.ts` ↔ overlay `tft/loot/`), and shop action icons (`src/full-app/tft/cheatIcons/`). The app and the native overlay use the same files. Bundle them locally so they work offline; never hotlink at runtime.
+- **Source:** CommunityDragon (`raw.communitydragon.org/latest/...`). Before bundling, confirm the URL returns 200 and the image is the right one; record the source URL in the commit or `docs/set19.md`.
+- **Assets over text pills:** Any control or chip that names a game thing (item family, stat, shop action, augment, trait) shows its asset as a square icon button sized like its neighbours, with the name in `<Tooltip>` / `aria-label`. Counts are corner badges, never text buttons like `Items · 3`.
+- **Stat values:** Official stat icon + value (`45%`, `300`) in a neutral chip. Stat chips are never tinted. `DamageIcon` stays for League damage-type splits only.
+- **No official asset:** Use the house icon in a semantic tone (Sell = `Trash2` in `--ui-loss`), not an invented glyph.
+- **No look-alikes side by side:** If two official assets read the same at a glance (e.g. the `?` random-loot icons), swap one for clearer art or add a label.
+- **Wireframes use the real files:** Doop frames upload the bundled assets; no stand-in shapes.
 
 ---
 
