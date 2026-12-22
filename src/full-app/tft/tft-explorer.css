@@ -374,8 +374,48 @@ button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underli
 .xp-family:active { transform: scale(.97); }
 .xp-family:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 
+/* Items frequency strip */
+.xp-frequency {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+  margin-bottom: -12px; padding: 3px 0 3px 4px; border-block: 1px solid var(--ui-line-2);
+}
+.xp-frequency-label { display: grid; flex: none; font-size: 12px; line-height: 16px; }
+.xp-frequency-label strong { color: var(--ui-text-1); font-weight: 600; }
+.xp-frequency-label span { color: var(--ui-text-2); }
+.xp-frequency-viewport { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; container-type: inline-size; }
+.xp-frequency-track { display: flex; width: max-content; }
+.xp-frequency-group { display: flex; gap: 8px; padding-inline: 2px 6px; }
+.xp .xp-frequency-item {
+  display: inline-flex; align-items: center; justify-content: flex-start; gap: 5px; width: 70px; height: 38px; padding: 2px;
+  border: 0; border-radius: var(--ui-btn-r); background: transparent;
+  color: var(--ui-text-1); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: pointer; scale: none;
+}
+.xp-frequency-item .xp-item { width: 32px; height: 32px; }
+.xp-frequency-item [data-place-tone] { color: var(--place-color, var(--ui-text-1)); }
+.xp .xp-frequency-item:hover { background: var(--ui-surface-hover); }
+.xp-frequency-item[aria-disabled="true"] { cursor: default; opacity: .65; }
+.xp .xp-frequency-item:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: -2px; }
+.xp-frequency-copy { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .xp-frequency-item:not([aria-disabled="true"]):active .xp-item { transform: scale(.97); }
+  .xp-frequency-viewport[data-moving]:not([data-keyboard]) { overflow: clip; }
+  .xp-frequency-viewport[data-moving]:not([data-keyboard]) .xp-frequency-group {
+    display: flex; justify-content: space-between; min-width: 100cqw;
+  }
+  .xp-frequency-viewport[data-moving]:not([data-keyboard]) .xp-frequency-track {
+    animation-name: xp-frequency-drift; animation-duration: 85s;
+    animation-timing-function: linear; animation-iteration-count: infinite;
+  }
+  .xp-frequency-viewport:is(:hover, :has(:focus-visible), [data-hidden]) .xp-frequency-track { animation-play-state: paused; }
+  @keyframes xp-frequency-drift { to { transform: translateX(-50%); } }
+}
+
 /* Ledger table */
 .xp-ledger { overflow-x: auto; min-width: 0; }
+/* 520px is what sits above the table; six rows at least, more in a taller window. */
+.xp-ledger[data-frequency] { max-height: max(336px, calc(100dvh - 520px)); overflow-y: auto; scrollbar-width: thin; }
+.xp-ledger[data-frequency] thead th { position: sticky; top: 0; z-index: 1; background: var(--ui-surface-1); }
 .xp-table { min-width: 432px; width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; background: transparent; }
 .xp-table :is(td, th) { height: 48px; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--ui-text-1); font-size: 13.5px; font-weight: 450; text-align: right; vertical-align: middle; }
 .xp-table thead th { border-bottom: 1px solid var(--ui-line-2); height: 32px; padding: 0 8px; background: transparent; color: var(--ui-text-1); font-size: 12px; font-weight: 600; }
@@ -396,7 +436,7 @@ button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underli
 .xp-table .is-win { width: 86px; }
 .xp-table .is-freq { width: 98px; }
 .xp-table .is-expand { width: 32px; padding: 0 4px 0 0; }
-.xp-table tbody tr:not(.xp-detail-row):not(.xp-more):hover > * { background: var(--ui-surface-hover); }
+.xp-table tbody tr:not(.xp-detail-row):not(.xp-more):is(:hover, [data-preview]) > * { background: var(--ui-surface-hover); }
 .xp-table tr[data-tone="low"] .xp-freq strong { color: var(--ui-warn); font-weight: 650; }
 .xp-table tr[data-tone="low"] .is-diff { visibility: hidden; }
 .xp-table td.is-diff[data-delta-tone="better"] { color: var(--xp-place-better); }
