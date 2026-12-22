@@ -299,12 +299,12 @@ fn feed_status_note(source_name: &str, meta: Option<super::super::plan::FeedMeta
         return Some(("Bundled comps".into(), MUTED));
     }
     if meta.old_set {
-        let set_label = meta.set.map(|set| format!("Set {set} ")).unwrap_or_default();
-        return Some((format!("Saved {set_label}· {}", data_age(meta.fetched_at)), GOLD));
+        let set_label = meta.set.map(|set| format!("Set {set}, ")).unwrap_or_default();
+        return Some((format!("Saved {set_label}{}", data_age(meta.fetched_at)), GOLD));
     }
     if meta.stale {
         return Some((
-            format!("{} · saved {}", failure_copy(source_name, meta.failure), data_age(meta.fetched_at)),
+            format!("{}. Saved {}", failure_copy(source_name, meta.failure), data_age(meta.fetched_at)),
             GOLD,
         ));
     }
@@ -349,9 +349,9 @@ impl Canvas<'_> {
             let mut top = if show_tabs { 126 } else { 96 };
             if c.source == Source::LaCasita {
                 let detail_note = if let Some(meta) = p.comp_detail_meta.get(id).filter(|m| m.stale) {
-                    Some((format!("Board saved · {}", data_age(meta.fetched_at)), GOLD))
+                    Some((format!("Board saved {}", data_age(meta.fetched_at)), GOLD))
                 } else if p.comp_detail_failure.contains_key(id) {
-                    Some(("Board unavailable · roster shown".into(), GOLD))
+                    Some(("Board unavailable, roster shown".into(), GOLD))
                 } else {
                     None
                 };

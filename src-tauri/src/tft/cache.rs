@@ -48,7 +48,7 @@ pub(crate) struct Entry<T> {
 }
 
 impl<T> Entry<T> {
-    pub(super) fn fresh(fetched_at: u64, data: T) -> Self {
+    pub(crate) fn fresh(fetched_at: u64, data: T) -> Self {
         Self {
             fetched_at,
             data,
@@ -148,20 +148,22 @@ impl Cache {
         let _guard = self.lock.lock().await;
         let path = root.join(self.file);
         let cached: Option<Entry<T>> = self.peek(root);
-        if !refresh {
-            if let Some(mut entry) = cached.clone() {
-                let (data_set, data_patch) = meta(&entry.data);
+        let is_hit = !refresh
+            && cached.as_ref().is_some_and(|entry| {
+                let (data_set, _) = meta(&entry.data);
                 let cached_set = entry.set.or(data_set);
                 let age_fresh = now
                     .checked_sub(entry.fetched_at)
                     .is_some_and(|age| age < self.ttl);
                 let set_ok = expected_set.is_none_or(|want| cached_set == Some(want));
-                if age_fresh && set_ok && extra_fresh(&entry.data) {
-                    entry.set = cached_set;
-                    entry.patch = entry.patch.or(data_patch);
-                    return Ok(entry);
-                }
-            }
+                age_fresh && set_ok && extra_fresh(&entry.data)
+            });
+        if is_hit {
+            let mut entry = cached.unwrap();
+            let (data_set, data_patch) = meta(&entry.data);
+            entry.set = entry.set.or(data_set);
+            entry.patch = entry.patch.or(data_patch);
+            return Ok(entry);
         }
 
         // A failed or empty network result must never become a fresh cache entry.

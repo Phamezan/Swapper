@@ -1893,12 +1893,16 @@ fn provider_set_mismatch_and_unsupported_planner_codes_are_rejected() {
     let catalog = test_catalog();
     let mut wrong_casita = casita_list_state();
     wrong_casita["casita-composition-page-v1"]["setId"] = json!(18);
-    let err = parse::casita_comps(&wrong_casita, Some(&catalog)).unwrap_err();
+    let Err(err) = parse::casita_comps(&wrong_casita, Some(&catalog)) else {
+        panic!("expected La Casita set mismatch error");
+    };
     assert!(err.to_lowercase().contains("set mismatch"), "{err}");
 
     let mut wrong_bamboo = bamboo_fixture();
     wrong_bamboo["set"] = json!(18);
-    let err = parse::bamboo(&wrong_bamboo, &catalog).unwrap_err();
+    let Err(err) = parse::bamboo(&wrong_bamboo, &catalog) else {
+        panic!("expected Bamboo set mismatch error");
+    };
     assert!(err.to_lowercase().contains("set mismatch"), "{err}");
 
     // Payload with no set and no tc must not inherit the catalog's set.
@@ -1915,13 +1919,17 @@ fn provider_set_mismatch_and_unsupported_planner_codes_are_rejected() {
     let handbook = parse::handbook_comps(&records, Some(&catalog)).unwrap();
     assert_eq!(handbook.len(), 1);
     records[1]["fields"]["Team Planner Code"] = json!(old_code);
-    let err = parse::handbook_comps(&records, Some(&catalog)).unwrap_err();
+    let Err(err) = parse::handbook_comps(&records, Some(&catalog)) else {
+        panic!("expected TFT Handbook set mismatch error");
+    };
     assert!(err.to_lowercase().contains("set mismatch"), "{err}");
 
     // Bamboo rejects a single wrong-set team planner code instead of decoding it with Set 19.
     let mut mixed_bamboo = bamboo_fixture();
     mixed_bamboo["comps"][3]["tc"] = json!(old_code);
-    let err = parse::bamboo(&mixed_bamboo, &catalog).unwrap_err();
+    let Err(err) = parse::bamboo(&mixed_bamboo, &catalog) else {
+        panic!("expected Bamboo set mismatch error for wrong-set tc");
+    };
     assert!(err.to_lowercase().contains("set mismatch"), "{err}");
 }
 

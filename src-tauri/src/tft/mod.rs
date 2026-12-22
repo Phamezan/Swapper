@@ -599,8 +599,8 @@ async fn meta_comps(
     refresh: bool,
     loaded: Option<&Catalog>,
 ) -> Result<Entry<Vec<Comp>>, TftError> {
-    let entry = meta_comps_raw(root, refresh, loaded).await?;
-    let mut comps = entry.data.comps;
+    let mut entry = meta_comps_raw(root, refresh, loaded).await?;
+    let mut comps = std::mem::take(&mut entry.data.comps);
     for comp in &mut comps {
         for unit in &mut comp.units {
             if unit.stars.is_some_and(|s| s < 3) {

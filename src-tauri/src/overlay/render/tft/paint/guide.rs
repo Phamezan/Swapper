@@ -163,7 +163,7 @@ impl Canvas<'_> {
                 canvas.text([CONTENT_X, y, 220, VAULT_HEAD_H], "Tech Vault", 15, true, INK, false)?;
                 if view.status == GuideStatus::Ready {
                     if let Some(guide) = canvas.panel.bamboo.guide.as_ref().filter(|g| g.stale) {
-                        let note = format!("Saved · {}", super::comps::data_age(guide.fetched_at));
+                        let note = format!("Saved {}", super::comps::data_age(guide.fetched_at));
                         canvas.text(
                             [CONTENT_X + 220, y, CONTENT_W - 220, VAULT_HEAD_H],
                             &note,
