@@ -181,6 +181,7 @@ Your settings file was not changed. Close programs that may be using it and star
             runes::spawn_watch(app.handle().clone());
             client_health::spawn(app.handle().clone());
             lifecycle::spawn_session_refresh(app.handle().clone());
+            tft::game_tracks::init(app.handle());
             tft_history::spawn_watch(app.handle().clone());
             app.handle().plugin(tauri_plugin_notification::init())?;
             app.handle().plugin(tauri_plugin_dialog::init())?;

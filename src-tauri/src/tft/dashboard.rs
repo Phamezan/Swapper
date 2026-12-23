@@ -104,6 +104,10 @@ pub(crate) struct SavedGame {
     pub placement: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
+    #[serde(default, alias = "goldLeft", skip_serializing_if = "Option::is_none")]
+    pub gold_left: Option<u16>,
+    #[serde(default, alias = "lastRound", skip_serializing_if = "Option::is_none")]
+    pub last_round: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lp_delta: Option<i32>,
     /// Seconds, when the saved game recorded a length.
@@ -494,20 +498,20 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
         .or_else(|| body.get("participants"))
         .and_then(Value::as_array)?;
     let mut entries: Vec<_> = players.iter().filter_map(|row| {
-        Some((lobby_player(row, who)?, row["partnerGroupId"].as_i64().filter(|id| *id >= 0)))
+        Some((lobby_player(row, who)?, row["partnerGroupId"].as_i64().filter(|id| *id >= 0), row))
     }).collect();
     if queue_id == Some(DOUBLE_UP) {
-        let group = entries.iter().find(|(player, _)| player.me)?.1.filter(|group| {
-            entries.iter().filter(|(_, team)| *team == Some(*group)).count() == 2
+        let group = entries.iter().find(|(player, _, _)| player.me)?.1.filter(|group| {
+            entries.iter().filter(|(_, team, _)| *team == Some(*group)).count() == 2
         });
         // Client standings are individual. Order the teams by their best standing.
-        let mut teams: Vec<_> = entries.iter().filter_map(|(player, team)| {
+        let mut teams: Vec<_> = entries.iter().filter_map(|(player, team, _)| {
             team.map(|team| (player.placement, team))
         }).collect();
         teams.sort_unstable();
         let mut seen = BTreeSet::new();
         teams.retain(|(_, team)| seen.insert(*team));
-        for (player, team) in &mut entries {
+        for (player, team, _) in &mut entries {
             player.partner = !player.me && group.is_some() && *team == group;
             if body.get("statsBlock").is_some() && teams.len() == 4 {
                 if let Some(index) = teams.iter().position(|(_, id)| Some(*id) == *team) {
@@ -516,7 +520,14 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
             }
         }
     }
-    let mut lobby: Vec<_> = entries.into_iter().map(|(player, _)| player).collect();
+    let me_row = entries.iter().find(|(player, _, _)| player.me).map(|(_, _, row)| *row)?;
+    let gold_left = number(me_row, &["goldLeft", "gold_left"])
+        .filter(|n| n.is_finite() && *n >= 0.0 && *n <= f64::from(u16::MAX))
+        .map(|n| n.round() as u16);
+    let last_round = number(me_row, &["lastRound", "last_round"])
+        .filter(|n| n.is_finite() && *n >= 1.0 && *n <= f64::from(u32::MAX))
+        .map(|n| n.round() as u32);
+    let mut lobby: Vec<_> = entries.into_iter().map(|(player, _, _)| player).collect();
     lobby.sort_by_key(|player| player.placement);
     let me = lobby.iter().find(|player| player.me)?.clone();
     let start = number(body, &["gameStartTimestamp", "gameCreation", "gameCreatedAt", "game_datetime"]).map(timestamp_ms);
@@ -538,6 +549,8 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
         queue: queue_name(queue_id),
         placement: me.placement,
         level: me.level,
+        gold_left,
+        last_round,
         lp_delta: number(body, &["lpDelta", "lpChange", "rankedRatingDelta"]).map(|n| n as i32),
         duration: duration.map(|n| n.round() as u32),
         set: number(body, &["set", "setNumber", "tft_set_number"]).map(|n| n as u32)
@@ -590,6 +603,8 @@ fn merge_games(local: Vec<SavedGame>, remote: Vec<SavedGame>) -> Vec<SavedGame> 
         if let Some(backfill) = games.get(&game.id) {
             game.ended_at = game.ended_at.or(backfill.ended_at);
             game.at = game.ended_at.or(game.at).or(backfill.at);
+            game.gold_left = game.gold_left.or(backfill.gold_left);
+            game.last_round = game.last_round.or(backfill.last_round);
             game.lp_delta = game.lp_delta.or(backfill.lp_delta);
             for player in &mut game.lobby {
                 if player.me {
@@ -627,15 +642,19 @@ fn tracked_game_start(game: &SavedGame) -> Option<i64> {
     }
 }
 
+fn tracked_time_compatible(game: &SavedGame, started_at: u64) -> bool {
+    let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(started_at)) else {
+        return false;
+    };
+    (entry_start - start).abs() <= TRACKED_SAME_GAME_MS
+}
+
 fn tracked_entry_compatible(game: &SavedGame, match_id: Option<&str>, started_at: u64) -> bool {
     let id = game.id.to_string();
     if match_id == Some(id.as_str()) {
         return true;
     }
-    let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(started_at)) else {
-        return false;
-    };
-    (entry_start - start).abs() <= TRACKED_SAME_GAME_MS
+    tracked_time_compatible(game, started_at)
 }
 
 fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
@@ -646,21 +665,100 @@ fn apply_tracked_game_tracks(games: &mut [SavedGame], store: &super::game_tracks
     let account = account.trim().to_ascii_lowercase();
     let entries: Vec<_> = store
         .values()
-        .filter(|entry| entry.account == account && !entry.track.rounds.is_empty())
+        .filter(|entry| {
+            entry.account == account
+                && entry.track.version == super::game_tracks::TRACK_VERSION
+                && !entry.track.rounds.is_empty()
+        })
         .collect();
-    let mut game_candidates = vec![Vec::new(); games.len()];
-    let mut entry_candidates = vec![Vec::new(); entries.len()];
+    let mut game_claimed = vec![false; games.len()];
+    let mut entry_claimed = vec![false; entries.len()];
+
+    // Pass 1: exact match id (strictly one-to-one). Client ids are UUIDs and saved ids numeric,
+    // so this only fires when both sides share the exact id; ambiguous exact ids do not fall back.
+    let mut id_game_candidates = vec![Vec::new(); games.len()];
+    let mut id_entry_candidates = vec![Vec::new(); entries.len()];
     for (gi, game) in games.iter().enumerate() {
+        let id = game.id.to_string();
         for (ei, entry) in entries.iter().enumerate() {
-            if tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at) {
-                game_candidates[gi].push(ei);
-                entry_candidates[ei].push(gi);
+            if entry.match_id.as_deref() == Some(id.as_str()) {
+                id_game_candidates[gi].push(ei);
+                id_entry_candidates[ei].push(gi);
             }
         }
     }
-    for (game, candidates) in games.iter_mut().zip(game_candidates) {
-        if game.track.is_none() && candidates.len() == 1 && entry_candidates[candidates[0]].len() == 1 {
-            game.track = Some(entries[candidates[0]].track.clone());
+    let attach = |game: &mut SavedGame, entry: &super::game_tracks::TrackEntry| {
+        if game.track.is_some() {
+            return;
+        }
+        let mut track = entry.track.clone();
+        match game.last_round {
+            Some(last_round) => {
+                // Trim rounds seen while spectating after elimination without modifying the store.
+                track.rounds.retain(|round| {
+                    super::game_tracks::round_ordinal(&round.round)
+                        .is_some_and(|ord| ord <= last_round)
+                });
+                let last_ord = track
+                    .rounds
+                    .last()
+                    .and_then(|round| super::game_tracks::round_ordinal(&round.round));
+                let exact_end = last_ord == Some(last_round);
+                track.complete = track.complete
+                    && super::game_tracks::track_has_complete_span(&track)
+                    && exact_end;
+                if exact_end {
+                    if let Some(gold_left) = game.gold_left {
+                        if let Some(last) = track.rounds.last_mut() {
+                            last.end_gold = Some(gold_left);
+                        }
+                    }
+                }
+            }
+            None => {
+                track.complete = false;
+            }
+        }
+        if !track.rounds.is_empty() {
+            game.track = Some(track);
+        }
+    };
+    for gi in 0..games.len() {
+        let cands = &id_game_candidates[gi];
+        if !cands.is_empty() {
+            game_claimed[gi] = true;
+            if cands.len() == 1 && id_entry_candidates[cands[0]].len() == 1 {
+                let ei = cands[0];
+                entry_claimed[ei] = true;
+                attach(&mut games[gi], entries[ei]);
+            } else {
+                for &ei in cands {
+                    entry_claimed[ei] = true;
+                }
+            }
+        }
+    }
+
+    // Pass 2: start-time matching (strictly one-to-one) across remaining unclaimed games and entries.
+    let mut time_game_candidates = vec![Vec::new(); games.len()];
+    let mut time_entry_candidates = vec![Vec::new(); entries.len()];
+    for (gi, game) in games.iter().enumerate() {
+        if game_claimed[gi] {
+            continue;
+        }
+        for (ei, entry) in entries.iter().enumerate() {
+            if entry_claimed[ei] {
+                continue;
+            }
+            if tracked_time_compatible(game, entry.started_at) {
+                time_game_candidates[gi].push(ei);
+                time_entry_candidates[ei].push(gi);
+            }
+        }
+    }
+    for (gi, candidates) in time_game_candidates.into_iter().enumerate() {
+        if !game_claimed[gi] && candidates.len() == 1 && time_entry_candidates[candidates[0]].len() == 1 {
+            attach(&mut games[gi], entries[candidates[0]]);
         }
     }
 }
@@ -1079,7 +1177,12 @@ pub(crate) async fn tft_player(state: State<'_, crate::AppState>, riot_id: Strin
         clear_seen_players(&root, SystemTime::now());
     }
     let set = super::current_set().await.map_err(|error| error.to_string())?;
-    Ok(load(&who, Some(set), region_label(&account), Vec::new(), "seen-").await)
+    let mut dashboard = load(&who, Some(set), region_label(&account), Vec::new(), "seen-").await;
+    for game in &mut dashboard.games {
+        game.gold_left = None;
+        game.last_round = None;
+    }
+    Ok(dashboard)
 }
 
 #[tauri::command]
@@ -1127,7 +1230,7 @@ async fn load(who: &Who, set: Option<u32>, region: Option<String>, mut local: Ve
                 let remote = parse_metatft(body, set);
                 useful(&remote).then_some(remote).ok_or_else(|| "Rank profile had no rank".into())
             }),
-            providers(path("matches-lolchess"), path("matches-metatft-v2"), fetch_dak_matches(shard, who, set), async {
+            providers(path("matches-lolchess-v2"), path("matches-metatft-v2"), fetch_dak_matches(shard, who, set), async {
                 let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
                 let games = meta_matches(body, who, set)?;
                 if games.is_empty() {
@@ -1480,7 +1583,7 @@ mod tests {
         apply_tracked_game_tracks(&mut games, &store, "ada#euw");
         assert!(games[0].track.is_none());
 
-        // Exact match id attaches unambiguously.
+        // Exact match id attaches unambiguously even when another UUID entry is near the same start time.
         let id_root = root.join("id-keyed");
         super::super::game_tracks::record_round_at(
             &id_root,
@@ -1490,11 +1593,157 @@ mod tests {
             Some(round.clone()),
             Some(true),
         );
+        super::super::game_tracks::record_round_at(
+            &id_root,
+            "ada#euw",
+            Some("00000000-0000-0000-0000-000000000099"),
+            (started + 2_000) as u64,
+            Some(super::super::game_tracks::TrackRound {
+                round: "3-1".into(),
+                ..round.clone()
+            }),
+            Some(false),
+        );
         let store = super::super::game_tracks::load_at(&id_root);
-        let mut games = merge_games(vec![local], Vec::new());
+        let mut games = merge_games(vec![local.clone()], Vec::new());
         apply_tracked_game_tracks(&mut games, &store, "ada#euw");
-        assert_eq!(games[0].track.as_ref().unwrap().rounds, [round]);
+        assert_eq!(games[0].track.as_ref().unwrap().rounds, [round.clone()]);
+        assert!(!games[0].track.as_ref().unwrap().complete, "non-start round cannot stay complete");
+
+        // Version 1 tracks are never attached to a saved game.
+        let mut v1_store = super::super::game_tracks::TrackStore::new();
+        v1_store.insert(
+            format!("ada#euw|{}", local.id),
+            super::super::game_tracks::TrackEntry {
+                account: "ada#euw".into(),
+                match_id: Some(local.id.to_string()),
+                started_at: started as u64,
+                fallback_starts: Vec::new(),
+                track: super::super::game_tracks::GameTrack {
+                    version: 1,
+                    complete: true,
+                    rounds: vec![round],
+                },
+            },
+        );
+        let mut games = merge_games(vec![local], Vec::new());
+        apply_tracked_game_tracks(&mut games, &v1_store, "ada#euw");
+        assert!(games[0].track.is_none());
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn lolchess_gold_left_and_last_round_drive_track_completion_without_mutating_store() {
+        let parsed = dak_matches(&json!({
+            "summoners": [
+                {"puuid": "me-puuid", "gameName": "Ada", "tagLine": "EUW"},
+                {"puuid": "other", "gameName": "Fixture", "tagLine": "001"},
+            ],
+            "matches": [{
+                "season": "set19", "matchId": 77, "queueId": RANKED, "gameCreatedAt": 1796000000000_i64,
+                "gameLength": 1800, "participants": [
+                    {"puuid": "me-puuid", "placement": 4, "level": 8, "goldLeft": 44, "lastRound": 7},
+                    {"puuid": "other", "placement": 1, "level": 9, "goldLeft": 3, "lastRound": 34},
+                ],
+            }],
+        }), &who()).unwrap();
+        assert_eq!(parsed[0].gold_left, Some(44));
+        assert_eq!(parsed[0].last_round, Some(7));
+        let serialized = serde_json::to_value(&parsed[0]).unwrap();
+        assert!(serialized["lobby"].as_array().unwrap().iter().all(|p| p.get("gold_left").is_none() && p.get("last_round").is_none()));
+        assert_ne!(
+            cache_name("matches-lolchess-v2", "euw1", "Ada-EUW", 19),
+            cache_name("matches-lolchess", "euw1", "Ada-EUW", 19),
+        );
+
+        // Old cached game JSON without gold_left/last_round still loads with None.
+        let mut old_json = serialized.clone();
+        old_json.as_object_mut().unwrap().remove("gold_left");
+        old_json.as_object_mut().unwrap().remove("last_round");
+        let old_game: SavedGame = serde_json::from_value(old_json).unwrap();
+        assert_eq!(old_game.gold_left, None);
+        assert_eq!(old_game.last_round, None);
+
+        // camelCase aliases also deserialize cleanly.
+        let mut camel = serde_json::to_value(&old_game).unwrap();
+        camel["goldLeft"] = json!(25);
+        camel["lastRound"] = json!(28);
+        let camel_game: SavedGame = serde_json::from_value(camel).unwrap();
+        assert_eq!(camel_game.gold_left, Some(25));
+        assert_eq!(camel_game.last_round, Some(28));
+
+        // Backfill onto a local game copies only missing fields.
+        let mut local = client_game();
+        local.id = 77;
+        local.gold_left = None;
+        local.last_round = None;
+        let merged = merge_games(vec![local], parsed.clone());
+        assert_eq!(merged[0].gold_left, Some(44));
+        assert_eq!(merged[0].last_round, Some(7));
+
+        let round = |label: &str, end_gold: u16| super::super::game_tracks::TrackRound {
+            round: label.into(),
+            level: Some(4),
+            start_gold: Some(10),
+            end_gold: Some(end_gold),
+            rolls: 0,
+            xp_buys: 0,
+            buys: 0,
+            sells: 0,
+            bought: Vec::new(),
+            shops: Vec::new(),
+            partial: false,
+        };
+        let make_store = |rounds: Vec<super::super::game_tracks::TrackRound>, complete: bool| {
+            let mut s = super::super::game_tracks::TrackStore::new();
+            s.insert("ada#euw|77".into(), super::super::game_tracks::TrackEntry {
+                account: "ada#euw".into(),
+                match_id: Some("77".into()),
+                started_at: 1,
+                fallback_starts: Vec::new(),
+                track: super::super::game_tracks::GameTrack {
+                    version: super::super::game_tracks::TRACK_VERSION,
+                    complete,
+                    rounds,
+                },
+            });
+            s
+        };
+        // Ordinals: 2-1=5, 2-2=6, 2-3=7, 2-4=8.
+        let full_with_spectate = vec![round("2-1", 10), round("2-2", 16), round("2-3", 20), round("2-4", 99)];
+        let store = make_store(full_with_spectate, true);
+
+        // Spectated round 2-4 is cut; last round 2-3 gets end_gold from gold_left; complete is true.
+        let mut games = merged.clone();
+        apply_tracked_game_tracks(&mut games, &store, "ada#euw");
+        let attached = games[0].track.as_ref().unwrap();
+        assert!(attached.complete);
+        let labels: Vec<_> = attached.rounds.iter().map(|r| r.round.as_str()).collect();
+        assert_eq!(labels, ["2-1", "2-2", "2-3"]);
+        assert_eq!(attached.rounds.last().unwrap().end_gold, Some(44));
+        // Store itself was never mutated.
+        assert_eq!(store.get("ada#euw|77").unwrap().track.rounds.len(), 4);
+
+        // Exact match with no spectating stays complete.
+        let exact_store = make_store(vec![round("2-1", 10), round("2-2", 16), round("2-3", 12)], true);
+        let mut games = merged.clone();
+        apply_tracked_game_tracks(&mut games, &exact_store, "ada#euw");
+        assert!(games[0].track.as_ref().unwrap().complete);
+        assert_eq!(games[0].track.as_ref().unwrap().rounds.last().unwrap().end_gold, Some(44));
+
+        // Crash mid-game (track ends at 2-2 before last_round 7) stays incomplete and keeps own end_gold.
+        let crash_store = make_store(vec![round("2-1", 10), round("2-2", 16)], true);
+        let mut games = merged.clone();
+        apply_tracked_game_tracks(&mut games, &crash_store, "ada#euw");
+        assert!(!games[0].track.as_ref().unwrap().complete);
+        assert_eq!(games[0].track.as_ref().unwrap().rounds.last().unwrap().end_gold, Some(16));
+
+        // Unknown last_round stays incomplete and leaves spectated rounds untouched.
+        let mut no_last = merged;
+        no_last[0].last_round = None;
+        apply_tracked_game_tracks(&mut no_last, &store, "ada#euw");
+        assert!(!no_last[0].track.as_ref().unwrap().complete);
+        assert_eq!(no_last[0].track.as_ref().unwrap().rounds.len(), 4);
     }
 
     #[test]

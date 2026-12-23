@@ -1056,6 +1056,17 @@ fn observe_pick<'a>(
     picker.observe(offered, row_crop, templates, own_view)
 }
 
+fn scene_trigger_reading(
+    frame: Option<&(Row, Reading)>,
+    marks: bool,
+    xp: bool,
+) -> Option<([Option<String>; 5], Option<Hud>)> {
+    frame.map(|(_, reading)| (
+        if marks { reading.names.clone() } else { Default::default() },
+        if xp { reading.hud } else { None },
+    ))
+}
+
 fn watch(
     game: Bounds,
     hwnd: HWND,
@@ -1162,8 +1173,9 @@ fn watch(
         let shop_readable = shop_cards_readable(frame.is_some(), scanner.last.is_some());
         let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
         // Look as soon as the shop or gold changes, so two actions rarely share
-        // one capture, and as soon as a held action is final.
-        let reading = frame.as_ref().map(|(_, reading)| (reading.names.clone(), reading.hud));
+        // one capture, and as soon as a held action is final. Only fields the user
+        // enabled trigger extra full-screen captures and Cheat Code samples.
+        let reading = scene_trigger_reading(frame.as_ref(), marks, xp);
         let moved = reading != last_reading;
         last_reading = reading;
         let scene_rate = if log.choosing || augment_reader.active() || item_reader.active() {
@@ -1298,12 +1310,14 @@ fn watch(
                 let recap_frame = recap::Frame {
                     at_ms: 0,
                     round: tap.round,
-                    action_round: tap.action_round,
+                    raw_round: tap.raw_round,
                     round_split: tap.round_split,
+                    has_pending: tap.has_pending,
                     hud: recap_hud,
                     shop: recap_shop,
-                    actions: signal.actions.clone(),
-                    uncertain: signal.uncertain,
+                    timed_actions: tap.timed_actions,
+                    uncertain_round: tap.uncertain_round,
+                    uncertain_ambiguous: tap.uncertain_ambiguous,
                     paused: recap_paused,
                 };
                 if !recap_paused || !last_recap_paused {
@@ -1658,6 +1672,27 @@ fn a_logged_buy_clears_the_pin_and_scouting_reaches_the_worker() {
     live.poll_inner(None, &panel, false, false, None, scouting);
     let job = jobs.try_recv().unwrap();
     assert!(job.scouting && !job.rescan && job.log.buys.is_empty());
+}
+
+#[test]
+fn scene_trigger_reading_ignores_disabled_marks_and_xp() {
+    let row = Row { x: 0, y: 0, span: 837 };
+    let hud_a = Hud { level: 4, xp: 2, goal: 10, gold: 20, buy: true };
+    let hud_b = Hud { gold: 18, ..hud_a };
+    let a = (row, Reading { names: [Some("Zoe".into()), None, None, None, None], hud: Some(hud_a) });
+    let b = (row, Reading { names: [Some("Kayn".into()), None, None, None, None], hud: Some(hud_b) });
+
+    // Both off: name and HUD changes stay identical so no extra full-screen captures trigger.
+    assert_eq!(scene_trigger_reading(Some(&a), false, false), scene_trigger_reading(Some(&b), false, false));
+    assert_ne!(scene_trigger_reading(Some(&a), false, false), scene_trigger_reading(None, false, false));
+    // Only marks on: names trigger, HUD does not.
+    let hud_only = (row, Reading { names: a.1.names.clone(), hud: Some(hud_b) });
+    assert_eq!(scene_trigger_reading(Some(&a), true, false), scene_trigger_reading(Some(&hud_only), true, false));
+    assert_ne!(scene_trigger_reading(Some(&a), true, false), scene_trigger_reading(Some(&b), true, false));
+    // Only XP on: HUD triggers, names do not.
+    let name_only = (row, Reading { names: b.1.names.clone(), hud: Some(hud_a) });
+    assert_eq!(scene_trigger_reading(Some(&a), false, true), scene_trigger_reading(Some(&name_only), false, true));
+    assert_ne!(scene_trigger_reading(Some(&a), false, true), scene_trigger_reading(Some(&b), false, true));
 }
 
 #[test]
