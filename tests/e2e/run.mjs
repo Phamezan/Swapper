@@ -1950,6 +1950,14 @@ async function main() {
     await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the Tools page');
     await page.visible('.tft-tools');
     await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Tools');
+    // Enter on a TFT champion in search opens the Stats explorer for that champion.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'jax');
+    await page.visible('.cp-row .cp-hex');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the explorer');
+    await page.visible('.xp-tool-main, .tft-explorer, [aria-label="TFT"], .dashboard-main');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Stats explorer');
     await page.evaluate("localStorage.removeItem('full-app-last-game')");
     await navigate(fullApp, '.match-row');
   });
