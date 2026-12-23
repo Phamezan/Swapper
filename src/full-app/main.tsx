@@ -606,8 +606,9 @@ function App() {
   if (pageName) trail[0].label = pageName;
   if (!globalPage) trail.unshift({ label: gameInfo.label });
   const visibility = { inDraft: inChampSelect || inGame, customMods: Boolean(accounts?.customMods) };
+  // Dev builds keep the draft page in the palette: its empty state is the only way to open the simulator by hand.
   const palettePages = [...GAMES.flatMap(entry => gamePages(entry.id)
-    .filter(item => isPageVisible(item, visibility)).map(item => item.id)),
+    .filter(item => isPageVisible(item, visibility) || (import.meta.env.DEV && item.requires === "draft")).map(item => item.id)),
     ...APP_PAGES.map(item => item.id)];
 
   const leagueDashboardEmpty = leaguePage === "Dashboard" && Boolean(snapshot && isLeagueDashboardEmpty(snapshot, ended));

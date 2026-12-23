@@ -1681,11 +1681,6 @@ async function main() {
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...emptySpot, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...emptySpot, button: 'left', clickCount: 1 });
     await page.visible('.cp-dialog');
-    // Hidden sidebar page (Draft / Champion select) stays hidden in the League overview and search.
-    assert.equal(await page.evaluate("document.querySelector('.cp-cols').textContent.includes('Champion select')"), false);
-    await page.type(searchInput, 'draft');
-    assert.equal(await page.evaluate("document.querySelector('.cp-rows').textContent.includes('Champion select')"), false);
-    await key('Escape');
     await page.type(searchInput, 'nothing-will-match');
     // Nothing found shows ordinary example rows and the Name#TAG hint.
     await page.text('.cp-row', 'ahri');
@@ -2632,7 +2627,7 @@ async function main() {
     await navigate(fullApp, ".nav-group");
     await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", modifiers: 2, windowsVirtualKeyCode: 75 });
     await page.type('.cp-typed input', 'Draft');
-    await page.click('.cp-row', 'DraftPage');
+    await page.click('.cp-row .cp-name', 'Champion select');
     await page.click('.fa-draft-empty button');
     await page.visible('.sim-bar');
     await page.evaluate("window.previewGamePhase('ChampSelect')");
