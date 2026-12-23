@@ -2,6 +2,7 @@ pub(crate) mod augment_picks;
 mod cache;
 pub(crate) mod dashboard;
 pub(crate) mod explorer;
+pub(crate) mod game_tracks;
 mod history;
 pub(crate) mod items;
 pub(crate) mod model;

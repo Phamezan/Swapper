@@ -329,6 +329,15 @@ impl Timeline {
         }
     }
 
+    fn has_pending(&self) -> bool {
+        !self.queue.is_empty() || !self.buys.is_empty()
+    }
+
+    fn has_before(&self, cutoff: Instant) -> bool {
+        self.queue.front().is_some_and(|(at, _)| *at <= cutoff)
+            || self.buys.iter().any(|&at| at <= cutoff)
+    }
+
     /// Actions old enough to be final, and whether their order is unknown.
     fn release(&mut self, now: Instant) -> (Vec<cheat::Action>, bool) {
         let due = |at: Instant| now.saturating_duration_since(at) >= HOLD;
@@ -401,6 +410,15 @@ impl Timeline {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct RecapTap {
+    pub round: Option<(u8, u8)>,
+    pub action_round: Option<(u8, u8)>,
+    pub round_split: bool,
+    pub hud: Option<(usize, usize, usize, usize)>,
+    pub slots: Option<[Slot; 5]>,
+}
+
 #[derive(Default)]
 pub(super) struct Detector {
     round: Option<(u8, u8)>,
@@ -416,6 +434,11 @@ pub(super) struct Detector {
     last_debug: Option<Instant>,
     code_stage: Option<(u8, Vec<cheat::Action>)>,
     code_pending: Option<(u8, Vec<cheat::Action>)>,
+    last_hud: Option<RawHud>,
+    last_slots: Option<[Slot; 5]>,
+    last_round_cutoff: Option<((u8, u8), Instant)>,
+    action_round: Option<(u8, u8)>,
+    round_split: bool,
 }
 
 fn accept_code(
@@ -453,6 +476,18 @@ impl Detector {
         self.absent_since = None;
         self.raw_round = None;
         self.code_pending = None;
+        self.last_hud = None;
+        self.last_slots = None;
+    }
+
+    pub(super) fn recap_tap(&self) -> RecapTap {
+        RecapTap {
+            round: self.round,
+            action_round: self.action_round,
+            round_split: self.round_split,
+            hud: self.last_hud.map(|h| (h.level, h.xp, h.goal, h.gold)),
+            slots: self.last_slots,
+        }
     }
 
     /// Something held is now old enough to apply.
@@ -489,8 +524,14 @@ impl Detector {
                 self.grace_until = Some(now + Duration::from_millis(MAX_ROUND_DELAY_MS));
             }
         }
+        let prev_round = self.round;
         if stable_value(raw, &mut self.raw_round, &mut self.round) {
-            if self.round.is_some() {
+            if let Some(new_round) = self.round {
+                if let Some(old_round) = prev_round {
+                    if old_round.0 == new_round.0 && self.timeline.has_pending() {
+                        self.last_round_cutoff = Some((old_round, now));
+                    }
+                }
                 self.grace_until = Some(now + Duration::from_millis(MAX_ROUND_DELAY_MS));
                 self.timeline.gap(now);
                 self.slot_crops = None;
@@ -560,11 +601,16 @@ impl Detector {
         let Some(ocr) = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref() else {
             return signal;
         };
+        self.round_split = false;
         let previous_stage = self.round.map(|(stage, _)| stage);
         signal.stage = self.stage(ocr, scene.round.as_ref(), now).map(|(stage, _)| stage);
         let buys = log.buys.iter().filter_map(|&age| now.checked_sub(Duration::from_millis(age.into())));
         // Reconcile late lines from the old stage before dropping the rest.
         if previous_stage.is_some() && previous_stage != signal.stage {
+            if self.timeline.has_pending() {
+                self.round_split = true;
+            }
+            self.last_round_cutoff = None;
             self.timeline.change_stage(buys);
         } else {
             for at in buys { self.timeline.buy(at); }
@@ -629,15 +675,44 @@ impl Detector {
             let hud = self.read_hud(ocr, row, strip_pixels, strip.width as usize);
             let slots = self.slots(row, strip_pixels, strip.width as usize);
             let bench = scene.bench_hash();
+            self.last_hud = hud;
+            self.last_slots = slots;
             if let (Some(hud), Some(slots)) = (hud, slots) {
                 signal.level = Some(hud.level);
                 self.timeline.see(now, hud.shop_state(slots, bench), grace);
             }
         } else if !self.covered(ocr, strip_pixels, strip.width as usize) {
+            self.last_hud = None;
+            self.last_slots = None;
             self.timeline.gap(now);
             self.slot_crops = None;
+        } else {
+            self.last_hud = None;
+            self.last_slots = None;
         }
+        let cutoff = self.last_round_cutoff;
+        let prev_applied = self.timeline.applied;
+        let had_old = cutoff.is_some_and(|(_, c)| self.timeline.has_before(c));
         (signal.actions, signal.uncertain) = self.timeline.release(now);
+        let still_has_old = cutoff.is_some_and(|(_, c)| self.timeline.has_before(c));
+        self.action_round = match cutoff {
+            Some((old_round, c)) => {
+                if self.timeline.applied.is_some_and(|at| at <= c)
+                    || (had_old && !still_has_old && self.timeline.applied == prev_applied && !signal.actions.is_empty())
+                {
+                    if !still_has_old { self.last_round_cutoff = None; }
+                    Some(old_round)
+                } else if had_old && self.timeline.applied.is_some_and(|at| at > c) {
+                    self.round_split = true;
+                    self.last_round_cutoff = None;
+                    self.round
+                } else {
+                    if !still_has_old { self.last_round_cutoff = None; }
+                    self.round
+                }
+            }
+            None => self.round,
+        };
         signal
     }
 }
