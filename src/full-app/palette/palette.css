@@ -207,7 +207,7 @@
 .cp-rec-head button b, .cp-rec-idx b { text-decoration: underline; text-underline-offset: 2px; font-weight: 800; color: var(--ui-text-1); }
 .cp-rec-head button:hover, .cp-rec-idx:hover { background: var(--ui-surface-hover); }
 .cp-rec-head button[data-on], .cp-rec-idx[data-on] { background: var(--ui-surface-3); color: var(--ui-text-1); }
-.cp-rec-line button:not(.cp-rec-idx) { width: 56px; height: 34px; display: grid; place-items: center;
+.cp-rec-line button:not(.cp-rec-idx) { width: 56px; height: 44px; display: grid; place-items: center;
   border: 0; border-right: 1px solid var(--ui-line-1); border-bottom: 1px solid var(--ui-line-1);
   background: none; cursor: pointer; padding: 0; }
 .cp-rec-line button:not(.cp-rec-idx) img { width: 28px; height: 28px; border-radius: 4px; }
