@@ -935,7 +935,7 @@ export const scenes = [
     if (await ctx.page.evaluate("document.querySelectorAll('.tool-nav-tools:not([hidden]) .tool-nav-tool').length !== document.querySelectorAll('.tool-nav-tools:not([hidden]) .tool-nav-mark').length")) throw new Error("A tool in the list has no icon");
   }),
   {
-    files: ["tft-tools-wide"],
+    files: ["tft-tools-wide", "tft-tools-field-focus"],
     async run(ctx) {
       await ctx.viewport(1900, 1000);
       try {
@@ -943,6 +943,10 @@ export const scenes = [
         const gap = await ctx.page.evaluate("(() => { const shop = document.querySelector('.tool-sim-shop'); const box = shop.parentElement.getBoundingClientRect(); const cards = shop.querySelectorAll('.tool-sim-slot'); return Math.abs((box.right - cards[4].getBoundingClientRect().right) - (cards[0].getBoundingClientRect().left - box.left)); })()");
         if (gap > 2) throw new Error(`Shop cards leave ${gap}px more room on one side`);
         await ctx.shot("tft-tools-wide");
+        await ctx.page.click('.tool-stepper-input[aria-label="Copies owned"]');
+        const rings = await ctx.page.evaluate("(() => { const input = document.activeElement; return [input, input.parentElement].filter(el => { const s = getComputedStyle(el); return (s.outlineStyle !== 'none' && s.outlineWidth !== '0px') || s.boxShadow !== 'none'; }).map(el => el.className); })()");
+        if (rings.length) throw new Error(`Focus ring inside the field: ${rings.join(", ")}`);
+        await ctx.shot("tft-tools-field-focus");
       } finally { await ctx.viewport(1280, 820); }
     },
   },
