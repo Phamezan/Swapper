@@ -208,6 +208,16 @@ test("goldFinding trusts Riot's leftover gold over the overlay's last read", () 
   assert.notEqual(goldFinding(game(1, { placement: 6, gold_left: 0, track: read }), [], assets)?.kind, "unspent");
 });
 
+test("goldFinding shows Riot's leftover gold for games the overlay never recorded", () => {
+  const others = [11, 12, 13, 14, 15].map(id => game(id, { gold_left: 10 }));
+  const left = goldFinding(game(1, { placement: 6, gold_left: 26 }), others, assets);
+  assert.equal(left?.label, "26 gold left unspent");
+  assert.equal(left?.numbers.usual, 10);
+  assert.equal(goldFinding(game(1, { placement: 6, gold_left: 19 }), others, assets), null);
+  assert.equal(goldFinding(game(1, { placement: 1, gold_left: 40 }), others, assets), null);
+  assert.equal(goldFinding(game(1, { placement: 6 }), others, assets), null);
+});
+
 test("goldFinding detects low-odds rolling (>= 20 gold at <= 10% odds) and marks partial minimums", () => {
   // Ahri is 4-cost: level 7 has 10% odds (counts), level 8 has 30% odds (does not count).
   // Include 4-1 at level 7 so level 7 did not change mid-round during 4-2.

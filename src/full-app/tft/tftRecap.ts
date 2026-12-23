@@ -140,8 +140,9 @@ export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFindin
 // ---------- Usual baselines (last 20 other tracked games of that queue) ----------
 
 /** Gold left at the end: Riot's figure, else the last read of a fully recorded game. */
-function finalGold(game: SavedGame & { track: GameTrack }): number | null {
+function finalGold(game: SavedGame): number | null {
   if (game.gold_left != null) return game.gold_left;
+  if (!isTrackedGame(game)) return null;
   const last = game.track.rounds[game.track.rounds.length - 1];
   return game.track.complete && !last.partial ? last.end_gold : null;
 }
@@ -210,11 +211,10 @@ export function usualStats(game: SavedGame, games: SavedGame[]): UsualStats {
   const trackedGames = others.length;
   const needed = Math.max(0, USUAL_MIN_GAMES - trackedGames);
 
-  const finishGolds: number[] = [];
+  // Riot's figure exists for games the overlay never recorded too.
+  const finishGolds = sameQueueOthers(game, games).map(finalGold).filter(left => left != null);
   const level8Ordinals: number[] = [];
   for (const other of others) {
-    const left = finalGold(other);
-    if (left != null) finishGolds.push(left);
     const lvl8 = findLevelReached(other.track, 8);
     if (lvl8) {
       const ord = roundToOrdinal(lvl8.round);
@@ -354,15 +354,10 @@ function defaultFocusRound(rounds: TrackRound[]): string {
 }
 
 export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets): GoldFinding | null {
-  if (!finishPlayable(game) || !isTrackedGame(game)) return null;
-  const track = game.track;
-  const rounds = track.rounds;
-  const last = rounds[rounds.length - 1];
+  if (!finishPlayable(game)) return null;
   const usual = usualStats(game, games);
-  const carry = recapCarry(game, assets);
-  const carryCost = carry ? assets?.champion_costs[carry.api_name] ?? null : null;
 
-  // 1. Eliminated (not 1st) with >= 20 gold.
+  // 1. Eliminated (not 1st) with >= 20 gold. The only gold finding an unrecorded game can have.
   const left = finalGold(game);
   if (game.placement !== 1 && left != null && left >= GOLD_UNSPENT_MIN) {
     const usualFinish = usual.finishGold;
@@ -372,16 +367,22 @@ export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets
       label: `${left} gold left unspent`,
       strength: 90 + Math.min(10, (left - GOLD_UNSPENT_MIN) / 4),
       partial: false,
-      focusRound: defaultFocusRound(rounds),
+      focusRound: isTrackedGame(game) ? defaultFocusRound(game.track.rounds) : "",
       numbers: {
         gold: left,
-        round: last.round,
         usual: usualFinish?.avg ?? null,
         usualGames: usualFinish?.games ?? null,
         delta,
       },
     };
   }
+
+  if (!isTrackedGame(game)) return null;
+  const track = game.track;
+  const rounds = track.rounds;
+  const last = rounds[rounds.length - 1];
+  const carry = recapCarry(game, assets);
+  const carryCost = carry ? assets?.champion_costs[carry.api_name] ?? null : null;
 
   // 2. Rolled >= 20 gold at levels where the carry's cost shows <= 10%.
   // Rolls are a minimum when partial, so a missing stretch cannot overturn >= 20.

@@ -122,7 +122,7 @@ export function TftRecapView({
   const chapters = useMemo(() => {
     const list: { id: ChapterId; label: string; strength: number }[] = [];
     if (res || !tracked) list.push({ id: "result", label: "Result", strength: res?.strength ?? 0 });
-    if (tracked && gold) list.push({ id: "gold", label: "Gold", strength: gold.strength });
+    if (gold) list.push({ id: "gold", label: "Gold", strength: gold.strength });
     if (tracked && shop) list.push({ id: "shop", label: "Shop luck", strength: shop.strength });
     if (rankInfo) list.push({ id: "rank", label: rankInfo.boardsLabel, strength: rankStats ? 40 : 5 });
     if (!list.length) list.push({ id: "result", label: "Result", strength: 0 });
@@ -229,6 +229,7 @@ export function TftRecapView({
 
   const barNote = useMemo(() => {
     if (chapter === "gold") {
+      if (!tracked) return "Final gold comes from the match record.";
       if (usual.needed > 0) return `${usual.needed} more tracked ${usual.needed === 1 ? "game" : "games"} needed for your usual.`;
       return "Gold compared with your last 20 tracked games.";
     }
@@ -241,7 +242,7 @@ export function TftRecapView({
   }, [chapter, usual.needed, rankInfo, rankUsedLabel, rankPatch, tracked, res, game.queue]);
 
   const untrackedNote = !tracked
-    ? "The overlay didn’t track this game. Gold, rolls and shop offers weren’t recorded."
+    ? "The overlay didn’t track this game. Its rounds, rolls and shop offers weren’t recorded."
     : null;
 
   const carryName = carry ? assetName(carry.api_name, assets?.champions[carry.api_name]) : null;
@@ -282,11 +283,11 @@ export function TftRecapView({
           <p className="tft-recap-lead">Highest recorded bank was at <b className="is-gold">{gold.numbers.round}</b>.</p>
         )}
         {res && <p className="tft-recap-sub">You placed <b>{ordinal(game.placement)}</b>, {res.kind === "below" ? "below" : res.kind === "above" ? "above" : "near"} your <b>{res.numbers.avgPlace.toFixed(1)}</b> average over the last {res.numbers.games} games.</p>}
-        <div className="tft-recap-cta">
+        {tracked ? <div className="tft-recap-cta">
           <Button ref={detailOpenerRef} type="button" className="tft-recap-primary" onClick={openDetail}>
             {gold.kind === "low_odds_roll" ? `See the ${gold.focusRound} rolldown` : `See ${gold.focusRound} and round track`}
           </Button>
-        </div>
+        </div> : <p className="tft-recap-untracked">{untrackedNote}</p>}
       </div>;
     }
 
