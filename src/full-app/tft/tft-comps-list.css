@@ -143,6 +143,23 @@
 
 .tft-list-skeleton { display: grid; gap: 6px; }
 
+/* Wide windows: every column shares the extra room, and the art grows with it. */
+@container (min-width: 960px) {
+  .tft-list {
+    --tft-list-carry: clamp(48px, 4.4cqw, 66px);
+    --tft-list-name: minmax(172px, 1.1fr);
+    --tft-list-items: clamp(106px, 8.6cqw, 134px);
+    --tft-list-rest: minmax(280px, 2.4fr);
+    --tft-list-traits: minmax(142px, 1.1fr);
+    --tft-list-diff: minmax(84px, .6fr);
+  }
+  .tft-list-open { min-height: clamp(62px, 5cqw, 76px); }
+  .tft-list-hex { width: clamp(42px, 3.6cqw, 56px); }
+  .tft-list-hex-sm { width: clamp(28px, calc(5cqw - 22px), 52px); }
+  .tft-list-rest-cell { gap: clamp(2px, .4cqw, 7px); }
+  .tft-list-items-cell .tft-art { width: clamp(26px, 2.2cqw, 34px); height: clamp(26px, 2.2cqw, 34px); }
+}
+
 /* Narrow windows drop difficulty, then traits, then the rest of the board. */
 @container (max-width: 880px) {
   .tft-comps-toolbar-row .tft-comps-toolbar-meta { order: 1; }

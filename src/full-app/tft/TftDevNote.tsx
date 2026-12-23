@@ -2,6 +2,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, X } from "@/components/icons/lucide";
 import { MessageIcon } from "../ui/icons";
+import { RetryImg } from "../ui/RetryImg";
+import { SOURCE_ICONS } from "./model";
 import type { DevNote } from "./tftPatchModel";
 
 const triggerId = (id: string) => `${id}-note-btn`;
@@ -23,6 +25,14 @@ export function NoteScope({ children }: { children: ReactNode }) {
   </Notes.Provider>;
 }
 
+/** Riot's mark beside a speech bubble, so a note never reads as a change card. */
+export function RiotBubble({ children }: { children: ReactNode }) {
+  return <>
+    <RetryImg className="tft-pn-voice-mark" src={SOURCE_ICONS.Riot} alt="" />
+    <div className="tft-pn-bubble">{children}</div>
+  </>;
+}
+
 export function NoteToggle({ id, label = "Dev note", subject }: { id: string; label?: string; subject: string }) {
   const { open, toggle } = useNotes();
   return <Button variant="ghost" type="button" id={triggerId(id)} className="tft-pn-note-btn" aria-expanded={open === id} aria-controls={shelfId(id)}
@@ -33,11 +43,11 @@ export function NoteToggle({ id, label = "Dev note", subject }: { id: string; la
 
 export function NoteShelf({ id, title, art, notes }: { id: string; title: string; art?: ReactNode; notes: DevNote[] }) {
   const { open, close } = useNotes();
-  return <section id={shelfId(id)} className="tft-pn-shelf" aria-label={`${title} dev note`} hidden={open !== id}>
+  return <section id={shelfId(id)} className="tft-pn-voice tft-pn-shelf" aria-label={`${title} dev note`} hidden={open !== id}><RiotBubble>
     <header>
-      {art}<strong>{title}</strong><span>Dev note</span>
+      {art}<strong>{title}</strong><span>Riot dev note</span>
       <Button variant="ghost" size="icon-sm" type="button" className="tft-pn-shelf-close" aria-label="Close dev note" onClick={close}><X size={18} aria-hidden /></Button>
     </header>
     {notes.map((note, index) => <p key={index}>{note.text.startsWith(`${title}: `) ? note.text.slice(title.length + 2) : note.text}{note.designer && <cite>{note.designer}</cite>}</p>)}
-  </section>;
+  </RiotBubble></section>;
 }

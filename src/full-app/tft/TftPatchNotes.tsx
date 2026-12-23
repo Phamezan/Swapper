@@ -21,7 +21,7 @@ import {
   type DevNote, type StatKey, type TftEntry, type TftLine, type TftNotes, type TftOverview, type TftOverviewLink, type TftRailSection, type TftRailStop,
 } from "./tftPatchModel";
 import { STAT_ICONS } from "./statIcons";
-import { NoteScope, NoteShelf, NoteToggle, shelfId, useNotes } from "./TftDevNote";
+import { NoteScope, NoteShelf, NoteToggle, RiotBubble, shelfId, useNotes } from "./TftDevNote";
 import "../patch-notes.css";
 import "../patch-overview.css";
 import "./tft-patch-notes.css";
@@ -600,8 +600,8 @@ function ScrollRail({ sections }: { sections: TftRailSection[] }) {
 function DevNotes({ notes }: { notes?: DevNote[] }) {
   if (!notes?.length) return null;
   const designers = [...new Set(notes.flatMap(note => note.designer ?? []))].join(", ");
-  return <blockquote className="tft-pn-dev">
-    <p className="tft-pn-dev-label">Dev note{designers && <span>{designers}</span>}</p>
+  return <blockquote className="tft-pn-voice tft-pn-dev"><RiotBubble>
+    <p className="tft-pn-dev-label">Riot dev note{designers && <span>{designers}</span>}</p>
     {notes.map((note, index) => <p key={index}>{note.text}</p>)}
-  </blockquote>;
+  </RiotBubble></blockquote>;
 }
