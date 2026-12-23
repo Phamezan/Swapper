@@ -6,7 +6,6 @@ import { cloneElement, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as dockModel from "./clientDockModel.ts";
-import * as paletteModel from "./paletteModel.ts";
 import * as playerModel from "./playerModel.ts";
 import * as pageNames from "./ui/pageNames.ts";
 import * as liveGameModel from "./LiveGameModel.ts";

@@ -13,6 +13,9 @@ const transpile = file => ts.transpileModule(readFileSync(new URL(file, import.m
 // with just the shapes the parser reads. augmentOdds stays real: its path maths is the point.
 const toolsData = {
   RECIPE_COMPONENTS: ["Sword", "Bow", "Rod", "Tear", "Vest", "Cloak", "Belt", "Gloves"].map(name => ({ name, icon: "" })),
+  RECIPE_GRID: Array.from({ length: 8 }, (_, r) => Array.from({ length: 8 }, (_, c) => ({
+    name: r === 1 && c === 4 || r === 4 && c === 1 ? "Titan's Resolve" : `Item ${r}-${c}`, icon: "",
+  }))),
   SHOP_LEVELS: Array.from({ length: 11 }, (_, i) => ({ level: i + 1, odds: [], xp: null })),
   POOL_ROWS: [1, 2, 3, 4, 5, 7].map(cost => ({ cost, copies: 1, units: 1, unlocks: 0, pool: 1, max: 1 })),
   TOOL_TABLES: [
@@ -39,6 +42,7 @@ const resolveFrom = fileUrl => name => {
   return require(name);
 };
 const model = compile(new URL("../src/full-app/palette/model.ts", import.meta.url));
+const results = compile(new URL("../src/full-app/palette/results.ts", import.meta.url));
 
 test("augment odds accept only real paths and refuse impossible ones", () => {
   assert.deepEqual(model.feedTool("augment-odds", [], "s").args, ["Silver"]);
@@ -151,4 +155,107 @@ test("stepRow wraps the search list", () => {
   assert.equal(model.stepRow(2, 3, 1), 0, "down past the last wraps to the first");
   assert.equal(model.stepRow(0, 3, -1), 2, "up past the first wraps to the last");
   assert.equal(model.stepRow(0, 0, 1), 0, "an empty list stays at zero");
+});
+
+test("oddsAfter returns opening chances before any pick so 2-1 shows was 26%", () => {
+  const opening = model.oddsAfter([]);
+  assert.equal(opening.Silver, 26);
+  assert.equal(opening.Gold, 65);
+  assert.equal(opening.Prismatic, 9);
+});
+
+test("arrow down from the last row of the 4th column reaches the nearest footer item", () => {
+  const sizes = [6, 7, 7, 6];
+  const cells = model.overviewCells(sizes, 3);
+  const lastCol4 = cells.findIndex(cell => cell.col === 3 && cell.row === 5);
+  const next = model.moveActive(cells, lastCol4, "ArrowDown");
+  assert.ok(next >= 26, "reaches the footer row");
+  assert.equal(cells[next].col, 2, "lands on the nearest footer cell (Refresh stats)");
+});
+
+test("pieceLabel gives readable names for tool pieces", () => {
+  assert.equal(model.pieceLabel("recipes", 1, 0, [1, 4]), "Bow");
+  assert.equal(model.pieceLabel("shop", 4, 0, [4, 8]), "4-cost");
+  assert.equal(model.pieceLabel("shop", 8, 1, [4, 8]), "level 8");
+  assert.equal(model.pieceLabel("shop", 8, 0, [8]), "level 8");
+  assert.equal(model.pieceLabel("xp", 5, 0, [5, 8]), "level 5");
+  assert.equal(model.pieceLabel("pool", 4, 0, [4]), "4-cost");
+  assert.equal(model.pieceLabel("player-damage", 4, 0, [4, 3]), "stage 4");
+  assert.equal(model.pieceLabel("player-damage", 3, 1, [4, 3]), "3 units");
+  assert.equal(model.pieceLabel("augment-odds", "Silver", 0, ["Silver"]), "Silver");
+});
+
+const tftAssets = {
+  set: 19,
+  champions: { DA_Jax19: { name: "Jax", icon_url: "https://assets.tftacademy.com/champions/champion_icons/DA_Jax19.webp" } },
+  items: {},
+  traits: { DA_Bodyguard19: { name: "Bodyguard", icon_url: null } },
+  augments: {},
+  champion_costs: { DA_Jax19: 2 },
+  champion_traits: { DA_Jax19: { DA_Bodyguard19: 1 } },
+  trait_breakpoints: {},
+  trait_colors: {},
+  item_traits: {},
+};
+const leagueChampions = [{ id: 103, name: "Ahri" }, { id: 238, name: "Zed" }];
+
+test("4 cost alone opens shop at level 8", () => {
+  const hits = results.resolve({
+    game: "tft", text: "4 cost", pages: ["TFT Tools"], assets: tftAssets, champions: [], players: [], launchLabel: "Restart client",
+  });
+  assert.equal(hits[0].kind, "run");
+  assert.equal(hits[0].tool, "shop");
+  assert.deepEqual(hits[0].values, [4, 8]);
+  assert.equal(hits[0].name, "4-cost at level 8");
+});
+
+test("champion variant queries and two component words match and rank first", () => {
+  for (const variant of ["3 star", "2 star", "with 3 items"]) {
+    const hits = results.resolve({
+      game: "tft", text: `jax ${variant}`, pages: [], assets: tftAssets, champions: [], players: [], launchLabel: "Restart client",
+    });
+    assert.equal(hits[0].kind, "ask", `jax ${variant} first row`);
+    assert.equal(hits[0].variant, variant);
+    assert.equal(hits[0].name, `Jax ${variant}`);
+  }
+  const plain = results.resolve({
+    game: "tft", text: "jax", pages: [], assets: tftAssets, champions: [], players: [], launchLabel: "Restart client",
+  });
+  assert.equal(plain[0].kind, "unit");
+  assert.equal(plain[0].sub, "Bodyguard");
+  assert.equal(plain[0].cost, 2);
+  assert.equal(plain[0].iconUrl, tftAssets.champions.DA_Jax19.icon_url);
+  for (const query of ["bow vest", "bo v"]) {
+    const hits = results.resolve({
+      game: "tft", text: query, pages: [], assets: tftAssets, champions: [], players: [], launchLabel: "Restart client",
+    });
+    assert.equal(hits[0].kind, "run", query);
+    assert.equal(hits[0].tool, "recipes", query);
+    assert.deepEqual(hits[0].values, [1, 4], query);
+    assert.equal(hits[0].name, "Titan's Resolve", query);
+  }
+});
+
+test("every tryRows example resolves to a real result in both games", () => {
+  for (const game of ["tft", "league"]) {
+    const pages = game === "tft" ? ["TFT Dashboard", "TFT Tools"] : ["Dashboard"];
+    for (const row of results.tryRows(game)) {
+      const hits = results.resolve({
+        game, text: row.words.join(" "), pages, assets: tftAssets, champions: leagueChampions, players: [], launchLabel: "Restart client",
+      });
+      assert.ok(hits.length > 0, `${game} example "${row.words.join(" ")}" should return results`);
+      assert.notEqual(hits[0].kind, "try");
+    }
+  }
+});
+
+test("Palette passes toolValues to PaletteTool and toolsRoute notifies open pages", () => {
+  const paletteSrc = readFileSync(new URL("../src/full-app/palette/Palette.tsx", import.meta.url), "utf8");
+  assert.match(paletteSrc, /const currentValues = tool \? toolValues\(tool, args, query\) : \[\];/);
+  assert.match(paletteSrc, /<PaletteTool tool=\{tool as ToolId\} args=\{currentValues\}/);
+  const routeSrc = readFileSync(new URL("../src/full-app/toolsRoute.ts", import.meta.url), "utf8");
+  assert.match(routeSrc, /else pendingQuestion = addUnit\(base, unitId\);/);
+  assert.doesNotMatch(routeSrc, /requireThreeItems\(addUnit/);
+  assert.match(routeSrc, /export const subscribeToolsTable/);
+  assert.match(routeSrc, /export const subscribeExplorer/);
 });
