@@ -1228,7 +1228,7 @@ fn r19a_brand_socket_click_toggles_puck_and_drag_moves_without_toggling() {
 }
 
 #[test]
-fn folded_overlay_hits_only_real_controls() {
+fn folded_overlay_shows_the_whole_strip_and_acts_only_on_controls() {
     let mut p = Panel::default();
     p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
     p.folded = true;
@@ -1241,7 +1241,7 @@ fn folded_overlay_hits_only_real_controls() {
         surface.tft_text = Some(Type::new().unwrap());
         let mut input = Input::default();
         paint_panel(paint::Target::Gdi(&surface), p, &mut input, &l).unwrap();
-        let region = hit_region(p, &l, &input.hits, input.flyout.as_ref());
+        let region = hit_region(&l, input.flyout.as_ref());
         (std::mem::take(&mut input.hits), region, l)
     };
 
@@ -1260,7 +1260,8 @@ fn folded_overlay_hits_only_real_controls() {
     assert!(region_contains(&region, px(&l, bx), py(&l, by)), "button center is in the folded region");
     assert!(window_region(&p, region.clone()).is_some(), "folded uses a window region");
     for (x, y) in [(300, 64), (230, 80), (380, 80), (250, 55)] {
-        assert!(!region_contains(&region, px(&l, x), py(&l, y)), "folded gap at ({x},{y}) must be excluded");
+        assert!(region_contains(&region, px(&l, x), py(&l, y)), "the strip is torn at ({x},{y})");
+        assert!(!hits.iter().any(|(b, _)| in_box(b, x, y)), "folded gap at ({x},{y}) must not act");
     }
     // Drag bar, brand socket, shortcut chip and shrink-to-puck button keep working.
     assert!(region_contains(&region, px(&l, 200), py(&l, 20)));
@@ -1268,7 +1269,7 @@ fn folded_overlay_hits_only_real_controls() {
     assert!(region_contains(&region, px(&l, 350), py(&l, 64)), "shortcut chip stays in the folded region");
     assert!(region_contains(&region, px(&l, 405), py(&l, 64)));
 
-    // The pinned folded bar hits its unit and carousel items, not the gaps.
+    // The pinned folded bar acts on its unit and carousel items, not the gaps.
     p.units.push(crate::tft::model::Unit {
         api_name: "DA_Viego19".into(),
         items: vec![],
@@ -1286,7 +1287,10 @@ fn folded_overlay_hits_only_real_controls() {
     let ux = unit[0] + unit[2] / 2;
     let uy = unit[1] + unit[3] / 2;
     assert!(region_contains(&region, px(&l, ux), py(&l, uy)));
-    assert!(!region_contains(&region, px(&l, 300), py(&l, 80)));
+    assert!(!hits.iter().any(|(b, _)| in_box(b, 300, 80)));
+    // Stars sit above the unit's own box, so the box alone would cut them off.
+    assert!(region_contains(&region, px(&l, unit[0] + unit[2] / 2), py(&l, unit[1] - 5)));
+    assert!(region_contains(&region, px(&l, 300), py(&l, 80)));
 }
 
 #[test]
@@ -1320,14 +1324,14 @@ fn flyout_has_input_priority_and_bridges_the_trigger_gap() {
     let gap_x = ((193 + l.offset) as f32 * l.scale) as i32;
     let gap_y = (150.0 * l.scale) as i32;
     assert_eq!(input.click_at(&l, gap_x, gap_y), (false, Some(Action::Pin("b".into()))));
-    let region = hit_region(&p, &l, &input.hits, Some(&flyout));
+    let region = hit_region(&l, Some(&flyout));
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let py = |n: i32| (n as f32 * l.scale).round() as i32;
     assert!(region_contains(&region, px(l.offset + 480), py(150)), "flyout gutter is clickable");
     let panel = [px(l.offset), 0, px(l.offset + l.hit_w) - px(l.offset), py(l.hit_h)];
     let card = [px(l.offset + 196), py(100), px(l.offset + 516) - px(l.offset + 196), py(346) - py(100)];
     assert_eq!(window_region(&p, region), Some(vec![panel, card]));
-    let closed = hit_region(&p, &l, &input.hits, None);
+    let closed = hit_region(&l, None);
     assert!(!region_contains(&closed, px(l.offset + 480), py(150)));
     assert_eq!(window_region(&p, closed), Some(vec![panel]));
 }
@@ -1370,7 +1374,7 @@ fn planner_pool_card_never_captures_hover_or_clicks() {
     assert_eq!(input.click_at(&l, at(100, 310).0, at(100, 310).1), (false, Some(Action::Add("b".into()))));
     assert_eq!(input.click_at(&l, at(350, 310).0, at(350, 310).1), (false, Some(Action::Add("under".into()))));
     // The card still marks the gutter as part of the window region.
-    let region = hit_region(&p, &l, &input.hits, Some(&flyout));
+    let region = hit_region(&l, Some(&flyout));
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let py = |n: i32| (n as f32 * l.scale).round() as i32;
     assert!(

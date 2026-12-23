@@ -189,7 +189,7 @@ fn window_region(p: &Panel, region: Vec<Box2>) -> Option<Vec<Box2>> {
     (!p.minimized && !region.is_empty()).then_some(region)
 }
 
-/// Clip folded gaps and unused card gutters out of the window. HTTRANSPARENT
+/// Clip unused card gutters out of the window. HTTRANSPARENT
 /// alone cannot route clicks to the game on another thread.
 fn apply_window_region(hwnd: HWND, desired: Option<Vec<Box2>>) {
     if hwnd.is_null() {
@@ -234,7 +234,9 @@ fn apply_window_region(hwnd: HWND, desired: Option<Vec<Box2>>) {
     }
 }
 
-fn hit_region(p: &Panel, l: &Layout, hits: &[Hit], flyout: Option<&Flyout>) -> Vec<Box2> {
+/// The painted panel, whole. A window region cuts the picture too, so leaving the gaps
+/// between controls out of it tears holes in the folded strip.
+fn hit_region(l: &Layout, flyout: Option<&Flyout>) -> Vec<Box2> {
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let px_box = |b: Box2| {
         let [x, y, w, h] = b;
@@ -244,21 +246,14 @@ fn hit_region(p: &Panel, l: &Layout, hits: &[Hit], flyout: Option<&Flyout>) -> V
         let y1 = px(y + h);
         [x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]
     };
-    if p.minimized || !p.folded {
-        // Match Canvas::rect at fractional scales. Menus inside the panel
-        // already belong to it. Only a card in the gutter changes the region.
-        let mut rects = vec![px_box([0, 0, l.hit_w, l.hit_h])];
-        if let Some(flyout) = flyout {
-            let [x, _, w, _] = flyout.rect;
-            if x < 0 || x + w > l.hit_w {
-                rects.push(px_box(flyout.rect));
-            }
+    // Match Canvas::rect at fractional scales. Menus inside the panel
+    // already belong to it. Only a card in the gutter changes the region.
+    let mut rects = vec![px_box([0, 0, l.hit_w, l.hit_h])];
+    if let Some(flyout) = flyout {
+        let [x, _, w, _] = flyout.rect;
+        if x < 0 || x + w > l.hit_w {
+            rects.push(px_box(flyout.rect));
         }
-        return rects;
-    }
-    let mut rects = vec![[px(l.offset), 0, px(p.width()), px(BAR)]];
-    for b in hits.iter().map(|(b, _)| *b) {
-        rects.push(px_box(b));
     }
     rects
 }
@@ -1577,7 +1572,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         gpu.prepare(r.hwnd, &l, p, input).map_err(|e| e.to_string())?;
         let result = paint_panel(paint::Target::Gpu(gpu), p, input, &l);
         if result.is_ok() {
-            let region = hit_region(p, &l, &input.hits, input.flyout.as_ref());
+            let region = hit_region(&l, input.flyout.as_ref());
             apply_window_region(r.hwnd, window_region(p, region.clone()));
             set_painted(r.hwnd, l, region);
         }
@@ -1591,7 +1586,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
     }
     let surface = layer_surface(r, b)?;
     paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
-    let region = hit_region(p, &l, &input.hits, input.flyout.as_ref());
+    let region = hit_region(&l, input.flyout.as_ref());
     apply_window_region(r.hwnd, window_region(p, region.clone()));
     set_painted(r.hwnd, l, region);
     show_layer(r, b)
