@@ -1,10 +1,11 @@
 import type { Assets } from "../tft/model";
-import { AUGMENT_OPENING, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "../tft/augmentOdds";
+import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "../tft/augmentOdds";
 import {
   POOL_ROWS, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_COSTS, SHOP_LEVELS, STAGE_DAMAGE, SURVIVOR_DAMAGE, XP_ROWS,
 } from "../tft/toolsData";
 import { lootTables, type ToolArg, type ToolId } from "./model";
-import { TIER_ICON, componentArt, toolArt } from "./art";
+import { TIER_ICON, componentArt } from "./art";
+import { COST_ICONS } from "../tft/toolIcons";
 
 const TIER_ACCENT: Record<AugmentTierName, string> = { Silver: "#c3d0da", Gold: "#eac06a", Prismatic: "#c8a8ff" };
 
@@ -76,14 +77,8 @@ function AugmentOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]
 }
 
 function pathChance(picked: AugmentTierName[]) {
-  const third = thirdTierOdds(picked[0], picked[1]);
-  const total = third.reduce((sum, entry) => sum + entry.percent, 0);
-  const match = third.find(entry => entry.tier === picked[2]);
-  if (!match || !total) return "0%";
-  // Exact path odds come from the same opening weights as the Tools page.
-  const opening = AUGMENT_OPENING[picked[0]].replace("%", "");
-  const share = Number(opening) / 100;
-  return `${Math.round(share * (match.percent / total) * 1000) / 10}%`;
+  const path = AUGMENT_PATHS.find(entry => entry.first === picked[0] && entry.second === picked[1] && entry.third === picked[2]);
+  return path?.chance ?? "0%";
 }
 
 function ShopOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) => void }) {
@@ -146,14 +141,10 @@ function ChampionPool({ args, assets, onArg }: { args: ToolArg[]; assets: Assets
     <div className="cp-pick">
       {[1, 2, 3, 4, 5, 7].map(value => <button key={value} type="button" data-on={value === cost || undefined}
         onMouseDown={event => event.preventDefault()} onClick={() => onArg([value])}>
-        <img src={POOL_ROWS.find(entry => entry.cost === value)?.copies ? costIcon(value) : costIcon(value)} alt="" /><span>{value}-cost</span>
+        <img src={COST_ICONS[(value <= 5 ? value : 5) - 1]} alt="" /><span>{value}-cost</span>
       </button>)}
     </div>
   </div>;
-}
-
-function costIcon(cost: number) {
-  return cost <= 5 ? `/tft-cost/${cost}.png` : toolArt("pool");
 }
 
 function PlayerDamage({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) => void }) {
