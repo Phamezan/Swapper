@@ -1997,6 +1997,146 @@ async function main() {
     await page.text('.tft-tools .tool-head h2', 'True Damage');
     await page.wait("document.querySelectorAll('.tft-tools [data-match=\"true\"]').length > 0", 'the searched entry is highlighted');
   });
+  await check('TFT tools Smeech builder picks units, reaches no board and opens a way out', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock`, '.smeech-hex-grid .smeech-cz');
+    for (const id of ['DA_Kayn19', 'DA_Kobuko19', 'DA_Ziggs19', 'DA_Katarina19']) {
+      await page.click(`.smeech-cz[data-champ-id="${id}"]`);
+    }
+    await page.text('.smeech-head9 b', '3');
+    await page.text('.smeech-best .smeech-cost', '7 gold');
+    // Pick four more and restrict additions to hit no board, then take the "Allow 2 swaps" way out.
+    for (const id of ['DA_Gnar19', 'DA_Olaf19', 'DA_Elise19', 'DA_Taric19']) {
+      await page.click(`.smeech-cz[data-champ-id="${id}"]`);
+    }
+    await page.click('.smeech-filter-btn');
+    await page.visible('#smeech-filters');
+    await page.evaluate(`(() => {
+      const labels = [...document.querySelectorAll('#smeech-filters .smeech-switch-label')];
+      for (const text of ['4-cost', '5-cost', '7-cost', 'Only use my emblems']) {
+        labels.find(l => l.textContent?.includes(text))?.querySelector('[data-slot="switch"]')?.click();
+      }
+    })()`);
+    await page.click('#smeech-filters .smeech-link');
+    await page.click('[aria-label="Add Pentakill Emblem"]');
+    await page.text('.smeech-state h4', 'No board from here');
+    await page.click('.smeech-state-acts button[data-variant="default"]');
+    await page.text('.smeech-best .smeech-cost', '3 gold');
+    // Details view opens and returns cleanly.
+    await page.click('.smeech-bh-right button');
+    await page.visible('.smeech-lines');
+    await page.click('.smeech-bh button');
+    await page.visible('.smeech-alt-row');
+    // Escape in "Search all tools" must not close the builder's Filters panel.
+    if (await page.evaluate("!!document.querySelector('.puffball-hint-dismiss')")) await page.click('.puffball-hint-dismiss');
+    await page.visible('#smeech-filters');
+    await page.type('.tool-page-search input', 'Swift');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Escape');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('#smeech-filters'))"), true, 'Escape in Tools search keeps Filters open');
+    // Worker constructor failure shows an honest error with Retry; restoring Worker recovers.
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock`, '.smeech-hex-grid .smeech-cz');
+    await page.evaluate(`(() => {
+      window.__origWorker = window.Worker;
+      window.Worker = class { constructor() { throw new Error('worker blocked'); } };
+    })()`);
+    await page.click('.smeech-cz[data-champ-id="DA_Kayn19"]');
+    await page.text('.smeech-res', 'Couldn’t run the board search.');
+    assert.doesNotMatch(await page.evaluate("document.querySelector('.smeech-say').textContent"), /No board/, 'a failed search does not claim there is no board');
+    await page.evaluate(`window.Worker = window.__origWorker;`);
+    await page.click('.smeech-res button', 'Retry');
+    await page.visible('.smeech-best .smeech-cost');
+    // Arrow keys switch tabs and update aria-controls / panel visibility.
+    await page.click('#smeech-tab-units');
+    await key('ArrowRight');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-guides').getAttribute('aria-selected')"), 'true', 'ArrowRight switches to From comp guides');
+    await key('ArrowLeft');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-units').getAttribute('aria-selected')"), 'true', 'ArrowLeft switches back to Your units');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-units').getAttribute('aria-controls')"), 'smeech-panel-units');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-guides').getAttribute('aria-controls')"), 'smeech-panel-guides');
+    // At 900x700 every visible text node inside .smeech-unlock is >= 14px.
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 700, deviceScaleFactor: 1, mobile: false });
+    await page.settle();
+    const tooSmall = await page.evaluate(`(() => {
+      const root = document.querySelector('.smeech-unlock');
+      if (!root) return ['missing root'];
+      const bad = [];
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walk.nextNode())) {
+        if (!node.textContent?.trim()) continue;
+        const el = node.parentElement;
+        if (!el || !el.checkVisibility() || el.tagName === 'KBD' || el.closest('[aria-hidden="true"]')) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < 13.9) bad.push(el.className + ':' + fs + ':' + node.textContent.trim().slice(0, 20));
+      }
+      return bad;
+    })()`);
+    assert.deepEqual(tooSmall, [], 'all visible text at 900x700 must be >= 14px');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+  });
+  await check('TFT tools Smeech builder pinned comp works from roster and disables honestly when none pinned', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock&smeech-pin=roster`, '.smeech-hex-grid .smeech-cz');
+    await page.wait("!document.querySelector('.smeech-head-actions button').disabled", 'pinned comp without Smeech row enables Use pinned comp');
+    await page.click('.smeech-head-actions button');
+    await page.wait("document.querySelectorAll('.smeech-slot.is-full').length > 0", 'Use pinned comp fills units from comp roster');
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock&smeech-pin=none`, '.smeech-hex-grid .smeech-cz');
+    assert.equal(await page.evaluate("document.querySelector('.smeech-head-actions button').disabled"), true, 'disabled when nothing is pinned');
+    assert.match(await page.evaluate("document.querySelector('.smeech-head-actions [data-tooltip]').getAttribute('data-tooltip')"), /Pin a comp/);
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock&smeech-pin=error`, '.smeech-hex-grid .smeech-cz');
+    await page.wait("/Couldn’t load/.test(document.querySelector('.smeech-head-actions [data-tooltip]').dataset.tooltip)", 'a failed pin lookup says so');
+    assert.equal(await page.evaluate("document.querySelector('.smeech-head-actions [data-tooltip]').tabIndex"), 0, 'keyboard reaches the reason');
+  });
+  await check('TFT tools Smeech builder shows the open board traits after swaps', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock`, '.smeech-hex-grid .smeech-cz');
+    for (const name of ['Yuumi', 'Lucian', 'Vi', 'Samira', 'Jhin', 'Pyke', 'Alune', 'Annie', 'Bard']) await page.click(`.smeech-cz[data-champ-id="DA_${name}19"]`);
+    const cells = "[...document.querySelectorAll('.smeech-nine .smeech-cell:not(.smeech-boss) .smeech-nm')].map(n => n.textContent)";
+    assert.ok((await page.evaluate(cells)).includes('Juggernaut'), 'held units have Juggernaut');
+    await page.evaluate("[...document.querySelectorAll('.smeech-unlock button')].find(b => b.textContent.trim() === 'Allow 2 swaps').click()");
+    await page.wait("!!document.querySelector('.smeech-bh-right button:not(:disabled)')", 'swap board found');
+    await page.click('.smeech-bh-right button');
+    await page.visible('.smeech-lines');
+    const names = await page.evaluate(cells);
+    assert.equal(names.length, 9, names.join());
+    assert.ok(!names.includes('Juggernaut') && names.includes('Hyperpop'), `swapped-off trait is gone: ${names.join()}`);
+  });
+  await check('TFT tools Smeech builder opens From comp guides tab on search jump with highlight', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock`, '.smeech-hex-grid .smeech-cz');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.smeech-boards'))"), false, 'guides tab is not mounted initially');
+    if (await page.evaluate("!!document.querySelector('.puffball-hint-dismiss')")) await page.click('.puffball-hint-dismiss');
+    // Plainly opening "Smeech unlock" stays on "Your units".
+    await page.type('.tool-page-search input', 'Smeech unlock');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Enter');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-units').getAttribute('aria-selected')"), 'true', 'plain Smeech unlock stays on Your units');
+    // Named guide board opens "From comp guides" with highlight, including a second time.
+    await page.type('.tool-page-search input', 'Swiftstriker Kayle');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Enter');
+    await page.visible('.smeech-boards .smeech-row[data-match="true"]');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-guides').getAttribute('aria-selected')"), 'true', 'jump selects From comp guides tab');
+    await page.click('#smeech-tab-units');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-units').getAttribute('aria-selected')"), 'true');
+    await page.type('.tool-page-search input', 'Swiftstriker Kayle');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Enter');
+    await page.visible('.smeech-boards .smeech-row[data-match="true"]');
+    assert.equal(await page.evaluate("document.querySelector('#smeech-tab-guides').getAttribute('aria-selected')"), 'true', 'second jump to same named board re-opens From comp guides');
+    // A filter left in the guide list must not hide the board a jump asks for.
+    await page.type('.smeech-boards input', 'Vayne Graves');
+    await page.wait("!document.querySelector('.smeech-row[data-match=\"true\"]')", 'the filter hides the jumped board');
+    await page.type('.tool-page-search input', 'Swiftstriker Kayle');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Enter');
+    await page.visible('.smeech-boards .smeech-row[data-match="true"]');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 700, deviceScaleFactor: 1, mobile: false });
+    await page.settle();
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.smeech-comp > span, .smeech-comp > strong, .smeech-swaps, .smeech-swaps p')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.textContent)"), [], 'guide text is at least 14px');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    // Leaving on the guides tab and coming back the plain way starts on Your units.
+    await page.click('.tool-nav-tool', 'Prismatic Tour');
+    await page.click('.tool-nav-tool', 'Smeech unlock');
+    await page.visible('#smeech-tab-units[aria-selected="true"]');
+  });
   await check('Palette on TFT runs augment odds inside and opens a Tools table', async () => {
     await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.game-switch [role=radio]')].some(b => b.getAttribute('aria-checked') === 'true' && b.getAttribute('aria-label') === 'Teamfight Tactics')"), true, "the sidebar switch is on TFT");

@@ -1,0 +1,150 @@
+/* Champion honeycomb picker */
+.smeech-pick { min-width: 0; }
+.smeech-pick .sw-search { min-height: 36px; }
+.smeech-costs {
+  display: flex;
+  margin: 8px 0;
+  border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-btn-r);
+  overflow: hidden;
+  background: var(--ui-well);
+}
+.smeech-costs button {
+  flex: 1;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-2);
+  font: 600 14px/1 "Outfit", "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+.smeech-costs button + button { border-left: 1px solid var(--ui-line-1); }
+.smeech-costs button:hover { background: var(--ui-surface-2); }
+.smeech-costs button[aria-pressed="true"] {
+  background: var(--ui-surface-3);
+  color: var(--ui-text-1);
+  box-shadow: inset 0 -2px 0 var(--ui-text-1);
+}
+.smeech-costs button[data-cost="1"] { color: var(--ui-tft-cost-1); }
+.smeech-costs button[data-cost="2"] { color: var(--ui-tft-cost-2); }
+.smeech-costs button[data-cost="3"] { color: var(--ui-tft-cost-3); }
+.smeech-costs button[data-cost="4"] { color: var(--ui-tft-cost-4); }
+.smeech-costs button[data-cost="5"] { color: var(--ui-tft-cost-5); }
+.smeech-costs button[data-cost="7"] { color: var(--ui-tft-cost-7); }
+
+.smeech-hex-scroll {
+  max-height: clamp(320px, calc(100vh - 280px), 560px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 4px 10px;
+  scrollbar-gutter: stable;
+}
+.smeech-hex-grid {
+  --sm-w: 44px;
+  --sm-g: 4px;
+  display: block;
+}
+.smeech-hex-row {
+  display: flex;
+  gap: var(--sm-g);
+  height: calc(var(--sm-w) * 1.1547 * 0.75 + var(--sm-g));
+}
+.smeech-hex-row:nth-child(even) {
+  padding-left: calc((var(--sm-w) + var(--sm-g)) / 2);
+}
+.smeech-hex-row:last-child {
+  height: calc(var(--sm-w) * 1.1547);
+}
+.smeech-cz {
+  position: relative;
+  width: var(--sm-w);
+  height: calc(var(--sm-w) * 1.1547);
+  flex: none;
+  padding: 2.5px;
+  border: 0;
+  background: var(--tool-cost-tone, var(--ui-line-3));
+  clip-path: var(--sm-hex);
+  cursor: pointer;
+}
+.smeech-cz:active:not(:disabled) { transform: scale(.93); }
+.smeech-cz .tft-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  clip-path: var(--sm-hex);
+  background: var(--ui-surface-3);
+}
+.smeech-cz .tft-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.smeech-cz:hover,
+.smeech-cz:focus-visible {
+  background: var(--ui-text-1);
+  z-index: 2;
+  outline: 0;
+}
+.smeech-cz:focus-visible {
+  box-shadow: none;
+  transform: scale(1.12);
+}
+.smeech-cz.is-picked {
+  background: var(--ui-text-1);
+  padding: 4px;
+}
+.smeech-cz .smeech-tick {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 0;
+  width: 18px;
+  height: 15px;
+  margin-left: -9px;
+  background: var(--ui-text-1);
+  clip-path: polygon(50% 0, 100% 30%, 100% 100%, 0 100%, 0 30%);
+}
+.smeech-cz.is-picked .smeech-tick { display: block; }
+.smeech-cz .smeech-tick::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 4px;
+  width: 9px;
+  height: 5px;
+  border: solid var(--ui-surface-0);
+  border-width: 0 0 2.5px 2.5px;
+  transform: rotate(-45deg);
+}
+/* User-requested: trait dots show only on hover or keyboard focus. */
+.smeech-cz .smeech-pips {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px 0 3px;
+  background: rgb(0 0 0 / .85);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 110ms ease;
+}
+.smeech-cz:is(:hover, :focus-visible) .smeech-pips:not(:empty) {
+  opacity: 1;
+}
+.smeech-pips i {
+  width: 8px;
+  height: 9px;
+  background: var(--ui-text-1);
+  clip-path: var(--sm-hex);
+}
+.smeech-empty-search {
+  color: var(--ui-text-1);
+  font-size: 14px;
+  padding: 10px 2px;
+}

@@ -1,0 +1,792 @@
+/* Set 19 Smeech unlock board builder. Uses --ui-* tokens from src/theme.css. */
+.smeech-unlock {
+  --sm-hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  --sm-bronze: #b98a5f;
+  --sm-silver: #c3ccd4;
+  --sm-gold: #e8c25a;
+  --sm-prism: #cfe9f2;
+  min-width: 0;
+}
+
+.smeech-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--ui-line-1);
+}
+.smeech-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.smeech-head-title img {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  object-fit: cover;
+  clip-path: var(--sm-hex);
+}
+.smeech-head-title h2 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--ui-text-1);
+}
+.smeech-head-title small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ui-text-2);
+  white-space: nowrap;
+}
+.smeech-tabs {
+  display: flex;
+  gap: 16px;
+  align-self: stretch;
+  flex: none;
+}
+.smeech-tab {
+  position: relative;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--ui-text-2);
+  font: 600 15px/1 "Outfit", "Segoe UI", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.smeech-tab:hover { color: var(--ui-text-1); }
+.smeech-tab[aria-selected="true"] {
+  color: var(--ui-text-1);
+  border-bottom-color: var(--ui-text-1);
+}
+.smeech-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.smeech-cols {
+  display: grid;
+  grid-template-columns: minmax(276px, 300px) minmax(0, 1fr);
+  gap: 16px;
+  padding-top: 12px;
+  align-items: start;
+}
+
+/* Right stage: the 9 traits + Smeech */
+.smeech-stage { min-width: 0; }
+.smeech-head9 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+.smeech-head9 h3 {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ui-text-1);
+}
+.smeech-head9 h3 b {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  line-height: 1;
+  min-width: .6em;
+  text-align: right;
+}
+.smeech-say {
+  margin: 0 0 0 auto;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: right;
+  color: var(--ui-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.smeech-say b { color: var(--ui-text-1); font-weight: 650; }
+
+.smeech-nine {
+  position: relative;
+  margin-top: 8px;
+  height: 170px;
+}
+.smeech-cell,
+.smeech-sock {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sm-cell-w, 72px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.smeech-cell {
+  transition: transform 220ms var(--ui-ease), opacity 160ms ease;
+}
+.smeech-cell.is-in .smeech-hx {
+  animation: smeech-pop 200ms var(--ui-ease);
+}
+@keyframes smeech-pop {
+  from { transform: scale(.8); opacity: .35; }
+}
+.smeech-hx {
+  position: relative;
+  width: 54px;
+  height: 62px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+.smeech-hx > svg.smeech-shape {
+  position: absolute;
+  inset: 0;
+  width: 54px;
+  height: 62px;
+  overflow: visible;
+}
+.smeech-hx > svg.smeech-shape polygon {
+  fill: var(--sm-fill, transparent);
+  stroke: var(--sm-line, transparent);
+  stroke-width: 2;
+  stroke-dasharray: var(--sm-dash, none);
+  transition: fill 160ms ease, stroke 160ms ease;
+}
+.smeech-hx .smeech-ti {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+.smeech-hx b {
+  position: relative;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: inherit;
+}
+.smeech-cell .smeech-nm {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -.01em;
+  color: var(--ui-text-1);
+}
+.smeech-cell.is-on .smeech-hx { --sm-fill: var(--sm-tone, var(--sm-bronze)); color: var(--ui-surface-0); }
+.smeech-cell.is-on .smeech-ti,
+.smeech-cell.is-pre .smeech-ti { filter: brightness(0); }
+.smeech-cell.is-plan .smeech-hx { --sm-fill: #1c1c1c; --sm-line: #8d8d8d; --sm-dash: 5 4; color: var(--ui-text-1); }
+.smeech-cell.is-pre .smeech-hx { --sm-fill: var(--ui-text-1); color: var(--ui-surface-0); }
+.smeech-cell.is-lose .smeech-hx { --sm-fill: #1c1c1c; --sm-line: var(--ui-loss); color: var(--ui-loss); }
+.smeech-cell.is-near .smeech-hx { --sm-fill: #151515; --sm-line: #3a3a3a; color: var(--ui-text-2); }
+.smeech-cell.is-near .smeech-nm { color: var(--ui-text-2); font-weight: 500; }
+.smeech-sock .smeech-hx { --sm-fill: #141414; --sm-line: #333; }
+
+.smeech-faces {
+  position: absolute;
+  left: 41px;
+  bottom: -3px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  z-index: 1;
+}
+.smeech-faces img {
+  width: 22px;
+  height: 25px;
+  object-fit: cover;
+  clip-path: var(--sm-hex);
+  background: var(--ui-surface-0);
+}
+.smeech-faces img.is-em {
+  clip-path: none;
+  height: 22px;
+  border-radius: 3px;
+}
+
+.smeech-boss .smeech-hx {
+  width: 62px;
+  height: 72px;
+  margin-top: -5px;
+}
+.smeech-boss .smeech-hx > svg {
+  position: absolute;
+  inset: -4px;
+  width: 70px;
+  height: 80px;
+  overflow: visible;
+  fill: none;
+  stroke-width: 4;
+}
+.smeech-boss .smeech-hx > img {
+  width: 40px;
+  height: 46px;
+  object-fit: cover;
+  clip-path: var(--sm-hex);
+  transition: transform 240ms var(--ui-ease);
+}
+.smeech-boss.is-here .smeech-hx > img { transform: scale(1.42); }
+.smeech-boss.is-arrive .smeech-hx > img { animation: smeech-arrive 260ms var(--ui-ease); }
+@keyframes smeech-arrive {
+  from { transform: scale(.7) translateY(-16px); opacity: 0; }
+  70% { transform: scale(1.56); }
+}
+.smeech-boss .smeech-nm { font-size: 14px; font-weight: 700; margin-top: 1px; }
+
+/* Picked units strip */
+.smeech-mine {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-line-1);
+}
+.smeech-slot {
+  position: relative;
+  width: 34px;
+  height: 39px;
+  flex: none;
+  padding: 2px;
+  border: 0;
+  clip-path: var(--sm-hex);
+  background: #262626;
+}
+.smeech-slot::before {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  clip-path: var(--sm-hex);
+  background: var(--ui-surface-1);
+}
+.smeech-slot.is-full {
+  background: var(--tool-cost-tone, var(--ui-line-3));
+  cursor: pointer;
+}
+.smeech-slot.is-full::before { display: none; }
+.smeech-slot .tft-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  clip-path: var(--sm-hex);
+}
+.smeech-slot .tft-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.smeech-slot.is-full:hover,
+.smeech-slot.is-full:focus-visible {
+  background: var(--ui-text-1);
+  outline: 0;
+}
+.smeech-slot.is-full:hover::after,
+.smeech-slot.is-full:focus-visible::after {
+  content: "×";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / .62);
+  color: var(--ui-text-1);
+  font-size: 22px;
+  clip-path: var(--sm-hex);
+}
+.smeech-slot.is-out {
+  background: var(--ui-loss);
+  padding: 3px;
+}
+.smeech-slot.is-out .smeech-minus {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 13px;
+  background: var(--ui-loss);
+}
+.smeech-slot.is-out .smeech-minus::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 10px;
+  height: 2px;
+  margin-left: -5px;
+  background: var(--ui-surface-1);
+}
+.smeech-mine-cnt {
+  margin-left: auto;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-text-1);
+  white-space: nowrap;
+}
+.smeech-clear-btn {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 0;
+  border-radius: var(--ui-btn-r);
+  background: transparent;
+  color: var(--ui-text-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.smeech-clear-btn:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+
+/* Controls bar + filters */
+.smeech-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.smeech-seg {
+  display: inline-flex;
+  border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-btn-r);
+  overflow: hidden;
+  background: var(--ui-well);
+}
+.smeech-seg button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-2);
+  font: 600 14px/1 "Outfit", "Segoe UI", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.smeech-seg button + button { border-left: 1px solid var(--ui-line-1); }
+.smeech-seg button:hover { color: var(--ui-text-1); background: var(--ui-surface-2); }
+.smeech-seg button[aria-pressed="true"] {
+  background: var(--ui-surface-3);
+  color: var(--ui-text-1);
+  box-shadow: inset 0 -2px 0 var(--ui-text-1);
+}
+.smeech-filter-btn {
+  margin-left: auto;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.smeech-filter-btn[aria-expanded="true"] {
+  background: var(--ui-surface-3);
+}
+.smeech-filter-btn img {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.smeech-filters {
+  margin-top: 8px;
+  border-block: 1px solid var(--ui-line-1);
+  padding: 8px 0;
+  font-size: 14px;
+  display: grid;
+  gap: 6px;
+}
+.smeech-frow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 28px;
+}
+.smeech-frow > b { font-weight: 650; color: var(--ui-text-1); font-size: 13.5px; }
+.smeech-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text-1);
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* Keep Switch strictly neutral graphite (no sage/green active state). */
+.smeech-unlock [data-slot="switch"][data-state="checked"] {
+  background: var(--ui-text-1);
+}
+.smeech-unlock [data-slot="switch"][data-state="unchecked"] {
+  background: var(--ui-line-2);
+}
+.smeech-unlock [data-slot="switch-thumb"] {
+  background: var(--ui-well-deep);
+}
+.smeech-emb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px 0 3px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-btn-r);
+  background: var(--ui-surface-2);
+  color: var(--ui-text-1);
+  font-size: 13.5px;
+}
+.smeech-emb-chip img { width: 20px; height: 20px; border-radius: 3px; }
+.smeech-emb-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-2);
+  padding: 0 2px;
+  cursor: pointer;
+  line-height: 1;
+}
+.smeech-emb-chip button:hover { color: var(--ui-text-1); }
+.smeech-emgrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0;
+}
+.smeech-emgrid button {
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--ui-line-1);
+  border-radius: var(--ui-btn-r);
+  background: var(--ui-well);
+  cursor: pointer;
+}
+.smeech-emgrid button:hover { border-color: var(--ui-text-1); background: var(--ui-surface-3); }
+.smeech-emgrid img { width: 100%; height: 100%; border-radius: 3px; object-fit: contain; }
+.smeech-link {
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-1);
+  font: 600 14px/1 "Outfit", "Segoe UI", sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.smeech-link:hover { color: #fff; }
+.smeech-reset-link { margin-left: auto; }
+
+/* Results */
+.smeech-res { margin-top: 10px; }
+.smeech-best {
+  border-top: 2px solid var(--ui-text-1);
+  padding: 10px 0 8px;
+}
+.smeech-bh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+.smeech-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ui-text-1);
+  white-space: nowrap;
+}
+.smeech-cost img { width: 20px; height: 20px; object-fit: contain; }
+.smeech-bh-sub {
+  font-size: 14px;
+  color: var(--ui-text-2);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.smeech-bh-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.smeech-bu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 8px;
+}
+.smeech-unit {
+  width: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: 600 13px/1.2 "Outfit", "Segoe UI", sans-serif;
+  color: var(--ui-text-1);
+}
+button.smeech-unit { cursor: pointer; }
+.smeech-unit-h {
+  position: relative;
+  width: 44px;
+  height: 51px;
+  padding: 2px;
+  clip-path: var(--sm-hex);
+  background: var(--tool-cost-tone, var(--ui-line-3));
+  transition: transform 140ms var(--ui-ease);
+}
+.smeech-unit-h .tft-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  clip-path: var(--sm-hex);
+}
+.smeech-unit-h .tft-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.smeech-unit:hover .smeech-unit-h {
+    background: var(--ui-text-1);
+    transform: translateY(-2px);
+  }
+}
+.smeech-unit-n {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.smeech-unit.is-rm .smeech-unit-h { background: var(--ui-loss); }
+.smeech-unit.is-rm .smeech-unit-n { color: var(--ui-loss); }
+.smeech-unit-lock {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 18px;
+  height: 14px;
+  margin-left: -9px;
+  background: var(--ui-surface-0);
+  color: var(--ui-text-1);
+  display: grid;
+  place-items: center;
+}
+.smeech-sep {
+  width: 22px;
+  height: 51px;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  color: var(--ui-text-2);
+  flex: none;
+}
+.smeech-emline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--ui-text-1);
+}
+.smeech-emline img { width: 24px; height: 24px; border-radius: 3px; object-fit: contain; }
+.smeech-emline b { font-weight: 650; }
+.smeech-emline span { color: var(--ui-text-2); }
+
+.smeech-alt-row {
+  display: grid;
+  grid-template-columns: 78px auto minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--ui-line-1);
+  background: transparent;
+  color: var(--ui-text-1);
+  text-align: left;
+  font: 500 14px/1.2 "Outfit", "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+.smeech-alt-row:hover { background: var(--ui-surface-2); }
+.smeech-alt-row .smeech-cost { font-size: 14.5px; }
+.smeech-alt-row .smeech-cost img { width: 17px; height: 17px; }
+.smeech-alt-hs { display: flex; gap: 2px; align-items: center; }
+.smeech-alt-hs i {
+  width: 30px;
+  height: 35px;
+  padding: 1.5px;
+  clip-path: var(--sm-hex);
+  background: var(--tool-cost-tone, var(--ui-line-3));
+  display: block;
+}
+.smeech-alt-hs i:not(.is-new) { transform: scale(.82); }
+.smeech-alt-hs .tft-art { display: block; width: 100%; height: 100%; clip-path: var(--sm-hex); }
+.smeech-alt-hs .tft-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+.smeech-alt-names {
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--ui-text-1);
+}
+.smeech-alt-out { color: var(--ui-loss); font-weight: 650; }
+
+.smeech-lines {
+  margin: 10px 0 0;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 5px 10px;
+  font-size: 14.5px;
+  color: var(--ui-text-1);
+}
+.smeech-lines dt { font-weight: 700; }
+.smeech-lines dt.is-rm { color: var(--ui-loss); }
+.smeech-lines dd { margin: 0; color: var(--ui-text-1); }
+.smeech-lines dd.is-unlock { font-size: 13.5px; color: var(--ui-text-2); }
+
+.smeech-state {
+  border-top: 1px solid var(--ui-line-1);
+  padding: 14px 0;
+}
+.smeech-state h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ui-text-1);
+}
+.smeech-state p {
+  margin: 5px 0 0;
+  font-size: 14.5px;
+  color: var(--ui-text-2);
+  max-width: 48ch;
+  line-height: 1.4;
+}
+.smeech-state-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.smeech-skel-hex {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+}
+.smeech-skel-hex i {
+  width: 44px;
+  height: 51px;
+  clip-path: var(--sm-hex);
+  background: var(--ui-surface-3);
+}
+.smeech-spin {
+  display: inline-block;
+  width: 15px;
+  height: 17px;
+  clip-path: var(--sm-hex);
+  background: var(--ui-text-1);
+  animation: smeech-turn 900ms linear infinite;
+}
+@keyframes smeech-turn { to { transform: rotate(360deg); } }
+
+/* Guides tab spacing under header */
+.smeech-guides-wrap { padding-top: 12px; }
+
+/* Responsive layout synced with ResizeObserver data-narrow on .smeech-unlock */
+.smeech-unlock[data-narrow] .smeech-head { gap: 12px; flex-wrap: wrap; padding-bottom: 6px; }
+.smeech-unlock[data-narrow] .smeech-head-title small { display: none; }
+.smeech-unlock[data-narrow] .smeech-cols {
+  grid-template-columns: minmax(228px, 258px) minmax(0, 1fr);
+  gap: 12px;
+}
+.smeech-unlock[data-narrow] .smeech-hex-scroll {
+  max-height: clamp(260px, calc(100vh - 230px), 440px);
+}
+.smeech-unlock[data-narrow] .smeech-nine { height: 152px; }
+.smeech-unlock[data-narrow] .smeech-cell,
+.smeech-unlock[data-narrow] .smeech-sock {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+}
+.smeech-unlock[data-narrow] .smeech-hx { width: 28px; height: 32px; flex: none; }
+.smeech-unlock[data-narrow] .smeech-hx > svg.smeech-shape { width: 28px; height: 32px; }
+.smeech-unlock[data-narrow] .smeech-hx .smeech-ti { width: 17px; height: 17px; }
+.smeech-unlock[data-narrow] .smeech-hx b {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 19px;
+  color: var(--ui-text-2);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.smeech-unlock[data-narrow] .smeech-cell .smeech-nm {
+  align-self: flex-start;
+  padding-top: 1px;
+  font-size: 14px;
+  line-height: 1.1;
+}
+.smeech-unlock[data-narrow] .smeech-faces { display: none; }
+.smeech-unlock[data-narrow] .smeech-boss .smeech-hx { width: 28px; height: 32px; margin-top: 0; }
+.smeech-unlock[data-narrow] .smeech-boss .smeech-nm { font-size: 14px; }
+.smeech-unlock[data-narrow] .smeech-boss .smeech-hx > svg { inset: -3px; width: 34px; height: 38px; }
+.smeech-unlock[data-narrow] .smeech-boss .smeech-hx > img { width: 19px; height: 22px; }
+.smeech-unlock[data-narrow] .smeech-slot { width: 32px; height: 37px; }
+.smeech-unlock[data-narrow] .smeech-mine { gap: 2px; margin-top: 6px; padding-top: 8px; }
+.smeech-unlock[data-narrow] .smeech-mine-cnt { display: none; }
+.smeech-unlock[data-narrow] .smeech-clear-btn { margin-left: auto; }
+.smeech-unlock[data-narrow] .smeech-bar { flex-wrap: wrap; gap: 6px 8px; }
+.smeech-unlock[data-narrow] .smeech-seg button { padding: 0 9px; font-size: 14px; }
+.smeech-unlock[data-narrow] .smeech-bh-sub { display: none; }
+.smeech-unlock[data-narrow] .smeech-unit { width: 56px; font-size: 14px; }
+.smeech-unlock[data-narrow] .smeech-unit-h { width: 40px; height: 46px; }
+.smeech-unlock[data-narrow] .smeech-sep { width: 16px; height: 46px; }
+.smeech-unlock[data-narrow] .smeech-alt-row { grid-template-columns: 74px auto minmax(0, 1fr) 16px; gap: 8px; font-size: 14px; }
+.smeech-unlock[data-narrow] .smeech-alt-hs i { width: 26px; height: 30px; }
+.smeech-unlock[data-narrow] .smeech-frow > b,
+.smeech-unlock[data-narrow] .smeech-switch-label,
+.smeech-unlock[data-narrow] .smeech-emb-chip,
+.smeech-unlock[data-narrow] .smeech-lines dd.is-unlock,
+.smeech-unlock[data-narrow] [data-slot="button"] { font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .smeech-cell,
+  .smeech-unit-h,
+  .smeech-boss .smeech-hx > img,
+  .smeech-cz,
+  .smeech-cz .smeech-pips { transition: opacity 120ms ease, background-color 120ms ease; }
+  .smeech-cell.is-in .smeech-hx,
+  .smeech-boss.is-arrive .smeech-hx > img,
+  .smeech-spin { animation: none; }
+  .smeech-cz:focus-visible,
+  .smeech-cz:active:not(:disabled),
+  button.smeech-unit:hover .smeech-unit-h { transform: none; }
+}

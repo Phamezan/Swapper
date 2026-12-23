@@ -1349,6 +1349,112 @@ export const scenes = [
     await ctx.page.evaluate(`document.querySelector('#ionic-spark')?.scrollIntoView({ block: 'start' })`);
     await ctx.page.settle();
   }),
+  {
+    files: [
+      "smeech-builder-start",
+      "smeech-builder-4-units",
+      "smeech-builder-board-open",
+      "smeech-builder-hover-pips",
+      "smeech-builder-no-board",
+      "smeech-builder-swaps-emblem",
+      "smeech-builder-nine-reached",
+      "smeech-builder-guides",
+      "smeech-builder-narrow-4-units",
+      "smeech-builder-narrow-no-board",
+      "smeech-builder-narrow-nine-reached",
+    ],
+    async run(ctx) {
+      const clickChamp = id => ctx.page.click(`.smeech-cz[data-champ-id="${id}"]`);
+      const pickAll = async ids => { for (const id of ids) await clickChamp(id); };
+      const four = ["DA_Kayn19", "DA_Kobuko19", "DA_Ziggs19", "DA_Katarina19"];
+      const moreFour = ["DA_Gnar19", "DA_Olaf19", "DA_Elise19", "DA_Taric19"];
+      const nine = [...four, "DA_Elise19", "DA_Gnar19", "DA_Yunara19", "DA_Annie19", "DA_Samira19"];
+
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock", ".smeech-hex-grid .smeech-cz");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-start");
+
+      await pickAll(four);
+      await ctx.page.visible(".smeech-best .smeech-cost");
+      await ctx.page.text(".smeech-best .smeech-cost", "7 gold");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-4-units");
+
+      // Hover an unpicked champion to show trait dots on hover only.
+      const point = await ctx.page.evaluate(`(() => {
+        const r = document.querySelector('.smeech-cz[data-champ-id="DA_Elise19"]')?.getBoundingClientRect();
+        return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`);
+      if (point) await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-hover-pips");
+      await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+
+      await ctx.page.click(".smeech-bh-right button");
+      await ctx.page.visible(".smeech-lines");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-board-open");
+
+      // Narrow 900x700 4 units
+      await ctx.viewport(900, 700);
+      await ctx.page.click(".smeech-bh button");
+      await ctx.page.visible(".smeech-alt-row");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-narrow-4-units");
+
+      // Back to 1280x820 -> 8 units + Pentakill emblem + hide 4/5/7 -> no board
+      await ctx.viewport(1280, 820);
+      await pickAll(moreFour);
+      await ctx.page.click(".smeech-filter-btn");
+      await ctx.page.visible("#smeech-filters");
+      await ctx.page.evaluate(`(() => {
+        const labels = [...document.querySelectorAll('#smeech-filters .smeech-switch-label')];
+        for (const text of ['4-cost', '5-cost', '7-cost', 'Only use my emblems']) {
+          labels.find(l => l.textContent?.includes(text))?.querySelector('[data-slot="switch"]')?.click();
+        }
+      })()`);
+      await ctx.page.click("#smeech-filters .smeech-link");
+      await ctx.page.click('[aria-label="Add Pentakill Emblem"]');
+      await ctx.page.visible(".smeech-state h4");
+      await ctx.page.text(".smeech-state h4", "No board from here");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-no-board");
+
+      await ctx.viewport(900, 700);
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-narrow-no-board");
+
+      // Swaps + emblem
+      await ctx.viewport(1280, 820);
+      await ctx.page.evaluate(`document.querySelector('[aria-label="Team changes"] button:nth-child(2)')?.click()`);
+      await ctx.page.text(".smeech-best .smeech-cost", "3 gold");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-swaps-emblem");
+
+      // Nine reached
+      await ctx.page.click(".smeech-reset-link");
+      await ctx.page.click(".smeech-filter-btn");
+      await ctx.page.evaluate(`document.querySelector('[aria-label="Team changes"] button:nth-child(1)')?.click()`);
+      await ctx.page.click(".smeech-clear-btn");
+      await pickAll(nine);
+      await ctx.page.text(".smeech-head9 b", "9");
+      await ctx.page.text(".smeech-best .smeech-cost", "Nothing to buy");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-nine-reached");
+
+      await ctx.viewport(900, 700);
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-narrow-nine-reached");
+
+      // Comp guides tab
+      await ctx.viewport(1280, 820);
+      await ctx.page.click('.smeech-tabs button[role="tab"]:nth-child(2)');
+      await ctx.page.visible(".smeech-boards .smeech-row");
+      await ctx.page.settle();
+      await ctx.shot("smeech-builder-guides");
+    },
+  },
   fullPage("tft-augment-sources", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug", async ctx => {
     const point = await ctx.page.evaluate(`(async () => {
       const el = document.querySelector('#augment-DA_19_PyramidScheme');
