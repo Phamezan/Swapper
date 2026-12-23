@@ -628,38 +628,68 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const placements = [...recent, ...earlier];
   const nowOffset = 38 * 60_000;
   const games = placements.map((standing, index) => {
-    const finish = index === 0 && ["finish", "finish-no-lp", "finish-double", "finish-change"].includes(mode ?? "");
+    const finishModes = ["finish", "finish-no-lp", "finish-double", "finish-change", "finish-incomplete", "finish-worst"];
+    const finish = index === 0 && finishModes.includes(mode ?? "");
     const finishNoLp = finish && mode === "finish-no-lp";
     const finishDouble = finish && mode === "finish-double";
+    const finishIncomplete = finish && mode === "finish-incomplete";
+    const finishWorst = finish && mode === "finish-worst";
     const double = finishDouble || [1, 10].includes(index % 11);
-    const placement = finishNoLp ? 4 : finishDouble ? 2 : double ? Math.ceil(standing / 2) : standing;
-    const level = placement <= 3 ? 9 : placement === 8 ? 7 : 8;
+    const placement = finishNoLp ? 4 : finishDouble || finishIncomplete || finishWorst ? 2 : double ? Math.ceil(standing / 2) : standing;
+    const level = finishWorst ? 10 : placement <= 3 ? 9 : placement === 8 ? 7 : 8;
     const comp = index % traits.length;
-    const lobby = previewNames.map((name, seat) => ({
-      name, placement: double ? ((placement - 1 + Math.floor(seat / 2)) % 4) + 1 : ((placement + seat - 1) % 8) + 1,
-      // Newest-but-one game mimics a client-file lobby: only your level is known.
-      level: seat === 0 ? level : index === 2 ? null : 7 + (seat % 4), me: seat === 0, partner: double && seat === 1,
-      units: previewBoard(comp + seat, items, seat === 0 ? level : 7 + (seat % 4)),
-      traits: [
-        { api_name: traits[(comp + seat) % traits.length], count: 5 + ((comp + seat) % 4), style: seat % 3 === 0 ? 2 : 3 },
-        { api_name: traits[(comp + seat + 1) % traits.length], count: 2, style: 1 },
-      ],
-      augments: [0, 1, 2].map(step => augments[(index + seat + step) % augments.length]),
-    })).sort((a, b) => a.placement - b.placement);
-    const me = lobby.find(player => player.me)!;
-    const lpDelta = finishNoLp ? null : (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1];
+    const fullLobby = previewNames.map((name, seat) => {
+      const unitCount = finishWorst ? 13 : seat === 0 ? level : 7 + (seat % 4);
+      const board = finishWorst
+        ? Array.from({ length: 13 }, (_, unitIndex) => ({
+            api_name: boardIds[(comp + seat * 3 + unitIndex) % boardIds.length],
+            stars: unitIndex === 0 ? 4 : unitIndex === 1 ? 3 : unitIndex % 3 === 0 ? 1 : 2,
+            items: seat === 0 ? items : unitIndex < 2 ? items : [],
+          }))
+        : previewBoard(comp + seat, items, unitCount);
+      return {
+        name: finishWorst && seat > 0 ? `ShadowbladeDemo${seat}#EUW` : name,
+        placement: double ? ((placement - 1 + Math.floor(seat / 2)) % 4) + 1 : ((placement + seat - 1) % 8) + 1,
+        // Newest-but-one game mimics a client-file lobby: only your level is known.
+        level: finishWorst ? 10 : seat === 0 ? level : index === 2 ? null : 7 + (seat % 4),
+        me: seat === 0,
+        partner: double && seat === 1,
+        units: board,
+        traits: finishWorst
+          ? [...traits, "DA_Marksman19", "DA_Juggernaut19", "DA_Trickshot19", "DA_Swiftstriker19"].map((api_name, tIndex) => ({ api_name, count: 2 + tIndex, style: tIndex === 0 ? 3 : tIndex < 3 ? 2 : 1 }))
+          : [
+              { api_name: traits[(comp + seat) % traits.length], count: 5 + ((comp + seat) % 4), style: seat % 3 === 0 ? 2 : 3 },
+              { api_name: traits[(comp + seat + 1) % traits.length], count: 2, style: 1 },
+            ],
+        augments: [0, 1, 2].map(step => augments[(index + seat + step) % augments.length]),
+      };
+    }).sort((a, b) => a.placement - b.placement);
+    const me = fullLobby.find(player => player.me)!;
+    const lobby = finishIncomplete
+      ? [
+          { placement: 1, level: null, me: false, units: [], traits: [], augments: [] },
+          { name: "Player 2#DEMO", placement: 3, level: 8, me: false, units: previewBoard(2, items, 7), traits: [], augments: [] },
+          { name: "Player 3#DEMO", placement: 4, level: null, me: false, units: previewBoard(3, items, 6), traits: [], augments: [] },
+          { name: "Player 5#DEMO", placement: 5, level: 7, me: false, units: [], traits: [], augments: [] },
+          { name: "Player 7#DEMO", placement: 7, level: 6, me: false, units: previewBoard(5, items, 5), traits: [], augments: [] },
+        ]
+      : fullLobby;
+    const lpDelta = finishNoLp || finishIncomplete ? null : (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1];
     return {
       id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
       queue: double ? "double" : "ranked",
-      placement, level, duration: 2052 - index % 11 * 49, lp_delta: lpDelta, set: 19,
+      placement, level: finishIncomplete ? null : level,
+      duration: finishIncomplete ? null : 2052 - index % 11 * 49,
+      lp_delta: lpDelta, set: 19,
       ...(finish ? { local: true } : {}),
-      units: mode === "partial" ? [] : me.units, traits: me.traits, augments: me.augments, lobby,
+      units: mode === "partial" ? [] : finishIncomplete ? previewBoard(0, items, 4) : me.units,
+      traits: me.traits, augments: me.augments, lobby,
     };
   });
   const latestLp = mode === "near-promotion" ? 44 : 41;
   const scores = [8, 16, -8, 14, 8, 17, -4, 17, 47, 36, 46, 94, 60, 93, 115, 124, 80, 112, 100, 148, 170, 147, 205, 200 + latestLp];
   // Prove the counted finish: the prior snapshot is Diamond IV 7 LP, so +34 lands on 41.
-  if (mode === "finish") scores[scores.length - 2] = 207;
+  if (mode === "finish" || mode === "finish-worst") scores[scores.length - 2] = 207;
   const rankedGames = games.filter(game => game.queue === "ranked");
   const lp = scores.map((score, index) => {
     const gameIndex = scores.length - index - 1;
@@ -686,7 +716,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     ...(hideRank ? { ranked: null, double_up: null, lp: [], games } : {
       ranked: { tier: "DIAMOND", division: "IV", lp: latestLp, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
       double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 2.29 },
-      // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots; finish | finish-no-lp | finish-double | finish-change marks a new local game.
+      // ?tft-dashboard=no-lp | one | short shows 0, 1 or 4 snapshots; finish* modes mark a new local game.
       lp: mode === "no-lp" ? [] : mode === "one" ? lp.slice(0, 1) : mode === "short" ? lp.slice(0, 4) : lp, games,
     }),
   };
