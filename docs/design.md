@@ -186,9 +186,9 @@ Every motion must survive all four checks:
 1. **Frequency (`Invariant`):**
    | Frequency | Rule | Swapper Examples |
    |---|---|---|
-   | **100+ times/day or keyboard-initiated** | **No animation. Ever.** Instant feels fastest. | `Ctrl+K` command palette open/close, keyboard shortcut jumps, overlay hotkey summon, rapid arrow roving |
+   | **100+ times/day or keyboard-initiated** | **No animation. Ever.** Instant feels fastest. | Keyboard shortcut jumps, overlay hotkey summon, rapid arrow roving |
    | **Tens of times/day** | Ultra-fast, near-imperceptible tactile feedback (`100–160ms`). | Button press, row hover, tab indicator glide, segmented switch, role filter |
-   | **Occasional** | Crisp standard transition (`125–250ms`; dialogs/toasts up to `350–400ms`; exits faster than enters). | Account picker popover, Rank Hardware Dock, switching overlay, notices/toasts, expanding Pro & OTP drawer |
+   | **Occasional** | Crisp standard transition (`125–250ms`; dialogs/toasts up to `350–400ms`; exits faster than enters). | `Ctrl+K` command palette open/close and its content changes, account picker popover, Rank Hardware Dock, switching overlay, notices/toasts, expanding Pro & OTP drawer |
    | **Rare / first-time** | **Delight budget:** restrained polish, gentle stagger (`30–60ms`, non-blocking), or subtle spring physics allowed. | First-run onboarding, Puffball coachmarks, account switch completion, rank-up milestone |
 2. **Purpose:** Must serve one concrete job — **Feedback**, **Spatial consistency**, **State indication**, **Preventing a jarring teleport**, or **Rare delight**. Never *"because it looks cool"*.
 3. **Speed:** Standard UI transitions stay **under `300ms`** (press feedback `100–160ms`, tooltips/small popovers `125–200ms`, dropdowns/selects `150–250ms`, modals/toasts `200–400ms`). Make exits slightly faster than enters (e.g., `180ms` in / `130ms` out).
@@ -231,7 +231,7 @@ Verify **UX quality**, **motion feel**, and **system alignment** before finishin
 
 ### Motion & Interaction Feel
 - [ ] **Not dull:** Pressable controls have subtle `:active` feedback (`scale(0.97)`), popovers scale from their trigger (`scale(0.95–0.97)`), and sibling tooltips switch instantly after the first opens.
-- [ ] **Not sluggish:** Every animation passed the 4-question gate; `100+/day` keyboard actions (`Ctrl+K`, hotkeys) have **zero** open/close animation; UI transitions stay `< 300ms` using strong `ease-out` (never `ease-in`); exits are faster than enters.
+- [ ] **Not sluggish:** Every animation passed the 4-question gate; `100+/day` keyboard actions (hotkeys) have **zero** open/close animation; UI transitions stay `< 300ms` using strong `ease-out` (never `ease-in`); exits are faster than enters.
 - [ ] **Interruptible & GPU-clean:** Exact properties listed (no `transition: all`), `transform`/`opacity` only, transitions preferred over `@keyframes` for dynamic UI, and `prefers-reduced-motion: reduce` removes movement while keeping gentle opacity/color cues.
 
 ### Visual System & Performance
