@@ -180,7 +180,7 @@ export function TftRecapView({
     : detail && chapter === "shop"
       ? "Back to shop luck"
       : detail && chapter === "rank"
-        ? `Back to ${rankInfo?.boardsLabel.toLowerCase() ?? "rank"}`
+        ? `Back to ${rankInfo?.boardsLabel ?? "rank"}`
         : null;
 
   const barNote = useMemo(() => {
@@ -204,7 +204,7 @@ export function TftRecapView({
   const rankHeading = rankStats
     ? `${ordinal(game.placement)} against a ${rankStats.avg.toFixed(2)} average`
     : carryQuery.busy || levelQuery.busy
-      ? `Loading ${rankInfo?.boardsLabel.toLowerCase() ?? "rank data"}…`
+      ? `Loading ${rankInfo?.boardsLabel ?? "rank data"}…`
       : carryQuery.failure === "offline" && levelQuery.failure === "offline"
         ? "Rank stats offline"
         : `No ${rankInfo?.label ?? "rank"} data yet`;
@@ -253,7 +253,7 @@ export function TftRecapView({
       return <div className="tft-recap-finding" key="shop">
         <h2>{shop.label}</h2>
         <p className="tft-recap-lead">
-          Your shops offered {shop.carryName} <b className="is-gold">{shop.partial ? `at least ${shop.numbers.seen}` : shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b>.
+          {shop.partial ? `The ${shop.numbers.shops} shops the overlay read offered` : "Your shops offered"} {shop.carryName} <b className="is-gold">{shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b>.
           {" "}The odds predicted <b className="is-gold">{shop.numbers.expected.toFixed(1)} copies</b>.
         </p>
         {shop.kind === "unlucky" && (
@@ -266,7 +266,7 @@ export function TftRecapView({
           <p className="tft-recap-sub">Right in line with the {shop.numbers.slots} readable slots seen this game.</p>
         )}
         {shop.kind === "partial" && (
-          <p className="tft-recap-sub">Some rounds were partial, so no luck label is claimed.</p>
+          <p className="tft-recap-sub">Some shops went by unread, so this game’s luck can’t be judged.</p>
         )}
         {shop.kind === "insufficient" && (
           <p className="tft-recap-sub">Under 2 expected copies, so the sample is too small for a luck label.</p>
@@ -328,7 +328,7 @@ export function TftRecapView({
       {rankInfo && (
         <div className="tft-recap-cta">
           <Button type="button" variant="outline" className="tft-recap-btn" onClick={() => switchChapter("rank")}>
-            See {rankInfo.boardsLabel.toLowerCase()}
+            See {rankInfo.boardsLabel}
           </Button>
         </div>
       )}

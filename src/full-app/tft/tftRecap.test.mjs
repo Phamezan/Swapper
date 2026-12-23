@@ -339,13 +339,15 @@ test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock
   assert.ok(Math.abs(fm.numbers.expected - 3 * (0.30 / 13)) < 1e-10);
   assert.equal(fm?.numbers.unreadSlots, 7);
 
-  // Partial round withholds Lucky/Unlucky/Normal label.
-  const partial = game(1, {
-    track: track([round("4-2", { level: 8, partial: true, shops: fillShops(20, 8, "DA_Lux19", 0) })]),
-  });
-  const fp = shopLuckFinding(partial, assets);
-  assert.equal(fp?.kind, "partial");
-  assert.equal(fp?.label, "At least 0 Ahri offered");
+  // Partial round withholds Lucky and Normal, but keeps Unlucky.
+  const partial = copies => shopLuckFinding(game(1, {
+    track: track([round("4-2", { level: 8, partial: true, shops: fillShops(20, 8, "DA_Lux19", copies) })]),
+  }), assets);
+  assert.equal(partial(0)?.kind, "unlucky");
+  assert.equal(partial(0)?.partial, true);
+  assert.equal(partial(1)?.kind, "partial");
+  assert.equal(partial(5)?.kind, "partial");
+  assert.equal(partial(5)?.label, "At least 5 Ahri offered");
 
   // Unlock champion carry is not a standard shop champion.
   const unlockGame = game(1, {

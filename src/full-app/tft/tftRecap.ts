@@ -21,7 +21,7 @@ export const RANK_MIN_BOARDS = 200;
 /**
  * Opening chapter priority order (highest `strength` wins; ties break gold -> shop -> result -> rank):
  * 1. gold.unspent (90-100): eliminated with >= 20 gold on a complete, non-partial final round.
- * 2. shop.unlucky / shop.lucky (80-95): exact tail chance <= 15% with >= 2 expected copies, no partial rounds.
+ * 2. shop.unlucky / shop.lucky (80-95): exact tail chance <= 15% with >= 2 expected copies; lucky needs every round read.
  * 3. gold.low_odds_roll (75-90): >= 20 gold rolled at levels where carry cost odds are <= 10%.
  * 4. result.below / result.above (56-70): >= 1 place off the player's last 20 games in that queue.
  * 5. rank (40): ranked MetaTFT board comparison is available.
@@ -553,8 +553,10 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
     shops,
   };
 
-  // Partial rounds are a minimum: never emit a lucky/unlucky/normal label a missed stretch could overturn.
-  if (hasPartial) {
+  // Shops rolled past too fast to read rarely held the carry, so the read ones lean lucky:
+  // Unlucky still holds for them, Lucky and Normal do not.
+  const unlucky = expected >= SHOP_EXPECTED_MIN && lowChance <= SHOP_TAIL_MAX;
+  if (hasPartial && !unlucky) {
     return {
       kind: "partial",
       label: `At least ${seen} ${carryName} offered`,
@@ -582,12 +584,12 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
     };
   }
 
-  if (lowChance <= SHOP_TAIL_MAX) {
+  if (unlucky) {
     return {
       kind: "unlucky",
       label: "Unlucky shops",
       strength: 80 + Math.round((SHOP_TAIL_MAX - lowChance) * 100),
-      partial: false,
+      partial: hasPartial,
       carryId: carry.api_name,
       carryName,
       carryCost: cost,

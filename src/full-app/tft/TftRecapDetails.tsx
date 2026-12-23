@@ -274,7 +274,7 @@ export function ShopLuckDetail({
         <p className="tft-recap-sentence">
           Across {shops} {shops === 1 ? "shop" : "shops"} ({slots} readable {slots === 1 ? "slot" : "slots"}
           {unreadSlots > 0 ? `, ${unreadSlots} unread skipped` : ""}).
-          {finding.partial && " Some rounds were partial, so these counts are a minimum."}
+          {finding.partial && " Some shops went by unread, so the full game may hold more."}
         </p>
       </div>
     </div>
@@ -455,7 +455,7 @@ export function RankDetail({
       </div>
       <div className="tft-recap-board-caption">
         <span>Final lineup</span>
-        <small>Pick a champion for {rankInfo.boardsLabel.toLowerCase()}</small>
+        <small>Pick a champion for {rankInfo.boardsLabel}</small>
       </div>
     </div>
 
