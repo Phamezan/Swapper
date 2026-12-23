@@ -324,6 +324,10 @@ pub(in super::super) struct Update {
     pub seen_at: Option<u64>,
     pub delays: Vec<(String, i64)>,
     pub scouting: bool,
+    /// Fresh `WasViewHiddenByScouting[1]` line in this batch (not the 6s lease timer).
+    pub scouting_logged: bool,
+    /// Fresh `WasViewHiddenByScouting[0]` line in this batch: positive own-view evidence.
+    pub own_view_confirmed: bool,
     pub choosing: bool,
     pub scan_scene: bool,
 }
@@ -464,6 +468,12 @@ impl ClientLog {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
                     self.choosing_since = phase.choosing().then_some(when);
                     self.scouting_since = phase.hidden.then_some(when);
+                    if phase.hidden {
+                        update.scouting_logged = true;
+                        update.own_view_confirmed = false;
+                    } else {
+                        update.own_view_confirmed = true;
+                    }
                 }
                 _ => (),
             }
@@ -617,10 +627,11 @@ mod tests {
     fn augment_and_scouting_flags() {
         let mut log = ClientLog::fake(&[line(0, &augment([1, 3, 1, 0, 0, 1]))]);
         let update = log.poll();
-        assert!(update.choosing && update.scan_scene && !update.scouting);
-        assert!(!log.poll().scan_scene);
+        assert!(update.choosing && update.scan_scene && !update.scouting && update.own_view_confirmed && !update.scouting_logged);
+        let next = log.poll();
+        assert!(!next.scan_scene && !next.own_view_confirmed && !next.scouting_logged);
         let update = ClientLog::fake(&[line(0, &augment([1, 0, 0, 0, 1, 0])), line(0, &buy("DA_Ahri19"))]).poll();
-        assert!(update.scouting && update.purchases.is_empty());
+        assert!(update.scouting && update.scouting_logged && !update.own_view_confirmed && update.purchases.is_empty());
         assert!(!ClientLog::fake(&[line(3_000, &augment([1, 0, 0, 0, 1, 0]))]).poll().scouting);
     }
 

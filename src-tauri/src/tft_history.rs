@@ -23,9 +23,15 @@ fn finished(game: &serde_json::Value) -> bool {
         .map_or(true, |players| players.is_empty() || players.iter().any(|p| p["ffaStanding"].as_i64().unwrap_or(1) > 0))
 }
 
+struct StoredGame {
+    id: u64,
+    approx_start_ms: Option<u64>,
+    saved_at_ms: u64,
+}
+
 /// Stores the finished game in `source`, replacing a stored copy of the same `gameId`
 /// only when the new one is longer (a stub saved by older builds, or a mid-game write).
-fn store(source: &Path, dir: &Path) -> io::Result<bool> {
+fn store_info(source: &Path, dir: &Path) -> io::Result<Option<StoredGame>> {
     // One handle for bytes and time, so a game never gets the file time of the next one.
     let mut input = File::open(source)?;
     let modified = input.metadata()?.modified()?;
@@ -38,7 +44,7 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
     let game = serde_json::from_slice::<serde_json::Value>(&bytes)?;
     let id = game["gameId"].as_u64().ok_or(io::ErrorKind::InvalidData)?;
     if !finished(&game) {
-        return Ok(false);
+        return Ok(None);
     }
     let target = dir.join(format!("{id}.json"));
     let mut already_finished = false;
@@ -47,7 +53,7 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
         if finished(&stored) {
             already_finished = true;
             if game_length(&stored) >= game_length(&game) {
-                return Ok(false);
+                return Ok(None);
             }
         }
     }
@@ -60,9 +66,56 @@ fn store(source: &Path, dir: &Path) -> io::Result<bool> {
     let _ = file.set_modified(modified);
     drop(file);
     fs::rename(partial, target)?;
-    Ok(!already_finished)
+    if already_finished {
+        return Ok(None);
+    }
+    let saved_at_ms = modified
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let length_ms = game_length(&game).saturating_mul(1000);
+    let approx_start_ms = (saved_at_ms > 0 && length_ms > 0)
+        .then(|| saved_at_ms.checked_sub(length_ms))
+        .flatten();
+    Ok(Some(StoredGame {
+        id,
+        approx_start_ms,
+        saved_at_ms,
+    }))
 }
 
+#[cfg(test)]
+fn store(source: &Path, dir: &Path) -> io::Result<bool> {
+    store_info(source, dir).map(|saved| saved.is_some())
+}
+
+fn record_game_info(
+    source: &Path,
+    dir: &Path,
+    pin_expiry_pending: &mut bool,
+    on_stored: impl FnOnce(StoredGame),
+    expire_pin: impl FnOnce() -> Result<(), String>,
+) -> io::Result<()> {
+    // Retry an expiry write even if the client replaces or removes its end-of-game file.
+    let stored = store_info(source, dir);
+    let newly_stored = match stored {
+        Ok(Some(info)) => {
+            *pin_expiry_pending = true;
+            on_stored(info);
+            Ok(())
+        }
+        Ok(None) => Ok(()),
+        Err(error) => Err(error),
+    };
+    if *pin_expiry_pending {
+        expire_pin().map_err(io::Error::other)?;
+        *pin_expiry_pending = false;
+    }
+    newly_stored
+}
+
+#[cfg(test)]
 fn record_game(
     source: &Path,
     dir: &Path,
@@ -70,18 +123,7 @@ fn record_game(
     on_stored: impl FnOnce(),
     expire_pin: impl FnOnce() -> Result<(), String>,
 ) -> io::Result<()> {
-    // Retry an expiry write even if the client replaces or removes its end-of-game file.
-    let stored = store(source, dir);
-    let newly_stored = matches!(stored, Ok(true));
-    *pin_expiry_pending |= newly_stored;
-    if newly_stored {
-        on_stored();
-    }
-    if *pin_expiry_pending {
-        expire_pin().map_err(io::Error::other)?;
-        *pin_expiry_pending = false;
-    }
-    stored.map(|_| ())
+    record_game_info(source, dir, pin_expiry_pending, |_| on_stored(), expire_pin)
 }
 
 pub(crate) fn spawn_watch(app: AppHandle) {
@@ -105,7 +147,13 @@ pub(crate) fn spawn_watch(app: AppHandle) {
             let modified = fs::metadata(&source).and_then(|meta| meta.modified()).ok();
             if pin_expiry_pending || (modified.is_some() && modified != seen) {
                 // `seen` only advances on success, so anything else is retried next round.
-                match record_game(&source, &dir, &mut pin_expiry_pending, || {
+                match record_game_info(&source, &dir, &mut pin_expiry_pending, |info| {
+                    // Let the overlay stop recording spectator HUD and flush the last round immediately.
+                    crate::tft::game_tracks::notify_eog_saved(
+                        info.id,
+                        info.approx_start_ms,
+                        info.saved_at_ms,
+                    );
                     if let Err(error) = app.emit("tft_game_saved", ()) {
                         eprintln!("TFT save notification failed: {error}");
                     }

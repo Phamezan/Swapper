@@ -627,15 +627,19 @@ fn tracked_game_start(game: &SavedGame) -> Option<i64> {
     }
 }
 
+fn tracked_time_compatible(game: &SavedGame, started_at: u64) -> bool {
+    let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(started_at)) else {
+        return false;
+    };
+    (entry_start - start).abs() <= TRACKED_SAME_GAME_MS
+}
+
 fn tracked_entry_compatible(game: &SavedGame, match_id: Option<&str>, started_at: u64) -> bool {
     let id = game.id.to_string();
     if match_id == Some(id.as_str()) {
         return true;
     }
-    let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(started_at)) else {
-        return false;
-    };
-    (entry_start - start).abs() <= TRACKED_SAME_GAME_MS
+    tracked_time_compatible(game, started_at)
 }
 
 fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
@@ -646,21 +650,73 @@ fn apply_tracked_game_tracks(games: &mut [SavedGame], store: &super::game_tracks
     let account = account.trim().to_ascii_lowercase();
     let entries: Vec<_> = store
         .values()
-        .filter(|entry| entry.account == account && !entry.track.rounds.is_empty())
+        .filter(|entry| {
+            entry.account == account
+                && entry.track.version == super::game_tracks::TRACK_VERSION
+                && !entry.track.rounds.is_empty()
+        })
         .collect();
-    let mut game_candidates = vec![Vec::new(); games.len()];
-    let mut entry_candidates = vec![Vec::new(); entries.len()];
+    let mut game_claimed = vec![false; games.len()];
+    let mut entry_claimed = vec![false; entries.len()];
+
+    // Pass 1: exact match id (strictly one-to-one). Client ids are UUIDs and saved ids numeric,
+    // so this only fires when both sides share the exact id; ambiguous exact ids do not fall back.
+    let mut id_game_candidates = vec![Vec::new(); games.len()];
+    let mut id_entry_candidates = vec![Vec::new(); entries.len()];
     for (gi, game) in games.iter().enumerate() {
+        let id = game.id.to_string();
         for (ei, entry) in entries.iter().enumerate() {
-            if tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at) {
-                game_candidates[gi].push(ei);
-                entry_candidates[ei].push(gi);
+            if entry.match_id.as_deref() == Some(id.as_str()) {
+                id_game_candidates[gi].push(ei);
+                id_entry_candidates[ei].push(gi);
             }
         }
     }
-    for (game, candidates) in games.iter_mut().zip(game_candidates) {
-        if game.track.is_none() && candidates.len() == 1 && entry_candidates[candidates[0]].len() == 1 {
-            game.track = Some(entries[candidates[0]].track.clone());
+    let attach = |game: &mut SavedGame, entry: &super::game_tracks::TrackEntry| {
+        if game.track.is_none() {
+            let mut track = entry.track.clone();
+            if track.complete && !super::game_tracks::track_has_complete_span(&track) {
+                track.complete = false;
+            }
+            game.track = Some(track);
+        }
+    };
+    for gi in 0..games.len() {
+        let cands = &id_game_candidates[gi];
+        if !cands.is_empty() {
+            game_claimed[gi] = true;
+            if cands.len() == 1 && id_entry_candidates[cands[0]].len() == 1 {
+                let ei = cands[0];
+                entry_claimed[ei] = true;
+                attach(&mut games[gi], entries[ei]);
+            } else {
+                for &ei in cands {
+                    entry_claimed[ei] = true;
+                }
+            }
+        }
+    }
+
+    // Pass 2: start-time matching (strictly one-to-one) across remaining unclaimed games and entries.
+    let mut time_game_candidates = vec![Vec::new(); games.len()];
+    let mut time_entry_candidates = vec![Vec::new(); entries.len()];
+    for (gi, game) in games.iter().enumerate() {
+        if game_claimed[gi] {
+            continue;
+        }
+        for (ei, entry) in entries.iter().enumerate() {
+            if entry_claimed[ei] {
+                continue;
+            }
+            if tracked_time_compatible(game, entry.started_at) {
+                time_game_candidates[gi].push(ei);
+                time_entry_candidates[ei].push(gi);
+            }
+        }
+    }
+    for (gi, candidates) in time_game_candidates.into_iter().enumerate() {
+        if !game_claimed[gi] && candidates.len() == 1 && time_entry_candidates[candidates[0]].len() == 1 {
+            attach(&mut games[gi], entries[candidates[0]]);
         }
     }
 }
@@ -1480,7 +1536,7 @@ mod tests {
         apply_tracked_game_tracks(&mut games, &store, "ada#euw");
         assert!(games[0].track.is_none());
 
-        // Exact match id attaches unambiguously.
+        // Exact match id attaches unambiguously even when another UUID entry is near the same start time.
         let id_root = root.join("id-keyed");
         super::super::game_tracks::record_round_at(
             &id_root,
@@ -1490,10 +1546,42 @@ mod tests {
             Some(round.clone()),
             Some(true),
         );
+        super::super::game_tracks::record_round_at(
+            &id_root,
+            "ada#euw",
+            Some("00000000-0000-0000-0000-000000000099"),
+            (started + 2_000) as u64,
+            Some(super::super::game_tracks::TrackRound {
+                round: "3-1".into(),
+                ..round.clone()
+            }),
+            Some(false),
+        );
         let store = super::super::game_tracks::load_at(&id_root);
-        let mut games = merge_games(vec![local], Vec::new());
+        let mut games = merge_games(vec![local.clone()], Vec::new());
         apply_tracked_game_tracks(&mut games, &store, "ada#euw");
-        assert_eq!(games[0].track.as_ref().unwrap().rounds, [round]);
+        assert_eq!(games[0].track.as_ref().unwrap().rounds, [round.clone()]);
+        assert!(!games[0].track.as_ref().unwrap().complete, "non-start round cannot stay complete");
+
+        // Version 1 tracks are never attached to a saved game.
+        let mut v1_store = super::super::game_tracks::TrackStore::new();
+        v1_store.insert(
+            format!("ada#euw|{}", local.id),
+            super::super::game_tracks::TrackEntry {
+                account: "ada#euw".into(),
+                match_id: Some(local.id.to_string()),
+                started_at: started as u64,
+                fallback_starts: Vec::new(),
+                track: super::super::game_tracks::GameTrack {
+                    version: 1,
+                    complete: true,
+                    rounds: vec![round],
+                },
+            },
+        );
+        let mut games = merge_games(vec![local], Vec::new());
+        apply_tracked_game_tracks(&mut games, &v1_store, "ada#euw");
+        assert!(games[0].track.is_none());
         let _ = fs::remove_dir_all(root);
     }
 

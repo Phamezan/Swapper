@@ -1705,14 +1705,26 @@ impl GameWindow {
     }
 }
 
-fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
+fn run(settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
+    let mut recap = shop::Recap::new();
+    let result = run_inner(settings, rx, &mut recap);
+    recap.end_game();
+    crate::tft::game_tracks::flush(Duration::from_millis(500));
+    result
+}
+
+fn run_inner(
+    mut settings: TftSettings,
+    rx: mpsc::Receiver<TftSettings>,
+    recap: &mut shop::Recap,
+) -> Result<(), String> {
     let mut window = GameWindow::default();
     let vision = capture_mode::VisionGate::default();
     let mut shop = shop::Live::with_vision(vision.clone());
     let mut recorder = None;
     let mut client_log = None;
     let mut cheat = cheat::Live::default();
-    let mut recap = shop::Recap::new();
+    let mut last_eog_seq = crate::tft::game_tracks::latest_eog().map_or(0, |n| n.seq);
     let mut shop_clear = false;
     let mut last = None;
     let mut renderer = None;
@@ -1755,12 +1767,36 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         );
         dirty |= panel.apply_live_stars(&logged.live_stars);
         if window.verified.is_some() {
-            recap.sync_match(panel.match_id.as_deref(), panel.match_started_at);
+            let active_account = crate::tft::augment_picks::active_account();
+            recap.sync_match(
+                active_account.as_deref(),
+                panel.match_id.as_deref(),
+                panel.match_started_at,
+            );
+        }
+        if logged.scouting_logged {
+            recap.enter_scouting();
+        } else if logged.own_view_confirmed {
+            recap.confirm_own_view();
+        }
+        if let Some(notice) = crate::tft::game_tracks::latest_eog() {
+            if notice.seq != last_eog_seq {
+                last_eog_seq = notice.seq;
+                if recap.matches_eog(notice.approx_start_ms, notice.saved_at_ms) {
+                    recap.eliminate_and_flush();
+                    crate::tft::game_tracks::flush(Duration::from_millis(500));
+                }
+            }
         }
         if let Some((old_start, new_start, id)) = panel.augment_reconcile.take() {
+            if let Some(account) = recap
+                .pinned_account()
+                .or_else(crate::tft::augment_picks::active_account)
+            {
+                crate::tft::game_tracks::reconcile(&account, old_start, new_start, &id);
+            }
             if let Some(account) = crate::tft::augment_picks::active_account() {
                 crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
-                crate::tft::game_tracks::reconcile(&account, old_start, new_start, &id);
             }
         }
         // Keep the last published layers visible if the snipping UI takes focus.
@@ -1783,6 +1819,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 crate::overlay::save_tft_cheat_banner(panel.settings);
             }
             recap.end_game();
+            crate::tft::game_tracks::flush(Duration::from_millis(500));
             recorder = None;
             input = Input::default();
             panel = Panel::default();
