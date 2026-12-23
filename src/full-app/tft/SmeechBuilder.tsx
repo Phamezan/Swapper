@@ -504,7 +504,7 @@ export function SmeechUnlock({
   }, [here]);
 
   // Compute dynamic hex grid layout so portraits fill available width nicely.
-  const hexPerRow = gridMetrics.narrow ? 5 : 6;
+  const hexPerRow = 5;
   const hexGap = 4;
   const availW = Math.max(200, gridMetrics.width - 12);
   const hexWidth = Math.max(38, Math.min(54, Math.floor((availW - hexGap * (hexPerRow - 1)) / (hexPerRow + 0.5))));
