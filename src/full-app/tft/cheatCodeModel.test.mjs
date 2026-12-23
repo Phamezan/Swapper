@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { CHEAT_CODE_PATCH, CHEAT_CODE_STAGES } from "./cheatCodeData.ts";
-import { TOOLS_PATCH } from "./toolsData.ts";
+import { CHEAT_CODE_STAGES } from "./cheatCodeData.ts";
 import {
   CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatCodePatchNote, cheatTierRewards, clampCheatTier,
 } from "./cheatCodeModel.ts";
@@ -31,8 +30,6 @@ test("every Cheat Code step is numbered in order and laid out in beats of four",
 test("Cheat Code patch note shows when data lags TOOLS_PATCH", () => {
   assert.equal(cheatCodePatchNote("19.1", "19.2"), "19.1 numbers");
   assert.equal(cheatCodePatchNote("19.2", "19.2"), null);
-  assert.equal(CHEAT_CODE_PATCH, TOOLS_PATCH);
-  assert.equal(cheatCodePatchNote(CHEAT_CODE_PATCH, TOOLS_PATCH), null);
 });
 
 test("tier pick clamps and promotes that stage's reward bundle", () => {

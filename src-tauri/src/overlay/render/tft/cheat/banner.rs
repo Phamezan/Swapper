@@ -758,7 +758,8 @@ fn scaled_banner_targets_match_the_visible_controls_and_tiles() {
     tracker.observe(super::Signal { stage: Some(5), ..Default::default() }, now);
     let mut stage_five = tracker.view(now).unwrap();
     let Mode::Candidates { candidates, .. } = &mut stage_five.mode else { panic!("stage 5 must have choices") };
-    assert!(super::table_for_stage(5).unwrap().codes[candidates[1].code].steps.len() >= 11);
+    // Seven tiles fit a candidate row, so an eight-step code scrolls by one.
+    assert_eq!(super::table_for_stage(5).unwrap().codes[candidates[1].code].steps.len(), 8);
     candidates[1].pos = 6;
     let scrolled_code = candidates[1].code;
     for scale in [1., 1.37] {
@@ -774,7 +775,7 @@ fn scaled_banner_targets_match_the_visible_controls_and_tiles() {
         assert_eq!(hit_at(&hits, point(120, 17)), None);
         assert_eq!(hit_at(&hits, point(200, 190)), None);
         let hits = targets(bounds, scale, false, Some(&stage_five));
-        for (x, pos) in [(53, 4), (106, 5)] {
+        for (x, pos) in [(53, 1), (106, 2)] {
             let expected = Candidate { code: scrolled_code, pos };
             assert_eq!(hit_at(&hits, point(x, 72)), Some(Target::Step { stage: 5, tier: 0, candidate: expected }));
         }
