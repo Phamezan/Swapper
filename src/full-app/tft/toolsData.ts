@@ -1877,7 +1877,7 @@ export const PRISMATIC: Quest[] = [
     "stages": [
       "4-2"
     ],
-    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 if you have 40+ HP. No plus version.",
+    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 if you have 3 True Damage and 40+ HP. No plus version.",
     "reward": "A-Side: true damage to all enemies every 4 beats. B-Side: band becomes giants, gains HP and heals every 4 beats.",
     "bundles": [
       {

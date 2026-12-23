@@ -149,8 +149,8 @@ test("spot-checks structured reward quantities, ranges, text-only and gap-filled
   assert.match(ionic.quest.reward, /\b700\b/);
 
   const td = tools.sheets.find(s => s.id === "prismatic").groups.find(g => g.title === "True Damage").rows[0];
-  assert.match(td.label, /Offered at 4-2 if you have 40\+ HP/);
-  assert.match(td.quest.title, /offered at 4-2 with 40\+ HP/);
+  assert.match(td.label, /Offered at 4-2 if you have 3 True Damage and 40\+ HP/);
+  assert.match(td.quest.title, /offered at 4-2 with 3 True Damage and 40\+ HP/);
 
   const superstar = rows("encounters").find(r => r.label === "Superstar");
   assert.equal(superstar.value, "Get another copy of your starter every 3 combats, including PvE.");
