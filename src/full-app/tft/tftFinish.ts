@@ -1,22 +1,24 @@
 // Pure match-finish logic: which saved game plays, and the order the lobby falls.
-import { nextStep, rankLabel, SNAPSHOT_SLACK_MS, type LobbyPlayer, type LpPoint, type SavedGame } from "./dashboardModel.ts";
+import {
+  filterQueue, nextStep, rankLabel, SNAPSHOT_SLACK_MS, STRIP,
+  type LobbyPlayer, type LpPoint, type SavedGame, type Trait, type Unit,
+} from "./dashboardModel.ts";
 
 export const FINISH_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
-export const FINISH_INTRO_MS = 220;
-export const FINISH_STEP_MS = 280;
-export const FINISH_OWN_DELAY_MS = 120;
-export const FINISH_OWN_DRAIN_MS = 360;
-export const FINISH_RESULT_MIN_MS = 1700;
-export const FINISH_TARGET_MS = 3600;
-export const FINISH_SKIP_HOLD_MS = 260;
+export const FINISH_ROW_IN_MS = 280;
+export const FINISH_ROW_STAGGER_MS = 40;
+export const FINISH_INTRO_MS = 560;
+export const FINISH_STEP_MS = 220;
+export const FINISH_DRAIN_MS = 160;
+export const FINISH_OWN_DELAY_MS = 160;
+export const FINISH_OWN_DRAIN_MS = 220;
 export const FINISH_SLAM_MS = 380;
 export const FINISH_LAND_MS = 270;
 export const FINISH_BURST_MS = 760;
 export const FINISH_LP_MS = 650;
 export const FINISH_FLY_MS = 360;
 export const FINISH_FADE_MS = 200;
-export const FINISH_REDUCED_HOLD_MS = 1200;
 
 export type FinishSeen = { id: number | null; at: number | null };
 export type FinishChoice = { game: SavedGame | null; seen: FinishSeen; persist: boolean };
@@ -101,39 +103,151 @@ export function savedFetchAction(query: { visible: boolean; inFlight: boolean })
   return query.inFlight ? "later" : "refetch";
 }
 
-export type FinishBar = { place: number; label: string; me: boolean };
-export type FinishLadder = { bars: FinishBar[]; fall: FinishBar[] };
+export type FinishRow = {
+  key: string;
+  place: number;
+  label: string;
+  level: number | null;
+  units: Unit[];
+  me: boolean;
+  partner: boolean;
+  /** Highlighted and kept bright after the fall (you, and your partner in Double Up). */
+  team: boolean;
+  /** Zero-based step when this row falls; null if it placed above you. */
+  fallStep: number | null;
+  /** True for rows at your placement (the final step of the fall). */
+  ownStep: boolean;
+  /** True on the first row of each Double Up team after the first. */
+  teamStart: boolean;
+};
+
+export type FinishLobby = {
+  double: boolean;
+  rows: FinishRow[];
+  steps: number;
+  drainMs: number;
+};
+
+export type FinishOwnBoard = {
+  units: Unit[];
+  traits: Trait[];
+  level: number | null;
+};
 
 function playerLabel(player: LobbyPlayer) {
   return (player.name ?? "").split("#")[0].trim();
 }
 
-/** Bars use only placements present in the saved lobby (plus the player's own). */
-export function finishLadder(game: SavedGame): FinishLadder {
+function validPlace(place: number, max: number) {
+  return Number.isInteger(place) && place >= 1 && place <= max;
+}
+
+/** Most items first, then highest stars, keeping board order on ties. */
+function orderOwnUnits(units: Unit[]): Unit[] {
+  return [...units].sort((a, b) =>
+    (b.items?.length ?? 0) - (a.items?.length ?? 0) ||
+    (b.stars ?? 0) - (a.stars ?? 0));
+}
+
+/**
+ * Lobby rows from `game.lobby`, first place on top. Double Up groups teams of two
+ * (places 1–4) so both teammates fall together. Missing players or fields are omitted.
+ */
+export function finishLobby(game: SavedGame): FinishLobby {
   const double = game.queue === "double";
   const max = double ? 4 : 8;
-  const own = Number.isInteger(game.placement) && game.placement >= 1 && game.placement <= max ? game.placement : null;
-  const byPlace = new Map<number, LobbyPlayer[]>();
-  for (const player of game.lobby ?? []) {
-    if (!Number.isInteger(player.placement) || player.placement < 1 || player.placement > max) continue;
-    const list = byPlace.get(player.placement);
-    if (list) list.push(player);
-    else byPlace.set(player.placement, [player]);
-  }
-  if (own != null && !byPlace.has(own)) byPlace.set(own, []);
-  const bars = [...byPlace.entries()].sort(([a], [b]) => a - b).map(([place, players]): FinishBar => {
-    const me = place === own || players.some(player => player.me === true);
-    const name = playerLabel(players[0] ?? { placement: place });
-    let label: string;
-    if (me) label = double ? "Your team" : "You";
-    else if (double) label = `Team ${place}`;
-    else label = name || `Player ${place}`;
-    return { place, label, me };
+  const own = validPlace(game.placement, max) ? game.placement : null;
+  const raw = (game.lobby ?? []).filter(player => validPlace(player.placement, max));
+  const hasExplicitMe = raw.some(player => player.me === true);
+
+  const sorted = [...raw].sort((a, b) => {
+    if (a.placement !== b.placement) return a.placement - b.placement;
+    const rank = (player: LobbyPlayer) => player.me ? 0 : player.partner ? 1 : 2;
+    return rank(a) - rank(b);
   });
-  if (own == null) return { bars, fall: [...bars].sort((a, b) => b.place - a.place) };
-  const ownBar = bars.find(bar => bar.place === own)!;
-  const fall = [...bars.filter(bar => bar.place > own).sort((a, b) => b.place - a.place), ownBar];
-  return { bars, fall };
+
+  const fallPlaces = [...new Set(sorted.map(player => player.placement))]
+    .filter(place => own == null || place >= own)
+    .sort((a, b) => b - a);
+  const stepByPlace = new Map(fallPlaces.map((place, index) => [place, index]));
+  const otherSteps = fallPlaces.filter(place => own == null || place > own).length;
+  const hasOwnStep = own != null && stepByPlace.has(own);
+
+  let prevPlace: number | null = null;
+  const rows = sorted.map((player, index): FinishRow => {
+    const place = player.placement;
+    const me = player.me === true || (!hasExplicitMe && !double && own != null && place === own && player.me !== false);
+    const partner = double && !me && player.partner === true;
+    const team = double
+      ? (me || partner || (own != null && place === own && hasExplicitMe && sorted.some(other => other.placement === place && other.me === true)))
+      : me;
+    const name = playerLabel(player);
+    let label: string;
+    if (me) label = "You";
+    else if (partner) label = "Your partner";
+    else label = name || `Player ${place}`;
+
+    const fallStep = stepByPlace.get(place) ?? null;
+    const ownStep = own != null && place === own;
+    const teamStart = double && prevPlace != null && prevPlace !== place;
+    prevPlace = place;
+
+    return {
+      key: `${place}-${index}-${me ? "me" : partner ? "partner" : name || "p"}`,
+      place,
+      label,
+      level: player.level != null && Number.isFinite(player.level) ? player.level : null,
+      units: (player.units ?? []).map(unit => ({ ...unit, items: [] })),
+      me,
+      partner,
+      team,
+      fallStep,
+      ownStep,
+      teamStart,
+    };
+  });
+
+  const drainMs = rows.length === 0 || fallPlaces.length === 0
+    ? 0
+    : FINISH_INTRO_MS + otherSteps * FINISH_STEP_MS + (hasOwnStep ? FINISH_OWN_DELAY_MS + FINISH_OWN_DRAIN_MS : FINISH_DRAIN_MS);
+
+  return { double, rows, steps: fallPlaces.length, drainMs };
+}
+
+/**
+ * Your board for the right column. Falls back to `game.units`, `game.traits`,
+ * and `game.level` when the lobby misses you or lacks those fields.
+ */
+export function finishOwnBoard(game: SavedGame): FinishOwnBoard {
+  const double = game.queue === "double";
+  const max = double ? 4 : 8;
+  const own = validPlace(game.placement, max) ? game.placement : null;
+  const lobby = game.lobby ?? [];
+  const me = lobby.find(player => player.me === true)
+    ?? (!double && own != null ? lobby.find(player => player.placement === own && player.me !== false) : undefined);
+
+  const units = (me?.units?.length ? me.units : game.units) ?? [];
+  const traits = (me?.traits?.length ? me.traits : game.traits) ?? [];
+  const activeTraits = traits
+    .filter(trait => (trait.style ?? 0) > 0)
+    .sort((a, b) => (b.style ?? 0) - (a.style ?? 0) || (b.count ?? 0) - (a.count ?? 0));
+  const rawLevel = me?.level ?? game.level ?? null;
+  const level = rawLevel != null && Number.isFinite(rawLevel) ? rawLevel : null;
+
+  return {
+    units: orderOwnUnits(units),
+    traits: activeTraits,
+    level,
+  };
+}
+
+/** Average place over the last 20 games of the same queue, or null when unknown. */
+export function finishAvgPlace(games: SavedGame[], queue: string): number | null {
+  if (queue !== "ranked" && queue !== "double") return null;
+  const recent = filterQueue(games, queue).slice(0, STRIP);
+  if (!recent.length) return null;
+  const sum = recent.reduce((acc, game) => acc + game.placement, 0);
+  return sum / recent.length;
 }
 
 export type FinishLp = {

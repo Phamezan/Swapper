@@ -4,13 +4,16 @@ import { Dialog } from "radix-ui";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
-import { placeTone, type LpPoint, type SavedGame } from "./dashboardModel";
+import { durationLabel, placeTone, traitTone, type LpPoint, type SavedGame } from "./dashboardModel";
+import type { Assets } from "./model";
+import { TraitChip } from "./TftBoard";
+import { BoardUnits, Portrait } from "./TftDashUnits";
 import { Place } from "./TftPlace";
 import {
-  FINISH_BURST_MS, FINISH_FADE_MS, FINISH_FLY_MS, FINISH_INTRO_MS, FINISH_LAND_MS, FINISH_LP_MS,
-  FINISH_OWN_DELAY_MS, FINISH_OWN_DRAIN_MS, FINISH_REDUCED_HOLD_MS, FINISH_RESULT_MIN_MS,
-  FINISH_SKIP_HOLD_MS, FINISH_SLAM_MS, FINISH_STEP_MS, FINISH_TARGET_MS,
-  finishLadder, finishLp, finishPlaceTitle, type FinishPhase,
+  FINISH_BURST_MS, FINISH_DRAIN_MS, FINISH_FADE_MS, FINISH_FLY_MS, FINISH_INTRO_MS, FINISH_LAND_MS,
+  FINISH_LP_MS, FINISH_OWN_DELAY_MS, FINISH_OWN_DRAIN_MS, FINISH_ROW_IN_MS, FINISH_ROW_STAGGER_MS,
+  FINISH_SLAM_MS, FINISH_STEP_MS,
+  finishAvgPlace, finishLobby, finishLp, finishOwnBoard, finishPlaceTitle, type FinishPhase,
 } from "./tftFinish";
 import "./tft-match-finish.css";
 
@@ -78,15 +81,19 @@ function useFinishArt() {
   return bannerQuery.data ?? null;
 }
 
-export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, onSeen }: {
-  game: SavedGame; lp?: LpPoint[]; games?: SavedGame[]; onDone: () => void; onSeen?: () => void;
+export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, onDone, onSeen }: {
+  game: SavedGame; lp?: LpPoint[]; games?: SavedGame[]; assets?: Assets; onDone: () => void; onSeen?: () => void;
 }) {
-  const ladder = useMemo(() => finishLadder(game), [game]);
+  const lobby = useMemo(() => finishLobby(game), [game]);
+  const ownBoard = useMemo(() => finishOwnBoard(game), [game]);
+  const avgPlace = useMemo(() => finishAvgPlace(games, game.queue), [games, game.queue]);
   const lp = useMemo(() => finishLp(game, lpHistory, games), [game, lpHistory, games]);
+  const duration = useMemo(() => durationLabel(game.duration), [game.duration]);
   const art = useFinishArt();
   const reduced = useReducedMotion();
   const [box, setBox] = useState<Box | null>(() => measureMain());
-  const [phase, setPhase] = useState<FinishPhase>(() => reduced ? "result" : "drain");
+  const [phase, setPhase] = useState<FinishPhase>(() => reduced || lobby.drainMs === 0 ? "result" : "drain");
+  const [settled, setSettled] = useState(() => reduced);
   const [shownLp, setShownLp] = useState<number | null>(() => (reduced ? lp?.to ?? null : lp?.from ?? null));
   const endFill = lp?.fill ?? null;
   const startFill = lp?.from != null ? Math.min(1, Math.max(0, lp.from / 100)) : 0;
@@ -97,11 +104,13 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const hiddenTargetRef = useRef<HTMLElement | null>(null);
   const flyTimerRef = useRef<number | null>(null);
-  const skippedRef = useRef(false);
+  const settledRef = useRef(reduced);
   const doneRef = useRef(false);
   const seenRef = useRef(false);
-  const others = ladder.fall.filter(bar => !bar.me).length;
-  const drainMs = FINISH_INTRO_MS + others * FINISH_STEP_MS + FINISH_OWN_DELAY_MS + FINISH_OWN_DRAIN_MS;
+  const otherSteps = useMemo(() => lobby.rows.reduce(
+    (max, row) => row.fallStep != null && !row.ownStep ? Math.max(max, row.fallStep + 1) : max,
+    0,
+  ), [lobby.rows]);
 
   useLayoutEffect(() => {
     const sync = () => setBox(previous => {
@@ -142,7 +151,6 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
   const finishNow = useCallback(() => {
     if (doneRef.current) return;
     doneRef.current = true;
-    // Seen before the exit plays, so losing focus during it cannot replay the result.
     markSeen();
     const big = bigRef.current;
     const target = document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-place`);
@@ -172,6 +180,16 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
     }, canFly ? FINISH_FLY_MS : FINISH_FADE_MS);
   }, [game.id, markSeen, onDone, reduced]);
 
+  const jumpToSettled = useCallback(() => {
+    settledRef.current = true;
+    setSettled(true);
+    if (lp) {
+      setShownLp(lp.to);
+      setProgress(endFill ?? startFill);
+    }
+    setPhase("result");
+  }, [endFill, lp, startFill]);
+
   const skip = useCallback(() => {
     if (doneRef.current) return;
     markSeen();
@@ -179,40 +197,27 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
       finishNow();
       return;
     }
-    skippedRef.current = true;
-    if (lp) {
-      setShownLp(lp.to);
-      setProgress(endFill ?? startFill);
-    }
-    setPhase("result");
-  }, [endFill, finishNow, lp, markSeen, phase, reduced, startFill]);
+    jumpToSettled();
+  }, [finishNow, jumpToSettled, markSeen, phase, reduced]);
 
   useEffect(() => {
     if (!reduced || phase !== "drain") return;
-    skippedRef.current = true;
-    if (lp) {
-      setShownLp(lp.to);
-      setProgress(endFill ?? startFill);
-    }
-    setPhase("result");
-  }, [endFill, lp, phase, reduced, startFill]);
+    markSeen();
+    jumpToSettled();
+  }, [jumpToSettled, markSeen, phase, reduced]);
 
   useEffect(() => {
-    if (doneRef.current) return;
-    if (phase === "drain") {
-      const timer = window.setTimeout(() => setPhase("result"), drainMs);
-      return () => window.clearTimeout(timer);
-    }
-    if (phase === "result") {
-      const hold = skippedRef.current ? FINISH_SKIP_HOLD_MS : reduced ? FINISH_REDUCED_HOLD_MS : Math.max(FINISH_RESULT_MIN_MS, FINISH_TARGET_MS - drainMs);
-      const timer = window.setTimeout(finishNow, hold);
-      return () => window.clearTimeout(timer);
-    }
-    return;
-  }, [drainMs, finishNow, phase, reduced]);
+    if (doneRef.current || phase !== "drain") return;
+    const timer = window.setTimeout(() => setPhase("result"), lobby.drainMs);
+    return () => window.clearTimeout(timer);
+  }, [lobby.drainMs, phase]);
 
   useEffect(() => {
-    if (reduced || phase !== "result") {
+    if (phase === "result") markSeen();
+  }, [markSeen, phase]);
+
+  useEffect(() => {
+    if (reduced || settled || phase !== "result") {
       setLanded(false);
       return;
     }
@@ -225,11 +230,11 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
       window.clearTimeout(timer);
       window.clearTimeout(clear);
     };
-  }, [phase, reduced]);
+  }, [phase, reduced, settled]);
 
   useEffect(() => {
     if (phase !== "result" || !lp || lp.from == null || lp.to == null) return;
-    if (reduced || skippedRef.current) {
+    if (reduced || settledRef.current) {
       setShownLp(lp.to);
       setProgress(endFill ?? 0);
       return;
@@ -259,9 +264,15 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
     };
   }, [endFill, lp, phase, reduced, startFill]);
 
+  const showResult = phase === "result" || phase === "done";
+  const hasFacts = ownBoard.level != null || duration != null || avgPlace != null;
+  const hasLobby = lobby.rows.length > 0;
+
   const content = <Dialog.Root open onOpenChange={open => { if (!open) skip(); }}>
     <Dialog.Portal>
-      <Dialog.Content className="tft-finish" data-phase={phase} data-reduced={reduced || undefined} data-landed={landed || undefined}
+      <Dialog.Content className="tft-finish" data-phase={phase} data-reduced={reduced || undefined}
+        data-settled={settled || undefined} data-landed={landed || undefined}
+        data-double={lobby.double || undefined} data-no-lobby={!hasLobby || undefined}
         style={box ? { top: box.top, left: box.left, width: box.width, height: box.height } : undefined}
         onEscapeKeyDown={event => {
           event.preventDefault();
@@ -280,56 +291,93 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], onDone, o
         <Dialog.Title className="tft-finish-sr">Match finish, {finishPlaceTitle(game.placement)}</Dialog.Title>
         <div className="tft-finish-backdrop" aria-hidden>
           {art && <div className="tft-finish-art" style={{ backgroundImage: `url("${art}")` }} />}
+          <div className="tft-finish-shade" />
           <span className="tft-finish-beam tft-finish-beam-a" />
           <span className="tft-finish-beam tft-finish-beam-b" />
         </div>
         <div className="tft-finish-stage">
-          <span className="tft-finish-kicker">{queueName(game.queue)} match finished</span>
+          <header className="tft-finish-kicker">
+            <span>{queueName(game.queue)} match finished</span>
+            {duration && <small>{duration}</small>}
+          </header>
           <div className="tft-finish-body">
-            {!reduced && <div className="tft-finish-ladder" style={{ "--cols": ladder.bars.length } as StyleVars} aria-hidden="true">
-              {ladder.bars.map(bar => {
-                const fallIndex = ladder.fall.findIndex(item => item.place === bar.place);
-                const falling = fallIndex >= 0;
-                const delay = !falling ? 0 : bar.me ? FINISH_INTRO_MS + others * FINISH_STEP_MS + FINISH_OWN_DELAY_MS : FINISH_INTRO_MS + fallIndex * FINISH_STEP_MS;
-                return <div key={bar.place} className="tft-finish-bar" data-tone={placeTone(bar.place)}
-                  data-falling={falling || undefined} data-own={bar.me || undefined}
+            {hasLobby && <ol className="tft-finish-lobby" aria-label="Final standings">
+              {lobby.rows.map((row, index) => {
+                const falling = row.fallStep != null;
+                const delay = !falling
+                  ? 0
+                  : row.ownStep
+                    ? FINISH_INTRO_MS + otherSteps * FINISH_STEP_MS + FINISH_OWN_DELAY_MS
+                    : FINISH_INTRO_MS + row.fallStep! * FINISH_STEP_MS;
+                const drainDur = row.ownStep ? FINISH_OWN_DRAIN_MS : FINISH_DRAIN_MS;
+                return <li key={row.key} className="tft-finish-row" data-tone={placeTone(row.place)}
+                  data-fall={falling || undefined} data-team={row.team || undefined}
+                  data-me={row.me || undefined} data-team-start={row.teamStart || undefined}
                   style={{
+                    "--in-delay": `${index * FINISH_ROW_STAGGER_MS}ms`,
+                    "--in-dur": `${FINISH_ROW_IN_MS}ms`,
                     "--delay": `${delay}ms`,
-                    "--drain-dur": `${bar.me ? FINISH_OWN_DRAIN_MS : 190}ms`,
-                    "--hex-delay": `${delay + 100}ms`,
-                    "--dim-delay": `${delay + 190}ms`,
+                    "--drain-dur": `${drainDur}ms`,
+                    "--hex-delay": `${Math.max(0, delay + drainDur - 40)}ms`,
+                    "--dim-delay": `${delay + drainDur}ms`,
                   } as StyleVars}>
-                  <div className="tft-finish-track">
-                    <div className="tft-finish-column"><span className="tft-finish-fill" /></div>
-                    {falling && !bar.me && <span className="tft-finish-hex"><Place place={bar.place} /></span>}
+                  <div className="tft-finish-row-inner">
+                    <span className="tft-finish-row-place"><Place place={row.place} /></span>
+                    <div className="tft-finish-row-main">
+                      <div className="tft-finish-row-head">
+                        <div className="tft-finish-row-who">
+                          <b className="tft-finish-name">{row.label}</b>
+                          {row.level != null && <small className="tft-finish-level">Level {row.level}</small>}
+                        </div>
+                        <span className="tft-finish-hp" aria-hidden><i /></span>
+                      </div>
+                      {row.units.length > 0 && <BoardUnits units={row.units} assets={assets} className="tft-finish-row-units" />}
+                    </div>
                   </div>
-                  <span className="tft-finish-name">{bar.label}</span>
-                </div>;
+                </li>;
               })}
-            </div>}
-            {(phase === "result" || phase === "done") && <div className="tft-finish-result">
-              <div ref={bigRef} className="tft-finish-big" data-tone={placeTone(game.placement)}>
-                <Place place={game.placement} />
-                {!reduced && landed && <span className="tft-finish-burst" aria-hidden>
-                  {BURST.map((particle, index) => <i key={index} data-shade={particle.shade} style={{
-                    "--dx": particle.dx, "--dy": particle.dy, "--rot": particle.rot, "--s": particle.size, "--delay": particle.delay,
-                  } as StyleVars} />)}
-                </span>}
-              </div>
-              <div className="tft-finish-copy">
-                <h2>{finishPlaceTitle(game.placement)}</h2>
-                {lp && <div className="tft-finish-lp">
-                  {lp.to != null && <strong className="tft-finish-total"><span>{shownLp ?? lp.to}</span><small>LP</small></strong>}
-                  {lp.to != null && endFill != null && <div className="tft-finish-progress" aria-hidden="true">
-                    <i style={{ transform: `scaleX(${progress})` }} />
+            </ol>}
+            {showResult && <section className="tft-finish-me" aria-label={finishPlaceTitle(game.placement)}>
+              <div className="tft-finish-head">
+                <div ref={bigRef} className="tft-finish-big" data-tone={placeTone(game.placement)}>
+                  <Place place={game.placement} />
+                  {!reduced && !settled && landed && <span className="tft-finish-burst" aria-hidden>
+                    {BURST.map((particle, index) => <i key={index} data-shade={particle.shade} style={{
+                      "--dx": particle.dx, "--dy": particle.dy, "--rot": particle.rot, "--s": particle.size, "--delay": particle.delay,
+                    } as StyleVars} />)}
+                  </span>}
+                </div>
+                <div className="tft-finish-copy">
+                  <h2>{finishPlaceTitle(game.placement)}</h2>
+                  {lp && <div className="tft-finish-lp">
+                    {lp.to != null && <strong className="tft-finish-total"><span>{shownLp ?? lp.to}</span><small>LP</small></strong>}
+                    {lp.to != null && endFill != null && <div className="tft-finish-progress" aria-hidden="true">
+                      <i style={{ transform: `scaleX(${progress})` }} />
+                    </div>}
+                    <div className="tft-finish-lp-line">
+                      <b className={lp.delta >= 0 ? "up" : "down"}>{lp.change}</b>
+                      {(lp.rank || lp.next) && <span>{lp.rank}{lp.next ? `${lp.rank ? ", " : ""}${lp.next}` : ""}</span>}
+                    </div>
                   </div>}
-                  <div className="tft-finish-lp-line">
-                    <b className={lp.delta >= 0 ? "up" : "down"}>{lp.change}</b>
-                    {(lp.rank || lp.next) && <span>{lp.rank}{lp.next ? `${lp.rank ? ", " : ""}${lp.next}` : ""}</span>}
-                  </div>
-                </div>}
+                </div>
               </div>
-            </div>}
+              {ownBoard.units.length > 0 && <div className="tft-finish-my-board">
+                {ownBoard.units.map((unit, index) => <span key={`${unit.api_name}-${index}`} className="tft-finish-unit"
+                  data-hero={index < 3 || undefined} style={{ "--u": index } as StyleVars}>
+                  <Portrait unit={unit} assets={assets} />
+                </span>)}
+              </div>}
+              {ownBoard.traits.length > 0 && <div className="tft-finish-traits">
+                {ownBoard.traits.map(trait => <TraitChip key={trait.api_name} compact={false} focusable={false}
+                  row={{ id: trait.api_name, count: trait.count ?? undefined, tone: traitTone(trait.style), active: true }}
+                  asset={assets?.traits[trait.api_name]} />)}
+              </div>}
+              {hasFacts && <div className="tft-finish-facts">
+                {ownBoard.level != null && <span><b>Level {ownBoard.level}</b><small>Final level</small></span>}
+                {duration && <span><b>{duration}</b><small>Game length</small></span>}
+                {avgPlace != null && <span><b>{avgPlace.toFixed(2)}</b><small>Avg place, last 20</small></span>}
+              </div>}
+            </section>}
           </div>
           <div className="tft-finish-foot">
             <p className="tft-finish-hint">{phase === "result" ? "Click or press Esc to continue" : "Click or press Esc to skip"}</p>

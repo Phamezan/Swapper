@@ -16,6 +16,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Slider } from "../ui/Slider";
 import { DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
+import { BoardUnits, ItemIcons, Portrait } from "./TftDashUnits";
 import { TftDaylight } from "./TftDaylight";
 import { TftMatchFinish } from "./TftMatchFinish";
 import { Place } from "./TftPlace";
@@ -23,7 +24,7 @@ import { assetName, type Assets } from "./model";
 import {
   avgTone, carryUnit, chartPoints, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, meta, moreGamesLabel, nextStep, percentileMark,
   placeTone, placementSpread, rankLabel, serverRank, summarize, traitTone,
-  type Dashboard, type LobbyPlayer, type MetaRow, type SavedGame, type Trait, type Unit, PAGE, STRIP,
+  type Dashboard, type LobbyPlayer, type MetaRow, type SavedGame, type Trait, PAGE, STRIP,
 } from "./dashboardModel";
 import { finishAutoplay, finishPlayable, finishSeenKey, nextFinishGame, parseFinishSeen, savedFetchAction, type FinishSeen } from "./tftFinish";
 import "./tft-comps.css";
@@ -71,27 +72,6 @@ function queueLabel(queue: string) {
   return queue === "double" ? "Double Up" : queue === "ranked" ? "Ranked" : "TFT";
 }
 
-function unitLabel(unit: Unit, assets?: Assets) {
-  const stars = Math.min(unit.stars ?? 0, 4);
-  const items = (unit.items ?? []).slice(0, 3);
-  const champion = assets?.champions[unit.api_name];
-  return [assetName(unit.api_name, champion), stars > 0 && `${stars} stars`, ...items.map(id => assetName(id, assets?.items[id]))].filter(Boolean).join(", ");
-}
-
-function Portrait({ unit, assets, tips = false }: { unit: Unit; assets?: Assets; tips?: boolean }) {
-  const stars = Math.min(unit.stars ?? 0, 4);
-  const items = (unit.items ?? []).slice(0, 3);
-  const champion = assets?.champions[unit.api_name];
-  const label = unitLabel(unit, assets);
-  const face = <span className="tft-unit" data-cost={assets?.champion_costs[unit.api_name]} data-stars={stars} role="img"
-    aria-label={label} onPointerMove={tips ? event => event.stopPropagation() : undefined}>
-    <span className="tft-unit-frame"><Art id={unit.api_name} asset={champion} /></span>
-    {stars > 1 && <span className="tft-unit-stars" aria-hidden>{Array.from({ length: stars }, (_, index) => <i key={index} />)}</span>}
-    {items.length > 0 && <span className="tft-unit-items">{items.map((id, index) => <Art key={index} id={id} asset={assets?.items[id]} />)}</span>}
-  </span>;
-  return tips ? <Tooltip label={label}>{face}</Tooltip> : face;
-}
-
 function TraitChips({ traits, assets, tips = false, names = false }: { traits: Trait[]; assets?: Assets; tips?: boolean; names?: boolean }) {
   return <span className="tft-traits">{traits.map(trait => {
     const name = assetName(trait.api_name, assets?.traits[trait.api_name]);
@@ -104,28 +84,12 @@ function TraitChips({ traits, assets, tips = false, names = false }: { traits: T
   })}</span>;
 }
 
-function BoardUnits({ units, assets, tips = false, className = "tft-match-board" }: {
-  units?: Unit[] | null; assets?: Assets; tips?: boolean; className?: string;
-}) {
-  return <span className={className}>{(units ?? []).map((unit, index) =>
-    <Portrait key={`${unit.api_name}-${index}`} unit={unit} assets={assets} tips={tips} />)}</span>;
-}
-
 function AugmentIcons({ augments, assets, tips = false }: { augments?: string[] | null; assets?: Assets; tips?: boolean }) {
   return <span className="tft-augs">{(augments ?? []).slice(0, 3).map((id, index) => {
     const name = assetName(id, assets?.augments[id]);
     const icon = <span role="img" aria-label={name} onPointerMove={tips ? event => event.stopPropagation() : undefined}><Art id={id} asset={assets?.augments[id]} /></span>;
     return tips ? <Tooltip key={index} label={name}>{icon}</Tooltip> : <Fragment key={index}>{icon}</Fragment>;
   })}</span>;
-}
-
-function ItemIcons({ items, assets }: { items?: string[]; assets?: Assets }) {
-  const shown = (items ?? []).slice(0, 3);
-  if (!shown.length) return null;
-  const label = shown.map(id => assetName(id, assets?.items[id])).join(", ");
-  return <span className="tft-match-items" role="img" aria-label={label}>
-    {shown.map((id, index) => <span className="tft-match-item" key={index}><Art id={id} asset={assets?.items[id]} /></span>)}
-  </span>;
 }
 
 function TraitLine({ traits, assets }: { traits: MetaRow["traits"]; assets?: Assets }) {
@@ -781,6 +745,6 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </section>
       </div>
     </div>
-    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} onDone={finishDone} onSeen={finishSeen} />}
+    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
   </div>;
 }

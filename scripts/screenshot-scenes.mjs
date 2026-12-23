@@ -401,31 +401,49 @@ export const scenes = [
   }),
   fullPage("tft-dashboard-lp-hover-right", "?page=TFT%20Dashboard", ".tft-match", ctx => hoverTftLpNode(19)(ctx)),
   ...[
-    ["tft-dashboard-finish-mid", "finish", null, async ctx => {
+    { file: "tft-dashboard-finish-mid", mode: "finish", waitMs: 1250, extraCheck: async ctx => {
       if (await ctx.page.evaluate("document.querySelector('.tft-finish-skip')?.textContent !== 'Skip'")) throw new Error("Finish has no Skip button");
       await ctx.key("Tab", 9);
       if (await ctx.page.evaluate("!document.activeElement?.closest('.tft-finish')")) throw new Error("Tab left the finish dialog");
-    }],
-    ["tft-dashboard-finish-landing", "finish", "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-burst i')", ctx => ctx.page.evaluate("document.querySelectorAll('.tft-finish-burst i').forEach(i => i.getAnimations().forEach(a => { a.pause(); a.currentTime = 200; }))")],
-    ["tft-dashboard-finish-lp", "finish", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP' && document.querySelector('.tft-finish-lp-line')?.textContent === '+34 LPDiamond IV, 59 LP to Diamond III'; })()", async ctx => {
+    } },
+    { file: "tft-dashboard-finish-landing", mode: "finish", waitExpression: "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-burst i')", extraCheck: ctx => ctx.page.evaluate("document.querySelectorAll('.tft-finish-burst i').forEach(i => i.getAnimations().forEach(a => { a.pause(); a.currentTime = 200; }))") },
+    { file: "tft-dashboard-finish-lp", mode: "finish", waitExpression: "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP' && document.querySelector('.tft-finish-lp-line')?.textContent === '+34 LPDiamond IV, 59 LP to Diamond III'; })()", settleAnims: true, extraCheck: async ctx => {
       if (await ctx.page.evaluate("document.querySelector('.tft-finish-skip')?.textContent !== 'Continue'")) throw new Error("Result finish has no Continue button");
       if (await ctx.page.evaluate("!document.activeElement?.closest('.tft-finish')")) throw new Error("Focus escaped the finish dialog");
-    }],
-    ["tft-dashboard-finish-change", "finish-change", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-lp-line')?.textContent === '+34 LP'; })()", async ctx => {
+    } },
+    { file: "tft-dashboard-finish-change", mode: "finish-change", waitExpression: "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-lp-line')?.textContent === '+34 LP'; })()", settleAnims: true, extraCheck: async ctx => {
       if (await ctx.page.evaluate("!!document.querySelector('.tft-finish-total, .tft-finish-progress')")) throw new Error("Total or bar shown without LP history proof");
-    }],
-    ["tft-dashboard-finish-no-lp", "finish-no-lp", "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-result')", async ctx => {
+    } },
+    { file: "tft-dashboard-finish-no-lp", mode: "finish-no-lp", waitExpression: "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-me')", settleAnims: true, extraCheck: async ctx => {
       if (await ctx.page.evaluate("!!document.querySelector('.tft-finish-lp')")) throw new Error("LP shown without LP data");
-    }],
-    ["tft-dashboard-finish-double", "finish-double", "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-lp-line')?.textContent === '+18 LP'; })()", async ctx => {
-      const bars = await ctx.page.evaluate("document.querySelectorAll('.tft-finish-bar').length");
-      if (bars !== 4) throw new Error(`Double Up finish showed ${bars} bars instead of 4 teams`);
+    } },
+    { file: "tft-dashboard-finish-double", mode: "finish-double", waitExpression: "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-lp-line')?.textContent === '+18 LP'; })()", settleAnims: true, extraCheck: async ctx => {
+      const check = await ctx.page.evaluate("({ rows: document.querySelectorAll('.tft-finish-row').length, labels: [...document.querySelectorAll('.tft-finish-name')].map(el => el.textContent) })");
+      if (check.rows !== 8) throw new Error(`Double Up finish showed ${check.rows} rows instead of 8`);
+      if (!check.labels.includes("You") || !check.labels.includes("Your partner")) throw new Error("Double Up missing You/Your partner labels");
       if (await ctx.page.evaluate("!!document.querySelector('.tft-finish-total, .tft-finish-progress')")) throw new Error("Double Up counted LP");
-    }],
-  ].map(([file, mode, waitExpression, extraCheck]) => ({
+    } },
+    { file: "tft-dashboard-finish-incomplete", mode: "finish-incomplete", waitExpression: "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-me')", settleAnims: true, extraCheck: async ctx => {
+      const check = await ctx.page.evaluate("({ rows: document.querySelectorAll('.tft-finish-row').length, names: [...document.querySelectorAll('.tft-finish-name')].map(el => el.textContent), myUnits: document.querySelectorAll('.tft-finish-my-board .tft-unit').length, hasLp: !!document.querySelector('.tft-finish-lp'), hasDur: document.querySelector('.tft-finish-kicker')?.textContent.includes(':') })");
+      if (check.rows !== 5) throw new Error(`Incomplete lobby showed ${check.rows} rows instead of 5`);
+      if (!check.names.includes("Player 1")) throw new Error("Nameless player should read Player 1");
+      if (check.myUnits !== 4) throw new Error(`Expected 4 fallback units, got ${check.myUnits}`);
+      if (check.hasLp || check.hasDur) throw new Error("Incomplete finish showed missing LP or duration");
+    } },
+    { file: "tft-dashboard-finish-reduced", mode: "finish", reduced: true, waitExpression: "!!document.querySelector('.tft-finish[data-phase=\"result\"][data-reduced] .tft-finish-lobby') && !!document.querySelector('.tft-finish-me')", extraCheck: async ctx => {
+      if (await ctx.page.evaluate("!!document.querySelector('.tft-finish-burst')")) throw new Error("Reduced motion showed burst");
+      if (await ctx.page.evaluate("document.querySelectorAll('.tft-finish-row').length !== 8")) throw new Error("Reduced motion hid lobby rows");
+    } },
+    { file: "tft-dashboard-finish-worst-1100", mode: "finish-worst", size: [1100, 700], waitExpression: "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP'; })()", settleAnims: true, extraCheck: async ctx => {
+      const counts = await ctx.page.evaluate("({ rows: document.querySelectorAll('.tft-finish-row').length, rowUnits: Math.min(...[...document.querySelectorAll('.tft-finish-row-units')].map(el => el.querySelectorAll('.tft-unit').length)), myUnits: document.querySelectorAll('.tft-finish-my-board .tft-unit').length, myItems: Math.min(...[...document.querySelectorAll('.tft-finish-my-board .tft-unit')].map(el => el.querySelectorAll('.tft-unit-items .tft-art').length)) })");
+      if (counts.rows !== 8 || counts.rowUnits !== 10 || counts.myUnits !== 10 || counts.myItems !== 3) throw new Error(`Worst case counts mismatch: ${JSON.stringify(counts)}`);
+    } },
+    { file: "tft-dashboard-finish-wide", mode: "finish", size: [1500, 950], waitExpression: "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP'; })()", settleAnims: true },
+  ].map(({ file, mode, size = [1280, 820], waitMs, waitExpression, reduced, settleAnims, extraCheck }) => ({
     files: [file],
     async run(ctx) {
-      await full(ctx);
+      await ctx.viewport(size[0], size[1]);
+      if (reduced) await ctx.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
       const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: 'localStorage.setItem("swapper.tft.finish.a", JSON.stringify({ id: 9000, at: 0 }));',
       });
@@ -437,11 +455,69 @@ export const scenes = [
         await cache(`(() => { for (const i of document.images) if (!i.complete) i.loading = "eager"; return Promise.race([Promise.all([...document.images].map(i => i.complete || new Promise(r => { i.onload = i.onerror = r; }))), new Promise(r => setTimeout(r, 6000))]); })()`);
         await ctx.page.evaluate('localStorage.setItem("swapper.tft.finish.a", JSON.stringify({ id: 0, at: 0 })); document.querySelector(".tft-dash-refresh").click()');
         await ctx.page.visible(".tft-finish");
-        if (file.endsWith("-mid")) await new Promise(resolve => setTimeout(resolve, 650));
+        if (waitMs != null) await new Promise(resolve => setTimeout(resolve, waitMs));
         else await ctx.page.wait(waitExpression);
+        if (settleAnims) {
+          // Let the landing burst clear naturally before freezing settled state.
+          await new Promise(resolve => setTimeout(resolve, 1100));
+          await ctx.page.evaluate("document.querySelectorAll('.tft-finish *').forEach(el => el.getAnimations().forEach(a => { try { a.finish(); } catch {} }))");
+          await ctx.page.settle();
+        }
         if (extraCheck) await extraCheck(ctx);
+        const issues = await ctx.page.evaluate(`(() => {
+          const root = document.querySelector(".tft-finish");
+          if (!root) return ["missing .tft-finish"];
+          const rr = root.getBoundingClientRect();
+          const out = [];
+          const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          const inside = (r, outer, tol = 1.5) => r.left >= outer.left - tol && r.right <= outer.right + tol && r.top >= outer.top - tol && r.bottom <= outer.bottom + tol;
+          if (root.scrollHeight > root.clientHeight + 1) out.push("vertical overflow " + root.scrollHeight + ">" + root.clientHeight);
+          if (root.scrollWidth > root.clientWidth + 1) out.push("horizontal overflow " + root.scrollWidth + ">" + root.clientWidth);
+          const rows = [...root.querySelectorAll(".tft-finish-row")];
+          const rowRects = rows.map(el => el.getBoundingClientRect());
+          for (let i = 0; i < rowRects.length; i += 1) {
+            if (!inside(rowRects[i], rr)) out.push("row " + i + " outside finish");
+            for (let j = i + 1; j < rowRects.length; j += 1) {
+              if (overlaps(rowRects[i], rowRects[j])) out.push("row " + i + " overlaps row " + j);
+            }
+            const who = rows[i].querySelector(".tft-finish-row-who");
+            const hp = rows[i].querySelector(".tft-finish-hp");
+            if (who && hp && Number(getComputedStyle(hp).opacity) > 0.5 && overlaps(who.getBoundingClientRect(), hp.getBoundingClientRect())) {
+              out.push("row " + i + " name overlaps hp");
+            }
+            const name = rows[i].querySelector(".tft-finish-name");
+            if (name && name.scrollWidth > name.clientWidth + 2) out.push("row " + i + " name clipped: " + name.textContent);
+            for (const unit of rows[i].querySelectorAll(".tft-unit")) {
+              const ur = unit.getBoundingClientRect();
+              if (!inside(ur, rowRects[i], 3) || !inside(ur, rr)) out.push("row " + i + " unit clipped");
+            }
+          }
+          const foot = root.querySelector(".tft-finish-foot")?.getBoundingClientRect();
+          const lobby = root.querySelector(".tft-finish-lobby")?.getBoundingClientRect();
+          const me = root.querySelector(".tft-finish-me")?.getBoundingClientRect();
+          if (me && !inside(me, rr, 4)) out.push("right column outside finish");
+          if (foot && lobby && overlaps(foot, lobby)) out.push("footer overlaps lobby");
+          if (foot && me && overlaps(foot, me)) out.push("footer overlaps right column");
+          for (const unit of root.querySelectorAll(".tft-finish-my-board .tft-unit")) {
+            if (!inside(unit.getBoundingClientRect(), rr, 2)) out.push("my board unit clipped");
+          }
+          for (const el of root.querySelectorAll("*")) {
+            if (el.closest(".tft-finish-sr, .tft-finish-burst, .tft-finish-backdrop")) continue;
+            if (!el.getClientRects().length) continue;
+            if (!Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+            const fs = parseFloat(getComputedStyle(el).fontSize);
+            if (fs < 12) out.push("small text (" + fs + "px): " + el.textContent.trim().slice(0, 24));
+            if (!inside(el.getBoundingClientRect(), rr, 2)) out.push("text outside finish: " + el.textContent.trim().slice(0, 24));
+          }
+          for (const img of root.querySelectorAll("img")) {
+            if (img.complete && img.naturalWidth === 0) out.push("broken image: " + img.src);
+          }
+          return [...new Set(out)];
+        })()`);
+        if (issues.length) throw new Error(`${file}: ${issues.join("; ")}`);
         await ctx.shot(file);
       } finally {
+        if (reduced) await ctx.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] }).catch(() => {});
         await ctx.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
         await ctx.page.evaluate('localStorage.removeItem("swapper.tft.finish.a")').catch(() => {});
       }

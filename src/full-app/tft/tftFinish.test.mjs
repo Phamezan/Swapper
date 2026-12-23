@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { finishLadder, finishLp, finishSeenKey, nextFinishGame, parseFinishSeen } from "./tftFinish.ts";
+import {
+  FINISH_BURST_MS, FINISH_INTRO_MS, FINISH_LAND_MS, FINISH_LP_MS,
+  FINISH_OWN_DELAY_MS, FINISH_OWN_DRAIN_MS, FINISH_SLAM_MS, FINISH_STEP_MS,
+  finishAvgPlace, finishLobby, finishLp, finishOwnBoard, finishSeenKey, nextFinishGame, parseFinishSeen,
+} from "./tftFinish.ts";
 
 const now = 1_800_000_000_000;
 const hour = 3_600_000;
@@ -134,39 +138,119 @@ test("seen state parses back and keys per account", () => {
   assert.notEqual(finishSeenKey("a"), finishSeenKey("b"));
 });
 
-test("ranked ladder falls from last place up to the player's own bar", () => {
-  const ladder = finishLadder(game(1, { placement: 2, lobby: lobbyFor([2, 3, 4, 1, 8, 7, 6, 5]) }));
-  assert.deepEqual(ladder.bars.map(bar => bar.place), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.deepEqual(ladder.fall.map(bar => bar.place), [8, 7, 6, 5, 4, 3, 2]);
-  assert.deepEqual(ladder.fall.map(bar => bar.me), [false, false, false, false, false, false, true]);
-  assert.equal(ladder.bars.find(bar => bar.me)?.label, "You");
+test("ranked lobby orders first place on top and falls from last place up to you", () => {
+  const lobby = finishLobby(game(1, { placement: 2, lobby: lobbyFor([2, 3, 4, 1, 8, 7, 6, 5]) }));
+  assert.equal(lobby.double, false);
+  assert.deepEqual(lobby.rows.map(row => row.place), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(lobby.rows.map(row => row.fallStep), [null, 6, 5, 4, 3, 2, 1, 0]);
+  assert.equal(lobby.steps, 7);
+  assert.equal(lobby.rows.find(row => row.me)?.label, "You");
+  assert.equal(lobby.rows.find(row => row.me)?.ownStep, true);
+  assert.equal(lobby.rows.find(row => row.place === 1)?.fallStep, null);
 });
 
-test("a fifth-place finish falls 8th to 6th then the player's own bar, leaving better bars standing", () => {
-  const ladder = finishLadder(game(1, { placement: 5, lobby: lobbyFor([5, 1, 2, 3, 4, 6, 7, 8]) }));
-  assert.deepEqual(ladder.fall.map(bar => bar.place), [8, 7, 6, 5]);
-  assert.deepEqual(ladder.bars.map(bar => bar.place), [1, 2, 3, 4, 5, 6, 7, 8]);
+test("first-place ranked fall stays at or under 4 seconds including result reveal", () => {
+  const lobby = finishLobby(game(1, { placement: 1, lobby: lobbyFor([1, 2, 3, 4, 5, 6, 7, 8]) }));
+  assert.equal(lobby.steps, 8);
+  assert.equal(lobby.drainMs, FINISH_INTRO_MS + 7 * FINISH_STEP_MS + FINISH_OWN_DELAY_MS + FINISH_OWN_DRAIN_MS);
+  const lpEnd = Math.max(FINISH_SLAM_MS + FINISH_LP_MS, FINISH_LAND_MS + FINISH_BURST_MS);
+  assert.ok(lobby.drainMs + lpEnd <= 4000, `Expected <= 4000ms, got ${lobby.drainMs + lpEnd}ms`);
 });
 
-test("a partial lobby only shows placements the data has, plus the player's own", () => {
-  const ladder = finishLadder(game(1, { placement: 3, lobby: lobbyFor([3, 1, 6]) }));
-  assert.deepEqual(ladder.bars.map(bar => bar.place), [1, 3, 6]);
-  assert.deepEqual(ladder.fall.map(bar => bar.place), [6, 3]);
-  const empty = finishLadder(game(1, { placement: 4, lobby: [] }));
-  assert.deepEqual(empty.bars.map(bar => bar.place), [4]);
-  assert.deepEqual(empty.fall.map(bar => bar.place), [4]);
-});
-
-test("Double Up falls as four teams of two, not eight players", () => {
-  const lobby = [1, 2, 3, 4].flatMap(place => [
-    { name: "You#DEMO", placement: place, me: place === 2 },
-    { name: "Partner#DEMO", placement: place, partner: place === 2 },
+test("a fifth-place finish falls 8th to 6th then you, leaving better rows standing", () => {
+  const lobby = finishLobby(game(1, { placement: 5, lobby: lobbyFor([5, 1, 2, 3, 4, 6, 7, 8]) }));
+  assert.deepEqual(lobby.rows.map(row => [row.place, row.fallStep, row.ownStep]), [
+    [1, null, false], [2, null, false], [3, null, false], [4, null, false],
+    [5, 3, true], [6, 2, false], [7, 1, false], [8, 0, false],
   ]);
-  const ladder = finishLadder(game(1, { queue: "double", placement: 2, lobby }));
-  assert.deepEqual(ladder.bars.map(bar => bar.place), [1, 2, 3, 4]);
-  assert.deepEqual(ladder.fall.map(bar => bar.place), [4, 3, 2]);
-  assert.equal(ladder.bars.find(bar => bar.me)?.label, "Your team");
-  assert.equal(ladder.bars.find(bar => bar.place === 4)?.label, "Team 4");
+});
+
+test("Double Up groups teams of two, falls both together, and labels You and Your partner", () => {
+  const raw = [1, 2, 3, 4].flatMap(place => [
+    { name: `Mate${place}#DEMO`, placement: place, partner: place === 2, units: [{ api_name: "U1", stars: 2, items: ["I1"] }] },
+    { name: `Lead${place}#DEMO`, placement: place, me: place === 2, units: [{ api_name: "U2", stars: 1, items: [] }] },
+  ]);
+  const lobby = finishLobby(game(1, { queue: "double", placement: 2, lobby: raw }));
+  assert.equal(lobby.double, true);
+  assert.deepEqual(lobby.rows.map(row => row.place), [1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(lobby.rows.map(row => row.fallStep), [null, null, 2, 2, 1, 1, 0, 0]);
+  assert.deepEqual(lobby.rows.map(row => row.teamStart), [false, false, true, false, true, false, true, false]);
+  assert.equal(lobby.rows[2].label, "You");
+  assert.equal(lobby.rows[3].label, "Your partner");
+  assert.equal(lobby.rows[2].team, true);
+  assert.equal(lobby.rows[3].team, true);
+  assert.equal(lobby.rows[0].team, false);
+  // Lobby rows strip items so small portraits stay readable.
+  assert.deepEqual(lobby.rows[3].units[0].items, []);
+});
+
+test("fewer players, missing you, and nameless rows keep only real data", () => {
+  const partial = finishLobby(game(1, {
+    placement: 2,
+    lobby: [
+      { placement: 1, level: null, units: [] },
+      { name: "Three#DEMO", placement: 3, level: 7, me: false },
+      { name: "Six#DEMO", placement: 6, me: false, units: [{ api_name: "U3", stars: 2, items: [] }] },
+    ],
+  }));
+  assert.deepEqual(partial.rows.map(row => [row.place, row.label, row.level, row.units.length, row.me, row.fallStep]), [
+    [1, "Player 1", null, 0, false, null],
+    [3, "Three", 7, 0, false, 1],
+    [6, "Six", null, 1, false, 0],
+  ]);
+  const empty = finishLobby(game(1, { placement: 4, lobby: [] }));
+  assert.deepEqual(empty.rows, []);
+  assert.equal(empty.steps, 0);
+  assert.equal(empty.drainMs, 0);
+});
+
+test("missing you at your placement with explicit me: false never labels a stranger as You", () => {
+  const lobby = finishLobby(game(1, {
+    placement: 2,
+    lobby: [
+      { name: "First#DEMO", placement: 1, me: false },
+      { name: "Stranger#DEMO", placement: 2, me: false },
+      { name: "Third#DEMO", placement: 3, me: false },
+    ],
+  }));
+  assert.equal(lobby.rows.find(row => row.me), undefined);
+  assert.equal(lobby.rows[1].label, "Stranger");
+});
+
+test("your board uses your lobby entry and falls back to game fields when missing", () => {
+  const fallback = finishOwnBoard(game(1, {
+    placement: 2,
+    level: 8,
+    units: [
+      { api_name: "Support", stars: 1, items: [] },
+      { api_name: "Carry", stars: 2, items: ["A", "B", "C"] },
+      { api_name: "Tank", stars: 3, items: ["D"] },
+    ],
+    traits: [
+      { api_name: "Inactive", count: 1, style: 0 },
+      { api_name: "Gold", count: 6, style: 3 },
+      { api_name: "Bronze", count: 2, style: 1 },
+    ],
+    lobby: [{ name: "Other#DEMO", placement: 1, me: false, units: [{ api_name: "Nope", stars: 3, items: [] }] }],
+  }));
+  assert.equal(fallback.level, 8);
+  assert.deepEqual(fallback.units.map(u => u.api_name), ["Carry", "Tank", "Support"]);
+  assert.deepEqual(fallback.traits.map(t => t.api_name), ["Gold", "Bronze"]);
+
+  const emptyBoard = finishOwnBoard(game(1, { placement: 4, lobby: [], units: [], traits: [] }));
+  assert.deepEqual(emptyBoard, { units: [], traits: [], level: null });
+});
+
+test("average place uses up to the last 20 games of the same queue", () => {
+  const games = [
+    ...Array.from({ length: 20 }, (_, i) => game(i + 1, { queue: "ranked", placement: i < 10 ? 2 : 4 })),
+    game(99, { queue: "ranked", placement: 8 }),
+    game(100, { queue: "double", placement: 1 }),
+  ];
+  assert.equal(finishAvgPlace(games, "ranked"), 3);
+  assert.equal(finishAvgPlace(games, "double"), 1);
+  assert.equal(finishAvgPlace(games, "normal"), null);
+  assert.equal(finishAvgPlace([], "ranked"), null);
 });
 
 const minute = 60_000;
