@@ -3,6 +3,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { Art } from "./TftBoard";
 import { assetName, type Assets } from "./model";
 import { SMEECH_BOARD_SIZE } from "./smeechSolver";
+import "./smeech-picker.css";
 
 const COST_FILTERS = [0, 1, 2, 3, 4, 5, 7] as const;
 

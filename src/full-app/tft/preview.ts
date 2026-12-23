@@ -657,6 +657,7 @@ export function tftPreview(params: URLSearchParams) {
     tft_smeech_unlock: () => smeech,
     tft_pinned_comp_get: () => {
       if (params.get("smeech-pin") === "none") return null;
+      if (params.get("smeech-pin") === "error") throw new Error("pin unavailable");
       if (params.get("smeech-pin") === "roster") return academy[1].id;
       return params.get("tft-table") === "smeech-unlock" ? smeech.rows[0].comp_id : pinned;
     },

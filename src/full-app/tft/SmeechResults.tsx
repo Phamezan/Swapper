@@ -436,7 +436,7 @@ export function SmeechResults({
                       </>
                     )}
                     <div className="smeech-bh-right">
-                      <Button type="button" variant="outline" onClick={() => onOpenBoard(0)}>
+                      <Button type="button" variant="outline" disabled={!done} onClick={() => onOpenBoard(0)}>
                         Details
                       </Button>
                     </div>
@@ -459,6 +459,7 @@ export function SmeechResults({
                     key={`${alt.add.join()}-${alt.remove.join()}-${i}`}
                     type="button"
                     className="smeech-alt-row"
+                    disabled={!done}
                     onClick={() => onOpenBoard(i + 1)}
                   >
                     {coin(alt.gold)}

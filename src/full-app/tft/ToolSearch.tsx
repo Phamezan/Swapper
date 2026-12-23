@@ -21,7 +21,6 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick, onSearchAc
     const focusSearch = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.altKey || event.key.toLowerCase() !== "f") return;
       event.preventDefault();
-      onSearchActive?.();
       input.current?.focus();
       input.current?.select();
       setOpen(true);
@@ -66,7 +65,7 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick, onSearchAc
       aria-activedescendant={shown && hits[active] ? `${list}-${active}` : undefined}
       trailing={!query && <kbd>Ctrl F</kbd>} onClear={() => { type(""); input.current?.focus(); }}
       onChange={event => type(event.target.value)} onKeyDown={onKeyDown}
-      onFocus={() => { onSearchActive?.(); setOpen(true); }} onClick={() => { onSearchActive?.(); setOpen(true); }} onBlur={() => setOpen(false)} />
+      onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)} />
     {shown && <div className="tool-suggest" data-control="results" onPointerDown={event => event.preventDefault()}>
       <div id={list} role="listbox" aria-label="Search results">
         {hits.map((hit, index) => <div className="tool-suggest-option" data-control="result" key={`${hit.table.id}-${hit.anchor}`} id={`${list}-${index}`}

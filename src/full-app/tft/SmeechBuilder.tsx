@@ -50,7 +50,6 @@ type PersistedState = {
   only: boolean;
   cost: number;
   query: string;
-  tab: BuilderTab;
 };
 
 // Persists player selection across tab switches and leaving/reopening the table during a session.
@@ -62,7 +61,6 @@ const sessionState: PersistedState = {
   only: false,
   cost: 0,
   query: "",
-  tab: "units",
 };
 
 type SearchView = {
@@ -102,6 +100,7 @@ export function SmeechUnlock({
   smeechRows,
   rule,
   pin,
+  pinFailed,
   jumpAnchor,
   jumpSeq,
   onNeedGuides,
@@ -114,13 +113,14 @@ export function SmeechUnlock({
   smeechRows: SmeechRow[] | null;
   rule: string | null;
   pin: string | null;
+  pinFailed: boolean;
   jumpAnchor: string;
   jumpSeq: number;
   onNeedGuides: () => void;
   renderGuides: () => ReactNode;
 }) {
   const [tab, setTab] = useState<BuilderTab>(() =>
-    jumpAnchor.startsWith("smeech-") ? "guides" : sessionState.tab
+    jumpAnchor.startsWith("smeech-") ? "guides" : "units"
   );
   const [team, setTeam] = useState<string[]>(() => sessionState.team);
   const [swaps, setSwaps] = useState(() => sessionState.swaps);
@@ -167,8 +167,8 @@ export function SmeechUnlock({
 
   // Persist builder state across tab switches & remounts within the session.
   useEffect(() => {
-    Object.assign(sessionState, { team, swaps, hide, owned, only, cost, query, tab });
-  }, [team, swaps, hide, owned, only, cost, query, tab]);
+    Object.assign(sessionState, { team, swaps, hide, owned, only, cost, query });
+  }, [team, swaps, hide, owned, only, cost, query]);
 
   // Named guide-board jumps switch to "From comp guides"; plain "smeech-unlock" stays on "Your units".
   useEffect(() => {
@@ -178,6 +178,8 @@ export function SmeechUnlock({
         setTab("guides");
         setGuidesMounted(true);
         onNeedGuides();
+      } else {
+        setTab("units");
       }
     }
   }, [jumpAnchor, jumpSeq, onNeedGuides]);
@@ -191,14 +193,14 @@ export function SmeechUnlock({
 
   // Scroll to the jumped guide board once the guides tab is visible and rows are ready.
   useLayoutEffect(() => {
-    if (tab !== "guides" || !jumpAnchor.startsWith("smeech-") || !smeechRows) return;
+    if (tab !== "guides" || !jumpAnchor.startsWith("smeech-") || !smeechRows || !assets) return;
     if (scrolledJumpRef.current === jumpSeq) return;
     const el = document.getElementById(jumpAnchor);
     if (el) {
       el.scrollIntoView({ block: "center", behavior: "instant" });
       scrolledJumpRef.current = jumpSeq;
     }
-  }, [tab, jumpAnchor, jumpSeq, smeechRows]);
+  }, [tab, jumpAnchor, jumpSeq, smeechRows, assets]);
 
   useEffect(() => {
     if (!notice) return;
@@ -287,7 +289,9 @@ export function SmeechUnlock({
   }, [pinnedComp, playableSet]);
 
   const pinnedTooltip = !pin
-    ? "Pin a comp in TFT Comps to fill its units here"
+    ? pinFailed
+      ? "Couldn’t load the pinned comp"
+      : "Pin a comp in TFT Comps to fill its units here"
     : pinnedCompQuery.isError
       ? "Couldn’t load the pinned comp"
       : pinnedCompQuery.isPending
@@ -547,11 +551,13 @@ export function SmeechUnlock({
       };
     };
 
-    const cells = nextOrder.map(tid => makeCell(tid, isDetail ? "on" : lose.includes(tid) ? "lose" : "on"));
+    // An open board shows its own traits: ones its swaps switch off drop out of the strip.
+    const shown = isDetail && full ? nextOrder.filter(tid => activeSmeechTraits(assets, full).includes(tid)) : nextOrder;
+    const cells = shown.map(tid => makeCell(tid, !isDetail && lose.includes(tid) ? "lose" : "on"));
     if (!isDetail) cells.push(...gain.map(tid => makeCell(tid, "pre")));
     if (board && full) {
       for (const tid of activeSmeechTraits(assets, full)) {
-        if (!nextOrder.includes(tid) && !cells.some(c => c.tid === tid)) cells.push(makeCell(tid, "plan"));
+        if (!cells.some(c => c.tid === tid)) cells.push(makeCell(tid, "plan"));
       }
     } else if (activeResult.done && cleanTeam.length) {
       const near = Object.keys(mine)
@@ -618,7 +624,7 @@ export function SmeechUnlock({
         {tab === "units" && supported && (
           <div className="smeech-head-actions">
             <Tooltip label={pinnedTooltip}>
-              <span>
+              <span tabIndex={pinnedUnits.length ? undefined : 0}>
                 <Button type="button" variant="outline" disabled={!pinnedUnits.length} onClick={applyPinned}>
                   <Pin size={15} aria-hidden />
                   Use pinned comp
@@ -676,7 +682,7 @@ export function SmeechUnlock({
                 here={here}
                 arrive={arrive}
                 isWorking={activeResult.slow}
-                isDone={activeResult.done}
+                isDone={activeResult.done && !activeResult.error}
                 onToggleUnit={toggleUnit}
                 onClearHover={() => setHoverId(null)}
                 onClearTeam={() => { setOpenBoard(null); setTeam([]); }}
@@ -721,17 +727,15 @@ export function SmeechUnlock({
         )}
       </div>
 
-      {guidesMounted && (
-        <div
-          id="smeech-panel-guides"
-          role="tabpanel"
-          aria-labelledby="smeech-tab-guides"
-          className="smeech-guides-wrap"
-          hidden={tab !== "guides"}
-        >
-          {renderGuides()}
-        </div>
-      )}
+      <div
+        id="smeech-panel-guides"
+        role="tabpanel"
+        aria-labelledby="smeech-tab-guides"
+        className="smeech-guides-wrap"
+        hidden={tab !== "guides"}
+      >
+        {guidesMounted && renderGuides()}
+      </div>
     </section>
   );
 }

@@ -995,10 +995,14 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
                 smeechRows={smeech?.rows ?? null}
                 rule={smeech?.rule ?? null}
                 pin={pin}
+                pinFailed={pinQuery.isError}
                 jumpAnchor={picked.anchor}
                 jumpSeq={picked.n}
                 onNeedGuides={() => setNeedSmeechGuides(true)}
-                renderGuides={() => <SmeechBoards data={smeech} failed={smeechFailed} onRetry={() => void smeechQuery.refetch()} pin={pin} assets={assets} anchor={picked.anchor} />}
+                renderGuides={() => <SmeechBoards key={picked.n} data={smeech} failed={smeechFailed} onRetry={() => {
+                  if (assetsQuery.error) void assetsQuery.refetch();
+                  if (smeechQuery.error) void smeechQuery.refetch();
+                }} pin={pin} assets={assets} anchor={picked.anchor} />}
               />
             : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
             onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} />}
