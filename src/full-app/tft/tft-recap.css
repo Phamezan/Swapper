@@ -1,0 +1,974 @@
+/* Post-game TFT recap (Match encore frame, Round rewind track, Board inspector hexes). */
+.tft-recap-shade {
+  background:
+    radial-gradient(64% 60% at 50% 38%, rgb(11 11 13 / .24), rgb(11 11 13 / .82) 100%),
+    linear-gradient(180deg, rgb(11 11 13 / .64) 0%, rgb(11 11 13 / .44) 40%, rgb(11 11 13 / .92) 96%);
+}
+
+.tft-recap-shell {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  max-width: 1380px;
+  height: 100%;
+  margin-inline: auto;
+  padding: clamp(12px, 2.2cqh, 22px) clamp(18px, 3cqw, 42px) clamp(12px, 2cqh, 20px);
+  gap: clamp(8px, 1.4cqh, 14px);
+  color: var(--ui-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.tft-recap-shell :is(button, [tabindex]):focus-visible {
+  outline: 2px solid var(--ui-focus-color);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.tft-recap-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tft-recap-back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px 0 2px;
+  border: 0;
+  border-radius: var(--ui-btn-r);
+  background: transparent;
+  color: var(--ui-text-1);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms var(--tft-flight), opacity 140ms ease;
+}
+.tft-recap-back:hover { opacity: .82; }
+.tft-recap-back:active { transform: scale(.97); }
+
+.tft-recap-strip {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 8px 12px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.tft-recap-strip-place { font-size: 17px; font-weight: 750; color: var(--ui-text-1); }
+.tft-recap-strip b.up { color: var(--ui-win); font-size: 15px; font-weight: 650; }
+.tft-recap-strip b.down { color: var(--ui-loss); font-size: 15px; font-weight: 650; }
+.tft-recap-strip-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--ui-line-2);
+  color: var(--ui-text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tft-recap-close { justify-self: end; }
+
+/* Neutral graphite buttons (no green active states). */
+.tft-finish .tft-recap-btn {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-btn-r);
+  background: rgb(22 22 26 / .86);
+  color: var(--ui-text-1);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: transform 140ms var(--tft-flight), background-color 140ms ease, border-color 140ms ease;
+}
+.tft-finish .tft-recap-btn:hover {
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-line-3);
+}
+.tft-finish .tft-recap-btn:active { transform: scale(.97); }
+
+.tft-finish .tft-recap-primary {
+  height: 38px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-btn-r);
+  background: var(--ui-btn-primary);
+  color: var(--ui-btn-primary-ink);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: transform 140ms var(--tft-flight), background-color 140ms ease;
+}
+.tft-finish .tft-recap-primary:hover { background: var(--ui-btn-primary-hover); }
+.tft-finish .tft-recap-primary:active { transform: scale(.97); }
+
+.tft-recap-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- Overview (Match encore) ---------- */
+.tft-recap-overview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3.6cqh, 34px);
+  min-width: 0;
+  min-height: 0;
+  text-align: center;
+}
+
+.tft-recap-board-fan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: clamp(2px, 0.5cqw, 8px);
+  max-width: 100%;
+  padding: 10px 6px 14px;
+}
+
+.tft-recap-fan-unit {
+  flex: 0 1 auto;
+  min-width: 0;
+  animation: tft-recap-fan-in 220ms var(--tft-flight) calc(var(--fan-i, 0) * 18ms) both;
+}
+.tft-recap-fan-unit .tft-unit {
+  width: clamp(44px, 6.2cqw, 78px);
+  --tft-item: clamp(13px, 1.7cqw, 22px);
+}
+.tft-recap-fan-unit[data-carry] {
+  flex: none;
+  z-index: 2;
+  margin-right: clamp(2px, 0.4cqw, 6px);
+}
+.tft-recap-fan-unit[data-carry] .tft-unit {
+  width: clamp(72px, 9.2cqw, 114px);
+  --tft-item: clamp(21px, 2.5cqw, 30px);
+}
+.tft-recap-fan-unit[data-carry] .tft-unit-items { bottom: -10px; gap: 3px; }
+.tft-recap-fan-unit[data-carry] .tft-unit-stars { top: -8px; }
+.tft-recap-fan-unit[data-carry] .tft-unit-stars i { width: 14px; }
+
+.tft-recap-stage-body {
+  width: min(760px, 100%);
+  min-width: 0;
+}
+
+.tft-recap-finding {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.5cqh, 14px);
+  animation: tft-recap-fade-in 160ms var(--tft-flight) both;
+}
+
+.tft-recap-result-place .tft-place {
+  width: 58px;
+  font-size: 32px;
+}
+
+.tft-recap-finding h2 {
+  margin: 0;
+  color: var(--ui-text-1);
+  font-size: clamp(32px, 4.4cqw, 58px);
+  font-weight: 750;
+  line-height: 1.06;
+  letter-spacing: -.03em;
+}
+
+.tft-recap-lead {
+  margin: 0;
+  color: var(--ui-text-1);
+  font-size: clamp(16px, 1.75cqw, 22px);
+  font-weight: 450;
+  line-height: 1.35;
+}
+.tft-recap-lead b, .tft-recap-sub b { font-weight: 700; }
+.tft-recap-lead b.is-gold, .tft-recap-gold-swing strong.is-gold { color: var(--ui-gold); }
+
+.tft-recap-sub {
+  margin: 0;
+  color: var(--ui-text-2);
+  font-size: clamp(14px, 1.3cqw, 16px);
+  line-height: 1.4;
+}
+
+.tft-recap-untracked {
+  margin: 6px 0 0;
+  color: var(--ui-text-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.tft-recap-traits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: 2px;
+}
+.tft-recap-traits .tft-trait {
+  gap: 6px;
+  color: var(--ui-text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.tft-recap-traits .tft-trait-icon { width: 24px; height: 27px; }
+.tft-recap-traits .tft-trait-icon .tft-art { width: 16px; height: 16px; }
+
+.tft-recap-cta {
+  margin-top: clamp(6px, 1.2cqh, 12px);
+}
+
+/* ---------- Shared detail slab ---------- */
+.tft-recap-detail-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  animation: tft-recap-detail-in 180ms var(--tft-flight) both;
+}
+
+.tft-recap-slab {
+  box-sizing: border-box;
+  border: 1px solid var(--ui-line-2);
+  border-radius: 10px;
+  background: rgb(18 18 22 / .9);
+  padding: clamp(14px, 2cqh, 20px) clamp(16px, 2cqw, 24px);
+  min-width: 0;
+}
+
+.tft-recap-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 4px;
+  color: var(--ui-text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tft-recap-partial-tag {
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--ui-warn) 42%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-warn) 12%, transparent);
+  color: var(--ui-warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tft-recap-sentence {
+  margin: 0;
+  color: var(--ui-text-1);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.tft-recap-note {
+  margin: 0;
+  color: var(--ui-text-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.tft-recap-detail-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  color: var(--ui-text-1);
+  font-size: 15px;
+}
+
+/* ---------- Gold detail (Round rewind track) ---------- */
+.tft-recap-gold-detail {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: clamp(10px, 1.8cqh, 16px);
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tft-recap-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tft-recap-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tft-recap-stage-tab {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-btn-r);
+  background: transparent;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms var(--tft-flight), background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.tft-recap-stage-tab:hover { color: var(--ui-text-1); background: rgb(255 255 255 / .06); }
+.tft-recap-stage-tab[aria-selected="true"] {
+  border-color: var(--ui-line-3);
+  background: var(--ui-surface-3);
+  color: var(--ui-text-1);
+}
+.tft-recap-stage-tab:active { transform: scale(.97); }
+
+.tft-recap-track-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ui-text-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.tft-recap-track-legend img { width: 18px; height: 18px; object-fit: contain; }
+
+.tft-recap-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(6px, 1cqw, 14px);
+  padding: 4px 10px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.tft-recap-track::before {
+  content: "";
+  position: absolute;
+  left: 32px;
+  right: 32px;
+  top: 50%;
+  height: 1px;
+  background: var(--ui-line-2);
+  transform: translateY(-2px);
+  pointer-events: none;
+}
+
+.tft-recap-hex-stop {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 58px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text-1);
+  font: inherit;
+  cursor: pointer;
+  transition: transform 140ms var(--tft-flight);
+}
+.tft-recap-hex-stop:active { transform: scale(.96); }
+
+.tft-recap-hex-round {
+  color: var(--ui-text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.tft-recap-hex-stop[data-active] .tft-recap-hex-round {
+  color: var(--ui-text-1);
+  font-weight: 700;
+}
+
+.tft-recap-hex-node {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 58px;
+  background: var(--ui-line-2);
+  clip-path: var(--tft-hex);
+  position: relative;
+}
+.tft-recap-hex-node::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: #141418;
+  clip-path: inherit;
+}
+.tft-recap-hex-stop[data-active] .tft-recap-hex-node {
+  background: var(--ui-text-1);
+}
+.tft-recap-hex-stop[data-active] .tft-recap-hex-node::before {
+  background: #232329;
+}
+.tft-recap-hex-node img {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.tft-recap-hex-gold {
+  color: var(--ui-gold);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tft-recap-round-panel {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.78fr) minmax(0, 1.22fr);
+  gap: clamp(16px, 2.2cqw, 26px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tft-recap-round-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tft-recap-round-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tft-recap-round-head h3 {
+  margin: 0;
+  font-size: clamp(22px, 2.3cqw, 30px);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+
+.tft-recap-gold-swing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 20px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.tft-recap-gold-swing img { width: 22px; height: 22px; object-fit: contain; }
+.tft-recap-gold-swing span { color: var(--ui-text-3); font-size: 16px; }
+
+.tft-recap-ledger {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-line-1);
+  display: grid;
+  gap: 6px;
+}
+.tft-recap-ledger > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 15px;
+}
+.tft-recap-ledger dt { color: var(--ui-text-2); }
+.tft-recap-ledger dd { margin: 0; color: var(--ui-text-1); font-weight: 650; }
+.tft-recap-ledger > div.is-total {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-line-1);
+  font-size: 16px;
+}
+.tft-recap-ledger > div.is-total dt { color: var(--ui-text-1); font-weight: 650; }
+.tft-recap-ledger > div.is-total dd { color: var(--ui-gold); font-weight: 750; }
+
+.tft-recap-shops-wrap {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding-left: clamp(12px, 1.8cqw, 22px);
+  border-left: 1px solid var(--ui-line-1);
+}
+.tft-recap-shops-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tft-recap-shops-head h4 { margin: 0; font-size: 15px; font-weight: 650; }
+.tft-recap-shops-head small { color: var(--ui-gold); font-size: 13px; font-weight: 500; }
+
+.tft-recap-shops-scroll {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  overflow-y: auto;
+  padding: 0 4px 6px 0;
+  scrollbar-width: thin;
+  min-height: 0;
+}
+.tft-recap-shops-empty {
+  display: grid;
+  place-items: center;
+  padding-left: 18px;
+  border-left: 1px solid var(--ui-line-1);
+  color: var(--ui-text-2);
+  font-size: 14px;
+}
+
+.tft-recap-shop-row {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tft-recap-shop-tag {
+  display: grid;
+  line-height: 1.15;
+  text-align: right;
+  white-space: nowrap;
+}
+.tft-recap-shop-tag b { font-size: 12px; font-weight: 600; color: var(--ui-text-1); }
+.tft-recap-shop-tag small { font-size: 12px; color: var(--ui-text-3); }
+
+.tft-recap-shop-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+
+.tft-recap-shop-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 2px 5px 2px 2px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: 5px;
+  background: #121216;
+  color: var(--ui-text-1);
+  min-width: 0;
+  overflow: hidden;
+}
+.tft-recap-shop-card[data-cost="1"] { border-color: color-mix(in srgb, var(--ui-tft-cost-1) 50%, var(--ui-line-1)); }
+.tft-recap-shop-card[data-cost="2"] { border-color: color-mix(in srgb, var(--ui-tft-cost-2) 50%, var(--ui-line-1)); }
+.tft-recap-shop-card[data-cost="3"] { border-color: color-mix(in srgb, var(--ui-tft-cost-3) 50%, var(--ui-line-1)); }
+.tft-recap-shop-card[data-cost="4"] { border-color: color-mix(in srgb, var(--ui-tft-cost-4) 55%, var(--ui-line-1)); }
+.tft-recap-shop-card[data-cost="5"] { border-color: color-mix(in srgb, var(--ui-tft-cost-5) 60%, var(--ui-line-1)); }
+.tft-recap-shop-card[data-carry] {
+  border: 2px solid var(--ui-gold);
+  background: color-mix(in srgb, var(--ui-gold) 16%, #141418);
+  padding: 1px 4px 1px 1px;
+}
+.tft-recap-shop-card.is-unread {
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+  border-style: dashed;
+  color: var(--ui-text-3);
+  font-size: 13px;
+}
+.tft-recap-shop-card .tft-art {
+  width: 26px;
+  height: 26px;
+  border-radius: 3px;
+  flex: none;
+}
+.tft-recap-shop-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+/* ---------- Shop luck detail (cards in slots + odds table) ---------- */
+.tft-recap-shop-detail {
+  display: grid;
+  gap: clamp(14px, 2.2cqh, 22px);
+  width: min(980px, 100%);
+  margin-inline: auto;
+}
+
+.tft-recap-shop-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.tft-recap-detail-carry .tft-unit { width: 78px; --tft-item: 22px; }
+.tft-recap-shop-hero-copy { display: grid; gap: 4px; min-width: 0; }
+.tft-recap-shop-hero-copy h3 {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  font-size: clamp(24px, 2.8cqw, 34px);
+  font-weight: 750;
+  line-height: 1.1;
+}
+.tft-recap-expected-inline {
+  color: var(--ui-gold);
+  font-size: clamp(17px, 1.8cqw, 22px);
+  font-weight: 600;
+}
+
+.tft-recap-slots-block { display: grid; gap: 8px; }
+.tft-recap-slots-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tft-recap-slots-head small { color: var(--ui-text-2); font-size: 14px; font-weight: 500; }
+
+.tft-recap-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tft-recap-slot {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 62px;
+  border: 1px dashed var(--ui-line-2);
+  border-radius: 6px;
+  background: #101014;
+  color: var(--ui-text-3);
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+}
+.tft-recap-slot[data-ghost] {
+  border-color: color-mix(in srgb, var(--ui-gold) 60%, var(--ui-line-2));
+  background: color-mix(in srgb, var(--ui-gold) 6%, #101014);
+}
+.tft-recap-slot-dash {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px dashed color-mix(in srgb, var(--ui-gold) 55%, transparent);
+}
+.tft-recap-slot[data-hit] {
+  border: 2px solid var(--ui-gold);
+  background: #1a1814;
+  animation: tft-recap-card-land 200ms var(--tft-flight) calc(var(--slot-i, 0) * 45ms) both;
+}
+.tft-recap-slot[data-hit] .tft-art { width: 100%; height: 100%; }
+
+.tft-recap-odds-table-wrap {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-line-1);
+}
+.tft-recap-odds-table-wrap h4 { margin: 0; font-size: 15px; font-weight: 650; }
+.tft-recap-odds-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tft-recap-odds-table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ui-line-2);
+  color: var(--ui-text-2);
+  font-weight: 500;
+  text-align: left;
+}
+.tft-recap-odds-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--ui-line-1);
+  color: var(--ui-text-1);
+}
+.tft-recap-odds-table tr:last-child td { border-bottom: 0; }
+.tft-recap-odds-table :is(th, td):not(:first-child) { text-align: right; }
+.tft-recap-odds-table td.is-strong { color: var(--ui-gold); font-weight: 700; }
+
+/* ---------- Rank detail (Board inspector inside the recap frame) ---------- */
+.tft-recap-board-inspector {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(290px, 0.82fr);
+  align-items: center;
+  gap: clamp(18px, 3cqw, 40px);
+  width: min(1160px, 100%);
+  margin-inline: auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tft-recap-board-pane {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tft-recap-big-board {
+  display: grid;
+  gap: clamp(2px, 0.8cqh, 8px);
+  justify-items: center;
+  padding: 8px 0 12px;
+}
+.tft-recap-big-row {
+  display: flex;
+  justify-content: center;
+  gap: clamp(6px, 1.1cqw, 16px);
+}
+
+.tft-recap-big-hex {
+  position: relative;
+  display: block;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 140ms var(--tft-flight);
+}
+.tft-recap-big-hex:active { transform: scale(.96); }
+.tft-recap-big-hex .tft-unit {
+  width: clamp(64px, 8.2cqw, 112px);
+  --tft-item: clamp(18px, 2.2cqw, 28px);
+}
+.tft-recap-big-hex .tft-unit-items { bottom: -6px; }
+.tft-recap-big-hex .tft-unit-stars { top: -6px; }
+.tft-recap-big-hex .tft-unit-stars i { width: 12px; }
+.tft-recap-big-hex[data-selected] .tft-unit-frame {
+  box-shadow: 0 0 0 3px var(--ui-text-1);
+}
+
+.tft-recap-board-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-line-1);
+  font-size: 14px;
+}
+.tft-recap-board-caption span { font-weight: 600; color: var(--ui-text-1); }
+.tft-recap-board-caption small { color: var(--ui-text-2); font-size: 14px; }
+
+.tft-recap-inspector-card {
+  display: grid;
+  gap: 14px;
+}
+.tft-recap-inspector-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.tft-recap-inspector-portrait .tft-unit { width: 68px; }
+.tft-recap-inspector-head h3 { margin: 0 0 2px; font-size: 24px; font-weight: 750; }
+
+.tft-recap-inspector-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tft-recap-inspector-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: 5px;
+  background: #101014;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-text-1);
+}
+.tft-recap-inspector-item .tft-art { width: 24px; height: 24px; border-radius: 3px; }
+
+.tft-recap-inspector-stats {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-line-1);
+}
+.tft-recap-inspector-stats h4 { margin: 0; font-size: 15px; font-weight: 650; }
+
+.tft-recap-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ui-line-1);
+}
+.tft-recap-stat-row:last-of-type { padding-bottom: 0; border-bottom: 0; }
+.tft-recap-stat-row > div { display: grid; gap: 2px; }
+.tft-recap-stat-row b { font-size: 15px; font-weight: 600; color: var(--ui-text-1); }
+.tft-recap-stat-row small { font-size: 13px; color: var(--ui-text-2); }
+.tft-recap-stat-row strong { font-size: 24px; font-weight: 750; color: var(--ui-text-1); }
+
+/* ---------- Bottom chapter bar (fixed position, never shifts) ---------- */
+.tft-recap-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 46px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-line-1);
+}
+
+.tft-recap-chapters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tft-recap-chapter-tab {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-btn-r);
+  background: transparent;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms var(--tft-flight), background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.tft-recap-chapter-tab:hover {
+  color: var(--ui-text-1);
+  background: rgb(255 255 255 / .06);
+}
+.tft-recap-chapter-tab[aria-selected="true"] {
+  border-color: var(--ui-line-3);
+  background: rgb(28 28 34 / .95);
+  color: var(--ui-text-1);
+}
+.tft-recap-chapter-tab:active { transform: scale(.97); }
+
+.tft-recap-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.tft-recap-bar-label,
+.tft-recap-bar-note {
+  margin: 0;
+  color: var(--ui-text-2);
+  font-size: 14px;
+  text-align: right;
+}
+
+/* ---------- Entry buttons in finish and match history ---------- */
+.tft-finish-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.tft-finish .tft-finish-recap-btn {
+  height: 34px;
+  padding: 0 15px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-btn-r);
+  background: rgb(22 22 26 / .86);
+  color: var(--ui-text-1);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: transform 140ms var(--tft-flight), background-color 140ms ease, border-color 140ms ease;
+}
+.tft-finish .tft-finish-recap-btn:hover { background: var(--ui-surface-hover); border-color: var(--ui-line-3); }
+.tft-finish .tft-finish-recap-btn:active { transform: scale(.97); }
+
+.tft-recap-open {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 10px;
+  border-color: var(--ui-line-2);
+  color: var(--ui-text-1);
+  font-size: 13px;
+}
+
+/* ---------- Responsive (1100x700 -> ~840x654 main area) ---------- */
+@container finish (max-width: 920px) {
+  .tft-recap-top { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .tft-recap-strip { font-size: 14px; gap: 6px 8px; }
+  .tft-recap-strip-meta { gap: 6px; padding-left: 8px; font-size: 13px; }
+  .tft-recap-fan-unit .tft-unit { width: clamp(36px, 6.4cqw, 58px); --tft-item: 12px; }
+  .tft-recap-fan-unit[data-carry] .tft-unit { width: clamp(58px, 9.6cqw, 84px); --tft-item: 18px; }
+  .tft-recap-round-panel { grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr); gap: 12px; }
+  .tft-recap-shop-name { display: none; }
+  .tft-recap-shop-card { grid-template-columns: 1fr; place-items: center; padding: 2px; height: 32px; }
+  .tft-recap-board-inspector { grid-template-columns: minmax(0, 1fr) minmax(250px, 0.9fr); gap: 16px; }
+  .tft-recap-big-hex .tft-unit { width: clamp(54px, 8.6cqw, 78px); --tft-item: 15px; }
+  .tft-recap-bar-note { font-size: 12px; }
+}
+
+/* ---------- Cut short & reduced motion ---------- */
+.tft-recap-shell[data-cut] :is(.tft-recap-fan-unit, .tft-recap-finding, .tft-recap-detail-body, .tft-recap-slot[data-hit]),
+.tft-recap-shell[data-reduced] :is(.tft-recap-fan-unit, .tft-recap-finding, .tft-recap-detail-body, .tft-recap-slot[data-hit]) {
+  animation: none !important;
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes tft-recap-fan-in {
+  from { opacity: 0; transform: translateY(10px) scale(.94); }
+}
+@keyframes tft-recap-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes tft-recap-detail-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes tft-recap-card-land {
+  from { opacity: 0; transform: translateY(-10px) scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tft-recap-shell *, .tft-finish .tft-finish-recap-btn { animation: none !important; transition: opacity 120ms ease !important; }
+  .tft-recap-shell :is(.tft-recap-fan-unit, .tft-recap-finding, .tft-recap-detail-body, .tft-recap-slot[data-hit]) {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -540,7 +540,20 @@ export function tftPreview(params: URLSearchParams) {
         };
       }
       const answer = (explorer.answers as Record<string, { patch: string; rows: unknown[][] }>)[requestKeyValue];
-      if (!answer) { console.info("No captured answer for", requestKey(request as Request)); throw "offline"; }
+      if (!answer) {
+        const dashMode = params.get("tft-dashboard") ?? "";
+        if (dashMode.startsWith("recap")) {
+          const recapPlaces = recapExplorerPlaces(requestKeyValue);
+          if (recapPlaces) {
+            await new Promise(resolve => setTimeout(resolve, 60));
+            return {
+              rows: [{ key: null, places: recapPlaces }], patch: "19.2",
+              ranks_used: null, fetched_at: Math.floor(Date.now() / 1000) - 60, stale: false,
+            };
+          }
+        }
+        console.info("No captured answer for", requestKey(request as Request)); throw "offline";
+      }
       await new Promise(resolve => setTimeout(resolve, 250));
       return {
         rows: answer.rows.map(([key, places]) => ({ key, places })), patch: answer.patch,
@@ -609,6 +622,129 @@ function previewBoard(shift: number, items: string[], level: number) {
   }));
 }
 
+// Preview-only invented MetaTFT placement slices for recap screenshots.
+function recapExplorerPlaces(key: string): number[] | null {
+  if (!key.startsWith("total?")) return null;
+  if (key.includes("DA_Seraphine19_Indie")) return [0, 0, 0, 0, 0, 0, 0, 0];
+  if (key.includes("unit_tier_numitems_unique=DA_19_Ahri-1_2_3") && key.includes("level=8")) {
+    return [18, 22, 28, 34, 42, 60, 120, 176]; // ~5.88 avg, 500 boards
+  }
+  if (key.includes("unit_tier_numitems_unique=DA_19_Ahri-1_1_3") && key.includes("level=8")) {
+    return [2, 4, 8, 12, 22, 40, 112, 200]; // ~7.08 avg, 400 boards
+  }
+  if (key.includes("unit_item_unique=DA_19_Ahri-1")) {
+    return [160, 150, 140, 120, 110, 95, 70, 55]; // ~4.26 avg, 900 boards
+  }
+  if (key.includes("level=8") && !key.includes("unit_")) {
+    return [120, 150, 180, 210, 280, 390, 420, 450]; // ~5.38 avg, 2200 boards
+  }
+  if (key.includes("level=9") && !key.includes("unit_")) {
+    return [280, 240, 190, 140, 80, 40, 20, 10]; // ~2.89 avg, 1000 boards
+  }
+  if (key.includes("unit_tier_numitems_unique=")) {
+    return [60, 68, 72, 70, 66, 56, 44, 34]; // ~4.2 avg, 470 boards
+  }
+  if (key.includes("unit_item_unique=")) {
+    return [45, 50, 52, 54, 48, 42, 34, 25];
+  }
+  return null;
+}
+
+const SHOP_FILLER = [
+  unitIds.Lux, unitIds.Annie, unitIds.Jax, unitIds.Nasus, unitIds.Gragas,
+  unitIds.Qiyana, unitIds.Kennen, unitIds.Lillia, unitIds.Ekko, unitIds.Malzahar,
+  unitIds.Viego, unitIds["K'Sante"], unitIds.Garen, unitIds.Leona, unitIds.Alune,
+];
+
+function previewShop(level: number, seed: number, carryId?: string): { level: number; units: (string | null)[] } {
+  const units: (string | null)[] = Array.from({ length: 5 }, (_, slot) =>
+    SHOP_FILLER[(seed * 7 + slot * 3) % SHOP_FILLER.length]);
+  if (carryId) units[seed % 5] = carryId;
+  return { level, units };
+}
+
+function previewShops(count: number, level: number, seedBase: number, hitIndices: number[] = [], carryId = unitIds.Ahri) {
+  return Array.from({ length: count }, (_, index) =>
+    previewShop(level, seedBase + index, hitIndices.includes(index) ? carryId : undefined));
+}
+
+function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "double" | "usual", finishGold = 9) {
+  if (variant === "usual") {
+    return {
+      version: 1 as const,
+      complete: true,
+      rounds: [
+        { round: "2-1", level: 4, start_gold: 6, end_gold: 2, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+        { round: "3-2", level: 6, start_gold: 34, end_gold: 26, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 3), partial: false },
+        { round: "4-2", level: 7, start_gold: 60, end_gold: 46, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 7, 5), partial: false },
+        { round: "4-5", level: 8, start_gold: 48, end_gold: 24, rolls: 2, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(3, 8, 9), partial: false },
+        { round: "5-2", level: 8, start_gold: 26, end_gold: finishGold, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 8, 12), partial: false },
+      ],
+    };
+  }
+  if (variant === "unlucky") {
+    return {
+      version: 1 as const,
+      complete: true,
+      rounds: [
+        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+        { round: "3-2", level: 6, start_gold: 38, end_gold: 30, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 4), partial: false },
+        { round: "4-1", level: 7, start_gold: 74, end_gold: 77, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 8), partial: false },
+        { round: "4-2", level: 8, start_gold: 77, end_gold: 29, rolls: 16, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(17, 8, 10, [11]), partial: false },
+        { round: "4-5", level: 8, start_gold: 36, end_gold: 18, rolls: 12, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(13, 8, 30), partial: false },
+        { round: "5-1", level: 8, start_gold: 28, end_gold: 2, rolls: 13, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(14, 8, 45), partial: false },
+      ],
+    };
+  }
+  if (variant === "shops25") {
+    return {
+      version: 1 as const,
+      complete: true,
+      rounds: [
+        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 2), partial: false },
+        { round: "3-2", level: 6, start_gold: 36, end_gold: 28, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 6), partial: false },
+        { round: "3-5", level: 7, start_gold: 48, end_gold: 36, rolls: 0, xp_buys: 3, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 7), partial: false },
+        { round: "4-1", level: 7, start_gold: 54, end_gold: 60, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 9), partial: false },
+        { round: "4-2", level: 7, start_gold: 60, end_gold: 16, rolls: 24, xp_buys: 0, buys: 2, sells: 0, bought: [unitIds.Leona, unitIds.Alune], shops: previewShops(25, 7, 14, [3, 18]), partial: false },
+        { round: "4-3", level: 7, start_gold: 16, end_gold: 22, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 42), partial: false },
+      ],
+    };
+  }
+  if (variant === "good" || variant === "double") {
+    return {
+      version: 1 as const,
+      complete: true,
+      rounds: [
+        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 3), partial: false },
+        { round: "3-2", level: 6, start_gold: 42, end_gold: 34, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 7), partial: false },
+        { round: "4-1", level: 7, start_gold: 66, end_gold: 70, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 11), partial: false },
+        { round: "4-2", level: 8, start_gold: 70, end_gold: 34, rolls: 6, xp_buys: 6, buys: 0, sells: 0, bought: [], shops: previewShops(7, 8, 15, [1, 4, 6]), partial: false },
+        { round: "5-1", level: 9, start_gold: 60, end_gold: 32, rolls: 4, xp_buys: 5, buys: 0, sells: 0, bought: [], shops: previewShops(5, 9, 25, [0, 3]), partial: false },
+      ],
+    };
+  }
+  // "gold" — eliminated with 26 gold unspent, 4-2 rolldown at level 7 with 17 rolls.
+  return {
+    version: 1 as const,
+    complete: true,
+    rounds: [
+      { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+      { round: "2-5", level: 5, start_gold: 20, end_gold: 16, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 5, 4), partial: false },
+      { round: "3-2", level: 6, start_gold: 38, end_gold: 30, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 8), partial: false },
+      { round: "3-5", level: 7, start_gold: 48, end_gold: 32, rolls: 0, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 12), partial: false },
+      { round: "4-1", level: 7, start_gold: 50, end_gold: 58, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 15), partial: false },
+      { round: "4-2", level: 7, start_gold: 58, end_gold: 28, rolls: 17, xp_buys: 0, buys: 2, sells: 0, bought: [unitIds.Leona, unitIds.Alune], shops: previewShops(18, 7, 18, [5, 14]), partial: false },
+      { round: "4-3", level: 7, start_gold: 28, end_gold: 32, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 40), partial: false },
+      { round: "4-4", level: 7, start_gold: 32, end_gold: 37, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 43), partial: false },
+      { round: "4-5", level: 7, start_gold: 37, end_gold: 42, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 45), partial: false },
+      { round: "4-6", level: 7, start_gold: 42, end_gold: 49, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 48), partial: false },
+      { round: "4-7", level: 7, start_gold: 49, end_gold: 59, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 50), partial: false },
+      { round: "5-1", level: 8, start_gold: 54, end_gold: 22, rolls: 2, xp_buys: 6, buys: 0, sells: 0, bought: [], shops: previewShops(3, 8, 55, [2]), partial: false },
+      { round: "5-2", level: 8, start_gold: 22, end_gold: 26, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 8, 60), partial: false },
+    ],
+  };
+}
+
 function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const now = Date.now();
   if (mode === "empty") {
@@ -634,25 +770,48 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const placements = [...recent, ...earlier];
   const nowOffset = 38 * 60_000;
   const games = placements.map((standing, index) => {
-    const finishModes = ["finish", "finish-no-lp", "finish-double", "finish-change", "finish-incomplete", "finish-worst"];
+    const finishModes = ["finish", "finish-no-lp", "finish-double", "finish-change", "finish-incomplete", "finish-worst", "recap-entry"];
+    const recapMode = index === 0 && (mode ?? "").startsWith("recap-") ? mode : null;
     const finish = index === 0 && finishModes.includes(mode ?? "");
     const finishNoLp = finish && mode === "finish-no-lp";
     const finishDouble = finish && mode === "finish-double";
     const finishIncomplete = finish && mode === "finish-incomplete";
     const finishWorst = finish && mode === "finish-worst";
-    const double = finishDouble || [1, 10].includes(index % 11);
-    const placement = finishNoLp ? 4 : finishDouble || finishIncomplete || finishWorst ? 2 : double ? Math.ceil(standing / 2) : standing;
-    const level = finishWorst ? 10 : placement <= 3 ? 9 : placement === 8 ? 7 : 8;
-    const comp = index % traits.length;
+    const recapDouble = recapMode === "recap-double";
+    const double = finishDouble || recapDouble || (!recapMode && [1, 10].includes(index % 11)) || (recapMode != null && [1, 10].includes(index % 11));
+    const placement = recapMode === "recap-gold" || recapMode === "recap-shops25" || recapMode === "recap-untracked" || recapMode === "recap-entry"
+      ? 6
+      : recapMode === "recap-unlucky"
+        ? 5
+        : recapMode === "recap-good"
+          ? 1
+          : recapDouble
+            ? 2
+            : finishNoLp ? 4 : finishDouble || finishIncomplete || finishWorst ? 2 : double ? Math.ceil(standing / 2) : standing;
+    const level = recapMode === "recap-good" ? 9 : recapMode != null ? 8 : finishWorst ? 10 : placement <= 3 ? 9 : placement === 8 ? 7 : 8;
+    const comp = recapMode != null ? 0 : index % traits.length;
+    const recapUnits = [
+      { api_name: unitIds.Ahri, stars: recapMode === "recap-unlucky" ? 1 : 2, items },
+      { api_name: unitIds.Alune, stars: 2, items: [] },
+      { api_name: unitIds.Garen, stars: 2, items: [] },
+      { api_name: unitIds.Leona, stars: 2, items: [] },
+      { api_name: unitIds.Malzahar, stars: 2, items: [] },
+      { api_name: unitIds.Lux, stars: 2, items: [] },
+      { api_name: unitIds.Ekko, stars: 2, items: [] },
+      { api_name: unitIds.Seraphine, stars: 2, items: [] },
+      ...(recapMode === "recap-good" ? [{ api_name: unitIds.Viego, stars: 2, items: [] }] : []),
+    ];
     const fullLobby = previewNames.map((name, seat) => {
       const unitCount = finishWorst ? 13 : seat === 0 ? level : 7 + (seat % 4);
-      const board = finishWorst
-        ? Array.from({ length: 13 }, (_, unitIndex) => ({
-            api_name: boardIds[(comp + seat * 3 + unitIndex) % boardIds.length],
-            stars: unitIndex === 0 ? 4 : unitIndex === 1 ? 3 : unitIndex % 3 === 0 ? 1 : 2,
-            items: seat === 0 ? items : unitIndex < 2 ? items : [],
-          }))
-        : previewBoard(comp + seat, items, unitCount);
+      const board = recapMode != null && seat === 0
+        ? recapUnits
+        : finishWorst
+          ? Array.from({ length: 13 }, (_, unitIndex) => ({
+              api_name: boardIds[(comp + seat * 3 + unitIndex) % boardIds.length],
+              stars: unitIndex === 0 ? 4 : unitIndex === 1 ? 3 : unitIndex % 3 === 0 ? 1 : 2,
+              items: seat === 0 ? items : unitIndex < 2 ? items : [],
+            }))
+          : previewBoard(comp + seat, items, unitCount);
       return {
         name: finishWorst && seat > 0 ? `ShadowbladeDemo${seat}#EUW` : name,
         placement: double ? ((placement - 1 + Math.floor(seat / 2)) % 4) + 1 : ((placement + seat - 1) % 8) + 1,
@@ -681,6 +840,13 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
         ]
       : fullLobby;
     const lpDelta = finishNoLp || finishIncomplete ? null : (double ? [40, 18, -18, -40] : [48, 34, 22, 10, -12, -24, -36, -46])[placement - 1];
+    const recapTrack = recapMode === "recap-untracked" ? null
+      : recapMode === "recap-unlucky" ? makeRecapTrack("unlucky")
+      : recapMode === "recap-shops25" ? makeRecapTrack("shops25")
+      : recapMode === "recap-good" ? makeRecapTrack("good")
+      : recapMode === "recap-double" ? makeRecapTrack("double")
+      : recapMode != null ? makeRecapTrack("gold")
+      : (!double && index >= 2 && index <= 8 ? makeRecapTrack("usual", [8, 9, 10, 7, 11, 9, 9][index - 2]) : null);
     return {
       id: 9000 + index, at: now - nowOffset - index * 3600_000, ended_at: now - nowOffset - index * 3600_000,
       queue: double ? "double" : "ranked",
@@ -688,8 +854,9 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
       duration: finishIncomplete ? null : 2052 - index % 11 * 49,
       lp_delta: lpDelta, set: 19,
       ...(finish ? { local: true } : {}),
-      units: mode === "partial" ? [] : finishIncomplete ? previewBoard(0, items, 4) : me.units,
+      units: mode === "partial" ? [] : finishIncomplete ? previewBoard(0, items, 4) : recapMode != null ? recapUnits : me.units,
       traits: me.traits, augments: me.augments, lobby,
+      ...(recapTrack ? { track: recapTrack } : {}),
     };
   });
   const latestLp = mode === "near-promotion" ? 44 : 41;
