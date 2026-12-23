@@ -15,7 +15,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
+  addItem, addUnit, setCommonStars, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
   replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, siteUrl, totalRequest, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -202,6 +202,8 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const site = siteUrl(activeQuestion, view);
 
   useEffect(() => { memory = state; }, [state]);
+  // Without the list the first unit starts at two stars, so a failed load needs no message.
+  useEffect(() => { void invoke<Record<string, number>>("tft_explorer_common_stars").then(setCommonStars).catch(() => {}); }, []);
   useEffect(() => { setRowFilter(""); setItemType("All"); }, [view, subject?.id]);
   useEffect(() => {
     if (!answer) return;

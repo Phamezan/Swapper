@@ -1,8 +1,8 @@
 //! Native counterpart of explorerQuery.ts and explorerStats.ts.
-use crate::tft::explorer::{query, tft_explorer_patches, Answer, Failure, PatchInfo, Request};
+use crate::tft::explorer::{query, tft_explorer_common_stars, tft_explorer_patches, Answer, Failure, PatchInfo, Request};
 use crate::tft::model::{Comp, Source};
-use std::collections::HashSet;
-use std::time::Duration;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
 pub(super) const DAYS: [u8; 3] = [1, 3, 7];
@@ -730,6 +730,10 @@ pub(super) struct Explorer {
     /// Request params the cached suggestions belong to.
     pub suggestion_key: Option<Vec<(String, String)>>,
     suggestions_pending: Option<oneshot::Receiver<Vec<String>>>,
+    /// Star level each unit most often ends the game with; the first unit starts there.
+    common_stars: HashMap<String, u8>,
+    common_stars_pending: Option<oneshot::Receiver<HashMap<String, u8>>>,
+    common_stars_asked: Option<Instant>,
 }
 
 impl Default for Explorer {
@@ -753,6 +757,9 @@ impl Default for Explorer {
             suggestions: vec![],
             suggestion_key: None,
             suggestions_pending: None,
+            common_stars: HashMap::new(),
+            common_stars_pending: None,
+            common_stars_asked: None,
         }
     }
 }
@@ -906,7 +913,8 @@ impl Explorer {
                 } else if q.units.len() < MAX_UNITS {
                     let first = q.units.is_empty();
                     let default_stars = if first && q.board_items.is_empty() && q.board.is_empty() && q.traits.is_empty() {
-                        stars.or(Some(2))
+                        // Mirrors `addUnit` in explorerQuery.ts: 2 until the common star levels have loaded.
+                        stars.or_else(|| Some(self.common_stars.get(&id).copied().unwrap_or(2)))
                     } else {
                         stars
                     };
@@ -1277,6 +1285,27 @@ impl Explorer {
                     let _=tx.send(suggested_filters((&total, &rows), (&usual_total, &usual_rows), &taken, 3));
                 }
             }
+        });
+    }
+
+    /// Loads the star level units start with, so it is ready before the first one is picked.
+    /// One request for all units; the Rust side keeps it for half an hour.
+    pub fn load_common_stars(&mut self) {
+        if let Some(rx) = &mut self.common_stars_pending {
+            match rx.try_recv() {
+                Ok(stars) => self.common_stars = stars,
+                Err(oneshot::error::TryRecvError::Empty) => return,
+                Err(oneshot::error::TryRecvError::Closed) => (),
+            }
+            self.common_stars_pending = None;
+        }
+        let wait = Duration::from_secs(if self.common_stars.is_empty() { 60 } else { 30 * 60 });
+        if self.common_stars_asked.is_some_and(|asked| asked.elapsed() < wait) { return; }
+        self.common_stars_asked = Some(Instant::now());
+        let (tx, rx) = oneshot::channel();
+        self.common_stars_pending = Some(rx);
+        tauri::async_runtime::spawn(async move {
+            if let Ok(stars) = tft_explorer_common_stars().await { let _ = tx.send(stars); }
         });
     }
 
@@ -2395,6 +2424,19 @@ fn duplicate_items_and_exclusions() {
     assert!(s.question.exclusions.is_empty());
     s.edit(Edit::Reset);
     assert!(s.question.is_empty() && s.history.is_empty());
+}
+
+#[test]
+fn first_unit_starts_at_its_most_common_star_level() {
+    let stars = |common: Option<u8>, asked: Option<u8>| {
+        let mut s = Explorer::default();
+        if let Some(star) = common { s.common_stars.insert("DA_Jax19".into(), star); }
+        s.edit(Edit::AddUnit("DA_Jax19".into(), asked));
+        s.question.units[0].stars
+    };
+    assert_eq!(stars(Some(3), None), Some(Step { at: 3, up: false }));
+    assert_eq!(stars(Some(3), Some(1)), Some(Step { at: 1, up: false }));
+    assert_eq!(stars(None, None), Some(Step { at: 2, up: false }));
 }
 
 #[test]
