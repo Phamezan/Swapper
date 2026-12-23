@@ -518,9 +518,6 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   const [perfQueue, setPerfQueue] = useState<"ranked" | "double">("ranked");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(() => recapGameId ?? null);
-  useEffect(() => {
-    if (recapGameId != null) setOpen(recapGameId);
-  }, [recapGameId]);
   const [finishing, setFinishing] = useState<{ game: SavedGame; key: number; lp: Dashboard["lp"]; games: SavedGame[] } | null>(null);
   const [localRecap, setLocalRecap] = useState<{ gameId: number; returnFocusTo: HTMLElement | null } | null>(null);
   const recapFocusRef = useRef<HTMLElement | null>(null);
@@ -641,6 +638,18 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
     }
   }, [accountId]);
   useEffect(() => {
+    if (recapGameId != null) setOpen(recapGameId);
+    if (recapGameId == null || !data) return;
+    if (!data.games.some(game => game.id === recapGameId)) return;
+    const filtered = filterQueue(data.games, queue);
+    const inQueue = filtered.some(game => game.id === recapGameId);
+    // Reveal a match hidden by the remembered queue filter for this visit without overwriting it.
+    if (!inQueue && queue !== "all") setQueue("all");
+    const list = inQueue ? filtered : data.games;
+    const index = list.findIndex(game => game.id === recapGameId);
+    if (index >= 0) setShown(count => Math.max(count, Math.ceil((index + 1) / PAGE) * PAGE));
+  }, [recapGameId, data, queue]);
+  useEffect(() => {
     if (!controlledRecap || recapGameId == null || !data) return;
     const found = data.games.find(game => game.id === recapGameId);
     if (!found || !finishPlayable(found)) onCloseRecap?.();
@@ -659,7 +668,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
     try { raw = localStorage.getItem(key); } catch { /* storage unavailable */ }
     const seen = parseFinishSeen(raw);
     const choice = nextFinishGame(data.games, seen, Date.now());
-    const action = finishAutoplay(choice, { visible: pageVisible, focused, busy: finishing != null });
+    const action = finishAutoplay(choice, { visible: pageVisible, focused, busy: finishing != null || activeRecapId != null });
     if (action === "store") {
       if (seen?.id !== choice.seen.id || seen?.at !== choice.seen.at) {
         storeSeen({ key, seen: choice.seen });
@@ -669,7 +678,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
     if (action !== "play" || !choice.game) return;
     pendingSeen.current = { key, seen: choice.seen };
     setFinishing({ game: choice.game, key: 1, lp: data.lp, games: data.games });
-  }, [accountId, data, player, pageVisible, focused, finishing, storeSeen]);
+  }, [accountId, data, player, pageVisible, focused, finishing, activeRecapId, storeSeen]);
   const back = onBack && <button type="button" className="tft-dash-back" onClick={onBack}><BackIcon size={16} />Back</button>;
   if (!data) return <div className="tft-dash">{back}{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>
     : <Skeleton label="Loading TFT dashboard" rows={4} height={120} />}</div>;

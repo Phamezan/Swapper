@@ -3108,6 +3108,72 @@ async function main() {
     await page.click('button[aria-label="Back"]');
     await page.visible('.tft-recap-shell');
     await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
+
+    // Tab and Shift+Tab must be able to leave the nonmodal recap dialog.
+    const sendTab = async (shift = false) => {
+      const modifiers = shift ? 8 : 0;
+      await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers });
+      await page.cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers });
+    };
+    await page.evaluate("document.querySelector('.tft-recap-dialog button')?.focus()");
+    await sendTab(true);
+    await page.wait("!document.activeElement?.closest('.tft-recap-dialog')", 'Shift+Tab leaves recap dialog');
+    await page.evaluate("const btns = [...document.querySelectorAll('.tft-recap-dialog button')]; btns[btns.length - 1]?.focus();");
+    await sendTab(false);
+    await page.wait("!document.activeElement?.closest('.tft-recap-dialog')", 'Tab leaves recap dialog');
+
+    // Item 1: older match past row 10 stays visible, expanded and focused after Comps -> Back twice.
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes recap');
+    await page.click('button', 'Load more');
+    await page.wait("document.querySelectorAll('.tft-match-entry').length > 10", 'older matches loaded');
+    const olderId = await page.evaluate("const entries = document.querySelectorAll('.tft-match-entry'); entries[entries.length - 1].dataset.gameId");
+    await page.click(`.tft-match-entry[data-game-id="${olderId}"] .tft-match`);
+    await page.visible(`.tft-match-entry[data-game-id="${olderId}"] .tft-recap-open`);
+    await page.click(`.tft-match-entry[data-game-id="${olderId}"] .tft-recap-open`);
+    await page.visible('.tft-recap-shell');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Comps leaves older recap');
+    await page.click('button[aria-label="Back"]');
+    await page.visible('.tft-recap-shell');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes older recap');
+    await page.wait(`document.querySelector('.tft-match-entry[data-game-id="${olderId}"] .tft-match')?.getAttribute('aria-expanded') === 'true'`, 'older match restored and expanded');
+    await page.wait(`document.activeElement?.matches('.tft-match-entry[data-game-id="${olderId}"] .tft-recap-open')`, 'focus returns to older Match recap button');
+
+    // Item 4: removed comp replaces the dead entry so Back hits League and Forward stays valid.
+    await page.evaluate(`(() => {
+      const orig = window.__TAURI_INTERNALS__.invoke;
+      window.__metaMode = 'stale';
+      window.__TAURI_INTERNALS__.invoke = (cmd, args, opts) => {
+        if (cmd === 'tft_comp_list' && args?.source === 'MetaTFT') {
+          if (window.__metaMode === 'stale') return orig(cmd, args, opts).then(res => ({ ...res, stale: true, failure: 'offline' }));
+          if (window.__metaMode === 'drop') return orig(cmd, args, opts).then(res => ({ ...res, stale: false, failure: null, data: res.data.slice(1) }));
+        }
+        return orig(cmd, args, opts);
+      };
+    })()`);
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.click('.tft-source-chip', 'MetaTFT');
+    await page.visible('.ui-notice button');
+    await page.click('.tft-list-open, .tft-card');
+    await page.visible('[data-tft-back]');
+    await page.click('button[aria-label="League of Legends"]');
+    await page.visible('main[aria-label="League"]');
+    await page.click('button[aria-label="Teamfight Tactics"]');
+    await page.visible('[data-tft-back]');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'Comps leaves resumed comp');
+    await page.evaluate("window.__metaMode = 'drop'");
+    await page.click('.ui-notice button', 'Retry');
+    await page.wait("!document.querySelector('.ui-notice button')", 'fresh list drops comp');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'dead comp replaced with Comps');
+    await page.text('nav[aria-label="Location"]', 'Comps');
+    await page.click('button[aria-label="Back"]');
+    await page.text('nav[aria-label="Location"]', 'League');
+    await page.click('button[aria-label="Forward"]');
+    await page.text('nav[aria-label="Location"]', 'Comps');
   });
   await swapEvents();
   if (existsSync(path.join(root, setup))) {

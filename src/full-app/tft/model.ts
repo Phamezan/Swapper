@@ -1224,6 +1224,23 @@ export function retryAfterMs(error: unknown): number {
   return Math.min(secs, 60) * 1000;
 }
 
+/** True only when the active source has a fresh, non-stale, error-free list. */
+export function isCompListReady(input: {
+  result?: Pick<CompList, "stale" | "failure">;
+  isPending: boolean;
+  isFetching: boolean;
+  hasError: boolean;
+}): boolean {
+  return Boolean(
+    input.result
+    && !input.result.stale
+    && !input.result.failure
+    && !input.isPending
+    && !input.isFetching
+    && !input.hasError,
+  );
+}
+
 export function mergeDetailMap(
   prev: Record<string, Comp>,
   next: readonly Comp[],

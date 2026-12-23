@@ -565,16 +565,22 @@ export function TftRecap({
         }}
         onCloseAutoFocus={event => {
           event.preventDefault();
+          // Skip focus restore if another recap already reopened or dashboard is still inert.
+          if (document.querySelector(".tft-recap-dialog")) return;
           const target = returnFocusTo?.isConnected
             ? returnFocusTo
             : document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-recap-open`)
               ?? document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-match`);
-          if (target) {
-            target.closest<HTMLElement>("[inert]")?.removeAttribute("inert");
-            target.focus({ preventScroll: true });
-          }
+          if (target && !target.closest("[inert]")) target.focus({ preventScroll: true });
         }}
       >
+        <div
+          style={{ display: "contents" }}
+          onKeyDown={event => {
+            // Keep Radix FocusScope from looping Tab/Shift+Tab so keyboard users can reach TitleBar and Sidebar.
+            if (event.key === "Tab") event.stopPropagation();
+          }}
+        >
         <Dialog.Title className="tft-finish-sr">Match recap, {finishPlaceTitle(game.placement)}</Dialog.Title>
         <div className="tft-finish-backdrop" aria-hidden>
           {art && <div className="tft-finish-art" style={{ backgroundImage: `url("${art}")` }} />}
@@ -591,6 +597,7 @@ export function TftRecap({
           onClose={onClose}
           escRef={escRef}
         />
+        </div>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

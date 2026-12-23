@@ -557,21 +557,26 @@ function App() {
     reduced.addEventListener("change", cancel);
     return () => { reduced.removeEventListener("change", cancel); cancel(); };
   }, [hostedView, showingDashboard]);
-  const openTftRecap = useCallback((gameId: number) => go(`TftRecap:${gameId}`), [go]);
-  const closeTftRecap = useCallback(() => backTo("TFT Dashboard"), [backTo]);
-  const openTftComp = useCallback((id: string) => go(`TftComp:${id}`), [go]);
-  const replaceTftComp = useCallback((id: string) => {
-    const nextPage = `TftComp:${id}` as Location;
+  const replaceHistoryPage = useCallback((nextPage: Location, collapseDuplicatePrev = false) => {
     const currentHistory = historyRef.current;
-    const nextStack = [...currentHistory.stack];
-    nextStack[currentHistory.index] = { ...nextStack[currentHistory.index], page: nextPage };
-    const nextHistory = { ...currentHistory, stack: nextStack };
+    const collapse = collapseDuplicatePrev
+      && currentHistory.index > 0
+      && currentHistory.stack[currentHistory.index - 1].page === nextPage;
+    // Collapse dead entry when previous entry already equals target so Back never loops; Forward stays intact.
+    const nextStack = collapse
+      ? currentHistory.stack.filter((_, i) => i !== currentHistory.index)
+      : currentHistory.stack.map((entry, i) => i === currentHistory.index ? { ...entry, page: nextPage } : entry);
+    const nextHistory = { stack: nextStack, index: collapse ? currentHistory.index - 1 : currentHistory.index };
     historyRef.current = nextHistory;
-    travelling.current = true;
     setHistory(nextHistory);
     go(nextPage);
   }, [go]);
+  const openTftRecap = useCallback((gameId: number) => go(`TftRecap:${gameId}`), [go]);
+  const closeTftRecap = useCallback(() => backTo("TFT Dashboard"), [backTo]);
+  const openTftComp = useCallback((id: string) => go(`TftComp:${id}`), [go]);
+  const replaceTftComp = useCallback((id: string) => replaceHistoryPage(`TftComp:${id}`), [replaceHistoryPage]);
   const closeTftComp = useCallback(() => backTo("TFT Comps"), [backTo]);
+  const dropMissingTftComp = useCallback(() => replaceHistoryPage("TFT Comps", true), [replaceHistoryPage]);
   const globalPage = appPage(current) ? current as AppPage : undefined;
   const navActive = current.startsWith("TftComp:") ? "TFT Comps"
     : current.startsWith("TftRecap:") ? "TFT Dashboard"
@@ -686,7 +691,7 @@ function App() {
           {launchError && error && <Notice tone="error">{error}</Notice>}
           {tftCompsVisited.current && <Activity mode={tftPage === "TFT Comps" || tftCompId != null ? "visible" : "hidden"}>
             <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps selectedId={tftCompId}
-              onOpenComp={openTftComp} onReplaceComp={replaceTftComp} onCloseComp={closeTftComp} onSelectedName={setTftCompName} /></Suspense>
+              onOpenComp={openTftComp} onReplaceComp={replaceTftComp} onCloseComp={closeTftComp} onMissingComp={dropMissingTftComp} onSelectedName={setTftCompName} /></Suspense>
           </Activity>}
           {tftPage === "TFT Overlay"
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
