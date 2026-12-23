@@ -135,11 +135,10 @@ const mean = (values: number[]) => values.length ? values.reduce((sum, value) =>
 export type Summary = {
   games: number;
   avgPlace: number | null;
+  top4Games: number;
   top4: number | null;
   wins: number;
   winRate: number | null;
-  avgLevel: number | null;
-  lp: number | null;
   strip: number[];
 };
 
@@ -147,20 +146,19 @@ export type Queue = "ranked" | "double";
 const topLimit = (queue: Queue) => queue === "double" ? 2 : 4;
 
 /** Summary for one queue only: mixing Double Up and ranked would compare different place scales. */
-export function summarize(games: SavedGame[], lp: number | null, queue: Queue = "ranked"): Summary {
+export function summarize(games: SavedGame[], queue: Queue = "ranked"): Summary {
   const pool = games.filter(game => game.queue === queue);
   const places = pool.map(game => game.placement);
-  const levels = pool.flatMap(game => game.level == null ? [] : [game.level]);
   const wins = places.filter(place => place === 1).length;
   const top = topLimit(queue);
+  const top4Games = places.filter(place => place >= 1 && place <= top).length;
   return {
     games: places.length,
     avgPlace: mean(places),
-    top4: places.length ? pool.filter(game => game.placement >= 1 && game.placement <= top).length / places.length : null,
+    top4Games,
+    top4: places.length ? top4Games / places.length : null,
     wins,
     winRate: places.length ? wins / places.length : null,
-    avgLevel: mean(levels),
-    lp,
     strip: places.slice(0, STRIP),
   };
 }

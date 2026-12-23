@@ -11,15 +11,14 @@ test("match duration shows minutes and zero-padded seconds", () => {
 });
 
 test("summary uses every game and keeps the newest 20 placements", () => {
-  const games = Array.from({ length: 22 }, (_, index) => game(index % 8 + 1, { level: index < 2 ? null : 8 }));
-  const summary = summarize(games, 12);
+  const games = Array.from({ length: 22 }, (_, index) => game(index % 8 + 1));
+  const summary = summarize(games);
   assert.equal(summary.games, 22);
   assert.equal(summary.wins, 3);
   assert.equal(summary.strip.length, 20);
   assert.equal(summary.strip[0], 1);
-  assert.equal(summary.avgLevel, 8);
-  assert.equal(summary.lp, 12);
-  assert.equal(summarize([], null).avgPlace, null);
+  assert.equal(summary.top4Games, 12);
+  assert.equal(summarize([]).avgPlace, null);
 });
 
 test("server rank and the division bar hide when the field is missing", () => {
@@ -99,7 +98,7 @@ test("LP polls allow five minutes of clock slack without matching a game twice",
 test("each top-4 place has its own tone, and Double Up counts only 1st and 2nd as a top 4", () => {
   assert.deepEqual([1, 2, 3, 4, 5, 8].map(placeTone), ["1", "2", "3", "4", "low", "low"]);
   const games = [game(4), game(5), game(2, { queue: "double" }), game(3, { queue: "double" })];
-  assert.equal(summarize(games, null).top4, 0.5);
+  assert.equal(summarize(games).top4, 0.5);
 });
 
 test("queue summaries and bars stay in one queue so top rates match the bars shown", () => {
@@ -107,11 +106,11 @@ test("queue summaries and bars stay in one queue so top rates match the bars sho
     game(1), game(4), game(5),
     game(2, { queue: "double" }), game(3, { queue: "double" }), game(4, { queue: "double" }),
   ];
-  const ranked = summarize(mixed, null, "ranked");
+  const ranked = summarize(mixed, "ranked");
   assert.equal(ranked.games, 3);
   assert.equal(ranked.top4, 2 / 3);
   assert.deepEqual(placementSpread(mixed, "ranked"), [1, 0, 0, 1, 1, 0, 0, 0]);
-  const double = summarize(mixed, null, "double");
+  const double = summarize(mixed, "double");
   assert.equal(double.games, 3);
   assert.equal(double.top4, 1 / 3);
   assert.deepEqual(placementSpread(mixed, "double"), [0, 1, 1, 1]);

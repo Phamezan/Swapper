@@ -388,25 +388,23 @@ function Duo({ rank }: { rank: NonNullable<Dashboard["double_up"]> }) {
   </aside>;
 }
 
-function RankedStats({ games, lp }: { games: SavedGame[]; lp: number | null }) {
-  const summary = summarize(games, lp, "ranked");
+function RankedStats({ games }: { games: SavedGame[] }) {
+  const summary = summarize(games, "ranked");
+  if (!summary.games) return null;
+  // Each rate sits under its own count.
   const cells = [
-    ["Games", String(summary.games), null],
-    ["Avg place", summary.avgPlace == null ? null : summary.avgPlace.toFixed(2), null],
-    ["Top 4", summary.top4 == null ? null : pct(summary.top4), null],
-    ["Wins", summary.games ? String(summary.wins) : null, summary.winRate == null ? null : pct(summary.winRate)],
-    ["Avg level", summary.avgLevel == null ? null : summary.avgLevel.toFixed(1), null],
-    ["LP this set", summary.lp != null ? `${summary.lp > 0 ? "+" : ""}${summary.lp.toLocaleString("en-US")}` : null,
-      summary.lp != null ? summary.lp >= 0 ? "up" : "down" : null],
+    ["Games", String(summary.games)],
+    ["Wins", String(summary.wins)],
+    ["Top 4", String(summary.top4Games)],
+    ["Avg place", summary.avgPlace?.toFixed(2)],
+    ["Win rate", summary.winRate == null ? null : pct(summary.winRate)],
+    ["Top 4 rate", summary.top4 == null ? null : pct(summary.top4)],
   ] as const;
   return <div className="tft-dash-metrics">
-    {cells.flatMap(([label, value, extra]) => value == null ? [] : [<div key={label}>
+    {cells.map(([label, value]) => <div key={label}>
       <span>{label}</span>
-      <div>
-        <b className={extra === "up" || extra === "down" ? extra : undefined}>{value}</b>
-        {extra && extra !== "up" && extra !== "down" && <small>{extra}</small>}
-      </div>
-    </div>])}
+      <div><b>{value}</b></div>
+    </div>)}
   </div>;
 }
 
@@ -439,7 +437,7 @@ function Placements({ games, queue, onQueue }: {
 }
 
 function Recent({ games, queue }: { games: SavedGame[]; queue: "ranked" | "double" }) {
-  const recent = summarize(filterQueue(games, queue).slice(0, STRIP), null, queue);
+  const recent = summarize(filterQueue(games, queue).slice(0, STRIP), queue);
   const avg = recent.avgPlace;
   const top = recent.top4;
   const empty = avg == null || top == null;
@@ -645,7 +643,6 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   const points = chartPoints(data.lp, data.games, limit);
   const net = lpDelta(points);
   const rows = meta(data.games);
-  const seasonLp = lpDelta([...data.lp].reverse());
   const visible = games.slice(0, shown);
   const [playerName, playerTag] = player?.split("#") ?? [];
   const setLabel = data.set != null ? `Set ${data.set}` : null;
@@ -672,7 +669,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
       <section className="tft-dash-standing">
         {data.ranked ? <RankBlock rank={data.ranked} region={data.region} />
           : <div><p className="tft-dash-label">Ranked</p><h2>Rank unavailable</h2></div>}
-        <RankedStats games={data.games} lp={seasonLp} />
+        <RankedStats games={data.games} />
       </section>
       <section className="tft-dash-graph">
         <div className="tft-dash-head">

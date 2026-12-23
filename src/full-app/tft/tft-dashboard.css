@@ -188,7 +188,6 @@
 .tft-dash-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 6px; }
 .tft-dash-metrics span { color: var(--ui-text-1); font-size: 13px; }
 .tft-dash-metrics b, .tft-dash-form b { display: inline-block; font-size: 21px; font-weight: 650; line-height: 1.2; }
-.tft-dash-metrics small { margin-left: 5px; }
 .tft-dash-stat-group { display: flex; flex-direction: column; flex: 1; }
 .tft-dash-stat-group header { display: flex; justify-content: space-between; gap: 8px; color: var(--ui-text-1); font-size: 13px; }
 .tft-dash-spread { display: grid; flex: 1; grid-template-columns: repeat(var(--places, 8), 1fr); gap: 5px; margin-top: 26px; min-height: 78px; }
