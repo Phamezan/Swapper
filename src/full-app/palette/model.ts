@@ -49,12 +49,38 @@ function allowed(id: ToolId, args: ToolArg[]): number[] {
   }
 }
 
-function parseValue(id: ToolId, word: string, args: ToolArg[]): number | null {
-  if (id === "recipes") {
-    const lower = word.toLowerCase();
-    const index = COMPONENT_NAMES.findIndex((name, at) => name === lower || COMPONENT_CODES[at] === lower);
-    return index >= 0 ? index : null;
+/** Whole percents of the next tier roll, mirroring the Tools page math. */
+export function oddsAfter(picked: AugmentTierName[]): Record<AugmentTierName, number> {
+  const blank: Record<AugmentTierName, number> = { Silver: 0, Gold: 0, Prismatic: 0 };
+  if (!picked.length) {
+    for (const tier of AUGMENT_TIERS) blank[tier] = Number(AUGMENT_OPENING[tier].replace("%", ""));
+    return blank;
   }
+  const odds = picked.length === 1 ? secondTierOdds(picked[0]) : picked.length === 2 ? thirdTierOdds(picked[0], picked[1]) : [];
+  for (const entry of odds) blank[entry.tier] = entry.percent;
+  return blank;
+}
+
+export function parseComponentWord(word: string): number | null {
+  const lower = word.toLowerCase();
+  const index = COMPONENT_NAMES.findIndex((name, at) => name === lower || COMPONENT_CODES[at] === lower);
+  return index >= 0 ? index : null;
+}
+
+/** Accessible name for a removable value piece in the palette field. */
+export function pieceLabel(id: ToolId, value: ToolArg, index: number, all: ToolArg[]): string {
+  switch (id) {
+    case "recipes": return RECIPE_COMPONENTS[value as number]?.name ?? String(value);
+    case "shop": return index === 0 && all.length > 1 ? `${value}-cost` : `level ${value}`;
+    case "xp": return `level ${value}`;
+    case "pool": return `${value}-cost`;
+    case "player-damage": return index === 0 ? `stage ${value}` : `${value} ${value === 1 ? "unit" : "units"}`;
+    default: return String(value);
+  }
+}
+
+function parseValue(id: ToolId, word: string, args: ToolArg[]): number | null {
+  if (id === "recipes") return parseComponentWord(word);
   const value = digits(word);
   return value != null && allowed(id, args).includes(value) ? value : null;
 }
@@ -221,9 +247,20 @@ export function moveActive(cells: Cell[], active: number, key: string): number {
   if (key === "ArrowUp" || key === "ArrowDown") {
     const sameColumn = cells.map((cell, index) => ({ cell, index }))
       .filter(({ cell }) => cell.col === from.col && (down ? cell.row > from.row : cell.row < from.row));
-    if (!sameColumn.length) return active;
-    sameColumn.sort((a, b) => Math.abs(a.cell.row - from.row) - Math.abs(b.cell.row - from.row));
-    return sameColumn[0].index;
+    if (sameColumn.length) {
+      sameColumn.sort((a, b) => Math.abs(a.cell.row - from.row) - Math.abs(b.cell.row - from.row));
+      return sameColumn[0].index;
+    }
+    // Down from a column beyond the footer width lands on the nearest footer cell.
+    if (down) {
+      const footRow = Math.max(...cells.map(cell => cell.row));
+      const footer = cells.map((cell, index) => ({ cell, index })).filter(({ cell }) => cell.row === footRow && cell.row > from.row);
+      if (footer.length) {
+        footer.sort((a, b) => Math.abs(a.cell.col - from.col) - Math.abs(b.cell.col - from.col));
+        return footer[0].index;
+      }
+    }
+    return active;
   }
   // Left and right: the nearest column in that direction, then the closest row there.
   const columns = [...new Set(cells.map(cell => cell.col))].sort((a, b) => a - b);

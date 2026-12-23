@@ -34,7 +34,7 @@ import {
   SMEECH_ICON, TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
-import { takeToolsTable } from "../toolsRoute";
+import { subscribeToolsTable, takeToolsTable } from "../toolsRoute";
 import { COST_ICONS, GOLD_ICON } from "./toolIcons";
 import buyXpIcon from "./cheatIcons/buy-xp.png";
 import rollIcon from "./cheatIcons/roll.png";
@@ -889,6 +889,16 @@ export default function TftTools() {
       void clear.then(unlisten => unlisten()).catch(() => {});
     };
   }, [queryClient]);
+  useEffect(() => {
+    const apply = () => {
+      const id = takeToolsTable();
+      if (!id) return;
+      const next = TOOL_TABLES.find(item => item.id === id);
+      if (next) show(next.tab, id);
+    };
+    apply();
+    return subscribeToolsTable(apply);
+  }, []);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);

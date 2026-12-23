@@ -21,7 +21,7 @@ import {
 } from "./explorerQuery";
 import { MIN_GAMES, placeTone, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, unitSplashUrls, type Assets } from "./model";
-import { takeExplorer } from "../toolsRoute";
+import { subscribeExplorer, takeExplorer } from "../toolsRoute";
 import { useExplorer, useSuggestedUnits, type ExplorerFailure } from "./useExplorer";
 import { useExplorerPatches } from "./useExplorerPatches";
 import { useRankCounts } from "./useRankCounts";
@@ -203,13 +203,17 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const site = siteUrl(activeQuestion, view);
 
   useEffect(() => { memory = state; }, [state]);
-  // The command palette opened the page for one champion question; it is read once.
+  // The command palette opens the page for one champion question, on mount or while already open.
   useEffect(() => {
-    const asked = takeExplorer();
-    if (!asked) return;
-    const units = asked.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
-    const focus = units.length ? { kind: "unit" as const, id: units[0].id } : null;
-    setState(last => ({ ...last, question: asked, focus, target: null, view: "items", history: [] }));
+    const apply = () => {
+      const asked = takeExplorer();
+      if (!asked) return;
+      const units = asked.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
+      const focus = units.length ? { kind: "unit" as const, id: units[0].id } : null;
+      setState(last => ({ ...last, question: asked, focus, target: null, view: "items", history: [] }));
+    };
+    apply();
+    return subscribeExplorer(apply);
   }, []);
   // Without the list the first unit starts at two stars, so a failed load needs no message.
   useEffect(() => { void invoke<Record<string, number>>("tft_explorer_common_stars").then(setCommonStars).catch(() => {}); }, []);

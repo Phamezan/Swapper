@@ -1,17 +1,19 @@
 import type { ChampionOption } from "../../runes/types";
 import type { Assets } from "../tft/model";
 import type { PlayerHit } from "../playerModel";
-import { TOOL_TABLES } from "../tft/toolsData";
+import { RECIPE_GRID, TOOL_TABLES } from "../tft/toolsData";
 import {
-  COMPONENT_CODES, feedTool, toolByPhrase, toolFromTyping, TFT_TOOLS, toolValues,
-  TFT_TOOLS as TOOLS, type PaletteGame, type ToolArg, type ToolId,
+  COMPONENT_CODES, feedTool, parseComponentWord, TFT_TOOLS, toolByPhrase, toolFromTyping, toolValues,
+  type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
+
+export type ChampionVariant = "3 star" | "2 star" | "with 3 items";
 
 export type Result =
   | { key: string; kind: "page"; page: string; name: string; sub?: string }
   | { key: string; kind: "run"; tool: ToolId; values: ToolArg[]; name: string; sub?: string }
-  | { key: string; kind: "unit"; id: string; name: string; sub?: string }
-  | { key: string; kind: "ask"; id: string; variant: "3 star" | "2 star" | "with 3 items"; name: string }
+  | { key: string; kind: "unit"; id: string; name: string; sub?: string; cost?: number; iconUrl?: string | null }
+  | { key: string; kind: "ask"; id: string; variant: ChampionVariant; name: string }
   | { key: string; kind: "champion"; champion: ChampionOption; name: string; sub?: string }
   | { key: string; kind: "player"; player: PlayerHit; name: string; sub?: string }
   | { key: string; kind: "action"; action: "switch" | "restart" | "refresh"; name: string; sub?: string }
@@ -59,23 +61,35 @@ const pageHits = (game: PaletteGame, text: string, pages: string[]): Result[] =>
     && (norm(label).startsWith(text) || names.some(name => name.startsWith(text)) || norm(label).includes(` ${text}`)))
   .map(([id, label]) => ({ key: `page:${id}`, kind: "page" as const, page: id, name: label, sub: "Page" }));
 
-/** "shop 4 8", "recipes bo v", "sgp" and "4 cost level 8" answered by the tool itself. */
+/** "shop 4 8", "recipes bo v", "bow vest", "sgp" and "4 cost level 8" answered by the tool itself. */
 function shortcut(game: PaletteGame, text: string): Result | null {
   if (game !== "tft") return null;
   const costLevel = /^(\d)\s*cost(?:\s*(?:at\s*)?level\s*(\d{1,2}))?$/.exec(text);
   if (costLevel) {
     const cost = Number(costLevel[1]);
-    const level = costLevel[2] ? Number(costLevel[2]) : null;
-    const def = TOOLS.find(tool => tool.id === "shop")!;
-    const values: ToolArg[] = level == null ? [cost] : [cost, level];
+    const level = costLevel[2] ? Number(costLevel[2]) : 8;
+    const def = TFT_TOOLS.find(tool => tool.id === "shop")!;
+    const values: ToolArg[] = [cost, level];
     const fed = feedTool("shop", [], values.join(" "));
-    if (!fed.error && fed.args.length === values.length) return { key: "run:shop:costlevel", kind: "run", tool: "shop", values,
-      name: level == null ? `${cost}-cost shop odds` : `${cost}-cost at level ${level}`, sub: def.name };
+    if (!fed.error && toolValues("shop", fed.args, fed.draft).length === values.length) return { key: "run:shop:costlevel", kind: "run", tool: "shop", values,
+      name: `${cost}-cost at level ${level}`, sub: def.name };
   }
   const phrase = text.replace(/\s+/g, " ").trim();
   const named = TFT_TOOLS.find(tool => tool.names.includes(phrase));
   if (named) return { key: `run:${named.id}`, kind: "run", tool: named.id, values: [], name: named.name, sub: "Use here" };
-  const [first, ...rest] = phrase.split(" ");
+  const words = phrase.split(" ");
+  if (words.length === 2) {
+    const firstPart = parseComponentWord(words[0]);
+    const secondPart = parseComponentWord(words[1]);
+    if (firstPart != null && secondPart != null) {
+      const made = RECIPE_GRID[firstPart]?.[secondPart];
+      return {
+        key: `run:recipes:${firstPart},${secondPart}`, kind: "run", tool: "recipes",
+        values: [firstPart, secondPart], name: made?.name ?? `${words[0]} + ${words[1]}`, sub: toolDefName("recipes"),
+      };
+    }
+  }
+  const [first, ...rest] = words;
   const id = toolByPhrase(first);
   if (id && rest.length) {
     const fed = feedTool(id, [], rest.join(" "));
@@ -86,6 +100,18 @@ function shortcut(game: PaletteGame, text: string): Result | null {
   }
   return null;
 }
+
+function parseUnitQuery(text: string): { name: string; variant?: ChampionVariant } {
+  const match = /^(.+?)\s+(?:(3\s*stars?|3\*|★★★)|(2\s*stars?|2\*|★★)|((?:with\s+)?3\s*items?))$/.exec(text);
+  if (!match) return { name: text };
+  const variant: ChampionVariant = match[2] ? "3 star" : match[3] ? "2 star" : "with 3 items";
+  return { name: match[1].trim(), variant };
+}
+
+const unitTraits = (assets: Assets, id: string): string | undefined => {
+  const names = Object.keys(assets.champion_traits[id] ?? {}).map(trait => assets.traits[trait]?.name).filter(Boolean);
+  return names.length ? names.join(", ") : undefined;
+};
 const toolDefName = (id: ToolId) => TFT_TOOLS.find(tool => tool.id === id)!.name;
 
 export type ResolveInput = { game: PaletteGame; text: string; pages: string[]; assets: Assets | null; champions: ChampionOption[]; players: PlayerHit[]; launchLabel: string };
@@ -115,18 +141,29 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
   }
   out.push(...pageHits(game, lower, pages));
   if (game === "tft") {
+    const { name: unitQuery, variant } = parseUnitQuery(lower);
     const units = assets ? Object.entries(assets.champions)
-      .filter(([id, asset]) => (assets.champion_costs[id] ?? 0) > 0 && norm(asset.name).includes(lower))
-      .sort(([, left], [, right]) => Number(!norm(left.name).startsWith(lower)) - Number(!norm(right.name).startsWith(lower)) || left.name.localeCompare(right.name))
+      .filter(([id, asset]) => (assets.champion_costs[id] ?? 0) > 0 && norm(asset.name).includes(unitQuery))
+      .sort(([, left], [, right]) => Number(!norm(left.name).startsWith(unitQuery)) - Number(!norm(right.name).startsWith(unitQuery)) || left.name.localeCompare(right.name))
       .slice(0, 4) : [];
     for (const [id, asset] of units) {
       const cost = assets?.champion_costs[id];
-      out.push({ key: `unit:${id}`, kind: "unit", id, name: asset.name, sub: cost ? `${cost}-cost` : undefined });
-      out.push(
+      const base: Result = {
+        key: `unit:${id}`, kind: "unit", id, name: asset.name,
+        sub: assets ? unitTraits(assets, id) : undefined, cost, iconUrl: asset.icon_url,
+      };
+      const variants: Result[] = [
         { key: `ask:${id}:3`, kind: "ask", id, variant: "3 star", name: `${asset.name} 3 star` },
         { key: `ask:${id}:2`, kind: "ask", id, variant: "2 star", name: `${asset.name} 2 star` },
         { key: `ask:${id}:3i`, kind: "ask", id, variant: "with 3 items", name: `${asset.name} with 3 items` },
-      );
+      ];
+      if (variant) {
+        const picked = variants.find(item => item.kind === "ask" && item.variant === variant);
+        if (picked) out.push(picked);
+        out.push(base, ...variants.filter(item => item !== picked));
+      } else {
+        out.push(base, ...variants);
+      }
     }
     if (!hit) for (const tool of TFT_TOOLS) {
       if (tool.names.some(name => name.includes(` ${lower}`))) out.push({ key: `run:${tool.id}:name`, kind: "run", tool: tool.id, values: [], name: tool.name, sub: "Use here" });
