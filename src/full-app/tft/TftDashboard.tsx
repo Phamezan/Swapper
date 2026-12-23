@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import { useRetryableSource } from "../../lib/retryReact";
 import { tftAssetsOptions } from "./queries";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, RotateCcw } from "@/components/icons/lucide";
+import { ChevronRight, RefreshCw, RotateCcw } from "@/components/icons/lucide";
 import tftIcon from "../../assets/client-icons/tft.svg";
 import { RankCrest } from "../../runes/RankCrest";
 import { crestForTier } from "../buildLogic";
@@ -493,7 +493,7 @@ function Lobby({ player, assets, levels, you, onOpenPlayer }: {
       <Place place={player.placement} />
       <span className="tft-lobby-name">
         {tag && !player.me && onOpenPlayer
-          ? <button type="button" className="tft-lobby-open" aria-label={`Open ${player.name}`} onClick={() => onOpenPlayer(player.name!)}><b>{name}</b></button>
+          ? <button type="button" className="tft-lobby-open" aria-label={`Open ${player.name}`} onClick={() => onOpenPlayer(player.name!)}><b>{name}</b><ChevronRight size={15} aria-hidden /></button>
           : <b>{name}</b>}
         <span>
           {tag && <small>#{tag}</small>}
