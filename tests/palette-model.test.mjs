@@ -22,6 +22,8 @@ const toolsData = {
   SHOP_LEVELS: Array.from({ length: 11 }, (_, i) => ({ level: i + 1, odds: [], xp: null })),
   POOL_ROWS: [1, 2, 3, 4, 5, 7].map(cost => ({ cost, copies: 1, units: 1, unlocks: 0, pool: 1, max: 1 })),
   TOOL_TABLES: [
+    { id: "augment-odds", tab: "augments", title: "Augment tier odds", blurb: "" },
+    { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "" },
     { id: "expedition", tab: "augments", title: "Expedition", blurb: "" },
     { id: "magic-roll", tab: "augments", title: "Magic Roll", blurb: "" },
     { id: "orbs", tab: "loot", title: "Loot orb contents", blurb: "" },
@@ -573,4 +575,14 @@ test("feedTool and rawToolQuery preserve original case and spaces for player sea
 
   const tftDraft = model.feedTool("recipes", [], "BoZ", nunu);
   assert.equal(tftDraft.draft, "BoZ");
+});
+
+test("a tool that runs in the palette is listed once, not again as its Tools table", () => {
+  const hits = results.resolve({ game: "tft", text: "augment", pages: [], assets: null, champions: [], players: [], launchLabel: "Restart client" });
+  const odds = hits.filter(hit => hit.name === "Augment tier odds");
+  assert.deepEqual(odds.map(hit => hit.kind), ["run"]);
+  assert.equal(results.opensTable(odds[0]), true, "Enter opens its Tools table");
+  const typed = results.resolve({ game: "tft", text: "sgp", pages: [], assets: null, champions: [], players: [], launchLabel: "Restart client" });
+  assert.equal(results.opensTable(typed[0]), false, "typed values are answered here");
+  assert.ok(hits.some(hit => hit.kind === "table" && hit.name === "Augment tier list"));
 });

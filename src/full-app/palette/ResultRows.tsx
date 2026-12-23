@@ -4,17 +4,18 @@ import { ChampionIcon } from "../../runes/ChampionIcon";
 import { ProfileIcon } from "../ProfileIcon";
 import { pageIcons } from "../gameNavigation";
 import { DashboardIcon, RefreshIcon, SwitchIcon } from "../ui/icons";
-import { SHEET_ART, toolArt } from "./art";
+import { markFor } from "../tft/TftToolMark";
 import { LeagueToolArt } from "./leagueTools";
 import { isLeagueTool } from "./model";
-import type { Result } from "./results";
+import { opensTable, type Result } from "./results";
 
-type Props = { id: string; results: Result[]; active: number; onHover: (index: number) => void; onPick: (result: Result | undefined) => void };
+type Props = { id: string; results: Result[]; active: number; onHover: (index: number) => void; onPick: (result: Result | undefined) => void; onUseHere: (result: Result) => void };
 
 /** One plain list: no frames, no chips, the selected row is only lighter. */
-export function PaletteResults({ id, results, active, onHover, onPick }: Props) {
+export function PaletteResults({ id, results, active, onHover, onPick, onUseHere }: Props) {
   return <div id={id} role="listbox" aria-label="Results" className="cp-rows">
     {results.map((result, index) => <div key={result.key} id={`palette-${index}`} role="option" aria-selected={index === active}
+      aria-keyshortcuts={result.kind === "run" ? "Tab" : undefined}
       aria-label={label(result)} className={`cp-row${result.kind === "ask" ? " is-follow" : ""}${result.kind === "note" ? " is-note" : ""}`}
       onMouseDown={event => event.preventDefault()} onPointerEnter={() => onHover(index)} onClick={() => onPick(result)}>
       <RowLead result={result} />
@@ -22,7 +23,8 @@ export function PaletteResults({ id, results, active, onHover, onPick }: Props) 
       {result.kind === "player" && result.player.live && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
       {sub(result) && <span className="cp-sub">{sub(result)}</span>}
       {result.kind === "unit" && result.cost != null && <span className="cp-cost">{result.cost}-cost</span>}
-      {result.kind !== "note" && <span className="cp-go">{goLabel(result)}</span>}
+      {result.kind !== "note" && <span className="cp-go">{goLabel(result)}
+        {opensTable(result) && <span className="cp-here" onClick={event => { event.stopPropagation(); onUseHere(result); }}>Tab to use here</span>}</span>}
     </div>)}
   </div>;
 }
@@ -30,7 +32,7 @@ export function PaletteResults({ id, results, active, onHover, onPick }: Props) 
 const sub = (result: Result) => "sub" in result ? result.sub : undefined;
 const label = (result: Result) => result.kind === "try" ? `Try ${result.name}` : result.name;
 const goLabel = (result: Result) => {
-  if (result.kind === "run") return "use here";
+  if (result.kind === "run") return opensTable(result) ? "Enter to open" : "use here";
   if (result.kind === "try") return "try";
   if (result.kind === "unit" || result.kind === "ask") return "Stats explorer";
   return "open";
@@ -38,7 +40,7 @@ const goLabel = (result: Result) => {
 
 function RowLead({ result }: { result: Result }) {
   switch (result.kind) {
-    case "run": return <span className="cp-art">{isLeagueTool(result.tool) ? <LeagueToolArt tool={result.tool} /> : <img src={toolArt(result.tool)} alt="" />}</span>;
+    case "run": return <span className="cp-art">{isLeagueTool(result.tool) ? <LeagueToolArt tool={result.tool} /> : markFor(result.tool)}</span>;
     case "unit": return <span className="cp-art cp-hex" style={{ "--k": `var(--ui-tft-cost-${result.cost ?? 1})` } as CSSProperties}>
       {result.iconUrl ? <img src={result.iconUrl} alt="" /> : null}
     </span>;
@@ -59,6 +61,6 @@ function RowLead({ result }: { result: Result }) {
     }
     case "try": return <span className="cp-art"><i className="cp-try-dot" aria-hidden /></span>;
     case "note": return <span className="cp-art"><i className="cp-try-dot" aria-hidden /></span>;
-    case "table": return <span className="cp-art"><img src={SHEET_ART[`TFT Tools:${result.id}`]} alt="" /></span>;
+    case "table": return <span className="cp-art">{markFor(result.id)}</span>;
   }
 }

@@ -85,6 +85,7 @@
 .cp-sub { font-size: 14px; font-weight: 400; color: var(--ui-text-2); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cp-cost { margin-left: auto; flex: none; font-size: 14px; color: var(--ui-text-2); }
 .cp-go { display: none; margin-left: auto; flex: none; font-size: 14px; color: var(--ui-text-1); min-width: 100px; text-align: right; }
+.cp-here { margin-left: 16px; padding: 6px 0; cursor: pointer; }
 .cp-cost + .cp-go { margin-left: 0; }
 .cp-row[aria-selected="true"] .cp-go { display: inline; }
 .cp-stars { color: var(--ui-gold); letter-spacing: 1px; font-size: 14px; white-space: nowrap; }
@@ -94,7 +95,7 @@
 .cp-row.is-note { cursor: default; }
 .cp-row.is-note .cp-name { font-weight: 500; color: var(--ui-tier-splus); max-width: none; }
 .cp-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.cp-status { margin: 0; padding: 10px 16px; border-top: 1px solid var(--ui-line-1); color: var(--ui-text-2); font-size: 12px; line-height: 1.5; }
+.cp-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 0; padding: 10px 16px; border-top: 1px solid var(--ui-line-1); color: var(--ui-text-2); font-size: 14px; line-height: 1.5; }
 
 /* ---------- tools: shared answer chrome ---------- */
 .cp-tool { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; max-height: min(560px, calc(100vh - 120px));

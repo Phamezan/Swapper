@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { RotateCcw, User } from "@/components/icons/lucide";
 import { RefreshIcon } from "../ui/icons";
 import { pageIcons } from "../gameNavigation";
-import { toolArt, SHEET_ART } from "./art";
+import { markFor } from "../tft/TftToolMark";
 import { LeagueToolArt } from "./leagueTools";
 import { isLeagueTool, type OverviewEntry, type OverviewGroup, type ToolId } from "./model";
 
@@ -24,10 +24,10 @@ type Props = {
 function EntryArt({ entry }: { entry: OverviewEntry }) {
   if (entry.kind === "tool") {
     const id = entry.id as ToolId;
-    return isLeagueTool(id) ? <LeagueToolArt tool={id} /> : <img src={toolArt(id)} alt="" />;
+    return isLeagueTool(id) ? <LeagueToolArt tool={id} /> : markFor(id);
   }
-  if (entry.kind === "loot") return <img src={toolArt("augment-loot")} alt="" />;
-  if (entry.kind === "table") return <img src={SHEET_ART[`TFT Tools:${entry.id}`]} alt="" />;
+  if (entry.kind === "loot") return markFor("augment-loot");
+  if (entry.kind === "table") return markFor(entry.id);
   const Icon = pageIcons.get(entry.id);
   return Icon ? <Icon size={18} aria-hidden /> : null;
 }
