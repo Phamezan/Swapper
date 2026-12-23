@@ -4,7 +4,7 @@ import test from "node:test";
 import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
   allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
-  addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
@@ -217,6 +217,17 @@ test("item searches and editable exclusions cover every selected unit and the bo
     assert.equal(exclusionsOf(q).length, 1);
   }
   assert.equal(changeExclusionHolder(q, exclusionsOf(q)[0], null), q);
+});
+
+test("the first unit starts at its most common star level, unless a star level was asked for", () => {
+  const stars = (id, asked) => addUnit(emptyQuestion, id, asked).terms[0].stars;
+  setCommonStars({ DA_Jax19: 3 });
+  try {
+    assert.deepEqual(stars("DA_Jax19"), { at: 3, up: false });
+    assert.deepEqual(stars("DA_Jax19", 1), { at: 1, up: false });
+    assert.deepEqual(stars(KAYLE), { at: 2, up: false });
+    assert.equal(addUnit(addUnit(emptyQuestion, KAYLE), "DA_Jax19").terms[1].stars, null);
+  } finally { setCommonStars({}); }
 });
 
 test("only the first unit starts with three items and defaults to two stars, and adding it again keeps what was set", () => {

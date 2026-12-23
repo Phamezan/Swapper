@@ -19,7 +19,9 @@ const TTL: u64 = 30 * 60;
 const MAX_ANSWERS: usize = 120;
 // Five units and six excluded loadouts can each have four conditions.
 const MAX_PARAMS: usize = 64;
-const VIEWS: [&str; 6] = ["total", "items", "units_unique", "traits", "level", "rank"];
+/// Boards per unit, star level and item count, for every unit at once.
+const UNIT_STARS: &str = "unit_tier_numitems_unique";
+const VIEWS: [&str; 7] = ["total", "items", "units_unique", "traits", "level", "rank", UNIT_STARS];
 const UNIT_VIEWS: [&str; 3] = ["unit_builds", "unit_items_unique", "item_units_unique"];
 /// No augment key on purpose: Riot does not allow augment win rates or placements, not even as a filter.
 const PARAMS: [&str; 10] = [
@@ -289,6 +291,32 @@ pub(crate) async fn tft_explorer(id: String, request: Request) -> Result<Answer,
     result
 }
 
+/// The star level each unit most often has on final boards while holding three items.
+/// Keys look like `DA_Jax19-1_3_3`: unit, copy, stars, items.
+fn common_stars(rows: &[Row]) -> HashMap<String, u8> {
+    let mut best: HashMap<String, (u64, u8)> = HashMap::new();
+    for row in rows {
+        let Some((unit, stars)) = row.key.as_deref()
+            .and_then(|key| key.strip_suffix("_3"))
+            .and_then(|key| key.rsplit_once("-1_"))
+            .and_then(|(unit, stars)| Some((unit, stars.parse::<u8>().ok()?)))
+        else { continue };
+        let found = (row.places.iter().map(|&count| u64::from(count)).sum(), stars);
+        let kept = best.entry(unit.to_owned()).or_insert(found);
+        *kept = (*kept).max(found);
+    }
+    best.into_iter().map(|(unit, (_, stars))| (unit, stars)).collect()
+}
+
+/// Star level a unit starts with in the explorer, for the app and the overlay. Uses the explorer's own
+/// default scope (Diamond+, three days), and is kept as long as any other answer.
+#[tauri::command]
+pub(crate) async fn tft_explorer_common_stars() -> Result<HashMap<String, u8>, Failure> {
+    let params = [("days", "3"), ("rank", "DIAMOND,MASTER,GRANDMASTER,CHALLENGER")];
+    let request = Request { path: UNIT_STARS.into(), params: params.map(|(key, value)| (key.into(), value.into())).into() };
+    Ok(common_stars(&query(request).await?.rows))
+}
+
 /// MetaTFT's recent patches, newest first. The explorer site uses the same list for its patch filter.
 #[tauri::command]
 pub(crate) async fn tft_explorer_patches() -> Result<Vec<PatchInfo>, Failure> {
@@ -320,6 +348,22 @@ mod tests {
     }
 
     const KAYLE: &[u8] = br#"{"data":[{"unit_builds":"DA_Kayle19&DA_RedBuff|DA_VoidStaff","placement_count":[2165,3310,3519,3423,3151,2660,2131,1290]},{"unit_builds":null,"placement_count":[1,0,0,0,0,0,0,0]}],"filter_adjustment":{"override_applied":false,"rank_filter":"MASTER"},"resolved_patch":{"patch":"19.1","b_patch_version":"c"}}"#;
+
+    #[test]
+    fn common_stars_picks_the_star_level_with_the_most_three_item_boards() {
+        let body = br#"{"data":[
+            {"unit_tier_numitems_unique":null,"placement_count":[9,9,9,9,9,9,9,9]},
+            {"unit_tier_numitems_unique":"DA_Jax19-1_2_3","placement_count":[467,730,1265,2196,3669,6548,11650,19578]},
+            {"unit_tier_numitems_unique":"DA_Jax19-1_3_3","placement_count":[82405,67587,61031,57452,54301,53204,51115,40338]},
+            {"unit_tier_numitems_unique":"DA_Jax19-1_2_0","placement_count":[900000,0,0,0,0,0,0,0]},
+            {"unit_tier_numitems_unique":"DA_Jax19-10_2_3","placement_count":[900000,0,0,0,0,0,0,0]},
+            {"unit_tier_numitems_unique":"DA_19_Ahri-1_2_3","placement_count":[5,5,5,5,5,5,5,5]},
+            {"unit_tier_numitems_unique":"DA_19_Ahri-1_3_3","placement_count":[1,0,0,0,0,0,0,0]}
+        ]}"#;
+        let rows = parse(UNIT_STARS, body, 0).unwrap().rows;
+        assert_eq!(common_stars(&rows), HashMap::from([("DA_Jax19".into(), 3), ("DA_19_Ahri".into(), 2)]));
+        assert!(url(&request(UNIT_STARS, &[("days", "3")])).is_ok());
+    }
 
     #[test]
     fn builds_the_url_metatft_expects() {

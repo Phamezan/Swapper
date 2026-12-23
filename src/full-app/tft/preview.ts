@@ -565,6 +565,7 @@ export function tftPreview(params: URLSearchParams) {
       { patch: "19.2", b_patch: "", start: Date.now() / 1000 - 4 * 86400 },
       { patch: "19.1", b_patch: "c", start: Date.now() / 1000 - 8 * 86400 },
     ],
+    tft_explorer_common_stars: () => ({ [unitIds.Jax]: 3 }),
     tft_explorer_cancel: () => null,
     tft_augment_ratings: () => [
       ...previewRatings,
