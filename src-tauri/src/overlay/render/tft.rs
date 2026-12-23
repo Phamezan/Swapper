@@ -1985,7 +1985,9 @@ fn run_inner(
         if let Some(gpu) = &r.gpu {
             dirty |= gpu.animating();
         }
-        dirty |= panel.stats.sync(!panel.minimized && !panel.folded && panel.tab == Tab::Explorer);
+        let exploring = !panel.minimized && !panel.folded && panel.tab == Tab::Explorer;
+        if exploring { panel.stats.load_common_stars(); }
+        dirty |= panel.stats.sync(exploring);
         if !r.capture_invalid() && (dirty || last != Some(game)) {
             present(r, &panel, &mut input, game)?;
             last = Some(game);

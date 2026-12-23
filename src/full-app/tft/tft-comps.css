@@ -352,29 +352,7 @@
   border: 1px solid var(--ui-line-2);
 }
 .tft-card-match-arrow { flex: none; color: var(--ui-text-1); font-weight: 700; }
-.tft-card-match-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tft-card-match .tft-alt-tag {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ui-text-1);
-  font-size: 13px;
-  font-weight: 600;
-}
-.tft-card-match-tag {
-  flex: none;
-  margin-left: auto;
-  color: var(--ui-text-1);
-  font-size: 13px;
-  font-weight: 600;
-}
-.tft-card-match[data-fit="best"] .tft-card-match-tag { font-weight: 750; }
+.tft-card-match-text { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
 .tft-alt-tag {
   flex: none;
   display: inline-flex;

@@ -154,8 +154,6 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
         <Art id={indirectTarget} asset={assets?.items[indirectTarget]} />
       </>}
       <span className="tft-card-match-text">{fitNote}</span>
-      {fitMatch?.alt && <span className="tft-alt-tag">Alt</span>}
-      <span className="tft-card-match-tag">{fit === "best" ? "Best fit" : "Match"}</span>
     </div>}
   </article>;
 }

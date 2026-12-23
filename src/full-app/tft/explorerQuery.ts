@@ -428,12 +428,18 @@ export const dropTerm = (question: Question, term: Term): Question =>
       && !(term.kind === "unit" && !term.not && other.kind === "item" && other.on_unit === term.id)),
   });
 
-/** Adds a unit. The first one starts with three items: that is the carry the player asks about. */
+/** Star level each unit most often ends the game with while holding three items, loaded once per visit. */
+let commonStars: Record<string, number> = {};
+export const setCommonStars = (stars: Record<string, number>) => { commonStars = stars; };
+
+/** Adds a unit. The first one starts with three items: that is the carry the player asks about.
+ *  It also starts at its most common star level (2 until those have loaded).
+ *  Mirrored by `Edit::AddUnit` in `src-tauri/src/overlay/render/tft/stats.rs`. */
 export function addUnit(question: Question, id: string, stars: number | null = null, up = false): Question {
   const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === id);
   const first = !question.terms.some(term => term.kind === "unit" && !term.not);
   const bare = !question.terms.some(term => !term.not && (term.kind === "board" || term.kind === "trait" || term.kind === "item"));
-  const defaultStars = first && bare ? stars ?? 2 : stars;
+  const defaultStars = first && bare ? stars ?? commonStars[id] ?? 2 : stars;
   const term = known ?? unitTerm(id, { itemCount: first ? "3" : "any", stars: defaultStars == null ? null : { at: defaultStars, up: false } });
   return putTerm(question, { ...term, not: false, stars: stars == null ? term.stars : { at: stars, up } });
 }
