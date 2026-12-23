@@ -16,6 +16,7 @@ import {
   groupRoundsByStage,
   parseRound,
   roundBreakdown,
+  selectRankSample,
   type ShopLuckFinding,
   type UsualStats,
 } from "./tftRecap";
@@ -185,7 +186,7 @@ export function GoldDetail({
         <dl className="tft-recap-ledger">
           {breakdown.startGold != null && <div><dt>Starting gold</dt><dd>{breakdown.startGold}</dd></div>}
           {breakdown.income != null && <div><dt>Income</dt><dd>{breakdown.income > 0 ? `+${breakdown.income}` : "0"}</dd></div>}
-          {breakdown.unitSpend != null && breakdown.unitSpend > 0 && <div><dt>Units bought</dt><dd>−{breakdown.unitSpend}</dd></div>}
+          {breakdown.unitSpend != null && breakdown.unitSpend > 0 && <div><dt>{breakdown.partial ? "Units bought (at least)" : "Units bought"}</dt><dd>−{breakdown.unitSpend}</dd></div>}
           {breakdown.rolls > 0 && <div><dt>{breakdown.partial ? "Rolls (at least)" : `${breakdown.rolls} ${breakdown.rolls === 1 ? "roll" : "rolls"}`}</dt><dd>−{breakdown.rollSpend}</dd></div>}
           {breakdown.xpBuys > 0 && <div><dt>{breakdown.partial ? "XP (at least)" : "XP"}</dt><dd>−{breakdown.xpSpend}</dd></div>}
           {breakdown.endGold != null && <div className="is-total"><dt>Gold left</dt><dd>{breakdown.endGold}</dd></div>}
@@ -200,7 +201,8 @@ export function GoldDetail({
         </div>
         <div className="tft-recap-shops-scroll" role="list" aria-label={`Shops in round ${selectedRound.round}`}>
           {shops.map((shop, shopIndex) => {
-            const label = shopIndex === 0 ? "Free" : `Roll ${shopIndex}`;
+            const freeLocked = !selectedRound.partial && selectedRound.rolls > 0 && selectedRound.shops.length === selectedRound.rolls;
+            const label = freeLocked ? `Roll ${shopIndex + 1}` : shopIndex === 0 ? "Free" : `Roll ${shopIndex}`;
             return <div className="tft-recap-shop-row" role="listitem" key={shopIndex}>
               <span className="tft-recap-shop-tag">
                 <b>{label}</b>
@@ -380,9 +382,9 @@ export function RankDetail({
     [unit, rankInfo.preset],
   );
 
-  const levelQuery = useExplorer(levelQuestion, "teams", "");
-  const unitQuery = useExplorer(unitQuestion, "teams", "");
-  const itemsQuery = useExplorer(itemsQuestion, "teams", "");
+  const levelQuery = useExplorer(levelQuestion, "teams", "", false);
+  const unitQuery = useExplorer(unitQuestion, "teams", "", false);
+  const itemsQuery = useExplorer(itemsQuestion, "teams", "", false);
 
   const levelStats = useMemo(() => (levelQuery.answer ? summarize(levelQuery.answer.total) : null), [levelQuery.answer]);
   const unitStats = useMemo(() => (unitQuery.answer ? summarize(unitQuery.answer.total) : null), [unitQuery.answer]);
@@ -419,12 +421,17 @@ export function RankDetail({
   const unitName = assetName(unit.api_name, assets?.champions[unit.api_name]);
   const unitCost = assets?.champion_costs[unit.api_name];
   const heldItems = (unit.items ?? []).slice(0, 3);
-  const unitValid = unitStats && unitStats.games >= RANK_MIN_BOARDS ? unitStats : null;
-  const unitThin = unitStats && unitStats.games < RANK_MIN_BOARDS;
+  const rankSample = selectRankSample(unitStats, levelStats);
+  const unitValid = rankSample.kind === "carry" ? rankSample.stats : null;
+  const unitCount = unitQuery.answer ? (unitStats?.games ?? 0) : null;
   const loading = unitQuery.busy || levelQuery.busy || itemsQuery.busy;
   const offline = unitQuery.failure === "offline" && levelQuery.failure === "offline";
-  const usedPatch = unitQuery.answer?.patch ?? levelQuery.answer?.patch ?? itemsQuery.answer?.patch ?? null;
-  const usedRanks = rankLabel(unitQuery.answer?.ranksUsed ?? levelQuery.answer?.ranksUsed ?? rankInfo.preset);
+  const usedPatch = unitValid
+    ? (unitQuery.answer?.patch ?? null)
+    : (levelQuery.answer?.patch ?? unitQuery.answer?.patch ?? itemsQuery.answer?.patch ?? null);
+  const usedRanks = rankLabel((unitValid
+    ? unitQuery.answer?.ranksUsed
+    : levelQuery.answer?.ranksUsed ?? unitQuery.answer?.ranksUsed) ?? rankInfo.preset);
 
   return <div className="tft-recap-board-inspector">
     <div className="tft-recap-board-pane">
@@ -513,8 +520,12 @@ export function RankDetail({
             {!loading && !unitValid && !itemsStats && !levelStats && (
               <p className="tft-recap-note">No rank data for {unitName} yet.</p>
             )}
-            {!loading && unitThin && levelStats && (
-              <p className="tft-recap-note">Under {RANK_MIN_BOARDS} boards for {unitName} at this setup, showing level {level} alone.</p>
+            {!loading && !unitValid && levelStats && unitCount != null && (
+              <p className="tft-recap-note">
+                {unitCount === 0
+                  ? `No boards matched ${unitName} at this setup, showing level ${level} alone.`
+                  : `Under ${RANK_MIN_BOARDS} boards for ${unitName} at this setup, showing level ${level} alone.`}
+              </p>
             )}
             <p className="tft-recap-note">
               You placed {ordinal(game.placement)}.

@@ -15,10 +15,11 @@ import {
   buildLevelRankQuestion,
   goldFinding,
   isTrackedGame,
-  openingChapter,
+  pickStableChapter,
   rankPresetForTier,
   recapBoardUnits,
   resultFinding,
+  selectRankSample,
   shopLuckFinding,
   usualStats,
   type ChapterId,
@@ -106,14 +107,20 @@ export function TftRecapView({
     return buildLevelRankQuestion(game.level, rankInfo.preset);
   }, [rankInfo, game.level]);
 
-  const carryQuery = useExplorer(rankCarryQ, "teams", "");
-  const levelQuery = useExplorer(rankLevelQ, "teams", "");
+  const carryQuery = useExplorer(rankCarryQ, "teams", "", false);
+  const levelQuery = useExplorer(rankLevelQ, "teams", "", false);
   const carryStats = useMemo(() => (carryQuery.answer ? summarize(carryQuery.answer.total) : null), [carryQuery.answer]);
   const levelStats = useMemo(() => (levelQuery.answer ? summarize(levelQuery.answer.total) : null), [levelQuery.answer]);
-  const rankUsedFallback = Boolean(carryStats && carryStats.games < RANK_MIN_BOARDS && levelStats);
-  const rankStats = (carryStats && carryStats.games >= RANK_MIN_BOARDS) ? carryStats : levelStats;
-  const rankPatch = carryQuery.answer?.patch ?? levelQuery.answer?.patch ?? null;
-  const rankUsedLabel = rankLabel(carryQuery.answer?.ranksUsed ?? levelQuery.answer?.ranksUsed ?? rankInfo?.preset ?? "");
+  const rankSample = useMemo(() => selectRankSample(carryStats, levelStats), [carryStats, levelStats]);
+  const rankUsedFallback = rankSample.kind === "level_fallback";
+  const rankStats = rankSample.stats;
+  const rankCarryCount = carryQuery.answer ? (carryStats?.games ?? 0) : null;
+  const rankPatch = rankSample.kind === "carry"
+    ? (carryQuery.answer?.patch ?? null)
+    : (levelQuery.answer?.patch ?? carryQuery.answer?.patch ?? null);
+  const rankUsedLabel = rankLabel((rankSample.kind === "carry"
+    ? carryQuery.answer?.ranksUsed
+    : levelQuery.answer?.ranksUsed ?? carryQuery.answer?.ranksUsed) ?? rankInfo?.preset ?? "");
 
   const chapters = useMemo(() => {
     const list: { id: ChapterId; label: string; strength: number }[] = [];
@@ -125,24 +132,61 @@ export function TftRecapView({
     return list;
   }, [res, tracked, gold, shop, rankInfo, rankStats]);
 
-  const initialChapter = useMemo(() => openingChapter(chapters.map(c => ({ id: c.id, strength: c.strength }))), [game.id]);
-  const [chapter, setChapter] = useState<ChapterId>(initialChapter);
+  const [selected, setSelected] = useState<{ gameId: number; chapter: ChapterId }>(() =>
+    pickStableChapter(null, game.id, chapters.map(entry => ({ id: entry.id, strength: entry.strength }))));
+  const current = useMemo(
+    () => pickStableChapter(selected, game.id, chapters.map(entry => ({ id: entry.id, strength: entry.strength }))),
+    [selected, game.id, chapters],
+  );
+  const chapter = current.chapter;
   const [detail, setDetail] = useState(false);
   const [cutShort, setCutShort] = useState(false);
   const tabRefs = useRef<Map<ChapterId, HTMLButtonElement>>(new Map());
+  const detailOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const detailWrapRef = useRef<HTMLDivElement | null>(null);
+  const restoreDetailFocusRef = useRef(false);
 
   useEffect(() => {
-    if (!chapters.some(c => c.id === chapter)) setChapter(chapters[0].id);
-  }, [chapters, chapter]);
+    if (current.gameId !== selected.gameId || current.chapter !== selected.chapter) {
+      setSelected(current);
+    }
+  }, [current, selected]);
+
+  useEffect(() => {
+    if (detail) {
+      const wrap = detailWrapRef.current;
+      if (!wrap) return;
+      const target = wrap.querySelector<HTMLElement>(
+        '[role="option"][aria-selected="true"], .tft-recap-hex-stop[aria-selected="true"], .tft-recap-detail-empty button',
+      ) ?? wrap;
+      target.focus({ preventScroll: true });
+      return;
+    }
+    if (restoreDetailFocusRef.current) {
+      restoreDetailFocusRef.current = false;
+      detailOpenerRef.current?.focus({ preventScroll: true });
+    }
+  }, [detail]);
+
+  const openDetail = () => {
+    setCutShort(true);
+    restoreDetailFocusRef.current = true;
+    setDetail(true);
+  };
+
+  const closeDetail = useCallback(() => {
+    setCutShort(true);
+    setDetail(false);
+  }, []);
 
   const handleEsc = useCallback(() => {
     setCutShort(true);
     if (detail) {
-      setDetail(false);
+      closeDetail();
       return;
     }
     onClose();
-  }, [detail, onClose]);
+  }, [detail, closeDetail, onClose]);
 
   useEffect(() => {
     if (!escRef) return;
@@ -151,9 +195,10 @@ export function TftRecapView({
   }, [escRef, handleEsc]);
 
   const switchChapter = (next: ChapterId) => {
+    restoreDetailFocusRef.current = false;
     setCutShort(true);
     setDetail(false);
-    setChapter(next);
+    setSelected({ gameId: game.id, chapter: next });
   };
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -239,7 +284,7 @@ export function TftRecapView({
         )}
         {res && <p className="tft-recap-sub">You placed <b>{ordinal(game.placement)}</b>, {res.kind === "below" ? "below" : res.kind === "above" ? "above" : "near"} your <b>{res.numbers.avgPlace.toFixed(1)}</b> average over the last {res.numbers.games} games.</p>}
         <div className="tft-recap-cta">
-          <Button type="button" className="tft-recap-primary" onClick={() => { setCutShort(true); setDetail(true); }}>
+          <Button ref={detailOpenerRef} type="button" className="tft-recap-primary" onClick={openDetail}>
             {gold.kind === "low_odds_roll" ? `See the ${gold.focusRound} rolldown` : `See ${gold.focusRound} and round track`}
           </Button>
         </div>
@@ -272,7 +317,7 @@ export function TftRecapView({
           <p className="tft-recap-sub">Under 2 expected copies, so the sample is too small for a luck label.</p>
         )}
         <div className="tft-recap-cta">
-          <Button type="button" className="tft-recap-primary" onClick={() => { setCutShort(true); setDetail(true); }}>
+          <Button ref={detailOpenerRef} type="button" className="tft-recap-primary" onClick={openDetail}>
             See the shop odds
           </Button>
         </div>
@@ -291,12 +336,16 @@ export function TftRecapView({
                 : <>{rankUsedLabel} boards averaged <b className="is-gold">{rankStats.avg.toFixed(2)}</b>.</>}
           </p>
         )}
-        {rankUsedFallback && carryName && (
-          <p className="tft-recap-sub">Under {RANK_MIN_BOARDS} boards matched {carryName} at this setup, so this compares level {game.level} alone.</p>
+        {rankUsedFallback && carryName && rankCarryCount != null && (
+          <p className="tft-recap-sub">
+            {rankCarryCount === 0
+              ? `No boards matched ${carryName} at this setup, so this compares level ${game.level} alone.`
+              : `Under ${RANK_MIN_BOARDS} boards matched ${carryName} at this setup, so this compares level ${game.level} alone.`}
+          </p>
         )}
         {untrackedNote && <p className="tft-recap-untracked">{untrackedNote}</p>}
         <div className="tft-recap-cta">
-          <Button type="button" className="tft-recap-primary" onClick={() => { setCutShort(true); setDetail(true); }}>
+          <Button ref={detailOpenerRef} type="button" className="tft-recap-primary" onClick={openDetail}>
             Inspect final board
           </Button>
         </div>
@@ -386,7 +435,7 @@ export function TftRecapView({
           </div>
         </div>
       ) : (
-        <div className="tft-recap-detail-body">
+        <div ref={detailWrapRef} tabIndex={-1} className="tft-recap-detail-body">
           {chapter === "gold" && (
             <GoldDetail
               game={game}
@@ -394,7 +443,7 @@ export function TftRecapView({
               initialRound={gold?.focusRound ?? game.track?.rounds[game.track.rounds.length - 1]?.round ?? ""}
               carryId={carry?.api_name ?? null}
               usual={usual}
-              onBack={() => setDetail(false)}
+              onBack={closeDetail}
             />
           )}
           {chapter === "shop" && shop && (
@@ -433,7 +482,7 @@ export function TftRecapView({
       <div className="tft-recap-bar-right">
         {chapters.length > 1 && barNote && <p className="tft-recap-bar-note">{barNote}</p>}
         {detail && detailLabel && (
-          <Button type="button" variant="outline" size="sm" className="tft-recap-btn" onClick={() => setDetail(false)}>
+          <Button type="button" variant="outline" size="sm" className="tft-recap-btn" onClick={closeDetail}>
             {detailLabel}
           </Button>
         )}

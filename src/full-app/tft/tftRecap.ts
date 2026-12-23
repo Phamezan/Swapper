@@ -16,6 +16,8 @@ export const GOLD_LOW_ODDS_ROLL_MIN = 20;
 export const LOW_ODDS_MAX_PCT = 10;
 export const SHOP_EXPECTED_MIN = 2;
 export const SHOP_TAIL_MAX = 0.15;
+// Allow up to 5% unread slots so a single card glitch does not hide Lucky/Normal on a full track.
+export const SHOP_UNREAD_MAX_SHARE = 0.05;
 export const RANK_MIN_BOARDS = 200;
 
 /**
@@ -39,7 +41,12 @@ function validPlace(place: number, queue: string) {
 }
 
 export function isTrackedGame(game: SavedGame): game is SavedGame & { track: GameTrack } {
-  return Boolean(game.track && Array.isArray(game.track.rounds) && game.track.rounds.length > 0);
+  return Boolean(
+    game.track
+    && game.track.version === 2
+    && Array.isArray(game.track.rounds)
+    && game.track.rounds.length > 0,
+  );
 }
 
 /** Units from the player's final board ordered by most items, stars, cost, then board order. */
@@ -103,7 +110,7 @@ export type ResultFinding = {
 };
 
 export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFinding | null {
-  if (!validPlace(game.placement, game.queue)) return null;
+  if (!finishPlayable(game) || !validPlace(game.placement, game.queue)) return null;
   const recent = sameQueueOthers(game, games, false);
   if (recent.length < USUAL_MIN_GAMES) return null;
   const avg = recent.reduce((sum, other) => sum + other.placement, 0) / recent.length;
@@ -167,18 +174,23 @@ function ordinalToRound(ordinal: number): string {
   return `${2 + Math.floor(after / 7)}-${1 + (after % 7)}`;
 }
 
-/** First round where level >= 8, only when a lower level was seen earlier or the track is complete. */
+function previousRoundLabel(label: string): string | null {
+  const ord = roundToOrdinal(label);
+  if (ord == null || ord <= 1) return null;
+  return ordinalToRound(ord - 1);
+}
+
+/** First round where level >= targetLevel, only when the round right before it was read at a lower level. */
 export function findLevelReached(track: GameTrack, targetLevel: number): TrackRound | null {
-  let sawLower = false;
-  for (const round of track.rounds) {
-    if (round.level == null) continue;
-    if (round.level < targetLevel) {
-      sawLower = true;
-      continue;
+  for (let i = 0; i < track.rounds.length; i += 1) {
+    const round = track.rounds[i];
+    if (round.level == null || round.level < targetLevel) continue;
+    const prevLabel = previousRoundLabel(round.round);
+    const prev = i > 0 ? track.rounds[i - 1] : null;
+    if (prev && prevLabel != null && prev.round === prevLabel && prev.level != null && prev.level < targetLevel) {
+      return round;
     }
-    if (round.level >= targetLevel) {
-      return sawLower || track.complete ? round : null;
-    }
+    return null;
   }
   return null;
 }
@@ -251,6 +263,7 @@ function lowOddsRollsByLevel(rounds: TrackRound[], carryCost: number): {
   level: number; gold: number; rolls: number; oddsPct: number; partial: boolean; topRound: string; topRoundRolls: number;
 } | null {
   const byLevel = new Map<number, { gold: number; rolls: number; oddsPct: number; partial: boolean; topRound: string; topRoundRolls: number }>();
+  let anyLeftOut = false;
 
   const record = (level: number, rolls: number, oddsPct: number, roundLabel: string, partial: boolean) => {
     const entry = byLevel.get(level) ?? { gold: 0, rolls: 0, oddsPct, partial: false, topRound: roundLabel, topRoundRolls: 0 };
@@ -264,36 +277,61 @@ function lowOddsRollsByLevel(rounds: TrackRound[], carryCost: number): {
     byLevel.set(level, entry);
   };
 
+  let prevLevel: number | null = null;
   for (const round of rounds) {
+    const priorLevel = prevLevel;
+    if (round.level != null) prevLevel = round.level;
     if (!round.rolls || round.rolls <= 0) continue;
-    // Free shop is first; when paid shop count matches `rolls` and levels are known, count per shop.
-    const paidShops = round.shops.slice(1);
-    const exactShops = paidShops.length === round.rolls && paidShops.every(shop => shop.level != null);
-    if (exactShops) {
-      const counts = new Map<number, number>();
-      for (const shop of paidShops) {
-        const level = shop.level!;
-        const odds = shopOddsPct(level, carryCost);
-        if (odds != null && odds <= LOW_ODDS_MAX_PCT) {
-          counts.set(level, (counts.get(level) ?? 0) + 1);
-        }
-      }
-      for (const [level, rolls] of counts) {
-        record(level, rolls, shopOddsPct(level, carryCost)!, round.round, round.partial);
+
+    // In TFT level never decreases, so matching an earlier settled level proves no level change occurred mid-round.
+    const shopDisagrees = round.shops.some(shop => shop.level != null && shop.level !== round.level);
+    if (round.level != null && priorLevel === round.level && !shopDisagrees) {
+      const odds = shopOddsPct(round.level, carryCost);
+      if (round.partial) anyLeftOut = true;
+      if (odds != null && odds <= LOW_ODDS_MAX_PCT) {
+        record(round.level, round.rolls, odds, round.round, round.partial);
       }
       continue;
     }
-    if (round.level == null) continue;
-    const odds = shopOddsPct(round.level, carryCost);
-    if (odds != null && odds <= LOW_ODDS_MAX_PCT) {
-      record(round.level, round.rolls, odds, round.round, round.partial);
+
+    // Otherwise pair only shops known to be paid rolls: free shop is first, except on a non-partial locked-shop round.
+    let paidShops: TrackRound["shops"] = [];
+    if (round.shops.length === round.rolls + 1) {
+      paidShops = round.shops.slice(1);
+    } else if (round.shops.length === round.rolls && !round.partial) {
+      paidShops = round.shops;
+    } else if (round.shops.length > 1 && round.shops.length < round.rolls) {
+      paidShops = round.shops.slice(1);
+      anyLeftOut = true;
+    } else {
+      anyLeftOut = true;
+    }
+    if (round.partial) anyLeftOut = true;
+
+    const counts = new Map<number, number>();
+    for (const shop of paidShops) {
+      if (shop.level == null) {
+        anyLeftOut = true;
+        continue;
+      }
+      const odds = shopOddsPct(shop.level, carryCost);
+      if (odds == null) {
+        anyLeftOut = true;
+        continue;
+      }
+      if (odds <= LOW_ODDS_MAX_PCT) {
+        counts.set(shop.level, (counts.get(shop.level) ?? 0) + 1);
+      }
+    }
+    for (const [level, rolls] of counts) {
+      record(level, rolls, shopOddsPct(level, carryCost)!, round.round, round.partial);
     }
   }
 
   let best: (ReturnType<typeof lowOddsRollsByLevel>) = null;
   for (const [level, data] of byLevel) {
     if (!best || data.gold > best.gold) {
-      best = { level, ...data };
+      best = { level, ...data, partial: data.partial || anyLeftOut };
     }
   }
   return best;
@@ -313,7 +351,7 @@ function defaultFocusRound(rounds: TrackRound[]): string {
 }
 
 export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets): GoldFinding | null {
-  if (!isTrackedGame(game)) return null;
+  if (!finishPlayable(game) || !isTrackedGame(game)) return null;
   const track = game.track;
   const rounds = track.rounds;
   const last = rounds[rounds.length - 1];
@@ -486,7 +524,7 @@ export function poissonBinomialTails(slotPs: number[], seen: number): { lowChanc
 }
 
 export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFinding | null {
-  if (!isTrackedGame(game)) return null;
+  if (!finishPlayable(game) || !isTrackedGame(game)) return null;
   const carry = recapCarry(game, assets);
   if (!carry || !isShopChampion(carry.api_name, assets)) return null;
   const cost = assets?.champion_costs[carry.api_name] ?? 0;
@@ -497,7 +535,8 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   const roundsWithShops = game.track.rounds.filter(round => round.shops.length > 0);
   if (!roundsWithShops.length) return null;
 
-  const hasPartial = !game.track.complete || roundsWithShops.some(round => round.partial);
+  // Check every round in the track so an entirely unread partial round still blocks Lucky and Normal.
+  const hasPartialRound = !game.track.complete || game.track.rounds.some(round => round.partial);
   const slotPs: number[] = [];
   let seen = 0;
   let expected = 0;
@@ -539,6 +578,9 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   }
 
   if (!slotPs.length) return null;
+
+  const totalSlots = slotPs.length + unreadSlots;
+  const hasPartial = hasPartialRound || unreadSlots / totalSlots > SHOP_UNREAD_MAX_SHARE;
 
   const { lowChance, highChance } = poissonBinomialTails(slotPs, seen);
   const levels = [...levelMap.values()].sort((a, b) => a.level - b.level);
@@ -642,6 +684,22 @@ export function rankPresetForTier(rank?: Rank | null): { preset: RankPreset; lab
   return { preset, label, boardsLabel: `${title} boards` };
 }
 
+export type RankSampleKind = "carry" | "level_fallback" | "none";
+
+/** Chooses the shown rank sample so a zero-board carry answer never labels level-only stats as the carry's average. */
+export function selectRankSample<T extends { games: number }>(
+  carryStats: T | null,
+  levelStats: T | null,
+): { kind: RankSampleKind; stats: T | null } {
+  if (carryStats && carryStats.games >= RANK_MIN_BOARDS) {
+    return { kind: "carry", stats: carryStats };
+  }
+  if (levelStats) {
+    return { kind: "level_fallback", stats: levelStats };
+  }
+  return { kind: "none", stats: null };
+}
+
 export function buildCarryRankQuestion(
   carry: Unit,
   level: number | null | undefined,
@@ -729,11 +787,19 @@ export function roundBreakdown(
     if (allKnown) unitSpend = sum;
   }
 
-  // Derive income only when it balances start -> end without guessing missing sells or partial steps.
+  // start_gold is only the first settled read, so income is bounded only when no spending or selling occurred.
   let income: number | null = null;
-  if (!round.partial && startGold != null && endGold != null && unitSpend != null) {
-    const derived = endGold - startGold + rollSpend + xpSpend + unitSpend;
-    if (derived >= 0) income = derived;
+  if (
+    !round.partial
+    && startGold != null
+    && endGold != null
+    && rolls === 0
+    && xpBuys === 0
+    && buys === 0
+    && sells === 0
+    && endGold >= startGold
+  ) {
+    income = endGold - startGold;
   }
 
   const leveledUp = prevLevel != null && round.level != null && round.level > prevLevel;
@@ -747,7 +813,7 @@ export function roundBreakdown(
   const parts: string[] = [];
   if (startGold != null) parts.push(`Started with ${startGold} gold`);
   if (income != null && income > 0) parts.push(`earned ${income}`);
-  if (unitSpend != null && unitSpend > 0) parts.push(`spent ${unitSpend} on units`);
+  if (unitSpend != null && unitSpend > 0) parts.push(`spent ${min}${unitSpend} on units`);
   else if (buys > 0) parts.push(`bought ${min}${buys} ${buys === 1 ? "unit" : "units"}`);
   if (sells > 0) parts.push(`sold ${min}${sells} ${sells === 1 ? "unit" : "units"}`);
   if (rolls > 0) parts.push(`${min}${rollSpend} on ${rolls === 1 ? "1 roll" : `${rolls} rolls`}`);
@@ -799,4 +865,16 @@ export function openingChapter(findings: FindingEntry[]): ChapterId {
   const sorted = [...findings].sort((a, b) =>
     b.strength - a.strength || CHAPTER_TIE_ORDER.indexOf(a.id) - CHAPTER_TIE_ORDER.indexOf(b.id));
   return sorted[0].id;
+}
+
+/** Keeps the chapter already shown for this game even when late data changes finding strengths. */
+export function pickStableChapter(
+  previous: { gameId: number; chapter: ChapterId } | null,
+  gameId: number,
+  findings: FindingEntry[],
+): { gameId: number; chapter: ChapterId } {
+  if (previous && previous.gameId === gameId && findings.some(entry => entry.id === previous.chapter)) {
+    return previous;
+  }
+  return { gameId, chapter: openingChapter(findings) };
 }

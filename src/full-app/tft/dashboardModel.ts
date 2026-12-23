@@ -49,7 +49,7 @@ export type TrackRound = {
 };
 
 export type GameTrack = {
-  version: 1;
+  version: 2;
   /** The overlay saw round 1-x or 2-1 and kept reading to the last fight. */
   complete: boolean;
   /** Oldest first, one entry per round label that was seen. */
