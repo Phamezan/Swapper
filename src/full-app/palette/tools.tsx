@@ -110,7 +110,8 @@ function ShopOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) =
   </div>;
 }
 
-const XP_TOTAL: Record<number, number> = { 1: 0, 2: 2, 3: 4, 4: 10, 5: 20, 6: 40, 7: 76, 8: 136, 9: 204, 10: 272 };
+/** Total XP to stand at a level, from the one XP table the Tools page reads. */
+const XP_TOTAL: Record<number, number> = { 1: 0, ...Object.fromEntries(XP_ROWS.map(row => [row.level, row.total])) };
 
 function XpToLevel({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) => void }) {
   const [from, to] = args.length > 1 ? [args[0] as number, args[1] as number] : [Math.max(1, ((args[0] as number | undefined) ?? 8) - 1), (args[0] as number | undefined) ?? 8];
