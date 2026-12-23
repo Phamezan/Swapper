@@ -30,24 +30,31 @@
 }
 .tool-nav-group-btn:hover { background: var(--ui-surface-2); }
 .tool-nav-group-btn small { color: var(--ui-text-2); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.tool-nav-tools { display: grid; gap: 2px; padding: 0 0 8px; }
+.tool-nav-tools { display: grid; margin: 0 0 8px 14px; }
 .tool-nav-tools[hidden] { display: none; }
 .tool-nav-tool {
-  display: flex; align-items: center; width: 100%; min-height: 34px; padding: 0 10px 0 12px;
+  position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; margin-left: 14px; padding: 0 8px 0 6px;
   border: 0; border-radius: 4px; background: transparent; color: var(--ui-text-1);
-  font: 500 13px/1.2 "Outfit", "Segoe UI", sans-serif; text-align: left; cursor: pointer;
+  font: 500 14px/1.2 "Outfit", "Segoe UI", sans-serif; text-align: left; cursor: pointer;
 }
+/* Tree line: a trunk under the group name with a branch to each tool. */
+.tool-nav-tool::before, .tool-nav-tool::after { content: ""; position: absolute; left: -14px; background: var(--ui-line-3); pointer-events: none; }
+.tool-nav-tool::before { top: 0; bottom: 0; width: 1px; }
+.tool-nav-tool:last-child::before { bottom: 50%; }
+.tool-nav-tool::after { top: 50%; width: 10px; height: 1px; }
+.tool-nav-mark { flex: none; width: 22px; height: 22px; border-radius: 3px; object-fit: contain; }
 .tool-nav-tool:hover { background: var(--ui-surface-2); }
 .tool-nav-tool[aria-current="page"] { background: var(--ui-surface-3); color: var(--ui-text-1); font-weight: 650; }
-.tool-nav-tool > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-nav-tool > span { min-width: 0; padding-block: 3px; }
 @container (max-width: 820px) {
   .tool-page-body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .tool-nav { position: static; display: flex; flex-wrap: wrap; gap: 0 6px; }
   .tool-nav-group { flex: 1 1 110px; border-top: 0; border-bottom: 1px solid var(--ui-line-1); }
   .tool-nav-group[data-open="true"] { flex: 1 1 100%; border-top: 1px solid var(--ui-line-1); }
   .tool-nav-group-btn { height: 34px; padding: 0 4px; font-size: 14px; }
-  .tool-nav-tools { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 2px 6px; padding-bottom: 6px; }
-  .tool-nav-tool { min-height: 32px; }
+  .tool-nav-tools { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 6px; margin: 0 0 6px; }
+  .tool-nav-tool { min-height: 32px; margin-left: 0; }
+  .tool-nav-tool::before, .tool-nav-tool::after { content: none; }
 }
 @container (max-width: 680px) {
   .tool-page-head { flex-wrap: wrap; }
@@ -274,6 +281,8 @@
 .tool-cost { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .tool-cost img, .tool-costs img { width: 19px; height: 19px; object-fit: contain; border-radius: 3px; }
 .tool-table .tool-level { height: 30px; padding: 0; gap: 7px; color: var(--ui-text-1); background: transparent; font-size: 13px; }
+/* The row already marks the chosen level. */
+.fa-frame .tool-table .tool-level:is(:hover, :active, [aria-pressed="true"]) { border-color: transparent; background: transparent; box-shadow: none; }
 .tool-level-badge {
   position: relative; flex: none; display: inline-grid; place-items: center; z-index: 0;
   width: 28px; height: 25px; clip-path: var(--tool-hex); background: var(--tool-cost-tone, var(--ui-line-3));

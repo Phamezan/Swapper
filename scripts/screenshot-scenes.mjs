@@ -918,7 +918,10 @@ export const scenes = [
       await ctx.shot("tft-explorer-board");
     },
   },
-  fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table"),
+  fullPage("tft-tools", "?page=TFT%20Tools", ".tft-tools .tool-table", async ctx => {
+    if (await ctx.page.evaluate("(() => { const s = getComputedStyle(document.querySelector('.tool-level[aria-pressed=\"true\"]')); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.boxShadow !== 'none' || s.borderTopColor !== 'rgba(0, 0, 0, 0)'; })()")) throw new Error("The chosen shop level is boxed again");
+    if (await ctx.page.evaluate("document.querySelectorAll('.tool-nav-tools:not([hidden]) .tool-nav-tool').length !== document.querySelectorAll('.tool-nav-tools:not([hidden]) .tool-nav-mark').length")) throw new Error("A tool in the list has no icon");
+  }),
   {
     files: ["tft-tools-roll-sim"],
     async run(ctx) {

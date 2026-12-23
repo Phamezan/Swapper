@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus, Swords } from "@/components/icons/lucide";
+import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchField } from "@/components/ui/search-field";
@@ -35,6 +35,8 @@ import {
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
 import { COST_ICONS, GOLD_ICON } from "./toolIcons";
+import buyXpIcon from "./cheatIcons/buy-xp.png";
+import rollIcon from "./cheatIcons/roll.png";
 import "./tft-comps.css";
 import "./tft-tools.css";
 
@@ -123,11 +125,12 @@ function SheetMark({ className, academy, fallback }: { className?: string; acade
 }
 
 function markFor(id: string, className?: string) {
-  if (id === "player-damage") return <Swords className={className} aria-hidden trigger="manual" />;
   const sheet = AUGMENT_LOOT.find(entry => entry.id === id);
   if (sheet) return <SheetMark className={className} academy={`https://assets.tftacademy.com/augments/${sheet.apiName}.webp`} fallback={TIER_ICON[AUGMENT_TIERS[sheet.tier - 1]]} />;
   const marks: Record<string, string> = {
-    shop: COST_ICONS[3], pool: COST_ICONS[2], xp: COST_ICONS[0],
+    // Same art as the overlay's sheet list (tools.json).
+    shop: rollIcon, pool: COST_ICONS[2], xp: buyXpIcon,
+    "player-damage": "https://assets.tftacademy.com/items/DA_SteadfastHeart.webp",
     recipes: "https://assets.tftacademy.com/items/DA_InfinityEdge.webp",
     "augment-odds": TIER_ICON.Prismatic, "augment-list": TIER_ICON.Gold, "golden-egg": GOLDEN_EGG_ICON,
     "cheat-code": CHEAT_CODE_TIERS[0].icon,
@@ -959,7 +962,7 @@ export default function TftTools() {
             <div id={`tool-group-${group.id}`} className="tool-nav-tools" hidden={!open}>
               {list.map(item => <button type="button" key={item.id} className="tool-nav-tool" aria-current={item.id === table?.id ? "page" : undefined}
                 onClick={() => openTable(item.id)}>
-                <span>{item.title}</span>
+                {markFor(item.id, "tool-nav-mark")}<span>{item.title}</span>
               </button>)}
             </div>
           </section>;
