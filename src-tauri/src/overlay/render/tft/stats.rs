@@ -725,10 +725,11 @@ pub(super) struct Explorer {
     pub patches: Vec<PatchInfo>,
     patches_pending: Option<oneshot::Receiver<Vec<PatchInfo>>>,
     pub result: Option<Response>,
-    /// Top-3 suggested filter unit ids from the last fetched Units answer.
+    /// Suggested filter unit ids for the question in `suggestion_key`.
     pub suggestions: Vec<String>,
     /// Request params the cached suggestions belong to.
     pub suggestion_key: Option<Vec<(String, String)>>,
+    suggestions_pending: Option<oneshot::Receiver<Vec<String>>>,
 }
 
 impl Default for Explorer {
@@ -751,6 +752,7 @@ impl Default for Explorer {
             result: None,
             suggestions: vec![],
             suggestion_key: None,
+            suggestions_pending: None,
         }
     }
 }
@@ -1235,14 +1237,47 @@ impl Explorer {
         }
     }
 
-    fn cache_suggestions(&mut self, rows: Vec<(String, u64)>) {
-        if self.question.view != View::Units {
+    /// Asks for the suggested filters of an answered question, whatever view it was answered in.
+    /// Mirrors `useSuggestedUnits` in `src/full-app/tft/useExplorer.ts`.
+    fn ask_suggestions(&mut self) {
+        let Some(q) = self.current.clone().filter(|q| !q.is_empty()) else { return };
+        let key = q.request(true).params;
+        if self.suggestion_key.as_ref() == Some(&key) {
             return;
         }
-        let mut excluded: Vec<String> = self.question.units.iter().map(|u| u.id.clone()).collect();
-        excluded.extend(self.question.exclusions.iter().map(|e| e.id().to_owned()));
-        self.suggestions = suggested_filters(&rows, &excluded, 3);
-        self.suggestion_key = Some(self.effective_question(chrono::Utc::now().timestamp()).request(true).params);
+        self.suggestions.clear();
+        self.suggestion_key = Some(key);
+        let (mut tx, rx) = oneshot::channel();
+        self.suggestions_pending = Some(rx);
+        tauri::async_runtime::spawn(async move {
+            let units = Question { view: View::Units, ..q.clone() };
+            let everything = Question {
+                rank: q.rank,
+                days: q.days,
+                patch: q.patch.clone(),
+                view: View::Units,
+                ..Question::default()
+            };
+            tokio::select! {
+                biased;
+                _=tx.closed()=>(),
+                // Every answer is kept for half an hour, so only the first question asks for all four.
+                result=async {
+                    tokio::try_join!(
+                        query(units.request(true)), query(units.request(false)),
+                        query(everything.request(true)), query(everything.request(false)),
+                    )
+                }=>{
+                    let Ok((total, rows, usual_total, usual_rows)) = result else { return };
+                    if total.patch != rows.patch || total.ranks_used != rows.ranks_used {
+                        return;
+                    }
+                    let mut taken: Vec<String> = q.units.iter().map(|u| u.id.clone()).collect();
+                    taken.extend(q.exclusions.iter().map(|e| e.id().to_owned()));
+                    let _=tx.send(suggested_filters((&total, &rows), (&usual_total, &usual_rows), &taken, 3));
+                }
+            }
+        });
     }
 
     pub fn stop(&mut self) {
@@ -1277,6 +1312,7 @@ impl Explorer {
             if self.suggestion_key.as_ref() != Some(&key) {
                 self.suggestions.clear();
                 self.suggestion_key = None;
+                self.suggestions_pending = None;
             }
             self.current = Some(q.clone());
             // The Rust side keeps the list for half an hour, so asking again is free.
@@ -1316,6 +1352,17 @@ impl Explorer {
                 Err(oneshot::error::TryRecvError::Empty) => {}
             }
         }
+        if let Some(rx) = &mut self.suggestions_pending {
+            match rx.try_recv() {
+                Ok(suggestions) => {
+                    changed |= !suggestions.is_empty();
+                    self.suggestions = suggestions;
+                    self.suggestions_pending = None;
+                }
+                Err(oneshot::error::TryRecvError::Closed) => self.suggestions_pending = None,
+                Err(oneshot::error::TryRecvError::Empty) => {}
+            }
+        }
         if let Some(rx) = &mut self.pending {
             self.result = Some(match rx.try_recv() {
                 Ok(r) => r,
@@ -1323,20 +1370,8 @@ impl Explorer {
                 Err(_) => Err(Failure::Cancelled),
             });
             self.pending = None;
-            if self.question.view == View::Units {
-                let rows = match &self.result {
-                    Some(Ok(report)) => Some(
-                        report
-                            .rows
-                            .iter()
-                            .filter_map(|row| Some((row.ids.first()?.clone(), row.games)))
-                            .collect::<Vec<_>>(),
-                    ),
-                    _ => None,
-                };
-                if let Some(rows) = rows {
-                    self.cache_suggestions(rows);
-                }
+            if matches!(self.result, Some(Ok(_))) {
+                self.ask_suggestions();
             }
             return true;
         }
@@ -1565,30 +1600,37 @@ pub(super) fn build_row_ids(ids: &[String], held: &[String]) -> Vec<(String, boo
         .collect()
 }
 
-/// Top units by games from the current question's unit rows, skipping units already used.
-/// Mirrors `suggestedFilters` in `src/full-app/tft/explorerQuery.ts`.
+/// Units played with the question far more than they usually are, best first: the score is
+/// share * ln(share / usual share), and units that clearly place worse are left out.
+/// `asked` and `usual` are a total and its Units rows.
+/// Mirrors `suggestedUnitFilters` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) fn suggested_filters(
-    rows: &[(String, u64)],
-    excluded: &[String],
+    asked: (&Answer, &Answer),
+    usual: (&Answer, &Answer),
+    taken: &[String],
     limit: usize,
 ) -> Vec<String> {
-    let mut ranked: Vec<(&str, u64)> = rows
-        .iter()
-        .filter(|(id, games)| *games > 0 && !excluded.iter().any(|taken| taken == id))
-        .map(|(id, games)| (id.as_str(), *games))
-        .collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-    let mut out = Vec::new();
-    for (id, _) in ranked {
-        if out.len() >= limit {
-            break;
+    /// A partner may place at most this much worse than the question.
+    const WORSE_SLACK: f64 = 0.1;
+    let whole = |total: &Answer| total.rows.first().map(|row| summary(&row.places)).filter(|(games, ..)| *games > 0);
+    let (Some((games, avg, _)), Some((usual_games, ..))) = (whole(asked.0), whole(usual.0)) else {
+        return vec![];
+    };
+    let mut ranked: Vec<(f64, &str)> = asked.1.rows.iter().filter_map(|row| {
+        // `-1` is the first copy; a second copy is not a filter of its own.
+        let key = row.key.as_deref()?;
+        let id = key.strip_suffix("-1")?;
+        let (n, place, _) = summary(&row.places);
+        let (usually, ..) = usual.1.rows.iter().find(|other| other.key.as_deref() == Some(key)).map(|other| summary(&other.places))?;
+        if n < THIN_FLOOR || usually == 0 || place > avg + WORSE_SLACK || taken.iter().any(|used| used == id) {
+            return None;
         }
-        if out.iter().any(|taken: &String| taken == id) {
-            continue;
-        }
-        out.push(id.to_owned());
-    }
-    out
+        let share = n as f64 / games as f64;
+        let score = share * (share / (usually as f64 / usual_games as f64)).ln();
+        (score > 0.).then_some((score, id))
+    }).collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    ranked.into_iter().take(limit).map(|(_, id)| id.to_owned()).collect()
 }
 
 pub(super) fn games_tie(
@@ -3260,26 +3302,40 @@ fn item_type_filter_groups_rows_and_resets_with_subject() {
 }
 
 #[test]
-fn suggested_filters_rank_by_games_and_skip_used_units() {
-    let rows = vec![
-        ("DA_Galio19".to_owned(), 400),
-        ("DA_Lucian19".to_owned(), 900),
-        ("DA_Smeech19".to_owned(), 700),
-        ("DA_MissFortune19".to_owned(), 5_000),
-        ("DA_Garen19".to_owned(), 700),
-        ("DA_Zero19".to_owned(), 0),
-        ("DA_Gragas19".to_owned(), 300),
-    ];
-    let excluded = vec!["DA_MissFortune19".to_owned(), "DA_Lucian19".to_owned()];
-    assert_eq!(
-        suggested_filters(&rows, &excluded, 3),
-        ["DA_Garen19", "DA_Smeech19", "DA_Galio19"]
-    );
-    assert!(suggested_filters(&rows, &excluded, 0).is_empty());
-    assert_eq!(
-        suggested_filters(&[("DA_Lucian19".to_owned(), 10), ("DA_Lucian19".to_owned(), 10)], &[], 3),
-        ["DA_Lucian19"]
-    );
+fn suggested_filters_rank_by_how_much_more_a_unit_is_played_than_usual() {
+    // The same numbers as the test in src/full-app/tft/explorerQuery.test.mjs.
+    let answer = |rows: &[(&str, [u32; 8])]| Answer {
+        rows: rows.iter().map(|(key, places)| crate::tft::explorer::Row {
+            key: (!key.is_empty()).then(|| (*key).to_owned()),
+            places: *places,
+        }).collect(),
+        patch: None,
+        ranks_used: None,
+        fetched_at: 0,
+        stale: false,
+    };
+    let even = |games: u32| [games / 8; 8];
+    let usual_total = answer(&[("", even(80_000))]);
+    let usual = answer(&[
+        ("DA_Kayle19-1", even(8_000)), ("DA_Leona19-1", even(48_000)), ("DA_Gwen19-1", even(4_000)),
+        ("DA_Jinx19-1", even(8_000)), ("DA_Rare19-1", even(40)), ("DA_Weak19-1", even(4_000)),
+    ]);
+    let total = answer(&[("", even(8_000))]);
+    let asked = answer(&[
+        ("DA_Kayle19-1", even(8_000)),
+        ("DA_Leona19-1", even(4_800)), // most played, but no more than everywhere else
+        ("DA_Jinx19-1", even(3_200)),
+        ("DA_Gwen19-1", even(3_200)),
+        ("DA_Gwen19-2", even(3_200)),
+        ("DA_Rare19-1", even(40)), // far above usual, too few games
+        ("DA_Weak19-1", [0, 0, 0, 0, 800, 800, 800, 800]), // common here, places worse
+        ("DA_New19-1", even(3_200)), // no usual share to compare with
+    ]);
+    let taken = vec!["DA_Kayle19".to_owned()];
+    assert_eq!(suggested_filters((&total, &asked), (&usual_total, &usual), &taken, 3), ["DA_Gwen19", "DA_Jinx19"]);
+    assert_eq!(suggested_filters((&total, &asked), (&usual_total, &usual), &taken, 1), ["DA_Gwen19"]);
+    assert!(suggested_filters((&answer(&[]), &asked), (&usual_total, &usual), &taken, 3).is_empty());
+    assert!(suggested_filters((&total, &asked), (&answer(&[("", [0; 8])]), &usual), &taken, 3).is_empty());
 }
 
 #[test]
@@ -3437,27 +3493,23 @@ fn expanded_row_key_includes_copy_and_height() {
 }
 
 #[test]
-fn suggestions_cache_only_units_and_precompute_top_three() {
+fn arrived_suggestions_show_once_and_are_kept_for_the_same_question() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    s.question.view = View::Holders;
-    s.cache_suggestions(vec![
-        ("DA_Sona19".into(), 500),
-        ("DA_Aatrox19".into(), 400),
-    ]);
-    assert!(s.suggestions.is_empty());
-    assert!(s.suggestion_key.is_none());
-    s.question.view = View::Units;
-    s.question.exclusions.push(Exclusion::Unit(UnitTerm::new("DA_Aatrox19".into(), None, false)));
-    s.cache_suggestions(vec![
-        ("DA_Sona19".into(), 500),
-        ("DA_Aatrox19".into(), 400),
-        ("DA_Garen19".into(), 300),
-        ("DA_Galio19".into(), 200),
-        ("DA_Kayle19".into(), 900),
-    ]);
-    assert_eq!(s.suggestions, ["DA_Sona19", "DA_Garen19", "DA_Galio19"]);
-    assert!(s.suggestion_key.is_some());
+    let q = s.effective_question(chrono::Utc::now().timestamp());
+    s.current = Some(q.clone());
+    s.result = Some(Ok(fixture(&q)));
+    s.suggestion_key = Some(q.request(true).params);
+    let (tx, rx) = oneshot::channel();
+    s.suggestions_pending = Some(rx);
+    assert!(!s.sync(true));
+    tx.send(vec!["DA_Gwen19".to_owned()]).unwrap();
+    assert!(s.sync(true));
+    assert_eq!(s.suggestions, ["DA_Gwen19"]);
+    // The same question in another view keeps them without asking again.
+    s.ask_suggestions();
+    assert_eq!(s.suggestions, ["DA_Gwen19"]);
+    assert!(s.suggestions_pending.is_none());
 }
 
 #[test]

@@ -591,7 +591,7 @@ impl Canvas<'_> {
         }
         y += 32 + 21;
 
-        // Suggested filters: top 3 from loaded unit rows; hidden when rows are not loaded.
+        // Suggested filters: hidden until they have loaded.
         if !s.suggestions.is_empty() {
             self.label([lx, y, lw, 18], "Suggested filters", 12, MUTED, false)?;
             y += 22;
