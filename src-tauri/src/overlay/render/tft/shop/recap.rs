@@ -1300,8 +1300,10 @@ mod tests {
         rec.confirm_own_view();
         settle_pair(&mut rec, 10_500, (2, 1), hud(4, 0, 10, 20), ([1; 5], ["DA_Lux19"; 5]));
         let flushed = rec.eliminate();
-        assert_eq!(flushed[0].round.as_ref().unwrap().end_gold, Some(20));
-        assert!(flushed[0].round.as_ref().unwrap().partial);
+        let round = flushed[0].round.as_ref().unwrap();
+        // Nothing of the scouted player's level 8 and 77 gold; the last balance is left to Riot's `gold_left`.
+        assert_eq!((round.level, round.start_gold, round.end_gold), (Some(4), Some(20), None));
+        assert!(round.partial);
         assert_eq!(flushed[0].finished_complete, Some(true));
         let (f, u) = frame(12_000, (2, 2), Some(hud(9, 0, 68, 99)), Some(([11; 5], ["DA_Vayne19"; 5])), vec![]);
         assert!(rec.observe(f, u).is_empty());
