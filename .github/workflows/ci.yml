@@ -63,6 +63,6 @@ jobs:
       - run: npm run build
       - name: TFT unit tests
         shell: bash
-        run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs src/full-app/shellHistory.test.mjs
+        run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs src/full-app/shellHistory.test.mjs tests/palette-model.test.mjs
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
       - run: npm run test:e2e
