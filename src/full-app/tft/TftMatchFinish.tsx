@@ -4,11 +4,12 @@ import { Dialog } from "radix-ui";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
-import { durationLabel, placeTone, traitTone, type LpPoint, type SavedGame } from "./dashboardModel";
+import { durationLabel, placeTone, traitTone, type LpPoint, type Rank, type SavedGame } from "./dashboardModel";
 import type { Assets } from "./model";
 import { TraitChip } from "./TftBoard";
 import { BoardUnits, Portrait } from "./TftDashUnits";
 import { Place } from "./TftPlace";
+import { TftRecapView } from "./TftMatchRecap";
 import {
   FINISH_BURST_MS, FINISH_DRAIN_MS, FINISH_FADE_MS, FINISH_FLY_MS, FINISH_INTRO_MS, FINISH_LAND_MS,
   FINISH_LP_MS, FINISH_OWN_DELAY_MS, FINISH_OWN_DRAIN_MS, FINISH_ROW_IN_MS, FINISH_ROW_STAGGER_MS,
@@ -47,7 +48,7 @@ function sameBox(a: Box | null, b: Box | null) {
   return Boolean(a && b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height);
 }
 
-function useReducedMotion() {
+export function useReducedMotion() {
   const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -65,7 +66,7 @@ function queueName(queue: string) {
 }
 
 /** Current set key art, shared with Patch notes through the same TanStack cache key. */
-function useFinishArt() {
+export function useFinishArt() {
   const versionQuery = useQuery({
     queryKey: ["newest_tft_patch_notes"],
     queryFn: () => invoke<string>("newest_tft_patch_notes"),
@@ -81,8 +82,8 @@ function useFinishArt() {
   return bannerQuery.data ?? null;
 }
 
-export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, onDone, onSeen }: {
-  game: SavedGame; lp?: LpPoint[]; games?: SavedGame[]; assets?: Assets; onDone: () => void; onSeen?: () => void;
+export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = null, assets, onDone, onSeen }: {
+  game: SavedGame; lp?: LpPoint[]; games?: SavedGame[]; ranked?: Rank | null; assets?: Assets; onDone: () => void; onSeen?: () => void;
 }) {
   const lobby = useMemo(() => finishLobby(game), [game]);
   const ownBoard = useMemo(() => finishOwnBoard(game), [game]);
@@ -100,7 +101,10 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, o
   const [progress, setProgress] = useState(() => (reduced ? endFill ?? startFill : startFill));
   const [landed, setLanded] = useState(false);
   const [flight, setFlight] = useState<Flight | null>(null);
+  const [recapOpen, setRecapOpen] = useState(false);
   const bigRef = useRef<HTMLDivElement>(null);
+  const recapBtnRef = useRef<HTMLButtonElement>(null);
+  const recapEscRef = useRef<(() => void) | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const hiddenTargetRef = useRef<HTMLElement | null>(null);
   const flyTimerRef = useRef<number | null>(null);
@@ -264,19 +268,37 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, o
     };
   }, [endFill, lp, phase, reduced, startFill]);
 
+  const openRecap = useCallback(() => {
+    markSeen();
+    settledRef.current = true;
+    setSettled(true);
+    setRecapOpen(true);
+  }, [markSeen]);
+
+  const closeRecap = useCallback(() => {
+    setRecapOpen(false);
+    requestAnimationFrame(() => recapBtnRef.current?.focus({ preventScroll: true }));
+  }, []);
+
   const showResult = phase === "result" || phase === "done";
   const hasFacts = ownBoard.level != null || duration != null || avgPlace != null;
   const hasLobby = lobby.rows.length > 0;
 
-  const content = <Dialog.Root open onOpenChange={open => { if (!open) skip(); }}>
+  const content = <Dialog.Root open onOpenChange={open => { if (!open) { if (recapOpen) closeRecap(); else skip(); } }}>
     <Dialog.Portal>
       <Dialog.Content className="tft-finish" data-phase={phase} data-reduced={reduced || undefined}
         data-settled={settled || undefined} data-landed={landed || undefined}
         data-double={lobby.double || undefined} data-no-lobby={!hasLobby || undefined}
+        data-recap={recapOpen || undefined}
         style={box ? { top: box.top, left: box.left, width: box.width, height: box.height } : undefined}
         onEscapeKeyDown={event => {
           event.preventDefault();
           event.stopPropagation();
+          if (recapOpen) {
+            if (recapEscRef.current) recapEscRef.current();
+            else closeRecap();
+            return;
+          }
           skip();
         }}
         onCloseAutoFocus={event => {
@@ -287,14 +309,27 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, o
           const target = previous?.isConnected ? previous : document.querySelector<HTMLElement>(".tft-match-replay, .tft-dash-refresh");
           target?.focus({ preventScroll: true });
         }}
-        onClick={skip}>
-        <Dialog.Title className="tft-finish-sr">Match finish, {finishPlaceTitle(game.placement)}</Dialog.Title>
+        onClick={recapOpen ? undefined : skip}>
+        <Dialog.Title className="tft-finish-sr">{recapOpen ? `Match recap, ${finishPlaceTitle(game.placement)}` : `Match finish, ${finishPlaceTitle(game.placement)}`}</Dialog.Title>
         <div className="tft-finish-backdrop" aria-hidden>
           {art && <div className="tft-finish-art" style={{ backgroundImage: `url("${art}")` }} />}
-          <div className="tft-finish-shade" />
-          <span className="tft-finish-beam tft-finish-beam-a" />
-          <span className="tft-finish-beam tft-finish-beam-b" />
+          <div className={recapOpen ? "tft-finish-shade tft-recap-shade" : "tft-finish-shade"} />
+          {!recapOpen && <span className="tft-finish-beam tft-finish-beam-a" />}
+          {!recapOpen && <span className="tft-finish-beam tft-finish-beam-b" />}
         </div>
+        {recapOpen ? (
+          <TftRecapView
+            game={game}
+            lp={lpHistory}
+            games={games}
+            ranked={ranked}
+            assets={assets}
+            origin="finish"
+            reduced={reduced}
+            onClose={closeRecap}
+            escRef={recapEscRef}
+          />
+        ) : (
         <div className="tft-finish-stage">
           <header className="tft-finish-kicker">
             <span>{queueName(game.queue)} match finished</span>
@@ -384,10 +419,17 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, o
           </div>
           <div className="tft-finish-foot">
             <p className="tft-finish-hint">{phase === "result" ? "Click or press Esc to continue" : "Click or press Esc to skip"}</p>
-            <Button type="button" variant="outline" size="sm" className="tft-finish-skip"
-              onClick={event => { event.stopPropagation(); skip(); }}>{phase === "result" ? "Continue" : "Skip"}</Button>
+            <div className="tft-finish-actions">
+              {phase === "result" && (
+                <Button ref={recapBtnRef} type="button" variant="outline" size="sm" className="tft-finish-recap-btn"
+                  onClick={event => { event.stopPropagation(); openRecap(); }}>Open match recap</Button>
+              )}
+              <Button type="button" variant="outline" size="sm" className="tft-finish-skip"
+                onClick={event => { event.stopPropagation(); skip(); }}>{phase === "result" ? "Continue" : "Skip"}</Button>
+            </div>
           </div>
         </div>
+        )}
       </Dialog.Content>
       {flight && <div className="tft-finish-flight" data-tone={placeTone(game.placement)}
         style={{ left: flight.left, top: flight.top, width: flight.width, height: flight.height, "--dx": `${flight.dx}px`, "--dy": `${flight.dy}px`, "--scale": flight.scale, "--fly-font": `${flight.width * 0.56}px` } as StyleVars}>

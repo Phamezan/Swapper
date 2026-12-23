@@ -544,6 +544,197 @@ export const scenes = [
       }
     },
   })),
+  // ---- TFT Post-game recap ----
+  ...(() => {
+    const recapAudit = `(() => {
+      const root = document.querySelector(".tft-recap-dialog, .tft-finish[data-recap]");
+      if (!root) return ["missing recap root"];
+      const rr = root.getBoundingClientRect();
+      const out = [];
+      const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const inside = (r, outer, tol = 2) => r.left >= outer.left - tol && r.right <= outer.right + tol && r.top >= outer.top - tol && r.bottom <= outer.bottom + tol;
+      if (root.scrollHeight > root.clientHeight + 1) out.push("vertical overflow " + root.scrollHeight + ">" + root.clientHeight);
+      if (root.scrollWidth > root.clientWidth + 1) out.push("horizontal overflow " + root.scrollWidth + ">" + root.clientWidth);
+      const top = root.querySelector(".tft-recap-top")?.getBoundingClientRect();
+      const bar = root.querySelector(".tft-recap-bar")?.getBoundingClientRect();
+      const main = root.querySelector(".tft-recap-main")?.getBoundingClientRect();
+      if (top && main && overlaps(top, main)) out.push("top bar overlaps main");
+      if (bar && main && overlaps(bar, main)) out.push("bottom bar overlaps main");
+      const fan = root.querySelector(".tft-recap-board-fan");
+      if (fan && !inside(fan.getBoundingClientRect(), rr, 4)) out.push("board fan clipped outside recap");
+      for (const hex of root.querySelectorAll(".tft-recap-big-hex")) {
+        if (!inside(hex.getBoundingClientRect(), rr, 4)) out.push("inspector hex clipped outside recap");
+      }
+      for (const el of root.querySelectorAll("*")) {
+        if (el.closest(".tft-finish-sr, .tft-finish-backdrop, .tft-recap-shops-scroll")) continue;
+        if (!el.getClientRects().length) continue;
+        if (!Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < 12) out.push("small text (" + fs + "px): " + el.textContent.trim().slice(0, 24));
+        if (!inside(el.getBoundingClientRect(), rr, 3)) out.push("text outside recap: " + el.textContent.trim().slice(0, 24));
+      }
+      for (const img of root.querySelectorAll("img")) {
+        if (img.complete && img.naturalWidth === 0) out.push("broken image: " + img.src);
+      }
+      return [...new Set(out)];
+    })()`;
+    const settleRecap = async ctx => {
+      await new Promise(resolve => setTimeout(resolve, 480));
+      await ctx.page.evaluate("document.querySelectorAll('.tft-recap-shell *, .tft-finish *').forEach(el => el.getAnimations().forEach(a => { try { a.finish(); } catch {} }))");
+      await ctx.page.settle();
+    };
+    const cacheImgs = async ctx => {
+      const cache = expression => ctx.cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, 15_000);
+      await cache(`Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3000))])`);
+      await cache(`(() => { for (const i of document.images) if (!i.complete) i.loading = "eager"; return Promise.race([Promise.all([...document.images].map(i => i.complete || new Promise(r => { i.onload = i.onerror = r; }))), new Promise(r => setTimeout(r, 5000))]); })()`);
+    };
+    const openFromHistory = async (ctx, mode, size = [1280, 820], reduced = false, steps) => {
+      await ctx.viewport(size[0], size[1]);
+      if (reduced) await ctx.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      try {
+        await ctx.go(`${FULL}?page=TFT%20Dashboard&tft-dashboard=${mode}`, ".tft-match");
+        await ctx.page.click(".tft-match");
+        await ctx.page.visible(".tft-recap-open");
+        await ctx.page.click(".tft-recap-open");
+        await ctx.page.visible(".tft-recap-shell");
+        if (steps) await steps(ctx);
+        await cacheImgs(ctx);
+        await settleRecap(ctx);
+        const issues = await ctx.page.evaluate(recapAudit);
+        if (issues.length) throw new Error(issues.join("; "));
+      } catch (err) {
+        if (reduced) await ctx.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] }).catch(() => {});
+        throw err;
+      }
+    };
+    const cleanupReduced = async (ctx, reduced) => {
+      if (reduced) await ctx.cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] }).catch(() => {});
+    };
+    return [
+      {
+        files: ["tft-recap-entry"],
+        async run(ctx) {
+          await full(ctx);
+          const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+            source: 'localStorage.setItem("swapper.tft.finish.a", JSON.stringify({ id: 9000, at: 0 }));',
+          });
+          try {
+            await ctx.go(`${FULL}?page=TFT%20Dashboard&tft-dashboard=recap-entry`, ".tft-match");
+            await ctx.page.evaluate('localStorage.setItem("swapper.tft.finish.a", JSON.stringify({ id: 0, at: 0 })); document.querySelector(".tft-dash-refresh").click()');
+            await ctx.page.visible(".tft-finish");
+            await ctx.page.wait('!!document.querySelector(".tft-finish[data-phase=\\"result\\"] .tft-finish-recap-btn")');
+            await new Promise(resolve => setTimeout(resolve, 1100));
+            await cacheImgs(ctx);
+            await ctx.page.evaluate("document.querySelectorAll('.tft-finish *').forEach(el => el.getAnimations().forEach(a => { try { a.finish(); } catch {} }))");
+            await ctx.page.settle();
+            await ctx.shot("tft-recap-entry");
+          } finally {
+            await ctx.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+            await ctx.page.evaluate('localStorage.removeItem("swapper.tft.finish.a")').catch(() => {});
+          }
+        },
+      },
+      {
+        files: ["tft-recap-gold", "tft-recap-result", "tft-recap-gold-detail", "tft-recap-rank", "tft-recap-rank-detail"],
+        async run(ctx) {
+          await openFromHistory(ctx, "recap-gold");
+          await ctx.page.wait('document.querySelector(".tft-recap-finding h2")?.textContent.includes("26 gold")');
+          await ctx.shot("tft-recap-gold");
+
+          await ctx.page.click(".tft-recap-chapter-tab", "Result");
+          await ctx.page.wait('document.querySelector(".tft-recap-shell")?.dataset.chapter === "result"');
+          await settleRecap(ctx);
+          const ri = await ctx.page.evaluate(recapAudit); if (ri.length) throw new Error("tft-recap-result: " + ri.join("; "));
+          await ctx.shot("tft-recap-result");
+
+          await ctx.page.click(".tft-recap-chapter-tab", "Gold");
+          await ctx.page.wait('document.querySelector(".tft-recap-shell")?.dataset.chapter === "gold"');
+          await ctx.page.click(".tft-recap-primary");
+          await ctx.page.visible(".tft-recap-gold-detail");
+          await cacheImgs(ctx);
+          await settleRecap(ctx);
+          const gdi = await ctx.page.evaluate(recapAudit); if (gdi.length) throw new Error("tft-recap-gold-detail: " + gdi.join("; "));
+          await ctx.shot("tft-recap-gold-detail");
+
+          await ctx.page.click(".tft-recap-chapter-tab", "Diamond boards");
+          await ctx.page.wait('document.querySelector(".tft-recap-finding h2")?.textContent.includes("average")');
+          await settleRecap(ctx);
+          const rki = await ctx.page.evaluate(recapAudit); if (rki.length) throw new Error("tft-recap-rank: " + rki.join("; "));
+          await ctx.shot("tft-recap-rank");
+
+          await ctx.page.click(".tft-recap-primary");
+          await ctx.page.visible(".tft-recap-board-inspector");
+          await ctx.page.wait('!!document.querySelector(".tft-recap-stat-row")');
+          await cacheImgs(ctx);
+          await settleRecap(ctx);
+          const rdi = await ctx.page.evaluate(recapAudit); if (rdi.length) throw new Error("tft-recap-rank-detail: " + rdi.join("; "));
+          await ctx.shot("tft-recap-rank-detail");
+        },
+      },
+      {
+        files: ["tft-recap-shop", "tft-recap-shop-detail"],
+        async run(ctx) {
+          await openFromHistory(ctx, "recap-unlucky");
+          await ctx.page.wait('document.querySelector(".tft-recap-finding h2")?.textContent.includes("Unlucky")');
+          await ctx.shot("tft-recap-shop");
+
+          await ctx.page.click(".tft-recap-primary");
+          await ctx.page.visible(".tft-recap-shop-detail");
+          await cacheImgs(ctx);
+          await settleRecap(ctx);
+          const sdi = await ctx.page.evaluate(recapAudit); if (sdi.length) throw new Error("tft-recap-shop-detail: " + sdi.join("; "));
+          await ctx.shot("tft-recap-shop-detail");
+        },
+      },
+      {
+        files: ["tft-recap-shops-25"],
+        async run(ctx) {
+          await openFromHistory(ctx, "recap-shops25", [1280, 820], false, async c => {
+            await c.page.click(".tft-recap-chapter-tab", "Gold");
+            await c.page.click(".tft-recap-primary");
+            await c.page.visible(".tft-recap-shops-scroll");
+            await c.page.wait('document.querySelectorAll(".tft-recap-shop-row").length === 25');
+          });
+          await ctx.shot("tft-recap-shops-25");
+        },
+      },
+      {
+        files: ["tft-recap-untracked"],
+        async run(ctx) {
+          await openFromHistory(ctx, "recap-untracked");
+          await ctx.page.visible(".tft-recap-untracked");
+          await ctx.shot("tft-recap-untracked");
+        },
+      },
+      {
+        files: ["tft-recap-double"],
+        async run(ctx) {
+          await openFromHistory(ctx, "recap-double");
+          const hasRank = await ctx.page.evaluate('[...document.querySelectorAll(".tft-recap-chapter-tab")].some(el => el.textContent.includes("boards"))');
+          if (hasRank) throw new Error("Double Up recap should not show rank chapter");
+          await ctx.shot("tft-recap-double");
+        },
+      },
+      {
+        files: ["tft-recap-1100"],
+        async run(ctx) {
+          await openFromHistory(ctx, "recap-gold", [1100, 700]);
+          await ctx.shot("tft-recap-1100");
+        },
+      },
+      {
+        files: ["tft-recap-reduced"],
+        async run(ctx) {
+          try {
+            await openFromHistory(ctx, "recap-gold", [1280, 820], true);
+            await ctx.shot("tft-recap-reduced");
+          } finally {
+            await cleanupReduced(ctx, true);
+          }
+        },
+      },
+    ];
+  })(),
   fullPage("tft-comps", "?page=TFT%20Comps", ".tft-list-row"),
   {
     files: ["tft-comps-item-start"],

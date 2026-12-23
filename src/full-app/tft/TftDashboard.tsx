@@ -18,7 +18,8 @@ import { BackIcon, DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
 import { BoardUnits, ItemIcons, Portrait } from "./TftDashUnits";
 import { TftDaylight } from "./TftDaylight";
-import { TftMatchFinish } from "./TftMatchFinish";
+import { TftMatchFinish, useFinishArt, useReducedMotion } from "./TftMatchFinish";
+import { TftRecap } from "./TftMatchRecap";
 import { Place } from "./TftPlace";
 import { assetName, type Assets } from "./model";
 import {
@@ -518,6 +519,9 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
   const [finishing, setFinishing] = useState<{ game: SavedGame; key: number; lp: Dashboard["lp"]; games: SavedGame[] } | null>(null);
+  const [recap, setRecap] = useState<{ game: SavedGame; returnFocusTo: HTMLElement | null } | null>(null);
+  const recapArt = useFinishArt();
+  const recapReduced = useReducedMotion();
   const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
   const [focused, setFocused] = useState(() => typeof document === "undefined" || document.hasFocus());
   const savedPending = useRef(false);
@@ -731,9 +735,15 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
               </div>
               <div className="tft-lobby" id={`tft-lobby-${game.id}`} data-levels={levels || undefined} hidden={!expanded}>
                 {expanded && <>
-                  {(hasAugments(game) || duration) && <div className="tft-lobby-meta">
+                  {(hasAugments(game) || duration || !player) && <div className="tft-lobby-meta">
                     {hasAugments(game) && <span className="tft-lobby-meta-item"><span>Augments</span><AugmentIcons augments={game.augments} assets={assets} /></span>}
                     {duration && <span className="tft-lobby-meta-item"><span>Duration</span><b>{duration}</b></span>}
+                    {!player && (
+                      <Button type="button" variant="outline" size="sm" className="tft-button tft-recap-open"
+                        onClick={event => setRecap({ game, returnFocusTo: event.currentTarget })}>
+                        Match recap
+                      </Button>
+                    )}
                   </div>}
                   {game.lobby.length ? <>
                     <div className="tft-lobby-head"><span>Lobby</span>{levels && <span>Level</span>}<span>Traits</span><span>Final board</span></div>
@@ -762,6 +772,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
         </section>
       </div>
     </div>
-    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
+    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} ranked={data.ranked} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
+    {recap && <TftRecap game={recap.game} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={recap.returnFocusTo} onClose={() => setRecap(null)} />}
   </div>;
 }

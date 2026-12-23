@@ -29,6 +29,33 @@ export type LobbyPlayer = {
   partner?: boolean;
 };
 
+export type TrackShop = {
+  level: number | null;
+  units: (string | null)[];
+};
+
+export type TrackRound = {
+  round: string;
+  level: number | null;
+  start_gold: number | null;
+  end_gold: number | null;
+  rolls: number;
+  xp_buys: number;
+  buys: number;
+  sells: number;
+  bought: string[];
+  shops: TrackShop[];
+  partial: boolean;
+};
+
+export type GameTrack = {
+  version: 1;
+  /** The overlay saw round 1-x or 2-1 and kept reading to the last fight. */
+  complete: boolean;
+  /** Oldest first, one entry per round label that was seen. */
+  rounds: TrackRound[];
+};
+
 export type SavedGame = {
   id: number;
   at?: number | null;
@@ -45,6 +72,7 @@ export type SavedGame = {
   traits?: Trait[];
   augments?: string[];
   lobby: LobbyPlayer[];
+  track?: GameTrack | null;
 };
 
 export type Dashboard = {
