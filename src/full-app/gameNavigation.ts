@@ -56,7 +56,7 @@ export const APP_PAGES = [
 export type GameId = typeof GAMES[number]["id"];
 export type AppPage = typeof APP_PAGES[number]["id"];
 type GamePage = Exclude<typeof GAMES[number]["groups"][number]["pages"][number], { later: true }>["id"];
-export type Location = AppPage | GamePage | `Match:${number}` | `Match:${number}:${string}` | `Player:${string}`;
+export type Location = AppPage | GamePage | `Match:${number}` | `Match:${number}:${string}` | `Player:${string}` | `TftPlayer:${string}`;
 
 const GAME_KEY = "full-app-last-game";
 export const gameEntry = (id: GameId) => GAMES.find(game => game.id === id) ?? GAMES[0];
@@ -69,6 +69,7 @@ export const pageIcons = new Map<string, PageItem["icon"]>(
 
 export function gameOf(page: string) {
   if (page.startsWith("Match:") || page.startsWith("Player:")) return "league";
+  if (page.startsWith("TftPlayer:")) return "tft";
   return GAMES.find(game => gamePages(game.id).some(item => !item.later && item.id === page))?.id;
 }
 
