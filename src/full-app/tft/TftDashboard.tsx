@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import { useRetryableSource } from "../../lib/retryReact";
 import { tftAssetsOptions } from "./queries";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, RotateCcw } from "@/components/icons/lucide";
+import { ChevronRight, RefreshCw, RotateCcw } from "@/components/icons/lucide";
 import tftIcon from "../../assets/client-icons/tft.svg";
 import { RankCrest } from "../../runes/RankCrest";
 import { crestForTier } from "../buildLogic";
@@ -14,7 +14,7 @@ import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { DashboardEmpty, MisoSprite } from "../ui/DashboardEmpty";
 import { Tooltip } from "../ui/Tooltip";
 import { Slider } from "../ui/Slider";
-import { DashboardIcon } from "../ui/icons";
+import { BackIcon, DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
 import { BoardUnits, ItemIcons, Portrait } from "./TftDashUnits";
 import { TftDaylight } from "./TftDaylight";
@@ -482,17 +482,22 @@ function MetaList({ rows, assets, tab }: { rows: MetaRow[]; assets?: Assets; tab
   </div>;
 }
 
-function Lobby({ player, assets, levels }: { player: LobbyPlayer; assets?: Assets; levels: boolean }) {
+/** `you`: the dashboard's own board is the signed-in user's, not a player opened from a lobby. */
+function Lobby({ player, assets, levels, you, onOpenPlayer }: {
+  player: LobbyPlayer; assets?: Assets; levels: boolean; you: boolean; onOpenPlayer?: (riotId: string) => void;
+}) {
   const traits = (player.traits ?? []).filter(trait => (trait.style ?? 0) > 0).slice(0, 4);
   const [name, tag] = (player.name || "Player").split("#");
   return <div className="tft-lobby-row" data-me={player.me || undefined}>
     <span className="tft-lobby-who">
       <Place place={player.placement} />
       <span className="tft-lobby-name">
-        <b>{name}</b>
+        {tag && !player.me && onOpenPlayer
+          ? <button type="button" className="tft-lobby-open" aria-label={`Open ${player.name}`} onClick={() => onOpenPlayer(player.name!)}><b>{name}</b><ChevronRight size={15} aria-hidden /></button>
+          : <b>{name}</b>}
         <span>
           {tag && <small>#{tag}</small>}
-          {player.me && <em>You</em>}
+          {player.me && you && <em>You</em>}
           {player.partner && <em>Partner</em>}
         </span>
       </span>
@@ -503,7 +508,10 @@ function Lobby({ player, assets, levels }: { player: LobbyPlayer; assets?: Asset
   </div>;
 }
 
-export default function TftDashboard({ gameFound = false, accountId }: { gameFound?: boolean; accountId?: string | null }) {
+/** The signed-in account's dashboard or, with `player`, the same page for a Riot ID opened from a lobby. */
+export default function TftDashboard({ gameFound = false, accountId, player, onOpenPlayer, onBack }: {
+  gameFound?: boolean; accountId?: string | null; player?: string; onOpenPlayer?: (riotId: string) => void; onBack?: () => void;
+}) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState<20 | 50>(20);
   const [tab, setTab] = useState<Tab>("comps");
@@ -519,15 +527,15 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   const pageVisibleRef = useRef(pageVisible);
   pageVisibleRef.current = pageVisible;
   const dashboardQuery = useQuery({
-    queryKey: ["tft_dashboard", accountId ?? ""],
-    queryFn: () => invoke<Dashboard>("tft_dashboard"),
+    queryKey: player ? ["tft_player", accountId ?? "", player] : ["tft_dashboard", accountId ?? ""],
+    queryFn: () => player ? invoke<Dashboard>("tft_player", { riotId: player }) : invoke<Dashboard>("tft_dashboard"),
     enabled: accountId !== undefined,
     staleTime: 0,
   });
   const assetsQuery = useQuery(tftAssetsOptions());
   const data = dashboardQuery.data ?? null;
   const assets = assetsQuery.data;
-  const error = dashboardQuery.error ? "Couldn't load the TFT dashboard." : "";
+  const error = dashboardQuery.error ? player ? `Couldn't load ${player}.` : "Couldn't load the TFT dashboard." : "";
   const pending = dashboardQuery.isFetching;
   const accountRef = useRef(accountId);
   accountRef.current = accountId;
@@ -602,7 +610,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
     setFinishing(null);
   }, [pageVisible, focused]);
   useEffect(() => {
-    if (!data) return;
+    if (!data || player) return;
     const key = finishSeenKey(accountId ?? "");
     let raw: string | null = null;
     try { raw = localStorage.getItem(key); } catch { /* storage unavailable */ }
@@ -618,11 +626,15 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
     if (action !== "play" || !choice.game) return;
     pendingSeen.current = { key, seen: choice.seen };
     setFinishing({ game: choice.game, key: 1, lp: data.lp, games: data.games });
-  }, [accountId, data, pageVisible, focused, finishing, storeSeen]);
-  if (!data) return <div className="tft-dash">{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>
+  }, [accountId, data, player, pageVisible, focused, finishing, storeSeen]);
+  const back = onBack && <button type="button" className="tft-dash-back" onClick={onBack}><BackIcon size={16} />Back</button>;
+  if (!data) return <div className="tft-dash">{back}{error ? <Notice tone="error" action={<Button onClick={reload}>Retry</Button>}>{error}</Notice>
     : <Skeleton label="Loading TFT dashboard" rows={4} height={120} />}</div>;
 
   if (!data.games.length && !data.ranked && !data.double_up) {
+    if (player) return <div className="tft-dash">{back}
+      <EmptyState title={`No TFT games found for ${player}`}>LoLCHESS and MetaTFT have no ranked games for this player in the current set.</EmptyState>
+    </div>;
     return <>
       {error && <Notice tone="error">{error}</Notice>}
       <DashboardEmpty game="tft" gameFound={gameFound} />
@@ -635,18 +647,22 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   const rows = meta(data.games);
   const seasonLp = lpDelta([...data.lp].reverse());
   const visible = games.slice(0, shown);
+  const [playerName, playerTag] = player?.split("#") ?? [];
   const setLabel = data.set != null ? `Set ${data.set}` : null;
   const updated = data.source ? when(data.fetched_at * 1000) : null;
-  const refreshButton = <Tooltip label="Refresh TFT dashboard">
+  const hasAugments = (game: SavedGame) => !player && (game.augments?.length ?? 0) > 0;
+  const tabs = (Object.keys(TABS) as Tab[]).filter(name => !player || name !== "augments");
+  const refreshButton = <Tooltip label={player ? "Refresh player" : "Refresh TFT dashboard"}>
     <Button type="button" variant="outline" size="icon-sm" className="tft-button tft-dash-refresh"
-      aria-label="Refresh TFT dashboard" disabled={pending} onClick={reload}><RefreshCw size={14} /></Button>
+      aria-label={player ? "Refresh player" : "Refresh TFT dashboard"} disabled={pending} onClick={reload}><RefreshCw size={14} /></Button>
   </Tooltip>;
   return <div className="tft-dash">
     {error && <Notice tone="error">{error}</Notice>}
     <TftDaylight />
+    {back}
     <header className="tft-dash-title">
       <img src={tftIcon} width={30} height={30} alt="" />
-      <h1>Teamfight Tactics</h1>
+      <h1>{playerName ? <>{playerName}<small>#{playerTag}</small></> : "Teamfight Tactics"}</h1>
       {setLabel && <span>{setLabel}</span>}
       <small>{updated && `${data.stale ? "Cached" : "Updated"} ${updated}`}</small>
       <Source id={data.source} stale={data.stale} />
@@ -677,7 +693,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
       <section className="tft-dash-history">
         <header>
           <h2>Match history</h2>
-          {visible[0] && finishPlayable(visible[0]) && <Tooltip label="Replay the finish of your last game">
+          {!player && visible[0] && finishPlayable(visible[0]) && <Tooltip label="Replay the finish of your last game">
             <Button type="button" variant="ghost" size="sm" className="tft-button tft-match-replay" aria-label="Replay last game" onClick={() => replay(visible[0])}>
               <RotateCcw size={14} aria-hidden /><span>Replay last game</span>
             </Button>
@@ -718,14 +734,14 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
               </div>
               <div className="tft-lobby" id={`tft-lobby-${game.id}`} data-levels={levels || undefined} hidden={!expanded}>
                 {expanded && <>
-                  {((game.augments?.length ?? 0) > 0 || duration) && <div className="tft-lobby-meta">
-                    {(game.augments?.length ?? 0) > 0 && <span className="tft-lobby-meta-item"><span>Augments</span><AugmentIcons augments={game.augments} assets={assets} /></span>}
+                  {(hasAugments(game) || duration) && <div className="tft-lobby-meta">
+                    {hasAugments(game) && <span className="tft-lobby-meta-item"><span>Augments</span><AugmentIcons augments={game.augments} assets={assets} /></span>}
                     {duration && <span className="tft-lobby-meta-item"><span>Duration</span><b>{duration}</b></span>}
                   </div>}
                   {game.lobby.length ? <>
                     <div className="tft-lobby-head"><span>Lobby</span>{levels && <span>Level</span>}<span>Traits</span><span>Final board</span></div>
-                    {game.lobby.map((player, playerIndex) => <Lobby key={playerIndex} player={player} assets={assets} levels={levels} />)}
-                  </> : <EmptyState title="Lobby unavailable">Only your final board is available for this match.</EmptyState>}
+                    {game.lobby.map((seat, seatIndex) => <Lobby key={seatIndex} player={seat} assets={assets} levels={levels} you={!player} onOpenPlayer={onOpenPlayer} />)}
+                  </> : <EmptyState title="Lobby unavailable">Only this final board is available for this match.</EmptyState>}
                 </>}
               </div>
             </div>;
@@ -743,7 +759,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
             <small>Avg place</small>
           </header>
           <div className="tft-dash-tabs" role="group" aria-label="Meta breakdown">
-            {(Object.keys(TABS) as Tab[]).map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={tab === name} onClick={() => setTab(name)}>{TABS[name]}</Button>)}
+            {tabs.map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={tab === name} onClick={() => setTab(name)}>{TABS[name]}</Button>)}
           </div>
           <MetaList rows={rows[tab]} assets={assets} tab={tab} />
         </section>

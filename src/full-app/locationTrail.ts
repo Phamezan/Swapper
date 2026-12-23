@@ -8,6 +8,7 @@ export function locationTrail(page: string, context: {
   match?: { champion: string; win: boolean } | null;
   matchPlayer?: string;
 } = {}): LocationSegment[] {
+  if (page.startsWith('TftPlayer:')) return [{ label: 'Dashboard', page: 'TFT Dashboard' }, { label: page.slice('TftPlayer:'.length) }];
   const player = page.startsWith('Player:') ? page.slice(7) : context.matchPlayer;
   const profile = player ? `Player:${player}` : undefined;
   if (page.startsWith('Match:')) return [

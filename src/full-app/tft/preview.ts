@@ -579,6 +579,12 @@ export function tftPreview(params: URLSearchParams) {
       return null;
     },
     tft_dashboard: () => dashboardFixture(params.get("tft-rank") === "hidden", params.get("tft-dashboard")),
+    tft_player: ({ riotId }: Record<string, unknown>) => {
+      const board = dashboardFixture(false);
+      // The opened player trades seats with the demo account in every lobby.
+      return { ...board, games: board.games.map(game => ({ ...game, lobby: game.lobby.map(seat =>
+        ({ ...seat, name: seat.me ? String(riotId) : seat.name === riotId ? previewNames[0] : seat.name })) })) };
+    },
     simulate_tft_cheat_code: () => null,
   };
 }

@@ -33,3 +33,7 @@ test('player and player-match ancestors link to the actual profile, independent 
     { label: 'Player', page: profile }, { label: riotId, page: profile }, { label: 'Ahri, Victory' },
   ]);
 });
+
+test('a TFT player sits under the TFT dashboard', () => {
+  assert.deepEqual(locationTrail('TftPlayer:Player 1#DEMO'), [{ label: 'Dashboard', page: 'TFT Dashboard' }, { label: 'Player 1#DEMO' }]);
+});

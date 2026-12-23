@@ -1,5 +1,5 @@
-//! Signed-in TFT rank and matches from public profiles, merged with local saves.
-//! Requests use only the signed-in account. Cached matches omit PUUIDs.
+//! TFT rank and matches from public profiles: the signed-in account, merged with local saves,
+//! or a player opened from a match lobby. Cached matches omit PUUIDs.
 
 use super::cache::{self, Entry};
 use futures_util::{stream, StreamExt, TryStreamExt};
@@ -265,6 +265,21 @@ fn who_from(account: &crate::vault::Account) -> Option<Who> {
         name: name.to_owned(),
         tag: tag.to_owned(),
     })
+}
+
+/// Files for players opened from a lobby. Unlike the signed-in account's, they are cleared after a week.
+const SEEN_FILES: &str = "tft-rank-seen-";
+const SEEN_KEEP: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+fn clear_seen_players(root: &Path, now: SystemTime) {
+    for file in fs::read_dir(root).into_iter().flatten().flatten() {
+        let old = file.metadata().and_then(|meta| meta.modified()).ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > SEEN_KEEP);
+        if old && file.file_name().to_string_lossy().starts_with(SEEN_FILES) {
+            let _ = fs::remove_file(file.path());
+        }
+    }
 }
 
 fn cache_name(kind: &str, shard: &str, slug: &str, set: u32) -> String {
@@ -1001,17 +1016,45 @@ async fn providers<T: serde::de::DeserializeOwned + Serialize>(
     Some((entry?, source, stale))
 }
 
+fn active_account(state: &crate::AppState) -> Option<crate::vault::Account> {
+    let config = state
+        .config
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    config
+        .active_id
+        .and_then(|id| config.accounts.iter().find(|account| account.id == id).cloned())
+}
+
+/// The player `name#tag` on the signed-in account's server: lobbies never mix servers.
+fn lobby_account(active: &crate::vault::Account, riot_id: &str) -> Option<crate::vault::Account> {
+    let (name, tag) = riot_id.rsplit_once('#')?;
+    let mut account = active.clone();
+    account.game_name = Some(name.to_owned());
+    account.tag_line = Some(tag.to_owned());
+    account.puuid = None;
+    Some(account)
+}
+
+/// A player from a match lobby, by Riot ID.
+#[tauri::command]
+pub(crate) async fn tft_player(state: State<'_, crate::AppState>, riot_id: String) -> Result<Dashboard, String> {
+    let active = active_account(&state).ok_or("Sign in to an account first.")?;
+    let account = lobby_account(&active, &riot_id).ok_or("This player's Riot ID isn't known.")?;
+    let who = who_from(&account).ok_or("This player's Riot ID isn't known.")?;
+    if who.shard.is_none() {
+        return Err("Your account's region isn't known yet.".into());
+    }
+    if let Ok(root) = super::cache_root() {
+        clear_seen_players(&root, SystemTime::now());
+    }
+    let set = super::current_set().await.map_err(|error| error.to_string())?;
+    Ok(load(&who, Some(set), region_label(&account), Vec::new(), "seen-").await)
+}
+
 #[tauri::command]
 pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<Dashboard, String> {
-    let account = {
-        let config = state
-            .config
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        config
-            .active_id
-            .and_then(|id| config.accounts.iter().find(|account| account.id == id).cloned())
-    };
+    let account = active_account(&state);
     let set = super::current_set().await.ok();
     let region = account.as_ref().and_then(region_label);
     let Some(who) = account.as_ref().and_then(who_from) else {
@@ -1027,16 +1070,24 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
             games: Vec::new(),
         });
     };
-    let mut local = crate::vault::data_root().ok()
+    let local = crate::vault::data_root().ok()
         .map(|dir| read_games(&dir.join("tft-history"), &who, set)).unwrap_or_default();
+    let mut dashboard = load(&who, set, region, local, "").await;
+    let account = format!("{}#{}", who.name, who.tag).to_ascii_lowercase();
+    apply_tracked_augments(&mut dashboard.games, &super::augment_picks::load(), &account);
+    Ok(dashboard)
+}
+
+/// `files` sets the cache files of players opened from a lobby apart (see `SEEN_FILES`).
+async fn load(who: &Who, set: Option<u32>, region: Option<String>, mut local: Vec<SavedGame>, files: &str) -> Dashboard {
     let mut profile = Remote::default();
     let mut fetched_at = now();
     let mut stale = false;
     let mut source = None;
     let mut history = Vec::new();
     if let (Some(shard), Some(set), Ok(root)) = (who.shard.as_deref(), set, super::cache_root()) {
-        let path = |kind| root.join(cache_name(kind, shard, &who.slug, set));
-        let meta_url = metatft_url(shard, &who, set);
+        let path = |kind: &str| root.join(cache_name(&format!("{files}{kind}"), shard, &who.slug, set));
+        let meta_url = metatft_url(shard, who, set);
         let meta = OnceCell::new();
         let fetch_meta = || meta.get_or_init(|| get_json(&meta_url));
         let (rank, matches, catalog) = tokio::join!(
@@ -1045,9 +1096,9 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
                 let remote = parse_metatft(body, set);
                 useful(&remote).then_some(remote).ok_or_else(|| "Rank profile had no rank".into())
             }),
-            providers(path("matches-lolchess"), path("matches-metatft-v2"), fetch_dak_matches(shard, &who, set), async {
+            providers(path("matches-lolchess"), path("matches-metatft-v2"), fetch_dak_matches(shard, who, set), async {
                 let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
-                let games = meta_matches(body, &who, set)?;
+                let games = meta_matches(body, who, set)?;
                 if games.is_empty() {
                     return Err("MetaTFT has no matches for the current set".into());
                 }
@@ -1078,10 +1129,7 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
             }
         }
     }
-    let mut games = merge_games(local, history);
-    let account = format!("{}#{}", who.name, who.tag).to_ascii_lowercase();
-    apply_tracked_augments(&mut games, &super::augment_picks::load(), &account);
-    Ok(Dashboard {
+    Dashboard {
         fetched_at,
         stale,
         set,
@@ -1090,8 +1138,8 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
         ranked: profile.ranked,
         double_up: profile.double_up,
         lp: profile.lp,
-        games,
-    })
+        games: merge_games(local, history),
+    }
 }
 
 #[cfg(test)]
@@ -1107,6 +1155,36 @@ mod tests {
             name: "Ada".into(),
             tag: "EUW".into(),
         }
+    }
+
+    #[test]
+    fn a_lobby_player_is_looked_up_on_the_signed_in_server_without_its_puuid() {
+        let active: crate::vault::Account = serde_json::from_value(json!({
+            "id": "11111111-1111-4111-8111-111111111111", "name": "Main",
+            "vault_id": "11111111-1111-4111-8111-111111111111", "game_name": "Ada", "tag_line": "EUW", "region": "EUW", "puuid": "me-puuid"
+        })).unwrap();
+        let who = who_from(&lobby_account(&active, "Some One#DEMO").unwrap()).unwrap();
+        assert_eq!((who.name.as_str(), who.tag.as_str(), who.shard.as_deref()), ("Some One", "DEMO", Some("euw1")));
+        assert_eq!(who.puuid, None);
+        assert!(lobby_account(&active, "No tag").is_none());
+        assert!(who_from(&lobby_account(&active, "#DEMO").unwrap()).is_none());
+    }
+
+    #[test]
+    fn only_old_files_of_players_opened_from_a_lobby_are_cleared() {
+        let root = std::env::temp_dir().join(format!("swapper-seen-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let seen = cache_name("seen-lolchess", "euw1", "Ada-EUW", 19);
+        let own = cache_name("lolchess", "euw1", "Ada-EUW", 19);
+        assert!(seen.starts_with(SEEN_FILES) && !own.starts_with(SEEN_FILES));
+        for name in [&seen, &own] {
+            fs::write(root.join(name), "{}").unwrap();
+        }
+        clear_seen_players(&root, SystemTime::now());
+        assert!(root.join(&seen).exists());
+        clear_seen_players(&root, SystemTime::now() + SEEN_KEEP + Duration::from_secs(60));
+        assert!(!root.join(&seen).exists() && root.join(&own).exists());
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

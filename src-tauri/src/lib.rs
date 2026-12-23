@@ -337,6 +337,7 @@ Your settings file was not changed. Close programs that may be using it and star
                 tft::explorer::tft_explorer_cancel,
                 tft::explorer::tft_explorer_patches,
                 tft::dashboard::tft_dashboard,
+                tft::dashboard::tft_player,
                 match_detail::full_app_match_detail,
                 full_app::search::full_app_search_players,
                 full_app::search::full_app_player_profile,

@@ -395,6 +395,24 @@ export const scenes = [
     await ctx.page.evaluate("document.querySelector('.tft-match-entry')?.scrollIntoView({ block: 'start' })");
     await ctx.page.settle();
   }),
+  fullPage("tft-player", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
+    await ctx.page.click(".tft-match");
+    await ctx.page.visible(".tft-lobby-open");
+    await ctx.page.click('.tft-lobby-open[aria-label="Open Player 1#DEMO"]');
+    await ctx.page.text(".tft-dash-title h1", "Player 1#DEMO");
+    await ctx.page.click(".tft-match");
+    await ctx.page.visible('.tft-lobby-open[aria-label="Open Swapper Demo#EUW"]');
+    const wrong = await ctx.page.evaluate(`[...document.querySelectorAll(".tft-lobby-who em, .tft-dash-tabs button, .tft-lobby-meta, .tft-match-replay")].map(el => el.textContent).filter(text => /You|Augments|Replay/.test(text)).join()`);
+    if (wrong) throw new Error(`Player page shows own-account parts: ${wrong}`);
+    await ctx.page.click('.tft-lobby-open[aria-label="Open Swapper Demo#EUW"]');
+    await ctx.page.text(".tft-dash-title h1", "Teamfight Tactics");
+    await ctx.page.click(".tft-match");
+    await ctx.page.click('.tft-lobby-open[aria-label="Open Player 1#DEMO"]');
+    await ctx.page.visible(".tft-dash-back");
+    await ctx.page.visible(".tft-match");
+    await ctx.page.evaluate("document.activeElement.blur()");
+    await ctx.page.settle();
+  }),
   fullPage("tft-dashboard-lp-hover", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
     await hoverTftLpNode(7)(ctx);
     await ctx.page.text(".tft-dash-lp-more", "+1 more game");

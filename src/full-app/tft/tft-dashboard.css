@@ -345,6 +345,20 @@
 .tft-lobby-row[data-me="true"] { background: var(--ui-brand-tint); border-top-color: transparent; border-radius: var(--ui-radius-sm); }
 .tft-lobby-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tft-lobby-name { display: grid; min-width: 0; }
+.tft-lobby-open { position: relative; display: inline-flex; align-items: center; gap: 3px; justify-self: start; max-width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* The #tag line below the name belongs to the click target. */
+.tft-lobby-open::after { content: ""; position: absolute; inset: -4px -6px -20px; border-radius: var(--ui-radius-xs); }
+.tft-lobby-open b { text-decoration: underline; text-decoration-color: var(--ui-text-3); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.tft-lobby-open svg { flex: none; color: var(--ui-text-2); transition: transform 120ms var(--ui-ease); }
+.tft-lobby-open:hover b { text-decoration-color: currentColor; }
+.tft-lobby-open:hover svg { color: var(--ui-text-1); transform: translateX(2px); }
+.tft-lobby-open:hover::after { background: var(--ui-surface-hover); z-index: -1; }
+.tft-lobby-name { isolation: isolate; }
+@media (prefers-reduced-motion: reduce) { .tft-lobby-open svg { transition: none; } .tft-lobby-open:hover svg { transform: none; } }
+.tft-lobby-open:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.tft-dash-back { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; justify-self: start; padding: 4px 0; border: 0; border-radius: 3px; background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); cursor: pointer; }
+.tft-dash-back:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.tft-dash-title h1 small { margin-left: 2px; color: var(--ui-text-2); font-size: 16px; font-weight: 500; }
 .tft-lobby-name > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tft-lobby-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tft-lobby-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }

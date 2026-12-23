@@ -434,6 +434,10 @@ function App() {
   const matchParts = leaguePage.startsWith('Match:') ? leaguePage.split(':') : null;
   const matchId = matchParts ? Number(matchParts[1]) : null;
   const matchPlayer = matchParts?.[2] ? decodeURIComponent(matchParts[2]) : undefined;
+  const tftPlayer = tftPage.startsWith("TftPlayer:") ? tftPage.slice("TftPlayer:".length) : null;
+  useLayoutEffect(() => {
+    if (tftPlayer != null && tftRef.current) tftRef.current.scrollTop = 0;
+  }, [tftPlayer]);
   const playerId = leaguePage.startsWith('Player:') ? leaguePage.slice(7) : null;
   useEffect(() => {
     if (!isTauri()) return;
@@ -484,6 +488,10 @@ function App() {
   const shownAccount = (switching && accounts?.accounts.find(account => account.id === switching.id)) || activeAccount;
   const ownSnapshot = !switching && snapshot && (!shownAccount?.riotId || snapshot.summoner.riotId.toLowerCase() === shownAccount.riotId.toLowerCase()) ? snapshot : null;
   const [gameName, tag] = splitRiotId(ownSnapshot?.summoner.riotId ?? shownAccount?.riotId ?? "");
+  const openTftPlayer = (riotId: string) => {
+    const mine = `${gameName}${tag}`.toLowerCase() === riotId.toLowerCase();
+    go(mine ? "TFT Dashboard" : `TftPlayer:${riotId}`);
+  };
   const who: PodiumIdentity = {
     name: gameName || shownAccount?.name || "League Client", tag: tag.slice(1) || null,
     icon: ownSnapshot?.summoner.icon ?? shownAccount?.iconDataUrl ?? (game === "tft" ? TFT_PROFILE_FALLBACK : null),
@@ -645,8 +653,9 @@ function App() {
             ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools /></Suspense>
             : tftPage === "TFT Patch notes"
               ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
-            : tftPage === "TFT Dashboard"
-              ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard gameFound={gameFound} accountId={accounts ? accounts.activeId : undefined} /></Suspense>
+            : tftPage === "TFT Dashboard" || tftPlayer != null
+              ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard key={tftPlayer ?? ""} gameFound={gameFound} accountId={accounts ? accounts.activeId : undefined}
+                  player={tftPlayer ?? undefined} onOpenPlayer={openTftPlayer} onBack={tftPlayer != null ? () => travel(-1) : undefined} /></Suspense>
               : null}
         </main>
       </Activity>}
