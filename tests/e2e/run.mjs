@@ -433,7 +433,7 @@ async function main() {
         </script></body></html>`;
         return cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: Buffer.from(html).toString('base64') });
       }
-      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com"].includes(url.hostname)) {
+      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com", "assets.tftacademy.com", "www.metatft.com", "cmsassets.rgpub.io"].includes(url.hostname)) {
         record({ kind: "network", text: `Unexpected external request: ${url.href}` });
         return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
       }
@@ -3052,6 +3052,47 @@ async function main() {
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: false, valorant: false, tft: false } })");
     await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
+  });
+  await check("TFT comp detail and recap keep sidebar highlights and restore on Back", async () => {
+    await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
+    await page.click('.tft-list-open, .tft-card');
+    await page.visible('[data-tft-back]');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'highlighted Comps returns to the list');
+    await page.click('.tft-list-open, .tft-card');
+    await page.visible('[data-tft-back]');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'Back leaves comp detail');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
+
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Dashboard"]');
+    await page.visible('.tft-match-entry .tft-match');
+    await page.click('.tft-match-entry .tft-match');
+    await page.visible('.tft-recap-open');
+    await page.click('.tft-recap-open');
+    await page.visible('.tft-recap-shell');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
+    await page.text('nav[aria-label="Location"]', 'Match recap');
+
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Comps leaves recap');
+    await page.click('button[aria-label="Back"]');
+    await page.visible('.tft-recap-shell');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
+    await page.text('nav[aria-label="Location"]', 'Match recap');
+
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes recap');
+    await page.click('button[aria-label="Forward"]');
+    await page.visible('.tft-recap-shell');
+
+    await page.click('button[aria-label="League of Legends"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'League switch hides recap');
+    await page.click('button[aria-label="Back"]');
+    await page.visible('.tft-recap-shell');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
   });
   await swapEvents();
   if (existsSync(path.join(root, setup))) {

@@ -557,7 +557,14 @@ function App() {
     reduced.addEventListener("change", cancel);
     return () => { reduced.removeEventListener("change", cancel); cancel(); };
   }, [hostedView, showingDashboard]);
+  const openTftRecap = useCallback((gameId: number) => go(`TftRecap:${gameId}`), [go]);
+  const closeTftRecap = useCallback(() => backTo("TFT Dashboard"), [backTo]);
+  const openTftComp = useCallback((id: string) => go(`TftComp:${id}`), [go]);
+  const closeTftComp = useCallback(() => backTo("TFT Comps"), [backTo]);
   const globalPage = appPage(current) ? current as AppPage : undefined;
+  const navActive = current.startsWith("TftComp:") ? "TFT Comps"
+    : current.startsWith("TftRecap:") ? "TFT Dashboard"
+    : current;
   const gameInfo = gameEntry(game);
   const liveGame = draftStage(phase, inGame) === "live";
   const draftLabel = pageLabel(liveGame ? "Live Game" : DRAFT_PAGE);
@@ -606,7 +613,7 @@ function App() {
               .map(({ id, label = id === DRAFT_PAGE ? draftLabel : pageLabel(id), icon: Icon, later }) => {
                 const isTftNotes = id === "TFT Patch notes";
                 const button = <button key={id} type="button" aria-label={label} disabled={later}
-                  aria-current={current === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
+                  aria-current={navActive === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
                   <Icon size={19} aria-hidden /><span className="nav-item-label">{label}</span>
                   {id === "Patch notes" && leagueNotesPatch && <Tooltip label={`Patch ${displayPatch(leagueNotesPatch)} notes are out`}><span className="nav-badge new">New</span></Tooltip>}
                   {isTftNotes && tftNotesPatch && <span className="nav-badge new">New</span>}
@@ -668,7 +675,7 @@ function App() {
           {launchError && error && <Notice tone="error">{error}</Notice>}
           {tftCompsVisited.current && <Activity mode={tftPage === "TFT Comps" || tftCompId != null ? "visible" : "hidden"}>
             <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps selectedId={tftCompId}
-              onOpenComp={id => go(`TftComp:${id}`)} onCloseComp={() => backTo("TFT Comps")} onSelectedName={setTftCompName} /></Suspense>
+              onOpenComp={openTftComp} onCloseComp={closeTftComp} onSelectedName={setTftCompName} /></Suspense>
           </Activity>}
           {tftPage === "TFT Overlay"
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
@@ -681,7 +688,7 @@ function App() {
             : tftPage === "TFT Dashboard" || tftPlayer != null || tftRecapId != null
               ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard key={tftPlayer ?? ""} gameFound={gameFound} accountId={accounts ? accounts.activeId : undefined}
                   player={tftPlayer ?? undefined} onOpenPlayer={openTftPlayer} onBack={tftPlayer != null ? () => travel(-1) : undefined}
-                  recapGameId={tftRecapId} onOpenRecap={gameId => go(`TftRecap:${gameId}`)} onCloseRecap={() => backTo("TFT Dashboard")} /></Suspense>
+                  recapGameId={tftVisible ? tftRecapId : null} onOpenRecap={openTftRecap} onCloseRecap={closeTftRecap} /></Suspense>
               : null}
         </main>
       </Activity>}

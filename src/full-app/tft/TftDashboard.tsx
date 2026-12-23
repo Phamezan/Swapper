@@ -622,7 +622,13 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
     savedPending.current = false;
     void queryClient.invalidateQueries({ queryKey: ["tft_dashboard"] });
   }, [dashboardQuery.isFetching, pageVisible, queryClient]);
+  const previousAccountId = useRef<string | null>(accountId ?? null);
   useEffect(() => {
+    if (accountId == null) return;
+    const previous = previousAccountId.current;
+    previousAccountId.current = accountId;
+    // Close only when a known account switches to a different one, never on mount or first load.
+    if (previous == null || previous === accountId) return;
     pendingSeen.current = null;
     setFinishing(null);
     if (controlledRecap) {
@@ -631,6 +637,11 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
       setLocalRecap(null);
     }
   }, [accountId]);
+  useEffect(() => {
+    if (!controlledRecap || recapGameId == null || !data) return;
+    const found = data.games.find(game => game.id === recapGameId);
+    if (!found || !finishPlayable(found)) onCloseRecap?.();
+  }, [controlledRecap, data, recapGameId, onCloseRecap]);
   useEffect(() => {
     if (pageVisible && focused) return;
     // Only a finish still falling plays again later. A shown result waits for the user.
