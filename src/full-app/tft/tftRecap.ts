@@ -107,6 +107,15 @@ export type ResultFinding = {
   };
 };
 
+export function formatResultAverage(avgPlace: number): string {
+  return avgPlace.toFixed(2);
+}
+
+export function resultBasisLabel(games: number, queue: string): string {
+  const queueName = queue === "double" ? "Double Up" : queue === "ranked" ? "Ranked" : "TFT";
+  return `${games} other recent ${queueName} games`;
+}
+
 export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFinding | null {
   if (!finishPlayable(game) || !validPlace(game.placement, game.queue)) return null;
   const recent = sameQueueOthers(game, games, false);
