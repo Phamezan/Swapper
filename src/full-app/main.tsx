@@ -17,6 +17,7 @@ import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-q
 import { TitleBar } from "./TitleBar";
 import { locationTrail } from './locationTrail';
 import { replaceCurrentPage } from './shellHistory';
+import { paletteRoute, type ExplorerRequest } from './toolsRoute';
 import { useInGame } from "./LiveGameData";
 import { DRAFT_PAGE, draftRoute, draftStage, enterLive, leaveLive } from "./LiveGameModel";
 import FlyoutApp from "../App";
@@ -49,7 +50,7 @@ import { ToastProvider, useToast } from "./ui/Toast";
 import { useUiScale } from "./uiScale";
 import { disableDefaultContextMenu } from "../lib/disableContextMenu";
 import { GameSwitch, SidebarFoot } from "./GameSwitch";
-import { APP_PAGES, GAMES, appPage, gameEntry, gameGroups, gameOf, gamePages, readGame, rememberGame, type AppPage, type GameId, type Location } from "./gameNavigation";
+import { APP_PAGES, GAMES, appPage, gameEntry, gameGroups, gameOf, gamePages, isPageVisible, readGame, rememberGame, type AppPage, type GameId, type Location } from "./gameNavigation";
 
 function preloadPage<Props extends object>(load: () => Promise<{ default: ComponentType<Props> }>) {
   let pending: ReturnType<typeof load> | undefined;
@@ -140,8 +141,12 @@ function App() {
   if (tftVisible) tftVisited.current = true;
   const tftPage = tftVisible ? page : lastPages.current.tft ?? gameEntry("tft").home;
   const tftCompId = tftPage.startsWith("TftComp:") ? tftPage.slice("TftComp:".length) : null;
+  const tftToolId = tftPage.startsWith("TftTool:") ? tftPage.slice("TftTool:".length) : null;
   const tftRecapId = tftPage.startsWith("TftRecap:") ? Number(tftPage.slice("TftRecap:".length)) : null;
   const [tftCompName, setTftCompName] = useState<string | null>(null);
+  const [tftToolName, setTftToolName] = useState<string | null>(null);
+  const [explorerRequest, setExplorerRequest] = useState<ExplorerRequest | null>(null);
+  const explorerReqSeq = useRef(0);
   if (tftVisible && (tftPage === "TFT Comps" || tftCompId != null)) tftCompsVisited.current = true;
   useEffect(() => {
     const idle = requestIdleCallback(() => {
@@ -188,6 +193,7 @@ function App() {
     setGame(nextGame);
     if (target === "VODs" && !restoringGame)
       setVodRequest({ champion: null });
+    if (target !== "TFT Stats explorer") setExplorerRequest(null);
     if (target in appViews) {
       const view = appViews[target as HostedPage];
       setPage("app");
@@ -436,6 +442,14 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [freshness.historyPending, clientHealth, error, loading, view]);
   const openChampion = useCallback((champion: ChampionOption) => { setFocus({ champion }); go("Tier list & Builds"); }, [go]);
+  // The command palette opens a Tools table in history or passes a navigation-bound Stats explorer request.
+  const openTftTable = useCallback((id: string) => { go(`TftTool:${id}`); }, [go]);
+  const openPalettePage = useCallback((target: string) => {
+    const route = paletteRoute(target);
+    if (route.table) { go(`TftTool:${route.table}`); return; }
+    if (route.explorer) { setExplorerRequest({ id: ++explorerReqSeq.current, ...route.explorer }); go("TFT Stats explorer"); return; }
+    go(route.page as Location);
+  }, [go]);
   const openDashboardChampion = useCallback((id: number, name: string) => openChampion({ id, name }), [openChampion]);
   const openDashboardMatch = useCallback((game: Game) => {
     const target = `Match:${game.id}` as const;
@@ -572,6 +586,7 @@ function App() {
   const dropMissingTftComp = useCallback(() => replaceHistoryPage("TFT Comps"), [replaceHistoryPage]);
   const globalPage = appPage(current) ? current as AppPage : undefined;
   const navActive = current.startsWith("TftComp:") ? "TFT Comps"
+    : current.startsWith("TftTool:") ? "TFT Tools"
     : current.startsWith("TftRecap:") ? "TFT Dashboard"
     : current;
   const gameInfo = gameEntry(game);
@@ -584,13 +599,15 @@ function App() {
       champion: snapshot?.championNames[selectedMatch.championId] ?? championNames.get(selectedMatch.championId) ?? 'Match', win: selectedMatch.win,
     } : null,
     tftComp: tftVisible ? tftCompName : undefined,
+    tftTool: tftVisible ? tftToolName : undefined,
     live: liveGame,
   });
   const pageName = gamePages(game).find(item => item.id === current)?.label;
   if (pageName) trail[0].label = pageName;
   if (!globalPage) trail.unshift({ label: gameInfo.label });
+  const visibility = { inDraft: inChampSelect || inGame, customMods: Boolean(accounts?.customMods) };
   const palettePages = [...GAMES.flatMap(entry => gamePages(entry.id)
-    .filter(item => !item.later && (item.requires !== "mods" || accounts?.customMods)).map(item => item.id)),
+    .filter(item => isPageVisible(item, visibility)).map(item => item.id)),
     ...APP_PAGES.map(item => item.id)];
 
   const leagueDashboardEmpty = leaguePage === "Dashboard" && Boolean(snapshot && isLeagueDashboardEmpty(snapshot, ended));
@@ -599,9 +616,9 @@ function App() {
   return <TooltipProvider><AmbientArtContext.Provider value={publishAmbient}><div className="fa-frame" data-look="glass-context" style={frameAmbient ? { "--ambient-art": `url("${frameAmbient}")` } as CSSProperties : undefined}>
     <TitleBar canBack={history.index > 0} canForward={history.index < history.stack.length - 1} onBack={() => travel(-1)} onForward={() => travel(1)}
       trail={trail} onPickLocation={target => { setFocus({ champion: null }); go(target as Location); }}
-      onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={palettePages}
-      onPickChampion={openChampion} onPickPage={page => go(page as Location)} snapshot={snapshot}
-      onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={target => void restartClient(target)}
+      onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={palettePages} game={game} accountIcon={who.icon} snapshot={snapshot}
+      onOpenTftTable={openTftTable}
+      onPickChampion={openChampion} onPickPage={page => openPalettePage(page)} onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={target => void restartClient(target)}
       target={dockTarget} state={dockState} showHint={current !== "Accounts"}
       onSwitchAccount={() => switching ? go("Accounts") : setPickerOpen(true)} onOpenLive={openLive} />
     <div className="dashboard-shell">
@@ -618,7 +635,7 @@ function App() {
         <nav aria-label={`${gameInfo.label} pages`}>
           {gameGroups(game).map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
             {group.pages.every(item => item.later) && <span className="nav-later-label" aria-hidden>{group.label}</span>}
-            {group.pages.filter(item => item.requires === "draft" ? inChampSelect || inGame : item.requires !== "mods" || accounts?.customMods)
+            {group.pages.filter(item => isPageVisible(item, visibility))
               .map(({ id, label = id === DRAFT_PAGE ? draftLabel : pageLabel(id), icon: Icon, later }) => {
                 const isTftNotes = id === "TFT Patch notes";
                 const button = <button key={id} type="button" aria-label={label} disabled={later}
@@ -689,9 +706,11 @@ function App() {
           {tftPage === "TFT Overlay"
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
             : tftPage === "TFT Stats explorer"
-            ? <Suspense fallback={<Skeleton label="Loading stats explorer" rows={6} height={48} />}><TftStatsExplorer /></Suspense>
-            : tftPage === "TFT Tools"
-            ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools /></Suspense>
+            ? <Suspense fallback={<Skeleton label="Loading stats explorer" rows={6} height={48} />}><TftStatsExplorer
+                request={explorerRequest} onConsumeRequest={id => setExplorerRequest(current => current?.id === id ? null : current)} /></Suspense>
+            : tftPage === "TFT Tools" || tftToolId != null
+            ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools
+                selectedTableId={tftToolId} onSelectTable={openTftTable} onSelectedTitle={setTftToolName} /></Suspense>
             : tftPage === "TFT Patch notes"
               ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
             : tftPage === "TFT Dashboard" || tftPlayer != null || tftRecapId != null

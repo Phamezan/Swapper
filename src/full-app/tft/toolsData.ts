@@ -59,6 +59,9 @@ export const TOOL_TABLES: ToolTable[] = [
 // Standard TFT, Set 19. Riot patch 14.9 base damage with the Stage 3 and 4 changes in 16.1.
 export const STAGE_DAMAGE = [0, 2, 6, 7, 10, 12, 17, 150];
 export const SURVIVOR_DAMAGE = 1;
+export const MAX_SURVIVORS = 10;
+export const XP_BUY_GOLD = 4;
+export const XP_BUY_AMOUNT = 4;
 
 export type RewardRow = { chance: string; label: string; icons: string[] };
 export type LootGroup = { id: string; title: string; icon?: string; rows: RewardRow[] };

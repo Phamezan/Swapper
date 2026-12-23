@@ -1,78 +1,15 @@
 .fa-frame .title-bar { z-index: 55; }
-/* A backdrop root on the header would prevent the dropdown from frosting the page. */
+/* A backdrop root on the header would prevent the palette from covering the page cleanly. */
 .fa-frame .title-bar:has(.is-searching) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-.location-search { height: 100%; }
-.location-search .palette-input { display: flex; align-items: center; gap: 9px; height: 100%; padding: 0 12px; color: var(--ui-text-3); }
-.fa-frame .location-search .palette-input input, .fa-frame .location-search .palette-input input:focus { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; outline: none; box-shadow: none; background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-label); }
-.fa-frame .location-search .palette { position: absolute; top: calc(100% + 8px); left: -1px; width: calc(100% + 2px); max-height: min(640px, calc(100vh - 62px)); display: flex; flex-direction: column; overflow: hidden; padding-top: 10px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-popover); backdrop-filter: var(--ui-blur); box-shadow: var(--ui-elev-3); color: var(--ui-text-1); }
-.fa-frame .location-search .palette[data-control="results"] { top: calc(100% + 6px); left: 0; width: 100%; padding: 4px; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-xs); background: var(--ui-surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; color: var(--ui-text-1); animation: none; }
-.fa-frame .location-search .palette[data-control="results"]::before { display: none; }
-.location-search, .location-trail { animation: location-appear var(--ui-fast) var(--ui-ease); }
+.location-trail { animation: location-appear var(--ui-fast) var(--ui-ease); }
 @keyframes location-appear { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .title-location { transition: none; }
-  .location-search, .location-trail { animation: none; }
+  .location-trail { animation: none; }
   .location-refresh .spin { animation: none; }
+  .palette-scrim { animation: none; }
 }
 .search-profile-icon { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; object-fit: cover; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); color: var(--ui-text-3); }
-.palette-hint { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 16px 8px; font-size: 12px; color: var(--ui-text-1); }
-.palette-hint button { border: 0; background: transparent; color: var(--ui-text-1); font: inherit; cursor: pointer; padding: 4px; }
-#palette-results { overflow-y: auto; padding: 0 7px 7px; }
-.fa-frame .palette h3 { margin: 12px 10px 6px; color: var(--ui-text-1); font-size: 13px; font-weight: 500; }
-.palette-option { display: flex; align-items: center; gap: 11px; padding: 8px 10px; min-height: 46px; border-radius: var(--ui-radius-sm); cursor: pointer; font-size: 14px; }
-.palette-option[aria-selected="true"] { background: var(--ui-brand-tint); box-shadow: none; }
-.palette-option > small { margin-left: auto; flex-shrink: 0; color: var(--ui-text-1); font-size: 12px; }
-.palette-option .champion-icon, .palette-option .champion-icon-fallback { width: 32px; height: 32px; border-radius: var(--ui-radius-sm); }
-.palette-nav-icon { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--ui-text-2); }
-.palette-player-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.palette-player-copy small { color: var(--ui-text-1); font-size: 12px; }
-.palette .palette-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 18px; color: var(--ui-text-1); font-size: 14px; }
-.palette-empty strong { font-size: 15px; color: var(--ui-text-1); font-weight: 500; }
-.palette-player-status { margin: 0; padding: 12px 16px; border-top: 1px solid var(--ui-line-1); color: var(--ui-text-1); font-size: 12px; line-height: 1.5; }
-
-/* ---------- Command palette, redesigned ----------
-   Same sheet as the account picker: frosted, a brand light in the corner, a sheen on the top edge.
-   The hint row becomes a footer with the keys; row captions stay quiet until their row is active. */
-.fa-frame .location-search .palette { padding-top: 0; border-color: var(--ui-line-3) var(--ui-line-2) var(--ui-line-2); border-radius: var(--ui-radius-lg);
-  background: var(--ui-popover);
-  transform-origin: 50% 0; animation: palette-in 170ms var(--ui-ease); }
-@keyframes palette-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
-.fa-frame .location-search .palette::before { content: ""; position: absolute; inset: 0 12% auto; height: 1px; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .34), transparent); pointer-events: none; }
-#palette-results { padding: 4px 8px 8px; scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }
-[data-control="results"] #palette-results { padding: 0; }
-.fa-frame .palette h3 { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 10px 6px; font-size: 13px; font-weight: 600; color: var(--ui-text-1); }
-.fa-frame .palette h3::after { content: ""; flex: 1; height: 1px; background: var(--ui-line-1); }
-.palette-option { position: relative; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: 10px; font-weight: 550; transition: background-color var(--ui-fast) var(--ui-ease); }
-.palette-option[aria-selected="true"] { background: var(--ui-brand-tint); box-shadow: none; color: var(--ui-text-1); }
-.palette-option[aria-selected="true"]::before { content: none; }
-/* The active row shows the key that opens it. */
-.palette-option[aria-selected="true"]::after { content: "↵"; flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-left: 10px; border: 1px solid var(--ui-line-2); border-radius: 7px; background: rgb(0 0 0 / .28); color: var(--ui-text-1); font-size: 13px; font-weight: 500; }
-.palette-option:not(:has(> small)):not(:has(.nav-badge))[aria-selected="true"]::after { margin-left: auto; }
-.palette-option:is(:has(> .palette-nav-icon), :has(> .champion-icon), :has(> .champion-icon-fallback)) > small { opacity: 0; transition: opacity var(--ui-fast) var(--ui-ease); }
-.palette-option[aria-selected="true"] > small { opacity: 1; color: var(--ui-text-2); }
-.palette-option .champion-icon, .palette-option .champion-icon-fallback, .palette-option .search-profile-icon { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 0 1px var(--ui-line-2); }
-.palette-nav-icon { border: 1px solid var(--ui-line-1); border-radius: 9px; background: var(--ui-well); }
-.palette-option[aria-selected="true"] .palette-nav-icon { border-color: var(--ui-line-3); color: var(--ui-text-1); }
-/* Footer: status on the left, keys and Clear recent on the right. */
-.palette-hint { order: 3; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--ui-line-1); background: var(--ui-well); }
-.palette-hint > span:first-child { margin-right: auto; }
-.palette-keys { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
-.palette-keys kbd { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border: 1px solid var(--ui-line-2); border-radius: 6px; background: rgb(255 255 255 / .04); color: var(--ui-text-1); font: inherit; font-size: 12px; }
-.palette-keys kbd:not(:first-child):not(kbd + kbd) { margin-left: 8px; }
-.palette-hint button { padding: 4px 9px; border: 1px solid var(--ui-line-2); border-radius: 7px; white-space: nowrap; }
-.palette-hint button:hover { border-color: var(--ui-line-3); color: var(--ui-text-1); }
-.palette-player-status { order: 2; }
-.palette .palette-empty { padding: 44px 18px; }
-@media (prefers-reduced-motion: reduce) { .fa-frame .location-search .palette { animation: none; } }
-/* Single-list palette rows are neutral and omit the wide sheet's markers. */
-.palette-option[data-control="result"][aria-selected="true"] { background: var(--ui-surface-3); box-shadow: none; color: var(--ui-btn-primary-hover); }
-.palette-option[data-control="result"][aria-selected="true"]::before,
-.palette-option[data-control="result"][aria-selected="true"]::after { content: none; display: none; }
-.palette-option[data-control="result"][aria-selected="true"] .palette-nav-icon { border-color: var(--ui-text-3); color: var(--ui-text-1); }
-/* The open search box is already the obvious focus: a neutral edge instead of the brand ring. */
-.fa-frame .title-location.is-searching, .fa-frame .title-location.is-searching:focus-within { border-color: var(--ui-line-3); box-shadow: var(--ui-inner-hi); outline: none; }
-.fa-frame .title-location.is-searching:has(input:focus-visible) { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
-.fa-frame .title-location.is-searching :is(.location-search, .palette-input, input) { outline: none; }
 
 /* ---------- Title bar, 46px (ADR 2026-12-05-titlebar-client-dock) ----------
    Brand zone as wide as the sidebar, flat history buttons, a recessed breadcrumb omnibox centred between two
@@ -84,6 +21,11 @@
 .fa-frame .title-location:hover { border-color: rgb(255 255 255 / .12); }
 .fa-frame .title-location:focus-within,
 .fa-frame .title-location:has(:focus-visible) { border-color: var(--ui-line-3); box-shadow: var(--ui-inner-hi); outline: none; }
+/* While the command palette is open the title-bar slot has no border, ring or fill. */
+.fa-frame .title-location.is-searching,
+.fa-frame .title-location.is-searching:hover,
+.fa-frame .title-location.is-searching:focus-within,
+.fa-frame .title-location.is-searching:has(:focus-visible) { border: 0; border-color: transparent; box-shadow: none; background: transparent; outline: none; transition: none; }
 .fa-frame .location-search-button kbd { padding: 0; border: 0; color: var(--ui-text-1); font-size: var(--ui-caption); }
 .fa-frame .location-refresh { width: 24px; height: 24px; margin-right: 2px; border-radius: 6px; }
 .title-dock { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; width: 212px; padding-right: 8px; }
@@ -99,25 +41,4 @@
 }
 
 /* Dimmed page under the open palette; it never takes clicks, so outside pointer-down still lands on the page. */
-.palette-scrim { position: fixed; inset: 46px 0 0; background: rgb(0 0 0 / .32); pointer-events: none; animation: location-appear var(--ui-base) var(--ui-ease); }
-
-/* ---------- Empty query: the wide three-column sheet ---------- */
-.fa-frame .location-search .palette.is-wide { left: 50%; width: min(880px, calc(100vw - 32px)); translate: -50% 0; }
-#palette-results.palette-columns { display: grid; grid-template-columns: minmax(150px, .72fr) minmax(0, 2.05fr) minmax(160px, .83fr); align-items: start; padding: 4px 8px 10px; }
-.palette-column { min-width: 0; padding: 0 6px; }
-.palette-column + .palette-column { border-left: 1px solid var(--ui-line-1); }
-.palette-column-hint { margin: 4px 10px; color: var(--ui-text-1); font-size: var(--ui-label); line-height: 1.5; }
-.palette-page-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; align-items: start; }
-.palette-page-col { display: grid; gap: 2px; min-width: 0; }
-.palette-page-col + .palette-page-col { padding-left: 4px; border-left: 1px solid var(--ui-line-1); }
-.palette-columns .palette-option { min-height: 40px; gap: 10px; }
-.palette-columns .palette-option > span:not(.palette-nav-icon):not(.palette-player-copy) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-page-grid .palette-option[aria-selected="true"]::after { display: none; }
-@media (prefers-reduced-motion: reduce) { .palette-scrim { animation: none; } }
-
-/* Wide sheet rows stay one line each: name and subline truncate, never wrap; the footer already says Enter opens. */
-.fa-frame .location-search .palette.is-wide { width: min(920px, calc(100vw - 32px)); }
-.palette-player-copy { flex: 1; gap: 2px; }
-.palette-columns .palette-player-copy { overflow-wrap: normal; }
-.palette-columns .palette-player-copy > :is(span, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-columns .palette-option[aria-selected="true"]::after { display: none; }
+.palette-scrim { position: fixed; inset: 0; z-index: 59; background: rgb(0 0 0 / .62); pointer-events: none; animation: location-appear var(--ui-base) var(--ui-ease); }

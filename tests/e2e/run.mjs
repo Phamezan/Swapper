@@ -438,7 +438,7 @@ async function main() {
         </script></body></html>`;
         return cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: Buffer.from(html).toString('base64') });
       }
-      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com", "assets.tftacademy.com", "www.metatft.com", "cmsassets.rgpub.io"].includes(url.hostname)) {
+      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com", "assets.tftacademy.com", "www.metatft.com", "cmsassets.rgpub.io", "tftflow.com", "cdn.metatft.com"].includes(url.hostname)) {
         record({ kind: "network", text: `Unexpected external request: ${url.href}` });
         return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
       }
@@ -1637,6 +1637,7 @@ async function main() {
   }
   const searchInput = '.title-location input';
   await check('Location search opens in place by pill click, Esc and blur leave search', async () => {
+    await navigate(fullApp, '.match-row');
     const locationBox = () => page.evaluate("JSON.stringify(document.querySelector('.title-location').getBoundingClientRect().toJSON())");
     const before = await locationBox();
     // The current segment and empty pill area belong to the Search button.
@@ -1645,55 +1646,78 @@ async function main() {
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...label, button: 'left', clickCount: 1 });
     await page.visible('input[role="combobox"]:focus');
     assert.equal(await locationBox(), before);
-    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-controls')"), 'palette-results');
-    const anchor = await page.evaluate("({input: document.querySelector('.title-location').getBoundingClientRect().bottom, results: document.querySelector('.palette').getBoundingClientRect().top})");
-    assert.ok(anchor.results > anchor.input && anchor.results - anchor.input < 12);
+    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-controls')"), 'palette-overview');
+    const anchor = await page.evaluate("({input: document.querySelector('.title-location').getBoundingClientRect().bottom, results: document.querySelector('.cp-dialog').getBoundingClientRect().top})");
+    assert.ok(anchor.results > anchor.input - 48);
     await key('Escape');
     await page.visible('.location-search-button:focus');
     await page.text('.location-trail [aria-current="page"]', 'Dashboard');
     await key('k', 2);
     await page.visible(searchInput);
     await page.evaluate("document.querySelector('nav[aria-label=\"League pages\"] button').focus()");
-    await page.wait("!document.querySelector('.palette')", 'blur closes search');
+    await page.wait("!document.querySelector('.cp-dialog')", 'blur closes search');
     assert.equal(await page.evaluate("document.activeElement.closest('nav').getAttribute('aria-label')"), 'League pages');
     await page.click('.location-search-button');
     await page.click('nav[aria-label="League pages"] button', 'Dashboard');
-    await page.wait("!document.querySelector('.palette')", 'outside click closes search');
+    await page.wait("!document.querySelector('.cp-dialog')", 'outside click closes search');
   });
-  await check('Palette icons, groups, focus and empty results', async () => {
+  await check('Palette overview columns, plain rows and nothing found', async () => {
+    await navigate(fullApp, '.match-row');
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
-    await page.visible('.palette');
-    await page.text('.palette h3', 'Pages');
+    await page.visible('.cp-dialog');
+    // Four calm columns, one selected thing, the footer selects too.
+    await page.text('.cp-cols h3', 'Champions');
+    await page.text('.cp-foot', 'Refresh stats');
+    assert.ok(await page.evaluate("document.querySelectorAll('.cp-cols > div').length >= 3"));
+    assert.equal(await page.evaluate("document.querySelectorAll('.cp-item[aria-selected=\"true\"]').length"), 1);
+    // No white ring on the field or title-location: focus is the lighter fill only.
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.title-location input')).outlineStyle"), 'none');
-    assert.ok(await page.evaluate("document.querySelector('.palette-nav-icon svg') !== null"));
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cp-query')).outlineStyle"), 'none');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.title-location')).outlineStyle"), 'none');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.title-location')).borderTopColor"), 'rgba(0, 0, 0, 0)');
+    // Clicking an empty spot inside the palette keeps it open.
+    const emptySpot = await page.evaluate("(() => { const r = document.querySelector('.cp-foot').getBoundingClientRect(); return { x: r.right - 12, y: r.top + r.height / 2 }; })()");
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...emptySpot, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...emptySpot, button: 'left', clickCount: 1 });
+    await page.visible('.cp-dialog');
+    // Hidden sidebar page (Draft / Champion select) stays hidden in the League overview and search.
+    assert.equal(await page.evaluate("document.querySelector('.cp-cols').textContent.includes('Champion select')"), false);
+    await page.type(searchInput, 'draft');
+    assert.equal(await page.evaluate("document.querySelector('.cp-rows').textContent.includes('Champion select')"), false);
+    await key('Escape');
     await page.type(searchInput, 'nothing-will-match');
-    await page.text('.palette-empty', 'No results found');
-    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')"), null);
+    // Nothing found shows ordinary example rows and the Name#TAG hint.
+    await page.text('.cp-row', 'ahri');
+    await page.text('.cp-status', 'Name#TAG');
+    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')"), 'palette-0');
     await key('ArrowDown');
+    // One Escape returns to the overview, the next closes and restores focus.
+    await key('Escape');
+    await page.visible('.cp-cols');
     await key('Escape');
     await page.visible('.location-search-button:focus');
   });
-  await check('Palette champion selection and local recents', async () => {
+  await check('Palette champion selection and stored recents', async () => {
+    await navigate(fullApp, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Ahri');
-    await page.visible('.palette-option .champion-icon');
+    await page.visible('.cp-row .champion-icon');
     await key('Enter');
     await page.text('.cv-identity h1', 'Ahri');
     await page.text('.location-trail [aria-current="page"]', 'Ahri');
     await page.click('.location-search-button');
-    await page.text('.palette h3', 'Recent');
-    await page.click('.palette-hint button', 'Clear recent');
-    assert.equal(await page.evaluate("document.querySelector('[role=group][aria-label=Recent]')"), null);
+    // The overview no longer shows recents, but they are still stored for player ranking.
+    assert.ok(await page.evaluate("JSON.parse(localStorage.getItem('swapper.search.recents.v1')).length >= 1"));
     await key('Escape');
   });
   await check('Partial names appear while typing without Enter', async () => {
     await navigate(fullApp + '?search-slow', '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'pLaYeR 1');
-    await page.text('.palette-player-copy', 'Player 1#DEMO');
+    await page.text('.cp-row .cp-name', 'Player 1#DEMO');
     assert.equal(await page.evaluate("document.querySelector('.player-page')"), null);
-    await page.text('.palette-hint', 'Searching players');
+    await page.text('.cp-status', 'Searching players');
     assert.equal(await page.evaluate('window.liveChecks.length'), 0);
     await screenshot('search-typing-results');
     await key('Escape');
@@ -1705,14 +1729,15 @@ async function main() {
     await page.wait("window.searchCalls.some(c => c.online && c.query === 'exam')", 'online debounce');
     await page.evaluate("document.querySelector('.title-location input').select()");
     await page.cdp.send('Input.insertText', { text: 'Player 2' });
-    await page.text('.palette-player-copy', 'Player 2#DEMO');
+    await page.text('.cp-row .cp-name', 'Player 2#DEMO');
     await page.wait("window.searchCalls.some(c => c.online && c.query === 'Player 2')", 'new query requested');
-    await page.wait("!document.querySelector('.palette-hint').textContent.includes('Searching')", 'new query settled');
+    await page.wait("!document.querySelector('.cp-status')?.textContent.includes('Searching')", 'new query settled');
     await page.wait("window.searchCalls.some(c => c.query === 'exam' && c.online && c.done)", 'stale response finished');
-    assert.equal(await page.evaluate("document.querySelector('.palette-player-copy').textContent.includes('Example')"), false);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cp-row .cp-name')].some(el => el.textContent.includes('Example'))"), false);
     await page.evaluate("document.querySelector('.title-location input').select()");
     await page.cdp.send('Input.insertText', { text: 'Example' });
-    await page.text('.palette-player-copy', 'Example#TAG');
+    await page.text('.cp-row .cp-name', 'Example#TAG');
+    await page.text('.cp-status', 'OP.GG');
     assert.equal(await page.evaluate('window.liveChecks.length'), 0);
     await key('Enter');
     await page.text('.player-identity h2', 'Example#TAG');
@@ -1721,8 +1746,8 @@ async function main() {
     await navigate(fullApp + '?profile-live', '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1');
-    await page.text('.palette-player-copy', 'Player 1#DEMO');
-    await page.visible('.palette-option .nav-badge.live');
+    await page.text('.cp-row .cp-name', 'Player 1#DEMO');
+    await page.visible('.cp-row .nav-badge.live');
     await key('Enter');
     await page.visible('.player-live-badge');
     await screenshot('profile-live-badge');
@@ -1743,7 +1768,7 @@ async function main() {
     await navigate(fullApp + '?profile-live&profile-live-fail', '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1');
-    await page.text('.palette-player-copy', 'Player 1#DEMO');
+    await page.text('.cp-row .cp-name', 'Player 1#DEMO');
     await key('Enter');
     await page.click('.player-live-badge');
     await page.text('.player-live-game', 'Live players unavailable');
@@ -1751,17 +1776,85 @@ async function main() {
     await page.visible('.player-identity');
     await navigate(fullApp, '.match-row');
   });
+  await check('Palette fits the window at 1280 and 900 for both games and its tools', async () => {
+    const fits = (checkNames = false) => page.evaluate(`(() => {
+      const d = document.querySelector('.cp-dialog'); if (!d) return ['no dialog'];
+      const r = d.getBoundingClientRect(); const out = [];
+      if (r.left < 0 || r.right > innerWidth + 1) out.push('dialog wider than window ' + Math.round(r.width));
+      if (r.bottom > innerHeight + 1) out.push('dialog taller than window ' + Math.round(r.height));
+      const centreDelta = Math.abs((r.left + r.right) / 2 - innerWidth / 2);
+      if (centreDelta > 1) out.push('dialog off-centre by ' + centreDelta.toFixed(1) + 'px');
+      const tl = document.querySelector('.title-location');
+      if (tl) {
+        const ts = getComputedStyle(tl);
+        if (ts.outlineStyle !== 'none' && parseFloat(ts.outlineWidth) > 0) out.push('title-location outline ' + ts.outlineStyle + ' ' + ts.outlineWidth);
+        if (ts.borderTopColor !== 'rgba(0, 0, 0, 0)' && parseFloat(ts.borderTopWidth) > 0) out.push('title-location border ' + ts.borderTopColor);
+      }
+      for (const el of d.querySelectorAll('.cp-query, input')) {
+        const es = getComputedStyle(el);
+        if (es.outlineStyle !== 'none' && parseFloat(es.outlineWidth) > 0) out.push('outline on ' + el.tagName + ' ' + es.outlineStyle);
+      }
+      const query = d.querySelector('.cp-query'); if (query && Math.abs(query.getBoundingClientRect().height - 66) > 1.5) out.push('query height ' + query.getBoundingClientRect().height);
+      for (const col of d.querySelectorAll('.cp-cols > div')) if (col.getBoundingClientRect().width < 40) out.push('thin column');
+      if (${checkNames}) {
+        for (const name of d.querySelectorAll('.cp-item .cp-name')) {
+          if (name.scrollWidth > name.clientWidth + 1) out.push('clipped name: ' + name.textContent);
+        }
+      }
+      for (const img of d.querySelectorAll('img')) {
+        if (!img.complete || img.naturalWidth === 0) out.push('broken image: ' + img.src);
+      }
+      const body = d.querySelector('.cp-cols, .cp-rows, .cp-tool, .cp-aug'); if (body && body.getBoundingClientRect().width > r.width + 1) out.push('body overflows dialog');
+      return out;
+    })()`);
+    const waitImages = () => page.evaluate(`Promise.race([Promise.all([...document.querySelectorAll('.cp-dialog img')].map(i => { if (!i.complete) i.loading = 'eager'; return i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }); })), new Promise(r => setTimeout(r, 6000))])`);
+    for (const [width, height] of [[1280, 820], [900, 700]]) {
+      await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await navigate(`${fullApp}?page=Dashboard`, '.match-row');
+      await page.click('.location-search-button');
+      await page.visible('.cp-cols');
+      await waitImages();
+      assert.deepEqual(await fits(width === 1280), [], `${width}px League overview`);
+      await page.type(searchInput, 'Ahri');
+      await page.visible('.cp-row .champion-icon');
+      await waitImages();
+      assert.deepEqual(await fits(), [], `${width}px League search`);
+      await key('Escape');
+      await key('Escape');
+      await page.wait("!document.querySelector('.cp-dialog')");
+      await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
+      await page.click('.location-search-button');
+      await page.visible('.cp-cols');
+      await waitImages();
+      assert.deepEqual(await fits(width === 1280), [], `${width}px TFT overview`);
+      await page.type(searchInput, 'aug');
+      await key('Enter');
+      await page.visible('.cp-aug');
+      await page.type('.cp-typed input', 'sgp');
+      await waitImages();
+      assert.deepEqual(await fits(), [], `${width}px augment odds`);
+      // Tool Escape goes back to the overview, then the palette closes.
+      await key('Escape');
+      await page.visible('.cp-cols');
+      await key('Escape');
+      await page.wait("!document.querySelector('.cp-dialog')");
+    }
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    // Leave the app on League so the checks after this one see the Dashboard.
+    await page.evaluate("localStorage.removeItem('full-app-last-game')");
+    await navigate(fullApp, '.match-row');
+  });
   await check('Palette player profile, match details and back', async () => {
     await navigate(fullApp, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
-    await page.visible('.palette-option .search-profile-icon');
-    await page.text('.palette-player-copy', 'Played with you');
+    await page.visible('.cp-row .search-profile-icon');
+    await page.text('.cp-row .cp-sub', 'Played with you');
     await key('Enter');
     await page.text('.player-identity h2', 'Player 1#DEMO');
     await page.text('.location-trail button', 'Player');
     await page.text('.location-trail [aria-current="page"]', 'Player 1#DEMO');
-    assert.equal(await page.evaluate("document.querySelector('.palette')"), null);
+    assert.equal(await page.evaluate("document.querySelector('.cp-dialog')"), null);
     await page.visible('.player-history .player-match');
     // ---- profile2: shared roles, honest rank and cached teammate portraits ----
     await page.text('.player-standing', 'Solo/Duo');
@@ -1821,7 +1914,7 @@ async function main() {
     await navigate(`${fullApp}?locbar-long`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'A very long');
-    await page.visible('.palette-player-copy');
+    await page.visible('.cp-row .cp-name');
     await key('Enter');
     await page.visible('.player-history .player-match');
     await page.click('.player-history .player-match-open');
@@ -1844,31 +1937,192 @@ async function main() {
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.location-trail')).animationName"), 'none');
     await key('k', 2);
     await page.visible(searchInput);
-    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.location-search')).animationName"), 'none');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cp-dialog')).animationName"), 'none');
     await key('Escape');
     await cdp.send('Emulation.setEmulatedMedia', { features: [] });
     await navigate(fullApp, '.match-row');
   });
-  await check('Palette no-client saved players and keyboard across groups', async () => {
+  await check('Palette no-client saved players and keyboard across the overview', async () => {
     await navigate(`${fullApp}?stale`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 5');
-    await page.text('.palette-player-copy', 'Played against you');
-    await page.text('.palette-player-status', 'Open League Client');
+    await page.text('.cp-row .cp-sub', 'Played against you');
+    await page.text('.cp-status', 'Open League Client');
     await key('Enter');
     await page.text('.player-page .ui-notice', 'Open League Client');
     await page.visible('.player-history .player-match');
     await page.click('.location-search-button');
-    assert.ok(await page.evaluate("document.querySelectorAll('.palette [role=group][aria-label=Recent] [role=option]').length >= 1"));
+    // The overview's first column on League is Champions; arrow right reaches the next column.
+    await page.text('.cp-cols h3', 'Champions');
+    const first = await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')");
     await key('ArrowRight');
+    const next = await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')");
+    assert.notEqual(next, first, 'right moves to another overview column');
     await key('Enter');
-    await page.text('.ui-page-header h1', 'Dashboard');
-    await page.click('.location-search-button');
-    await page.click('.palette-hint button', 'Clear recent');
+    await page.visible('.ui-page-header h1');
     await key('Escape');
     await navigate(fullApp, '.match-row');
   });
-  // ---- profile2: shared role tooltips/empty states and missing season record ----
+  await check('Palette on TFT keeps player names, half-typed values and the Tools location right', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools`, '.tft-tools');
+    const field = '.cp-typed input';
+    const first = await page.evaluate("document.querySelector('.tft-tools .tool-head h2').textContent");
+    await page.click('.location-search-button');
+    // Typed letter by letter, "shop 4" is a tool until the # shows it is a player.
+    await page.type(searchInput, 'shop 4');
+    await page.text('.cp-sh h2', 'Level 4 shop');
+    await page.type(field, '#ZZZ');
+    await page.wait("document.querySelector('.cp-typed input').value === 'shop 4#ZZZ' && !document.querySelector('.cp-piece')", 'the full Riot ID is back in the search field');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cp-row .cp-name')].some(row => row.textContent === 'jax 3 star')"), false, 'no example to replace a Riot ID with');
+    await key('Escape');
+    await page.type(searchInput, 'xp 5 1');
+    await page.text('.cp-sh h2', 'XP to level');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.cp-answer'))"), false, 'a half-typed level has no answer');
+    await key('Escape');
+    await page.type(searchInput, 'aug sgp');
+    await page.text('.cp-say', 'of games');
+    await page.type(field, 's');
+    await page.text('.cp-say', 'Three augments already picked');
+    await key('Escape');
+    await page.type(searchInput, 'golden egg');
+    await page.text('.cp-row', 'The Golden Egg');
+    await key('Enter');
+    await page.text('.tft-tools .tool-head h2', 'The Golden Egg');
+    await key('ArrowLeft', 1);
+    await page.text('.tft-tools .tool-head h2', first);
+    // The page's own search still marks the entry it opened.
+    await page.type('.tool-page-search input', 'True Damage 60');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Enter');
+    await page.text('.tft-tools .tool-head h2', 'True Damage');
+    await page.wait("document.querySelectorAll('.tft-tools [data-match=\"true\"]').length > 0", 'the searched entry is highlighted');
+  });
+  await check('Palette on TFT runs augment odds inside and opens a Tools table', async () => {
+    await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.game-switch [role=radio]')].some(b => b.getAttribute('aria-checked') === 'true' && b.getAttribute('aria-label') === 'Teamfight Tactics')"), true, "the sidebar switch is on TFT");
+    await page.click('.location-search-button');
+    await page.visible('.cp-dialog');
+    await page.text('.cp-cols h3', 'Use here');
+    await page.text('.cp-item', 'Shop odds');
+    // The six TFT tools run inside the palette.
+    await page.type(searchInput, 'aug');
+    await page.text('.cp-row', 'Augment tier odds');
+    await key('Enter');
+    await page.visible('.cp-aug');
+    assert.equal(await page.evaluate("document.querySelectorAll('.cp-aug-sections section').length"), 3);
+    // `sgp` walks the path; the first picked tier shows its opening chance, 4-2 odds and path chance appear.
+    await page.type('.cp-typed input', 'sgp');
+    await page.text('.cp-aug-sections section[data-state="set"] .cp-dim', 'was 26%');
+    await page.text('.cp-say', 'Silver, Gold, Prismatic');
+    await page.text('.cp-aug-sections', '4-2');
+    // One Escape returns to the overview, a second closes back to the page.
+    await key('Escape');
+    await page.visible('.cp-cols');
+    // Arrow down from the last row of the 4th column reaches the footer.
+    const lastCol4 = await page.evaluate("(() => { const r = document.querySelector('.cp-cols > div:last-child .cp-item:last-child').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...lastCol4 });
+    await page.wait("document.querySelector('.cp-cols > div:last-child .cp-item:last-child')?.getAttribute('aria-selected') === 'true'", 'hover selects last row of 4th column');
+    await key('ArrowDown');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.cp-foot .cp-act[aria-selected=\"true\"]'))"), true, 'down from 4th column reaches footer');
+    await key('Escape');
+    await page.wait("!document.querySelector('.cp-dialog')", 'a second Escape closes the palette');
+    await page.visible('.location-search-button:focus');
+    // shop 4 8 and recipes bo v show their finished answers, and pieces use icons/labels.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'shop 4 8');
+    await page.text('.cp-sh h2', '4-cost at level 8');
+    // Inside a tool, the input must not claim an expanded listbox that does not exist.
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').getAttribute('aria-expanded')"), 'false');
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').getAttribute('aria-controls')"), null);
+    // Removing the cost piece also clears the draft so it does not jump to Level 8 shop.
+    await page.click('.cp-piece.is-arg[aria-label="Remove 4-cost"]');
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').value"), '');
+    // Tab to a shop button and press Escape: dialog handles Escape back to overview.
+    await page.evaluate("document.querySelector('.cp-shop .cp-card').focus()");
+    await key('Escape');
+    await page.visible('.cp-cols');
+    // Bad input stays editable in the field with no wrong answer.
+    await page.type(searchInput, 'shop 4 ');
+    await page.type('.cp-typed input', '99');
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').value"), '99');
+    await page.text('.cp-note', 'level (1 to 11)');
+    assert.equal(await page.evaluate("document.querySelector('.cp-sh h2').textContent.includes('Level 9')"), false);
+    await key('Escape');
+    await page.type(searchInput, 'recipes bo v');
+    await page.text('.cp-rec-made h2', "Titan's Resolve");
+    assert.ok(await page.evaluate("Boolean(document.querySelector('.cp-piece.is-arg[aria-label=\"Remove Bow\"] img'))"), 'recipe piece shows Bow icon');
+    await key('Escape');
+    // Down 18 times in a long search list scrolls the selected row into view.
+    await page.type(searchInput, 'a');
+    await page.visible('.cp-rows .cp-row');
+    for (let i = 0; i < 18; i += 1) await key('ArrowDown');
+    const inView = await page.evaluate(`(() => {
+      const list = document.querySelector('.cp-rows'), row = list.querySelector('.cp-row[aria-selected="true"]');
+      if (!row) return false;
+      const lr = list.getBoundingClientRect(), rr = row.getBoundingClientRect();
+      return rr.top >= lr.top - 1 && rr.bottom <= lr.bottom + 1;
+    })()`);
+    assert.equal(inView, true, 'selected row stays scrolled into view');
+    await key('Escape');
+    await page.type(searchInput, '4 cost');
+    await page.text('.cp-row .cp-name', '4-cost at level 8');
+    await key('Escape');
+    await page.type(searchInput, 'jax 3 star');
+    await page.text('.cp-row .cp-name', 'Jax 3 star');
+    await key('Escape');
+    await page.type(searchInput, 'bow vest');
+    await page.text('.cp-row .cp-name', "Titan's Resolve");
+    await key('Escape');
+    // Augment loot rows are reachable with arrows + Enter and close the palette.
+    await page.type(searchInput, 'augment loot');
+    await page.text('.cp-row', 'Augment loot');
+    await key('Enter');
+    await page.visible('.cp-loot');
+    await key('ArrowDown');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'augment loot table closes the palette');
+    await page.visible('.tft-tools');
+    // A Tools table opens its page from the palette, and Back/Forward remembers tables.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'golden egg');
+    await page.text('.cp-row', 'The Golden Egg');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the Tools page');
+    await page.text('.tft-tools .tool-head h2', 'The Golden Egg');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Tools');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'cheat code');
+    await page.text('.cp-row', 'Cheat Code');
+    await key('Enter');
+    await page.text('.tft-tools .tool-head h2', 'Cheat Code');
+    await key('ArrowLeft', 1);
+    await page.text('.tft-tools .tool-head h2', 'The Golden Egg');
+    await key('ArrowRight', 1);
+    await page.text('.tft-tools .tool-head h2', 'Cheat Code');
+    // Same table twice in a row still works.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'cheat code');
+    await page.text('.cp-row', 'Cheat Code');
+    await key('Enter');
+    await page.text('.tft-tools .tool-head h2', 'Cheat Code');
+    // Enter on a TFT champion in search opens the Stats explorer, and a second pick keeps Undo history.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'jax 3 star');
+    await page.visible('.cp-row .cp-stars');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the explorer');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Stats explorer');
+    await page.text('.xp-unit-name, .tft-explorer, .xp-tool-main, [aria-label="TFT"]', 'Jax');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'jax 2 star');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')");
+    await page.wait("!![...document.querySelectorAll('.xp-head-button')].find(b => b.textContent.includes('Undo') && !b.disabled)", 'Undo enabled after second palette question');
+    await page.click('.xp-head-button', 'Undo');
+    await page.text('.xp-unit-name, .tft-explorer, .xp-tool-main, [aria-label="TFT"]', 'Jax');
+    await page.evaluate("localStorage.removeItem('full-app-last-game')");
+    await navigate(fullApp, '.match-row');
+  });
   await check('Player missing record keeps tier and LP with five empty roles', async () => {
     await navigate(fullApp + '?profile-no-record&profile-no-roles', '.match-row');
     await page.click('.location-search-button');
@@ -1907,7 +2161,7 @@ async function main() {
     await navigate(`${fullApp}?search-partial`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
-    await page.visible('.palette-player-copy');
+    await page.visible('.cp-row .cp-name');
     await key('Enter');
     await page.text('.player-page .ui-notice', 'Some profile data could not be loaded');
     await page.visible('.player-history .player-match');
@@ -1917,7 +2171,7 @@ async function main() {
     await navigate(`${fullApp}?search-error`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
-    await page.visible('.palette-player-copy');
+    await page.visible('.cp-row .cp-name');
     await key('Enter');
     await page.text('.player-page .ui-notice', "Couldn't load this profile");
     await page.visible('.player-history .player-match');
@@ -2063,9 +2317,9 @@ async function main() {
   await check("Ctrl+K palette restarts the client", async () => {
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
-    await page.visible('.palette');
+    await page.visible('.cp-dialog');
     await page.type(searchInput, 'restart');
-    await page.text('.palette-option', 'Restart client');
+    await page.text('.cp-row', 'Restart client');
     await screenshot("restart-palette", 1920, 1080);
     await key('Enter');
     await page.text('.switch-overlay h2', 'Restarting client');
@@ -2082,21 +2336,21 @@ async function main() {
     await page.wait("!document.querySelector('.account-picker')");
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
-    await page.visible('.palette');
+    await page.visible('.cp-dialog');
     await page.type(searchInput, 'launch league');
-    await page.text('.palette-option', 'Launch League');
+    await page.text('.cp-row', 'Launch League');
     for (const query of ['restart', 'restart client', 'restart riot client']) {
       await page.evaluate("document.querySelector('.title-location input').select()");
       await page.cdp.send('Input.insertText', { text: query });
-      await page.text('.palette-option', 'Launch League');
+      await page.text('.cp-row', 'Launch League');
     }
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: true, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'ok' })");
-    await page.text('.palette-option', 'Restart client');
+    await page.text('.cp-row', 'Restart client');
     await page.text('.fa-account-card.is-active .fa-restart', 'Restart');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: false, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
-    await page.text('.palette-option', 'Launch League');
+    await page.text('.cp-row', 'Launch League');
     await page.text('.fa-account-card.is-active .fa-restart', 'Launch');
     await key('Enter');
     await page.text('.switch-overlay p', 'Signing in through Riot Client.');
@@ -2377,8 +2631,8 @@ async function main() {
   await check("A real draft closes the simulator", async () => {
     await navigate(fullApp, ".nav-group");
     await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", modifiers: 2, windowsVirtualKeyCode: 75 });
-    await page.type('.palette-input input', 'Draft');
-    await page.click('.palette-option', 'DraftPage');
+    await page.type('.cp-typed input', 'Draft');
+    await page.click('.cp-row', 'DraftPage');
     await page.click('.fa-draft-empty button');
     await page.visible('.sim-bar');
     await page.evaluate("window.previewGamePhase('ChampSelect')");

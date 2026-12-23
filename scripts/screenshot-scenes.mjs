@@ -319,11 +319,7 @@ export const scenes = [
   },
 
   // ---- Draft: champion select and live game inside the full app ----
-  fullPage("draft-empty", "", ".match-row", async ctx => {
-    await openSearch(ctx, "Draft");
-    await ctx.page.click(".palette-option", "DraftPage");
-    await ctx.page.visible(".fa-draft-empty");
-  }),
+  fullPage("draft-empty", "?page=Champion%20select", ".fa-draft-empty"),
   fullPage("draft-champ-select-in-app", "?draft-guide", NAV, async ctx => { await ctx.nav("Draft"); await ctx.page.visible(".cs-matchup-guide"); }),
   fullPage("live-game", "?live=1", ".lg-team", ctx => ctx.page.wait("document.querySelectorAll('.lg-row').length === 10")),
   fullPage("live-game-scrolled", "?live=1", ".lg-team", async ctx => { await ctx.page.wait("document.querySelectorAll('.lg-row').length === 10"); await scrollMain(ctx, 99999); }),
@@ -363,26 +359,110 @@ export const scenes = [
     },
   },
 
-  // ---- Command palette and player profiles ----
-  fullPage("palette-pages", "", ".match-row", async ctx => { await openSearch(ctx); await ctx.page.visible(".palette"); }),
-  fullPage("palette-no-results", "", ".match-row", async ctx => { await openSearch(ctx, "nothing-will-match"); await ctx.page.visible(".palette-empty"); }),
-  fullPage("palette-champion-search", "", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); }),
-  fullPage("palette-player-search", "", ".match-row", async ctx => { await openSearch(ctx, "Player 1"); await ctx.page.visible(".palette-player-copy"); }),
-  fullPage("palette-recent", "", ".match-row", async ctx => {
-    await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); await ctx.key("Enter", 13);
-    await ctx.page.visible(".cv-hero h1"); await openSearch(ctx); await ctx.page.text(".palette h3", "Recent");
-  }),
-  fullPage("champion-page", "", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.visible(".palette-option .champion-icon"); await ctx.key("Enter", 13); await ctx.page.visible(".cv-hero h1"); await ctx.page.visible(".cv-detail .cv-build"); }),
+  // ---- Command palette ----
+  fullPage("palette-overview-league", "", ".match-row", async ctx => { await openSearch(ctx); await ctx.page.visible(".cp-cols"); }),
+  {
+    files: ["palette-overview-tft"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(`${FULL}?page=TFT%20Comps`, ".tft-list-open, .tft-card");
+      await openSearch(ctx);
+      await ctx.page.visible(".cp-cols");
+      await ctx.shot("palette-overview-tft");
+    },
+  },
+  fullPage("palette-no-results", "?page=Dashboard", ".match-row", async ctx => { await openSearch(ctx, "nothing-will-match"); await ctx.page.visible(".cp-row"); }),
+  fullPage("palette-champion-search", "?page=Dashboard", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.text(".cp-row .cp-name", "Ahri"); }),
+  fullPage("palette-player-search", "?page=Dashboard", ".match-row", async ctx => { await openSearch(ctx, "Player 1"); await ctx.page.visible(".cp-row .search-profile-icon"); }),
+  {
+    files: [
+      "palette-tft-search-jax", "palette-tft-augment-sg", "palette-tft-augment-sgp",
+      "palette-tft-shop", "palette-tft-xp", "palette-tft-pool", "palette-tft-damage",
+      "palette-tft-recipes", "palette-tft-augment-loot",
+    ],
+    async run(ctx) {
+      const tft = async (text, wait) => {
+        await full(ctx);
+        await ctx.go(`${FULL}?page=TFT%20Comps`, ".tft-list-open, .tft-card");
+        await openSearch(ctx, text);
+        await ctx.page.visible(wait);
+      };
+      await tft("jax", ".cp-row .cp-hex");
+      await ctx.shot("palette-tft-search-jax");
+      await tft("aug", ".cp-row");
+      await ctx.key("Enter", 13);
+      await ctx.page.visible(".cp-aug");
+      await ctx.page.type(".cp-typed input", "sg");
+      await ctx.page.text(".cp-say", "4-2");
+      await ctx.shot("palette-tft-augment-sg");
+      await ctx.page.type(".cp-typed input", "p");
+      await ctx.page.text(".cp-say", "Silver, Gold, Prismatic");
+      await ctx.shot("palette-tft-augment-sgp");
+      await tft("shop 4 8", ".cp-shop");
+      await ctx.page.text(".cp-sh h2", "4-cost at level 8");
+      await ctx.shot("palette-tft-shop");
+      await tft("xp 5 8", ".cp-steps");
+      await ctx.page.text(".cp-sh h2", "Level 5 to 8");
+      await ctx.shot("palette-tft-xp");
+      await tft("pool 4", ".cp-pips");
+      await ctx.page.text(".cp-sh h2", "4-cost pool");
+      await ctx.shot("palette-tft-pool");
+      await tft("damage 4 3", ".cp-hp");
+      await ctx.page.text(".cp-sh h2", "Stage 4, 3 units left");
+      await ctx.shot("palette-tft-damage");
+      await tft("recipes bo v", ".cp-rec");
+      await ctx.page.text(".cp-rec-made h2", "Titan's Resolve");
+      await ctx.shot("palette-tft-recipes");
+      await tft("augment loot", ".cp-row");
+      await ctx.key("Enter", 13);
+      await ctx.page.visible(".cp-loot");
+      await ctx.shot("palette-tft-augment-loot");
+    },
+  },
+  {
+    files: ["palette-900-league", "palette-900-tft", "palette-900-augment", "palette-900-search"],
+    async run(ctx) {
+      await ctx.viewport(900, 700);
+      await ctx.go(`${FULL}?page=Dashboard`, ".match-row");
+      await openSearch(ctx);
+      await ctx.page.visible(".cp-cols");
+      await ctx.shot("palette-900-league");
+      await ctx.viewport(1280, 820);
+      await ctx.go(`${FULL}?page=TFT%20Comps`, ".tft-list-open, .tft-card");
+      await openSearch(ctx);
+      await ctx.page.visible(".cp-cols");
+      await ctx.viewport(900, 700);
+      await ctx.shot("palette-900-tft");
+      await ctx.key("Escape", 27);
+      await ctx.viewport(1280, 820);
+      await ctx.go(`${FULL}?page=TFT%20Comps`, ".tft-list-open, .tft-card");
+      await openSearch(ctx, "aug");
+      await ctx.page.visible(".cp-row");
+      await ctx.key("Enter", 13);
+      await ctx.page.type(".cp-typed input", "sg");
+      await ctx.page.text(".cp-say", "4-2");
+      await ctx.viewport(900, 700);
+      await ctx.shot("palette-900-augment");
+      await ctx.key("Escape", 27);
+      await ctx.viewport(1280, 820);
+      await ctx.go(`${FULL}?page=TFT%20Comps`, ".tft-list-open, .tft-card");
+      await openSearch(ctx, "jax");
+      await ctx.page.visible(".cp-row .cp-hex");
+      await ctx.viewport(900, 700);
+      await ctx.shot("palette-900-search");
+    },
+  },
+  fullPage("champion-page", "", ".match-row", async ctx => { await openSearch(ctx, "Ahri"); await ctx.page.visible(".cp-row .champion-icon"); await ctx.key("Enter", 13); await ctx.page.visible(".cv-hero h1"); await ctx.page.visible(".cv-detail .cv-build"); }),
   fullPage("player-profile", "", ".match-row", async ctx => {
-    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
+    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".cp-row .search-profile-icon"); await ctx.key("Enter", 13);
     await ctx.page.visible(".player-match-list .player-match");
   }),
   fullPage("player-profile-live", "?profile-live", ".match-row", async ctx => {
-    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
+    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".cp-row .search-profile-icon"); await ctx.key("Enter", 13);
     await ctx.page.visible(".player-match-list .player-match");
   }),
   fullPage("player-profile-no-record", "?profile-no-record", ".match-row", async ctx => {
-    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".palette-option .search-profile-icon"); await ctx.key("Enter", 13);
+    await openSearch(ctx, "Player 1#DEMO"); await ctx.page.visible(".cp-row .search-profile-icon"); await ctx.key("Enter", 13);
     await ctx.page.visible(".player-identity");
   }),
 

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState, useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useState, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Popover } from "radix-ui";
 import { Check, ChevronDown, ExternalLink, Plus, RotateCcw, SkipBack } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
 } from "./explorerQuery";
 import { MIN_GAMES, placeTone, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, unitSplashUrls, type Assets } from "./model";
+import { explorerQuestion, type ExplorerRequest } from "../toolsRoute";
 import { useExplorer, useSuggestedUnits, type ExplorerFailure } from "./useExplorer";
 import { useExplorerPatches } from "./useExplorerPatches";
 import { useRankCounts } from "./useRankCounts";
@@ -114,8 +115,16 @@ function UnitBackdrop({ id, name }: { id: string; name: string }) {
   </div> : null;
 }
 
-export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
+export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }: {
+  assets: Assets | null;
+  assetsFailed: boolean;
+  request?: ExplorerRequest | null;
+  onConsumeRequest?: (id: number) => void;
+}) {
   const [state, setState] = useState(memory);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const appliedRequest = useRef<number | null>(null);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
   const [rowFilter, setRowFilter] = useState("");
   const [itemType, setItemType] = useState<ItemType>("All");
@@ -203,6 +212,16 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const site = siteUrl(activeQuestion, view);
 
   useEffect(() => { memory = state; }, [state]);
+  // The command palette passes a navigation-bound question; apply once assets are ready and keep history/filters.
+  useEffect(() => {
+    if (!request || !assets || appliedRequest.current === request.id) return;
+    appliedRequest.current = request.id;
+    const last = stateRef.current;
+    const base: Question = { terms: [], rank: last.question.rank, days: last.question.days, patch: last.question.patch };
+    const next = explorerQuestion(base, request.unitId, request.variant);
+    change(next, { kind: "unit", id: request.unitId }, null);
+    onConsumeRequest?.(request.id);
+  }, [request, assets, onConsumeRequest]);
   // Without the list the first unit starts at two stars, so a failed load needs no message.
   useEffect(() => { void invoke<Record<string, number>>("tft_explorer_common_stars").then(setCommonStars).catch(() => {}); }, []);
   useEffect(() => { setRowFilter(""); setItemType("All"); }, [view, subject?.id]);

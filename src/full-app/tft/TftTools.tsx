@@ -842,11 +842,15 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
   </section>;
 }
 
-export default function TftTools() {
+export default function TftTools({ selectedTableId, onSelectTable, onSelectedTitle }: {
+  selectedTableId?: string | null;
+  onSelectTable?: (id: string) => void;
+  onSelectedTitle?: (title: string | null) => void;
+} = {}) {
   const page = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<ToolTab>(() => tabFromParam(readParam("tft-tab")));
-  const [tableId, setTableId] = useState<string | null>(() => readParam("tft-table") || null);
+  const [tab, setTab] = useState<ToolTab>(() => selectedTableId ? (TOOL_TABLES.find(item => item.id === selectedTableId)?.tab ?? tabFromParam(readParam("tft-tab"))) : tabFromParam(readParam("tft-tab")));
+  const [tableId, setTableId] = useState<string | null>(() => selectedTableId ?? (readParam("tft-table") || null));
   // The searched entry to highlight; `n` re-runs the scroll when the same entry is picked again.
   const [picked, setPicked] = useState(() => ({ anchor: readParam("tft-anchor"), n: 0 }));
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
@@ -886,6 +890,20 @@ export default function TftTools() {
       void clear.then(unlisten => unlisten()).catch(() => {});
     };
   }, [queryClient]);
+  // The location this page already shows. A pick made here sets it first, so it keeps its highlighted entry.
+  const shownRoute = useRef(selectedTableId ?? null);
+  useEffect(() => {
+    const route = selectedTableId ?? null;
+    if (shownRoute.current === route) return;
+    shownRoute.current = route;
+    // Plain "TFT Tools" is the page as it first opens.
+    const id = route ?? (readParam("tft-table") || null);
+    setTab(TOOL_TABLES.find(item => item.id === id)?.tab ?? tabFromParam(readParam("tft-tab")));
+    setTableId(id);
+    setPicked(current => ({ anchor: "", n: current.n + 1 }));
+    page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
+  }, [selectedTableId]);
+  useEffect(() => { onSelectedTitle?.(table?.title ?? null); }, [table?.title, onSelectedTitle]);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
     else if (picked.anchor) reveal(picked.anchor);
@@ -895,6 +913,10 @@ export default function TftTools() {
     setTab(next);
     setTableId(id);
     setPicked(current => ({ anchor, n: current.n + 1 }));
+    if (id && onSelectTable) {
+      shownRoute.current = id;
+      onSelectTable(id);
+    }
     page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
   }
 
