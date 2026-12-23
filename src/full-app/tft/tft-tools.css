@@ -355,7 +355,11 @@
   color: var(--ui-text-1); font-size: 15px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; box-shadow: none;
 }
 .tool-stepper .tool-stepper-input:hover { border-color: var(--ui-line-2); }
-.tool-stepper .tool-stepper-input:focus-visible { border-color: transparent; background: var(--ui-surface-2); box-shadow: var(--ui-focus); }
+/* Typing lights the whole field, not a ring around two digits. */
+.tool-stepper:has(.tool-stepper-input:focus) { border-color: var(--ui-text-1); }
+.fa-frame .tool-stepper .tool-stepper-value,
+.fa-frame .tool-stepper .tool-stepper-input:is(:hover, :focus, :focus-visible) { border-color: transparent; outline: 0; background: transparent; box-shadow: none; }
+.tool-stepper .tool-stepper-input::selection { background: var(--ui-line-3); color: var(--ui-text-1); }
 .tool-stepper .tool-stepper-value span { overflow: hidden; color: var(--ui-text-1); font-size: 12px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
 .tool-stepper .tool-step {
   width: 26px; height: 26px; padding: 0; border: 1px solid var(--ui-line-2); border-radius: var(--ui-btn-r);
