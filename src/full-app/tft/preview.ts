@@ -639,11 +639,11 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     const level = finishWorst ? 10 : placement <= 3 ? 9 : placement === 8 ? 7 : 8;
     const comp = index % traits.length;
     const fullLobby = previewNames.map((name, seat) => {
-      const unitCount = finishWorst ? 10 : seat === 0 ? level : 7 + (seat % 4);
+      const unitCount = finishWorst ? 13 : seat === 0 ? level : 7 + (seat % 4);
       const board = finishWorst
-        ? Array.from({ length: 10 }, (_, unitIndex) => ({
+        ? Array.from({ length: 13 }, (_, unitIndex) => ({
             api_name: boardIds[(comp + seat * 3 + unitIndex) % boardIds.length],
-            stars: unitIndex < 2 ? 3 : unitIndex % 3 === 0 ? 1 : 2,
+            stars: unitIndex === 0 ? 4 : unitIndex === 1 ? 3 : unitIndex % 3 === 0 ? 1 : 2,
             items: seat === 0 ? items : unitIndex < 2 ? items : [],
           }))
         : previewBoard(comp + seat, items, unitCount);
@@ -656,7 +656,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
         partner: double && seat === 1,
         units: board,
         traits: finishWorst
-          ? traits.map((api_name, tIndex) => ({ api_name, count: 2 + tIndex, style: tIndex === 0 ? 3 : tIndex < 3 ? 2 : 1 }))
+          ? [...traits, "DA_Marksman19", "DA_Juggernaut19", "DA_Trickshot19", "DA_Swiftstriker19"].map((api_name, tIndex) => ({ api_name, count: 2 + tIndex, style: tIndex === 0 ? 3 : tIndex < 3 ? 2 : 1 }))
           : [
               { api_name: traits[(comp + seat) % traits.length], count: 5 + ((comp + seat) % 4), style: seat % 3 === 0 ? 2 : 3 },
               { api_name: traits[(comp + seat + 1) % traits.length], count: 2, style: 1 },

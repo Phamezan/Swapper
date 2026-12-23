@@ -247,10 +247,12 @@ test("average place uses up to the last 20 games of the same queue", () => {
     game(99, { queue: "ranked", placement: 8 }),
     game(100, { queue: "double", placement: 1 }),
   ];
-  assert.equal(finishAvgPlace(games, "ranked"), 3);
-  assert.equal(finishAvgPlace(games, "double"), 1);
+  assert.equal(finishAvgPlace(games, "ranked").avg, 3);
+  assert.equal(finishAvgPlace(games, "double").avg, 1);
   assert.equal(finishAvgPlace(games, "normal"), null);
   assert.equal(finishAvgPlace([], "ranked"), null);
+  const three = [2, 3, 7].map((placement, id) => game(id, { queue: "double", placement }));
+  assert.deepEqual(finishAvgPlace(three, "double"), { avg: 2.5, games: 2 }, "7 is not a team place");
 });
 
 const minute = 60_000;

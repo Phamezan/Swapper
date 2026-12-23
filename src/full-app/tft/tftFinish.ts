@@ -185,7 +185,8 @@ export function finishLobby(game: SavedGame): FinishLobby {
     let label: string;
     if (me) label = "You";
     else if (partner) label = "Your partner";
-    else label = name || `Player ${place}`;
+    // Double Up teammates share a place, so count rows there.
+    else label = name || `Player ${double ? index + 1 : place}`;
 
     const fallStep = stepByPlace.get(place) ?? null;
     const ownStep = own != null && place === own;
@@ -241,13 +242,13 @@ export function finishOwnBoard(game: SavedGame): FinishOwnBoard {
   };
 }
 
-/** Average place over the last 20 games of the same queue, or null when unknown. */
-export function finishAvgPlace(games: SavedGame[], queue: string): number | null {
+/** Average place over up to 20 recent games of the same queue, with how many it covers. */
+export function finishAvgPlace(games: SavedGame[], queue: string): { avg: number; games: number } | null {
   if (queue !== "ranked" && queue !== "double") return null;
-  const recent = filterQueue(games, queue).slice(0, STRIP);
+  const recent = filterQueue(games, queue).filter(finishPlayable).slice(0, STRIP);
   if (!recent.length) return null;
   const sum = recent.reduce((acc, game) => acc + game.placement, 0);
-  return sum / recent.length;
+  return { avg: sum / recent.length, games: recent.length };
 }
 
 export type FinishLp = {

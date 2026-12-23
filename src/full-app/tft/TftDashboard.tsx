@@ -596,6 +596,8 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
   }, [accountId]);
   useEffect(() => {
     if (pageVisible && focused) return;
+    // Only a finish still falling plays again later. A shown result waits for the user.
+    if (!pendingSeen.current) return;
     pendingSeen.current = null;
     setFinishing(null);
   }, [pageVisible, focused]);

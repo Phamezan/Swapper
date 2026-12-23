@@ -244,7 +244,7 @@
 }
 .tft-finish-row-units .tft-unit {
   flex: 0 0 auto;
-  width: min(clamp(28px, 4.3cqh, 46px), calc((100cqw - 27px) / 10));
+  width: min(clamp(28px, 4.3cqh, 46px), calc((100cqw - (var(--units) - 1) * 4px) / var(--units)));
 }
 .tft-finish-row-units .tft-unit-stars { top: -4px; }
 .tft-finish-row-units .tft-unit-stars i { width: 7px; }
@@ -262,7 +262,6 @@
 .tft-finish[data-phase="drain"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-inner {
   animation: tft-finish-row-nudge 200ms var(--tft-flight) var(--dim-delay, 0ms);
 }
-.tft-finish[data-phase="drain"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-who,
 .tft-finish[data-phase="drain"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units {
   animation: tft-finish-row-dim 180ms ease-out var(--dim-delay, 0ms) forwards;
 }
@@ -283,11 +282,8 @@
 .tft-finish[data-settled] .tft-finish-hp {
   opacity: 0;
 }
-.tft-finish[data-phase="result"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-who,
 .tft-finish[data-phase="result"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units,
-.tft-finish[data-phase="done"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-who,
 .tft-finish[data-phase="done"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units,
-.tft-finish[data-settled] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-who,
 .tft-finish[data-settled] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units {
   opacity: .6;
   filter: saturate(.3);

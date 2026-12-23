@@ -309,16 +309,19 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, o
                   : row.ownStep
                     ? FINISH_INTRO_MS + otherSteps * FINISH_STEP_MS + FINISH_OWN_DELAY_MS
                     : FINISH_INTRO_MS + row.fallStep! * FINISH_STEP_MS;
+                // The last stamp must end with the fall: the result phase removes these animations.
+                const last = row.fallStep === lobby.steps - 1;
                 const drainDur = row.ownStep ? FINISH_OWN_DRAIN_MS : FINISH_DRAIN_MS;
                 return <li key={row.key} className="tft-finish-row" data-tone={placeTone(row.place)}
                   data-fall={falling || undefined} data-team={row.team || undefined}
                   data-me={row.me || undefined} data-team-start={row.teamStart || undefined}
                   style={{
+                    "--units": Math.max(10, row.units.length),
                     "--in-delay": `${index * FINISH_ROW_STAGGER_MS}ms`,
                     "--in-dur": `${FINISH_ROW_IN_MS}ms`,
                     "--delay": `${delay}ms`,
                     "--drain-dur": `${drainDur}ms`,
-                    "--hex-delay": `${Math.max(0, delay + drainDur - 40)}ms`,
+                    "--hex-delay": `${Math.max(0, delay + drainDur - (last ? 200 : 40))}ms`,
                     "--dim-delay": `${delay + drainDur}ms`,
                   } as StyleVars}>
                   <div className="tft-finish-row-inner">
@@ -363,7 +366,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, o
               </div>
               {ownBoard.units.length > 0 && <div className="tft-finish-my-board">
                 {ownBoard.units.map((unit, index) => <span key={`${unit.api_name}-${index}`} className="tft-finish-unit"
-                  data-hero={index < 3 || undefined} style={{ "--u": index } as StyleVars}>
+                  data-hero={(index < 3 && ownBoard.units.length <= 10) || undefined} style={{ "--u": index } as StyleVars}>
                   <Portrait unit={unit} assets={assets} />
                 </span>)}
               </div>}
@@ -375,7 +378,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], assets, o
               {hasFacts && <div className="tft-finish-facts">
                 {ownBoard.level != null && <span><b>Level {ownBoard.level}</b><small>Final level</small></span>}
                 {duration && <span><b>{duration}</b><small>Game length</small></span>}
-                {avgPlace != null && <span><b>{avgPlace.toFixed(2)}</b><small>Avg place, last 20</small></span>}
+                {avgPlace != null && <span><b>{avgPlace.avg.toFixed(2)}</b><small>Avg place, last {avgPlace.games}</small></span>}
               </div>}
             </section>}
           </div>
