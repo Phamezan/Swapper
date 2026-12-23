@@ -197,9 +197,9 @@
   display: flex; align-items: center; justify-content: center; gap: 4px; width: 57px; height: 30px; border-radius: 4px;
   background: color-mix(in srgb, var(--tool-action) 16%, var(--ui-surface-2)); font-weight: 600;
 }
-.tool-cheat-steps li[data-action="roll"] { --tool-action: var(--ui-tier-a); }
-.tool-cheat-steps li[data-action="buy"] { --tool-action: var(--ui-tier-b); }
-.tool-cheat-steps li[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
+.tool-cheat-steps li[data-action="roll"] { --tool-action: var(--ui-gold); }
+.tool-cheat-steps li[data-action="buy"] { --tool-action: var(--ui-text-2); }
+.tool-cheat-steps li[data-action="xp"] { --tool-action: var(--ui-tier-b); }
 .tool-cheat-steps li[data-action="sell"] { --tool-action: var(--ui-loss); }
 .tool-cheat-reward { display: flex; gap: 12px; font-weight: 600; }
 .tool-cheat-reward .tool-code-reward img { width: 24px; height: 24px; }
