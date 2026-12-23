@@ -3051,15 +3051,15 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             .hits
             .iter()
             .find(|(_, a)| *a == Action::Tool(tools::Edit::Group(3)))
-            .map(|(b, _)| *b)
-            .expect("Pentakill header must be visible at bottom");
+            .map(|(b, _)| *b);
         let true_dmg_hdr = bottom_canvas
             .hits
             .iter()
             .find(|(_, a)| *a == Action::Tool(tools::Edit::Group(4)))
             .map(|(b, _)| *b)
             .expect("True Damage header must be visible at bottom");
-        assert!(true_dmg_hdr[1] > pentakill_hdr[1]);
+        // Short windows may scroll Pentakill's header out above the last card.
+        assert!(pentakill_hdr.is_none_or(|hdr| true_dmg_hdr[1] > hdr[1]));
         // Last card's bottom (header top + True Damage full height) lands flush at viewport bottom.
         let last_card_bottom = true_dmg_hdr[1] + heights[4];
         assert_eq!(

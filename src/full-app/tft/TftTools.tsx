@@ -101,8 +101,10 @@ function badgesFor(label: string, icons: string[]) {
   };
   stamp(/(\d+)\s*gold/i, /gold|coin/i);
   stamp(/(\d+)\s*(?:champion )?duplicators/i, /duplicator/i);
+  stamp(/(\d+)\s*tiny\s+duplicators/i, /tinychampionduplicator/i);
   stamp(/(\d+)\s*reforgers/i, /reforger/i);
   stamp(/(\d+)\s*components/i, /component/i);
+  stamp(/(\d+)\s*(?:free )?rerolls/i, /reroll/i);
   stamp(/(\d+)\s*random\s+\d-costs/i, /cost\.png|Cost\.png|champ_/i);
   if (icons.length === 1 && !badges[0]) {
     const lead = label.match(/^(\d+)\s/);
@@ -233,7 +235,8 @@ function Groups({ groups, matches }: { groups: LootGroup[]; matches: Matches }) 
     const orb = /^(.*? orb) (Stages? .+)$/.exec(group.title);
     const stage = /^(Stages? \d+\+?) (.+)$/.exec(group.title);
     const icon = group.icon ?? `https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-${["silver", "blue", "blue", "gold", "silver", "prismatic"][groups.indexOf(group)]}.png`;
-    return <section className="tool-group" id={group.id} key={group.id} data-match={matches?.has(group.id)}>
+    const threshold = /Dragon$/i.test(group.title);
+    return <section className="tool-group" id={group.id} key={group.id} data-match={matches?.has(group.id)} data-threshold={threshold || undefined}>
       <h3><Button variant="ghost" className="tool-group-toggle" aria-expanded={open}
         aria-controls={`${group.id}-options`} onClick={() => setExpanded(current => {
           const next = new Set(current);
@@ -244,7 +247,7 @@ function Groups({ groups, matches }: { groups: LootGroup[]; matches: Matches }) 
         <img src={icon} alt="" /><span className={group.id.startsWith("prismatic-") ? "ui-tier-prismatic" : undefined}>{orb?.[1] ?? stage?.[1] ?? group.title}</span><small>{orb?.[2] ?? stage?.[2]}</small><ChevronDown size={16} />
       </Button></h3>
       <div id={`${group.id}-options`} hidden={!open}>
-        {open && <><div className="tool-loot-labels"><span>Chance</span><span>Rewards</span></div><RewardRows rows={group.rows} group={group.id} matches={matches} /></>}
+        {open && <><div className="tool-loot-labels"><span>{threshold ? "Monster health" : "Chance"}</span><span>Rewards</span></div><RewardRows rows={group.rows} group={group.id} matches={matches} /></>}
       </div>
     </section>;
   })}</div>;
@@ -657,7 +660,9 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond }:
 function PrismaticBoard({ matches }: { matches: Matches }) {
   return <div className="tool-layout">
     <div className="tool-groups">{PRISMATIC.map(quest => <section className="quest" id={quest.id} key={quest.id} data-match={matches?.has(quest.id)}>
-      <div className="quest-copy"><img src={TRAIT_ICONS[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p></div>
+      <div className="quest-copy"><img src={TRAIT_ICONS[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p>
+        <div className="quest-reward"><small>Completion reward</small><span>{quest.reward}</span></div>
+      </div>
       <div className="quest-bundles">{quest.bundles.map(bundle => <div className="quest-bundle" key={bundle.when}><b>{bundle.when}</b><Icons icons={bundle.icons} label={bundleQty(quest.name, bundle.when)} />{bundle.note && <span>{bundle.note}</span>}</div>)}</div>
     </section>)}</div>
     <SetRail jumps={PRISMATIC.map(quest => ({ id: quest.id, label: quest.name }))} />

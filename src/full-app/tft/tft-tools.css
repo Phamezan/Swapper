@@ -441,11 +441,16 @@
 .tool-group-toggle[aria-expanded="true"] svg { rotate: 180deg; }
 .tool-group .tool-option, .tool-loot-labels { border-top: 1px solid var(--ui-line-1); }
 .tool-loot-labels { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 7px 12px; color: var(--ui-text-1); background: var(--ui-well); font-size: 13px; }
+.tool-group[data-threshold] .tool-loot-labels { grid-template-columns: 100px 1fr; }
+.tool-group[data-threshold] .tool-option { grid-template-columns: 100px auto minmax(0, 1fr); }
 .quest { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 12px; padding: 12px; border: 1px solid var(--ui-line-2); border-radius: 10px; background: var(--ui-surface-1); scroll-margin-top: 12px; }
 .quest-copy { display: grid; grid-template-columns: 40px 1fr; align-items: center; align-content: start; gap: 8px 12px; }
 .quest h3 { font-size: 16px; }
 .quest-copy img { width: 40px; height: 40px; object-fit: contain; }
 .quest-copy p { grid-column: 1/-1; margin: 0; color: var(--ui-text-1); font-size: 14px; line-height: 1.45; }
+.quest-reward { grid-column: 1/-1; display: grid; gap: 2px; padding-top: 8px; border-top: 1px solid var(--ui-line-1); }
+.quest-reward small { color: var(--ui-text-3); font-size: 12px; }
+.quest-reward span { color: var(--ui-text-1); font-size: 14px; line-height: 1.4; }
 .quest-bundles { display: grid; gap: 6px; }
 .quest-bundle { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; min-height: 56px; padding: 7px 9px; border: 1px solid var(--ui-line-1); border-radius: 7px; background: var(--ui-surface-2); font-size: 12px; }
 .quest-bundle b { max-width: 76px; color: var(--ui-text-1); }

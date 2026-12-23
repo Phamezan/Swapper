@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { output } from "../../../scripts/build-tft-overlay-tools.mjs";
+import { PRISMATIC } from "./toolsData.ts";
 import explorer from "./explorerFixture.json" with { type: "json" };
 
 const tools = JSON.parse(readFileSync(output, "utf8"));
@@ -125,7 +126,7 @@ test("spot-checks structured reward quantities, ranges, text-only and gap-filled
 
   const pentakillPlus = tools.sheets.find(s => s.id === "prismatic")
     .groups.find(g => g.title === "Pentakill").rows.find(r => r.kind === "plus");
-  assert.deepEqual(pentakillPlus.rewards.at(-1), { icon: "assistgivegold", qty: "10", name: "Gold" });
+  assert.deepEqual(pentakillPlus.rewards.at(-1), { icon: "assistgivegold", qty: "6", name: "Gold" });
 
   const kdaBase = tools.sheets.find(s => s.id === "prismatic")
     .groups.find(g => g.title === "K/DA").rows.find(r => r.kind === "base");
@@ -138,10 +139,34 @@ test("spot-checks structured reward quantities, ranges, text-only and gap-filled
   const kdaPlus = tools.sheets.find(s => s.id === "prismatic")
     .groups.find(g => g.title === "K/DA").rows.find(r => r.kind === "plus");
   assert.deepEqual(kdaPlus.rewards.slice(3), [
-    { icon: "t_consumable_tinychampionduplicator", qty: null, name: "Tiny Champion Duplicator" },
     { icon: "DA_Consumable_LesserChampionDuplicator", qty: null, name: "Lesser Champion Duplicator" },
-    { icon: "reroll_default", qty: "6", name: "Shop reroll" },
+    { icon: "reroll_default", qty: "8", name: "Shop reroll" },
   ]);
+
+  const ionic = tools.sheets.find(s => s.id === "prismatic").groups.find(g => g.title === "Ionic Spark").rows[0];
+  assert.match(ionic.label, /2-star Ionic Spark member starts combat in the fansign hex/);
+  assert.match(ionic.quest.goals[0].text, /2-star Ionic Spark starts combat in fansign hex/);
+  assert.match(ionic.quest.reward, /\b700\b/);
+
+  const td = tools.sheets.find(s => s.id === "prismatic").groups.find(g => g.title === "True Damage").rows[0];
+  assert.match(td.label, /Offered at 4-2 if you have 3 True Damage and 40\+ HP/);
+  assert.match(td.quest.title, /offered at 4-2 with 3 True Damage and 40\+ HP/);
+
+  const superstar = rows("encounters").find(r => r.label === "Superstar");
+  assert.equal(superstar.value, "Get another copy of your starter every 3 combats, including PvE.");
+
+  const gold23 = tools.sheets.find(s => s.id === "orbs").groups.find(g => g.title === "Gold orb Stage 2–3");
+  const twoStar = gold23.rows.find(r => r.label === "5× Gold Coin, 2-star 3-cost");
+  assert.deepEqual(twoStar.rewards, [
+    { icon: "assistgivegold", qty: "5", name: "Gold" },
+    { icon: "doubleup_assistarmory_champ_3c", qty: null, name: "2-star 3-cost" },
+  ]);
+
+  const pveGroups = tools.sheets.find(s => s.id === "pve").groups;
+  for (const title of ["Stage 5 Dragon", "Stage 6+ Elder Dragon"]) {
+    const dragon = pveGroups.find(g => g.title === title);
+    assert.deepEqual(dragon.rows.map(r => r.value), ["66%", "33%", "On kill"]);
+  }
 
   // R14 data fixes: rounded cheat-code odds, radiant chest icon, Pan+Spatula tokens, consistent titles, en dash.
   const cheatStage3 = tools.sheets.find(s => s.id === "cheat-code").groups.find(g => g.title === "Stage 3");
@@ -179,6 +204,7 @@ test("prismatic sheet has structured quests, completion rewards and parsed stage
     assert.ok(questRow.quest.title.trim().length > 0, `Empty quest title on ${group.title}`);
     assert.equal(typeof questRow.quest.reward, "string", `Missing quest reward on ${group.title}`);
     assert.ok(questRow.quest.reward.trim().length > 0, `Empty quest reward on ${group.title}`);
+    assert.equal(questRow.quest.reward, PRISMATIC.find(q => q.name === group.title)?.reward, `Reward mismatch on ${group.title}`);
     assert.ok(Array.isArray(questRow.quest.goals) && questRow.quest.goals.length >= 1, `Empty quest goals on ${group.title}`);
 
     for (const goal of questRow.quest.goals) {

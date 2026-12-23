@@ -102,6 +102,7 @@ function prizeRewards(label, icons) {
         return { icon: id, qty, name: /unconfirmed/i.test(part) ? "Gold (amount unconfirmed)" : "Gold" };
       }
       if (/^tactician's item$/i.test(text)) return { icon: id, qty, name: "Tactician's item" };
+      if (/^2-star \d-cost$/i.test(text)) return { icon: id, qty: null, name: text };
       if (/^True Damage (\d)-costs?$/i.test(text)) {
         return { icon: id, qty, name: text.replace(/costs$/i, "cost") };
       }
@@ -193,14 +194,14 @@ const encounters = {
   "Star Attraction": "Gain a 5-cost with a recommended item. Field it from 4-6.",
   "Lucky Treasure": "Get a Radiant Lucky Item Chest at 3-5.",
   "Prismatic Tour": "All augments are Prismatic. Start with three different 1-cost Tour members.",
-  "Superstar": "Get another copy of your starter every two combats.",
+  "Superstar": "Get another copy of your starter every 3 combats, including PvE.",
 };
 
 const GOAL_ICONS = new Set([
   "combat", "damage-physical", "damage-magic", "mitigated", "heal",
   "gold", "star", "signature", "units",
 ]);
-// Verified against Riot Patch 19.1 (Dec 8 hotfix), LittleBuddyBot (Patch 19.1c, Dec 9 2026),
+// Verified against Riot Patch 19.2 (Dec 15 2026), LittleBuddyBot (Patch 19.1c, Dec 9 2026),
 // MetaTFT Set 19 lookups (TFTSet19_latest_en_us.json), and TFTAcademy Set 19 API.
 const PRISMATIC_QUESTS = {
   Heartsteel: {
@@ -213,18 +214,18 @@ const PRISMATIC_QUESTS = {
         { qty: "130,000", icon: "mitigated", text: "damage mitigated" },
         { qty: "32,000", icon: "heal", text: "health healed" },
       ],
-      reward: "Bandwagon stuns all enemies (% max HP physical damage); band gains massive bonus stats",
+      reward: T.PRISMATIC.find(q => q.name === "Heartsteel").reward,
     },
   },
   "Ionic Spark": {
-    label: "With 7 Ionic Spark, collect 10 unique album signatures in the fansign hex, then field 10 Ionic Spark.",
+    label: "With 7 Ionic Spark, collect 10 unique album signatures (a 2-star Ionic Spark member starts combat in the fansign hex), then field 10 Ionic Spark.",
     quest: {
       title: "Field 7 Ionic Spark",
       goals: [
-        { qty: "10", icon: "signature", text: "unique album signatures in fansign hex" },
+        { qty: "10", icon: "signature", text: "unique album signatures (2-star Ionic Spark starts combat in fansign hex)" },
         { qty: "10", icon: "units", text: "Ionic Spark fielded after" },
       ],
-      reward: "Fans rush the stage every 1.5s dealing magic damage; band gains massive bonus HP",
+      reward: T.PRISMATIC.find(q => q.name === "Ionic Spark").reward,
     },
   },
   "K/DA": {
@@ -234,7 +235,7 @@ const PRISMATIC_QUESTS = {
       goals: [
         { qty: "21", icon: "star", text: "K/DA star levels fielded" },
       ],
-      reward: "K/DA releases a new track: members ascend to 4-star every 2.5s",
+      reward: T.PRISMATIC.find(q => q.name === "K/DA").reward,
     },
   },
   Pentakill: {
@@ -246,17 +247,17 @@ const PRISMATIC_QUESTS = {
         { qty: "55", icon: "combat", text: "kills by the Lightbringer" },
         { qty: null, icon: null, text: "Reach Level 10" },
       ],
-      reward: "Ghouls form a mosh pit pulsing every 1s (% max HP physical damage to enemies, healing band)",
+      reward: T.PRISMATIC.find(q => q.name === "Pentakill").reward,
     },
   },
   "True Damage": {
-    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. No plus version.",
+    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 if you have 3 True Damage and 40+ HP. No plus version.",
     quest: {
-      title: "Field 5 True Damage",
+      title: "Field 5 True Damage (offered at 4-2 with 3 True Damage and 40+ HP)",
       goals: [
         { qty: "7", icon: "combat", text: "player combats in your assigned W/L order" },
       ],
-      reward: "A-Side: true damage to all enemies every 4 beats; B-Side: band becomes GIANTS with bonus HP and % max HP heal",
+      reward: T.PRISMATIC.find(q => q.name === "True Damage").reward,
     },
   },
 };

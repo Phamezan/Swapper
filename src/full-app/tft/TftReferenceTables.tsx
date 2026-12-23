@@ -3,9 +3,9 @@ import { Heart, Trash2 } from "@/components/icons/lucide";
 import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
 import { useRetryableSource } from "../../lib/retryReact";
-import { CHEAT_CODE_STAGES } from "./cheatCodeData";
+import { CHEAT_CODE_PATCH, CHEAT_CODE_STAGES } from "./cheatCodeData";
 import {
-  CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatTierRewards,
+  CHEAT_CODE_TIER_LABELS, cheatCodeBeats, cheatCodePatchNote, cheatTierRewards,
   type CheatCodeTier,
 } from "./cheatCodeModel";
 import buyChampionIcon from "./cheatIcons/buy-champion.png";
@@ -15,7 +15,7 @@ import { AUGMENT_LOOT, SOLO_ROUNDS } from "./augmentLootData";
 import { COST_ICONS, LOOT_ICONS, lootReward } from "./lootIcons";
 import type { Assets } from "./model";
 import { lootRowId, soloRoundId } from "./toolsSearch";
-import { STAGE_DAMAGE, SURVIVOR_DAMAGE } from "./toolsData";
+import { STAGE_DAMAGE, SURVIVOR_DAMAGE, TOOLS_PATCH } from "./toolsData";
 
 export const CHEAT_CODE_TIERS = [
   { id: "silver", label: "Silver", icon: "https://assets.tftacademy.com/augments/DA_CheatCode.webp" },
@@ -58,7 +58,9 @@ function RewardIcon({ reward }: { reward: Reward }) {
 export function CheatCodeTable() {
   const [tier, setTier] = useState<CheatCodeTier>(1);
   const tierLabel = CHEAT_CODE_TIER_LABELS[tier];
+  const patchNote = cheatCodePatchNote(CHEAT_CODE_PATCH, TOOLS_PATCH);
   return <div className="tool-cheat">
+    {patchNote && <p className="tool-code-note">{patchNote}</p>}
     <div className="tool-cheat-head">
       <div className="tool-cheat-tier" role="group" aria-label="Cheat Code augment tier">
         {CHEAT_CODE_TIERS.map(({ label, icon }, index) => <button type="button" key={label}

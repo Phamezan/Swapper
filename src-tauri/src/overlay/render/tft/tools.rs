@@ -68,6 +68,8 @@ pub(super) struct Quest {
     pub title: String,
     #[serde(default)]
     pub goals: Vec<Goal>,
+    #[serde(default)]
+    pub reward: String,
 }
 #[derive(Deserialize)]
 pub(super) struct Row {
