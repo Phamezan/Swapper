@@ -6,20 +6,17 @@ import {
   type SmeechSolvedBoard,
 } from "./smeechSolver";
 
-export type SmeechAltQuery = { key: "swaps" | "emblems" | "filters"; query: SmeechQuery };
+export type SmeechAltKey = "swaps" | "emblems" | "filters";
+export type SmeechAltQuery = { key: SmeechAltKey; query: SmeechQuery };
 
 export type SmeechWorkerRequest =
   | { type: "init"; assets: SmeechCatalog }
   | { type: "solve"; seq: number; query: SmeechQuery; alts: SmeechAltQuery[] };
 
-export type SmeechWorkerResponse = {
-  seq: number;
-  boards: SmeechSolvedBoard[];
-  done: boolean;
-  ms?: number;
-  nodes?: number;
-  alts?: { key: SmeechAltQuery["key"]; board: SmeechSolvedBoard | null }[] | null;
-};
+export type SmeechWorkerResponse =
+  | { type: "progress"; seq: number; boards: SmeechSolvedBoard[] }
+  | { type: "result"; seq: number; boards: SmeechSolvedBoard[]; altsPending: boolean }
+  | { type: "alt"; seq: number; key: SmeechAltKey; board: SmeechSolvedBoard | null; altsDone: boolean };
 
 let solve: ReturnType<typeof makeSmeechSolver> | null = null;
 
@@ -31,28 +28,32 @@ self.onmessage = (event: MessageEvent<SmeechWorkerRequest>) => {
   }
   if (!solve) return;
   const { seq, query, alts } = message;
-  const start = performance.now();
   let lastPost = 0;
-  const result = solve(query, (boards, nodes) => {
+  const result = solve(query, boards => {
     const now = performance.now();
     if (!lastPost || now - lastPost > 90) {
       lastPost = now;
-      self.postMessage({ seq, boards, done: false, nodes } satisfies SmeechWorkerResponse);
+      self.postMessage({ type: "progress", seq, boards } satisfies SmeechWorkerResponse);
     }
   });
-  const ms = performance.now() - start;
-  const altResults = result.boards.length
-    ? null
-    : alts.map(alt => ({
-        key: alt.key,
-        board: solve!({ ...alt.query, top: 1 }).boards[0] ?? null,
-      }));
+  const hasAlts = result.boards.length === 0 && alts.length > 0;
   self.postMessage({
+    type: "result",
     seq,
     boards: result.boards,
-    done: true,
-    ms,
-    nodes: result.nodes,
-    alts: altResults,
+    altsPending: hasAlts,
   } satisfies SmeechWorkerResponse);
+
+  if (hasAlts) {
+    alts.forEach((alt, index) => {
+      const board = solve!({ ...alt.query, top: 1 }).boards[0] ?? null;
+      self.postMessage({
+        type: "alt",
+        seq,
+        key: alt.key,
+        board,
+        altsDone: index === alts.length - 1,
+      } satisfies SmeechWorkerResponse);
+    });
+  }
 };

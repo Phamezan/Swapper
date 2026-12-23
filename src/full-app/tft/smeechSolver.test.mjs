@@ -372,6 +372,86 @@ test("matches brute force on small random catalogs", () => {
   }
 });
 
+test("reviewer regression: mixed owned+fresh emblems never drop owned emblems or miss 1-fresh holder fits", () => {
+  const realCat = loadRealCatalog();
+  const realSolve = makeSmeechSolver(realCat);
+  // Case a: exact live board that previously returned 8 active traits and dropped owned Bodyguard Emblem.
+  const unitsA = ["DA_Olaf19", "DA_Jinx19", "DA_Nunu19", "DA_Mel19", "DA_Vayne19", "DA_Illaoi19", "DA_Braum19", "DA_Swain19", "DA_Tristana19"];
+  const ownedA = {
+    DA_Bodyguard19: 1, DA_IonicSpark19: 1, DA_Pentakill19: 1, DA_Jazz19: 1, DA_Swiftstriker19: 1,
+    DA_Renegade19: 1, DA_Virtuosos19: 1, DA_Choreographer19: 1, DA_Manager19: 1, DA_Mosher19: 1, DA_Prodigy19: 1,
+  };
+  const resA = realSolve({ units: unitsA, owned: ownedA });
+  for (const board of resA.boards) {
+    ok(verifySmeechBoard(realCat, board), "case a board failed verifySmeechBoard");
+    ok(independentActiveCount(realCat, board.kept.concat(board.add), board.give) >= 9, "case a must have >=9 active traits");
+  }
+
+  // Case b: five 2-point traits with 2 owned emblems each (10 emblems > 9 units); spending 1 fresh emblem on t9 unlocks 9 traits.
+  const catB = { set: 19, champions: { [SMEECH_ID]: { name: "Smeech", icon_url: null } }, champion_costs: {}, champion_traits: {}, traits: {}, trait_colors: {}, trait_breakpoints: {}, items: {}, item_traits: {}, champion_cards: {} };
+  for (let i = 0; i < 10; i++) {
+    const t = `t${i}`;
+    catB.traits[t] = { name: t, icon_url: null };
+    catB.trait_colors[t] = [1];
+    catB.trait_breakpoints[t] = [i >= 4 && i < 9 ? 2 : 1];
+    if (i >= 4) {
+      catB.items[t] = { name: `${t} Emblem`, icon_url: null };
+      catB.item_traits[t] = t;
+    }
+  }
+  const unitsB = [];
+  for (let i = 0; i < 9; i++) {
+    const u = `u${i}`;
+    unitsB.push(u);
+    catB.champions[u] = { name: u, icon_url: null };
+    catB.champion_costs[u] = 1;
+    catB.champion_traits[u] = { [`t${i % 4}`]: 1 };
+  }
+  const resB = makeSmeechSolver(catB)({ units: unitsB, owned: { t4: 2, t5: 2, t6: 2, t7: 2, t8: 2 } });
+  equal(resB.boards.length > 0, true, "case b must find the 1-fresh-emblem solution");
+  equal(resB.boards[0].emblems, 1);
+  ok(verifySmeechBoard(catB, resB.boards[0]));
+
+  // Verify fixed-seed fuzz (300 cases) with owned multi-trait emblems, onlyOwned, swaps, hidden costs, multi-point traits.
+  let seed = 3380;
+  const rand = n => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 8) % n; };
+  for (let k = 0; k < 300; k++) {
+    const a = { set: 19, champions: { [SMEECH_ID]: { name: "Smeech", icon_url: null } }, champion_costs: {}, champion_traits: {}, traits: {}, trait_colors: {}, trait_breakpoints: {}, items: {}, item_traits: {}, champion_cards: {} };
+    const owned = {};
+    for (let i = 0; i < 12; i++) {
+      const t = `t${i}`;
+      a.traits[t] = { name: t, icon_url: null };
+      a.trait_colors[t] = [i === 11 ? 4 : 1];
+      a.trait_breakpoints[t] = [1 + rand(4)];
+      if (rand(5) > 0) {
+        a.items[t] = { name: t, icon_url: null };
+        a.item_traits[t] = t;
+        if (k % 3 && rand(2)) owned[t] = 1 + rand(2);
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const ts = {};
+      for (let j = 0; j < 2 + rand(2); j++) ts[`t${rand(12)}`] = 1 + rand(3);
+      const u = `u${i}`;
+      a.champions[u] = { name: u, icon_url: null };
+      a.champion_costs[u] = [0, 1, 1, 2, 4, 7][rand(6)];
+      a.champion_traits[u] = ts;
+      if (rand(5) === 0) a.champion_cards[u] = { unlock: "cond" };
+    }
+    const q = {
+      units: Array.from({ length: rand(13) }, (_, i) => `u${i}`),
+      swaps: Boolean(rand(2)),
+      onlyOwned: k % 3 === 2,
+      hideUnlock: !rand(3),
+      hideCost: { 4: !rand(3), 7: !rand(3) },
+      top: 1 + rand(6),
+      owned,
+    };
+    const out = makeSmeechSolver(a)(q);
+    for (const b of out.boards) ok(verifySmeechBoard(a, b), `fuzz ${k} invalid`);
+  }
+});
+
 test("real preview catalog: known boards and timings for 0, 1, 4, 8 picked units", () => {
   const cat = loadRealCatalog();
   const solve = makeSmeechSolver(cat);

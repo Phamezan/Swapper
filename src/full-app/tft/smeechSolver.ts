@@ -1,8 +1,9 @@
 // Exact branch-and-bound solver for Set 19 Smeech unlock boards.
 // Mirrors the rules in src-tauri/src/tft/smeech.rs (board size 9, 9 active non-unique traits,
 // first breakpoint only, unique trait color 4 excluded, Smeech excluded, up to 2 swaps,
-// up to 2 new emblems with legal holders). Unlike smeech.rs, players can also pick any units
-// they hold, declare owned emblems, cap emblems per unit at 1, and filter additions.
+// up to 2 new emblems with at most 1 new emblem per trait and legal holders). Unlike smeech.rs,
+// players can pick any units they hold, declare owned emblems, cap emblems per unit at 1,
+// and filter additions.
 
 import type { Assets } from "./model.ts";
 
@@ -221,6 +222,7 @@ export function verifySmeechBoard(assets: SmeechCatalog, board: SmeechSolvedBoar
     if (!(assets.champion_costs[id] > 0) || !(id in assets.champions)) return false;
   }
   const usedHolders = new Set<string>();
+  const freshPerTrait = new Map<string, number>();
   for (const grant of board.give) {
     if (!unitSet.has(grant.unit)) return false;
     if (usedHolders.has(grant.unit)) return false;
@@ -229,9 +231,48 @@ export function verifySmeechBoard(assets: SmeechCatalog, board: SmeechSolvedBoar
     if (assets.trait_colors[grant.trait]?.[0] === 4) return false;
     if (!(grant.item in assets.items)) return false;
     if (assets.item_traits[grant.item] !== grant.trait) return false;
+    if (!grant.owned) {
+      freshPerTrait.set(grant.trait, (freshPerTrait.get(grant.trait) ?? 0) + 1);
+      if (freshPerTrait.get(grant.trait)! > 1) return false;
+    }
   }
   const active = activeSmeechTraits(assets, countSmeechTraits(assets, units, board.give));
   return active.length >= SMEECH_REQUIRED_TRAITS;
+}
+
+type EmblemOption = {
+  traitIdx: number;
+  deficit: number;
+  ownedUsed: number;
+  fresh: number;
+  holderMask: number;
+  holderCount: number;
+};
+
+type EmblemRequest = {
+  traitIdx: number;
+  owned: boolean;
+  holderMask: number;
+  holderCount: number;
+};
+
+// Bitmask matching for a 9-unit board: each request takes a distinct legal holder bit.
+function matchEmblems(
+  reqs: EmblemRequest[],
+  idx: number,
+  occupiedMask: number,
+  chosenUnit: Int8Array,
+): boolean {
+  if (idx === reqs.length) return true;
+  let avail = reqs[idx].holderMask & ~occupiedMask;
+  while (avail !== 0) {
+    const bit = avail & -avail;
+    const unitIdx = 31 - Math.clz32(bit);
+    chosenUnit[idx] = unitIdx;
+    if (matchEmblems(reqs, idx + 1, occupiedMask | bit, chosenUnit)) return true;
+    avail ^= bit;
+  }
+  return false;
 }
 
 export function makeSmeechSolver(assets: SmeechCatalog) {
@@ -289,6 +330,15 @@ export function makeSmeechSolver(assets: SmeechCatalog) {
       wide[i] = sums;
     }
 
+    // Per-trait remaining supply from index i onward, for pruning unreachable traits.
+    const suffixTrait = new Int16Array((P + 1) * T);
+    for (let i = P - 1; i >= 0; i--) {
+      const dst = i * T;
+      const src = (i + 1) * T;
+      for (let t = 0; t < T; t++) suffixTrait[dst + t] = suffixTrait[src + t];
+      for (const [t, v] of pool[i].traits) suffixTrait[dst + t] += v;
+    }
+
     // Prefix gold sum for exact minimum-cost lower bound.
     const cheap = new Int32Array(P + 1);
     for (let i = 0; i < P; i++) cheap[i + 1] = cheap[i] + pool[i].cost;
@@ -299,6 +349,7 @@ export function makeSmeechSolver(assets: SmeechCatalog) {
     let maxDeficit = 1;
     for (let t = 0; t < T; t++) if (firstStep[t] > maxDeficit) maxDeficit = firstStep[t];
     const needBuckets = new Int16Array(maxDeficit + 2);
+    const chosenUnit = new Int8Array(SMEECH_BOARD_SIZE);
 
     const best: SmeechSolvedBoard[] = [];
     let worst: SmeechSolvedBoard | null = null;
@@ -311,237 +362,174 @@ export function makeSmeechSolver(assets: SmeechCatalog) {
     const cmpWorst = (e: number, s: number, g: number) =>
       !worst ? -1 : e - worst.emblems || s - worst.swaps || g - worst.gold;
 
-    // Upper bound on active traits reachable with `left` more units and `points` total trait points.
-    function reachable(left: number, points: number): number {
+    // Admissible lower bound on fresh emblems needed from `nextIdx..` with `left` more units.
+    // Returns maxNew + 1 to prune when reaching 9 traits is impossible.
+    // At most 1 fresh emblem may apply per trait and at most maxNew total, so k fresh emblems
+    // can reduce total trait deficit by at most k points.
+    function minEmblemsNeeded(left: number, nextIdx: number): number {
       let active = 0;
+      let possible = 0;
+      const base = nextIdx * T;
+      const maxNat = left * maxTraitValue;
+      const natPoints = wide[nextIdx][left];
       needBuckets.fill(0);
-      const maxUnitsContribution = left * maxTraitValue;
+
       for (let t = 0; t < T; t++) {
-        const d = firstStep[t] - count[t] - owned[t];
-        if (d <= 0) active++;
-        else if (d < needBuckets.length && d <= maxUnitsContribution) needBuckets[d]++;
+        const embHere = hasEmblem[t];
+        const dWithOwned = firstStep[t] - count[t] - (embHere ? owned[t] : 0);
+        if (dWithOwned <= 0) {
+          active++;
+          possible++;
+          continue;
+        }
+        const supply = suffixTrait[base + t];
+        const canNat = supply >= dWithOwned && dWithOwned <= maxNat;
+        const canEmb = maxNew > 0 && embHere && supply + 1 >= dWithOwned && dWithOwned - 1 <= maxNat;
+        if (!canNat && !canEmb) continue;
+        possible++;
+        if (dWithOwned < needBuckets.length) needBuckets[dWithOwned]++;
       }
-      for (let d = 1; d < needBuckets.length && points >= d; d++) {
+
+      if (possible < SMEECH_REQUIRED_TRAITS) return maxNew + 1;
+      const need = SMEECH_REQUIRED_TRAITS - active;
+      if (need <= 0) return 0;
+
+      // Sum the `need` smallest deficits `d` using the bucket histogram.
+      let deficitSum = 0;
+      let rem = need;
+      for (let d = 1; d < needBuckets.length && rem > 0; d++) {
         const avail = needBuckets[d];
         if (!avail) continue;
-        const n = Math.min(avail, Math.floor(points / d));
-        active += n;
-        points -= n * d;
+        const take = avail < rem ? avail : rem;
+        deficitSum += take * d;
+        rem -= take;
       }
-      return active;
+      if (rem > 0) return maxNew + 1;
+
+      const minFresh = deficitSum - natPoints;
+      if (minFresh <= 0) return 0;
+      return minFresh <= maxNew ? minFresh : maxNew + 1;
     }
 
-    // Backtracking emblem assignment: at most 1 emblem per unit, holder must not already have the trait.
-    function assignEmblems(
-      board: Piece[],
-      requests: { traitIdx: number; owned: boolean }[],
-      reqIdx: number,
-      usedUnit: Uint8Array,
-      outGrants: SmeechEmblemGrant[],
-    ): boolean {
-      if (reqIdx === requests.length) return true;
-      const req = requests[reqIdx];
-      const item = emblemItemByTrait.get(req.traitIdx);
-      if (!item) return false;
-      for (let u = 0; u < board.length; u++) {
-        if (usedUnit[u]) continue;
-        const piece = board[u];
-        if (piece.traitMask.has(req.traitIdx)) continue;
-        usedUnit[u] = 1;
-        outGrants.push({
-          unit: piece.id,
-          trait: traitIds[req.traitIdx],
-          item,
-          owned: req.owned,
-        });
-        if (assignEmblems(board, requests, reqIdx + 1, usedUnit, outGrants)) return true;
-        outGrants.pop();
-        usedUnit[u] = 0;
-      }
-      return false;
-    }
+    function solveEmblems(board: Piece[], options: EmblemOption[], need: number, budget: number): SmeechEmblemGrant[] | null {
+      const reqs: EmblemRequest[] = [];
+      const picked: EmblemOption[] = [];
 
-    function tryPlaceAll(
-      board: Piece[],
-      ownedRequests: { traitIdx: number; owned: boolean }[],
-      shortTraits: number[],
-      freshNeeded: number,
-    ): SmeechEmblemGrant[] | null {
-      const total = ownedRequests.length + freshNeeded;
-      if (total === 0) return [];
-      if (total > board.length) return null;
-      const usedUnit = new Uint8Array(board.length);
-      const grants: SmeechEmblemGrant[] = [];
-
-      if (freshNeeded === 0) {
-        return assignEmblems(board, ownedRequests, 0, usedUnit, grants) ? grants : null;
-      }
-
-      // Choose `freshNeeded` traits from `shortTraits` and check legal assignment with owned emblems.
-      const chosen: number[] = [];
-      function pickFresh(start: number, left: number): boolean {
+      function choose(start: number, left: number, freshLeft: number, totalDeficit: number): boolean {
         if (left === 0) {
-          const allRequests = ownedRequests.concat(chosen.map(traitIdx => ({ traitIdx, owned: false })));
-          if (allRequests.length > board.length) return false;
-          // Order most-constrained traits (fewest eligible holders) first.
-          allRequests.sort((a, b) => {
-            let ca = 0;
-            let cb = 0;
-            for (const p of board) {
-              if (!p.traitMask.has(a.traitIdx)) ca++;
-              if (!p.traitMask.has(b.traitIdx)) cb++;
+          if (totalDeficit > board.length) return false;
+          reqs.length = 0;
+          for (const o of picked) {
+            for (let k = 0; k < o.ownedUsed; k++) {
+              reqs.push({ traitIdx: o.traitIdx, owned: true, holderMask: o.holderMask, holderCount: o.holderCount });
             }
-            return ca - cb;
-          });
-          usedUnit.fill(0);
-          grants.length = 0;
-          return assignEmblems(board, allRequests, 0, usedUnit, grants);
+            for (let k = 0; k < o.fresh; k++) {
+              reqs.push({ traitIdx: o.traitIdx, owned: false, holderMask: o.holderMask, holderCount: o.holderCount });
+            }
+          }
+          // Most-constrained traits (fewest legal holders) first.
+          reqs.sort((a, b) => a.holderCount - b.holderCount);
+          return matchEmblems(reqs, 0, 0, chosenUnit);
         }
-        for (let i = start; i <= shortTraits.length - left; i++) {
-          chosen.push(shortTraits[i]);
-          if (pickFresh(i + 1, left - 1)) return true;
-          chosen.pop();
+        if (left > options.length - start) return false;
+        for (let i = start; i <= options.length - left; i++) {
+          const o = options[i];
+          if (o.fresh > freshLeft) continue;
+          if (totalDeficit + o.deficit > board.length) continue;
+          picked.push(o);
+          if (choose(i + 1, left - 1, freshLeft - o.fresh, totalDeficit + o.deficit)) return true;
+          picked.pop();
         }
         return false;
       }
 
-      return pickFresh(0, freshNeeded) ? grants : null;
+      if (!choose(0, need, budget, 0)) return null;
+
+      const grants: SmeechEmblemGrant[] = [];
+      for (let i = 0; i < reqs.length; i++) {
+        const req = reqs[i];
+        const item = emblemItemByTrait.get(req.traitIdx);
+        if (!item) return null;
+        grants.push({
+          unit: board[chosenUnit[i]].id,
+          trait: traitIds[req.traitIdx],
+          item,
+          owned: req.owned,
+        });
+      }
+      return grants;
     }
 
     function leaf(gold: number) {
-      let activeWithoutOwned = 0;
-      let activeWithOwned = 0;
-      const shortTraits: number[] = [];
-      const ownedRequests: { traitIdx: number; owned: boolean }[] = [];
-
-      for (let t = 0; t < T; t++) {
-        const c = count[t];
-        const step = firstStep[t];
-        if (c >= step) {
-          activeWithoutOwned++;
-          activeWithOwned++;
-          continue;
-        }
-        const needWithOwned = step - c - owned[t];
-        if (needWithOwned <= 0) {
-          activeWithOwned++;
-          if (hasEmblem[t]) {
-            for (let k = c; k < step; k++) ownedRequests.push({ traitIdx: t, owned: true });
-          } else {
-            // Owned emblem not present in catalog; cannot activate this trait.
-            continue;
-          }
-        } else if (needWithOwned === 1 && hasEmblem[t]) {
-          shortTraits.push(t);
-        }
-      }
-
-      const fresh = Math.max(0, SMEECH_REQUIRED_TRAITS - activeWithOwned);
-      if (fresh > maxNew || fresh > shortTraits.length) return;
-      if (worst && cmpWorst(fresh, swaps, gold) >= 0) return;
-
+      let active = 0;
+      const options: EmblemOption[] = [];
       const kept = team.filter(p => !outSet.has(p.id));
       const board = kept.concat(adds);
 
-      // Recompute only owned emblems that are actually needed for the traits we activate.
-      // When owned emblems cover more than needed, keep the smallest valid subset.
-      let grants: SmeechEmblemGrant[] | null = null;
-      if (ownedRequests.length === 0 && fresh === 0) {
-        grants = [];
-      } else {
-        // Group owned requests by trait so we only spend owned emblems on traits that can actually activate.
-        const ownedByTrait: { traitIdx: number; count: number }[] = [];
-        for (let t = 0; t < T; t++) {
-          const c = count[t];
-          const step = firstStep[t];
-          if (c < step && c + owned[t] >= step && hasEmblem[t]) {
-            ownedByTrait.push({ traitIdx: t, count: step - c });
+      for (let t = 0; t < T; t++) {
+        const deficit = firstStep[t] - count[t];
+        if (deficit <= 0) {
+          active++;
+          continue;
+        }
+        if (!hasEmblem[t]) continue;
+        const fresh = Math.max(0, deficit - owned[t]);
+        if (fresh > 1 || fresh > maxNew) continue;
+
+        let holderMask = 0;
+        let holderCount = 0;
+        for (let u = 0; u < board.length; u++) {
+          if (!board[u].traitMask.has(t)) {
+            holderMask |= 1 << u;
+            holderCount++;
           }
         }
-        const extraOwnedNeeded = Math.max(0, SMEECH_REQUIRED_TRAITS - fresh - activeWithoutOwned);
-        if (extraOwnedNeeded === 0) {
-          grants = tryPlaceAll(board, [], shortTraits, fresh);
-        } else {
-          // Pick `extraOwnedNeeded` traits that activate using owned emblems, preferring fewest emblems needed.
-          ownedByTrait.sort((a, b) => a.count - b.count);
-          const chosenOwned: { traitIdx: number; count: number }[] = [];
-          const pickOwned = (start: number, left: number): boolean => {
-            if (left === 0) {
-              const reqs: { traitIdx: number; owned: boolean }[] = [];
-              for (const entry of chosenOwned) {
-                for (let k = 0; k < entry.count; k++) reqs.push({ traitIdx: entry.traitIdx, owned: true });
-              }
-              const placed = tryPlaceAll(board, reqs, shortTraits, fresh);
-              if (placed) {
-                grants = placed;
-                return true;
-              }
-              return false;
-            }
-            for (let i = start; i <= ownedByTrait.length - left; i++) {
-              chosenOwned.push(ownedByTrait[i]);
-              if (pickOwned(i + 1, left - 1)) return true;
-              chosenOwned.pop();
-            }
-            return false;
-          };
-          // Also allow using an owned emblem + 1 fresh emblem on a trait whose deficit with owned is 1.
-          if (!pickOwned(0, extraOwnedNeeded) && fresh > 0) {
-            const allOwnedWithFresh: { traitIdx: number; owned: boolean }[] = [];
-            for (const entry of ownedByTrait) {
-              for (let k = 0; k < entry.count; k++) allOwnedWithFresh.push({ traitIdx: entry.traitIdx, owned: true });
-            }
-            // Note: for any trait in shortTraits that also has owned[t] > 0, its owned emblems must be placed too.
-            for (const st of shortTraits) {
-              for (let k = 0; k < owned[st]; k++) allOwnedWithFresh.push({ traitIdx: st, owned: true });
-            }
-            grants = tryPlaceAll(board, allOwnedWithFresh, shortTraits, fresh);
-          }
-        }
+        if (holderCount < deficit) continue;
+
+        options.push({
+          traitIdx: t,
+          deficit,
+          ownedUsed: deficit - fresh,
+          fresh,
+          holderMask,
+          holderCount,
+        });
       }
 
-      // Fallback check: if a short trait had owned[t] > 0, make sure those owned emblems are actually placed.
-      if (grants && fresh > 0) {
-        for (const g of grants) {
-          if (!g.owned) {
-            const idx = rules.traitIndex.get(g.trait)!;
-            if (owned[idx] > 0) {
-              const haveCount = count[idx] + grants.filter(x => x.trait === g.trait).length;
-              if (haveCount < firstStep[idx]) {
-                const extraNeeded = firstStep[idx] - haveCount;
-                const combined: { traitIdx: number; owned: boolean }[] = grants.map(x => ({
-                  traitIdx: rules.traitIndex.get(x.trait)!,
-                  owned: x.owned,
-                }));
-                for (let k = 0; k < extraNeeded; k++) combined.push({ traitIdx: idx, owned: true });
-                const usedUnit = new Uint8Array(board.length);
-                const retryGrants: SmeechEmblemGrant[] = [];
-                grants = combined.length <= board.length && assignEmblems(board, combined, 0, usedUnit, retryGrants)
-                  ? retryGrants
-                  : null;
-                break;
-              }
-            }
-          }
-        }
+      const need = Math.max(0, SMEECH_REQUIRED_TRAITS - active);
+      if (need > options.length) return;
+
+      // Order cheaper (0-fresh before 1-fresh) and smaller-deficit options first.
+      options.sort((a, b) => a.fresh - b.fresh || a.deficit - b.deficit || a.holderCount - b.holderCount);
+
+      let minBudget = 0;
+      for (let i = 0; i < need; i++) minBudget += options[i].fresh;
+      if (minBudget > maxNew) return;
+      if (worst && cmpWorst(minBudget, swaps, gold) >= 0) return;
+
+      for (let budget = minBudget; budget <= maxNew; budget++) {
+        if (worst && cmpWorst(budget, swaps, gold) >= 0) break;
+        const grants = need === 0 ? [] : solveEmblems(board, options, need, budget);
+        if (!grants) continue;
+
+        const solved: SmeechSolvedBoard = {
+          emblems: budget,
+          swaps,
+          gold,
+          kept: kept.map(p => p.id),
+          add: adds.map(p => p.id),
+          remove: out.map(p => p.id),
+          give: grants,
+        };
+        if (!verifySmeechBoard(assets, solved)) continue;
+
+        best.push(solved);
+        best.sort((a, b) => a.emblems - b.emblems || a.swaps - b.swaps || a.gold - b.gold);
+        if (best.length > top) best.pop();
+        if (best.length === top) worst = best[top - 1];
+        if (onBetter) onBetter(best.slice(), nodes);
+        return;
       }
-
-      if (!grants) return;
-
-      const solved: SmeechSolvedBoard = {
-        emblems: fresh,
-        swaps,
-        gold,
-        kept: kept.map(p => p.id),
-        add: adds.map(p => p.id),
-        remove: out.map(p => p.id),
-        give: grants,
-      };
-      best.push(solved);
-      best.sort((a, b) => a.emblems - b.emblems || a.swaps - b.swaps || a.gold - b.gold);
-      if (best.length > top) best.pop();
-      if (best.length === top) worst = best[top - 1];
-      if (onBetter) onBetter(best.slice(), nodes);
     }
 
     function add(start: number, left: number, gold: number) {
@@ -556,13 +544,15 @@ export function makeSmeechSolver(assets: SmeechCatalog) {
         nodes++;
         for (const [t, v] of p.traits) count[t] += v;
         const rest = left - 1;
-        const can = reachable(rest, wide[i + 1][rest]);
-        const minEmblems = Math.max(0, SMEECH_REQUIRED_TRAITS - can);
-        const minNextGold = gold + p.cost + cheap[i + 1 + rest] - cheap[i + 1];
-        if (minEmblems <= maxNew && !(worst && cmpWorst(minEmblems, swaps, minNextGold) >= 0)) {
-          adds.push(p);
-          add(i + 1, rest, gold + p.cost);
-          adds.pop();
+        const nextIdx = i + 1;
+        const minEmblems = minEmblemsNeeded(rest, nextIdx);
+        if (minEmblems <= maxNew) {
+          const minNextGold = gold + p.cost + cheap[nextIdx + rest] - cheap[nextIdx];
+          if (!(worst && cmpWorst(minEmblems, swaps, minNextGold) >= 0)) {
+            adds.push(p);
+            add(nextIdx, rest, gold + p.cost);
+            adds.pop();
+          }
         }
         for (const [t, v] of p.traits) count[t] -= v;
       }
@@ -572,8 +562,9 @@ export function makeSmeechSolver(assets: SmeechCatalog) {
       if (left === 0) {
         const needed = SMEECH_BOARD_SIZE - team.length + swaps;
         if (needed < 0 || needed > P) return;
-        const bound = Math.max(0, SMEECH_REQUIRED_TRAITS - reachable(needed, wide[0][Math.min(needed, maxAddSlots)]));
-        if (bound <= maxNew) add(0, needed, 0);
+        if (minEmblemsNeeded(needed, 0) <= maxNew) {
+          add(0, needed, 0);
+        }
         return;
       }
       for (let i = start; i < team.length; i++) {

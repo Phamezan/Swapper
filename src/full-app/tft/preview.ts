@@ -543,7 +543,16 @@ export function tftPreview(params: URLSearchParams) {
           : source === "La Casita" ? casita
           : source === "TFT Handbook" ? handbookComps
           : source === "Bamboo" ? bambooComps
-          : academy,
+          : params.get("tft-table") === "smeech-unlock" && !academy.some(c => c.id === smeech.rows[0].comp_id)
+            ? [...academy, {
+                ...academy[0],
+                id: smeech.rows[0].comp_id,
+                name: smeech.rows[0].title,
+                source: "TFTAcademy" as const,
+                source_url: smeech.rows[0].source_url,
+                units: smeech.rows[0].units.filter(u => !smeech.rows[0].added.includes(u.api_name)),
+              }]
+            : academy,
         fetched_at: Math.floor(Date.now() / 1000) - 7200,
         stale: params.get("tft-state") === "stale",
       };
@@ -646,7 +655,11 @@ export function tftPreview(params: URLSearchParams) {
       return params.get("tft-patch") === "base" ? { ...notes, steps: [] } : notes;
     },
     tft_smeech_unlock: () => smeech,
-    tft_pinned_comp_get: () => params.get("tft-table") === "smeech-unlock" ? smeech.rows[0].comp_id : pinned,
+    tft_pinned_comp_get: () => {
+      if (params.get("smeech-pin") === "none") return null;
+      if (params.get("smeech-pin") === "roster") return academy[1].id;
+      return params.get("tft-table") === "smeech-unlock" ? smeech.rows[0].comp_id : pinned;
+    },
     tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
       pinned = typeof id === "string" ? id : null;
       return null;

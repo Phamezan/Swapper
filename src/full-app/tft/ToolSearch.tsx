@@ -5,9 +5,9 @@ import { searchTools, type SmeechRow, type ToolHit } from "./toolsSearch";
 import { TOOL_TABS } from "./toolsData";
 import "./tool-search.css";
 
-export function ToolSearch({ augments, initialQuery, markFor, onPick, smeech, assets }: {
+export function ToolSearch({ augments, initialQuery, markFor, onPick, onSearchActive, smeech, assets }: {
   augments: Assets["augments"] | undefined; initialQuery: string; markFor: (tableId: string) => ReactNode; onPick: (hit: ToolHit) => void;
-  smeech?: SmeechRow[]; assets?: Assets | null;
+  onSearchActive?: () => void; smeech?: SmeechRow[]; assets?: Assets | null;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
@@ -21,6 +21,7 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick, smeech, as
     const focusSearch = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.altKey || event.key.toLowerCase() !== "f") return;
       event.preventDefault();
+      onSearchActive?.();
       input.current?.focus();
       input.current?.select();
       setOpen(true);
@@ -31,6 +32,7 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick, smeech, as
   useEffect(() => { if (shown) document.getElementById(`${list}-${active}`)?.scrollIntoView({ block: "nearest" }); }, [active, shown, list]);
 
   function type(value: string) {
+    if (value.trim()) onSearchActive?.();
     setQuery(value);
     setActive(0);
     setOpen(true);
@@ -52,6 +54,7 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick, smeech, as
       pick(hits[active]);
     } else if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       if (shown) setOpen(false);
       else type("");
     }
@@ -63,7 +66,7 @@ export function ToolSearch({ augments, initialQuery, markFor, onPick, smeech, as
       aria-activedescendant={shown && hits[active] ? `${list}-${active}` : undefined}
       trailing={!query && <kbd>Ctrl F</kbd>} onClear={() => { type(""); input.current?.focus(); }}
       onChange={event => type(event.target.value)} onKeyDown={onKeyDown}
-      onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)} />
+      onFocus={() => { onSearchActive?.(); setOpen(true); }} onClick={() => { onSearchActive?.(); setOpen(true); }} onBlur={() => setOpen(false)} />
     {shown && <div className="tool-suggest" data-control="results" onPointerDown={event => event.preventDefault()}>
       <div id={list} role="listbox" aria-label="Search results">
         {hits.map((hit, index) => <div className="tool-suggest-option" data-control="result" key={`${hit.table.id}-${hit.anchor}`} id={`${list}-${index}`}

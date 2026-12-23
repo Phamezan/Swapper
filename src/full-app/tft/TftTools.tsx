@@ -856,10 +856,14 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
   const [picked, setPicked] = useState(() => ({ anchor: readParam("tft-anchor"), n: 0 }));
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
   const [second, setSecond] = useState<AugmentTierName | null>(() => new URLSearchParams(location.search).has("tft-second") ? tierFromParam(readParam("tft-second")) : "Silver");
+  const [needSmeechGuides, setNeedSmeechGuides] = useState(() =>
+    Boolean(readParam("tft-search").trim() || readParam("tft-anchor").startsWith("smeech-"))
+  );
   const assetsQuery = useQuery(tftAssetsOptions());
   const smeechQuery = useQuery({
     queryKey: ["tft_smeech_unlock"],
     queryFn: () => invoke<SmeechData>("tft_smeech_unlock"),
+    enabled: needSmeechGuides,
     staleTime: freshFor,
   });
   const pinQuery = useQuery({
@@ -907,8 +911,8 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
   useEffect(() => { onSelectedTitle?.(table?.title ?? null); }, [table?.title, onSelectedTitle]);
   useLayoutEffect(() => {
     if (picked.anchor === "roll-calculator") jumpTo(picked.anchor);
-    else if (picked.anchor) reveal(picked.anchor);
-  }, [picked, smeech]);
+    else if (picked.anchor && !picked.anchor.startsWith("smeech-")) reveal(picked.anchor);
+  }, [picked]);
 
   function show(next: ToolTab, id: string | null, anchor = "") {
     setTab(next);
@@ -942,7 +946,7 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
       <h1>Tools</h1>
       <div className="tool-page-search">
         <small>Patch {TOOLS_PATCH}</small>
-        <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} smeech={smeech?.rows} assets={assets} />
+        <ToolSearch augments={augments} initialQuery={readParam("tft-search")} markFor={markFor} onPick={pick} onSearchActive={() => setNeedSmeechGuides(true)} smeech={smeech?.rows} assets={assets} />
       </div>
     </header>
     <div className="tool-page-body">
@@ -993,6 +997,7 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
                 pin={pin}
                 jumpAnchor={picked.anchor}
                 jumpSeq={picked.n}
+                onNeedGuides={() => setNeedSmeechGuides(true)}
                 renderGuides={() => <SmeechBoards data={smeech} failed={smeechFailed} onRetry={() => void smeechQuery.refetch()} pin={pin} assets={assets} anchor={picked.anchor} />}
               />
             : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
