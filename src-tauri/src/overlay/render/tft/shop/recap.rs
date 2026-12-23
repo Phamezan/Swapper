@@ -613,19 +613,17 @@ impl Recorder {
                 }
                 Action::Buy => {
                     let matched_name = self.take_pending_name_for(label);
-                    let mut pushed_id: Option<String> = None;
+                    let had_pending = matched_name.is_some();
                     if let Some(target) = self.round_mut(Some(label)) {
                         target.data.buys = target.data.buys.saturating_add(1);
                         if let Some(Some(id)) = matched_name {
                             if target.data.bought.len() < target.data.buys as usize {
-                                target.data.bought.push(id.clone());
-                                pushed_id = Some(id);
+                                target.data.bought.push(id);
                             }
                         }
                     }
-                    if let Some(id) = pushed_id {
-                        self.recent_buys.push_back((frame.at_ms, label, Some(id), false));
-                    } else {
+                    // `take_pending_name_for` already remembered a matched buy.
+                    if !had_pending {
                         self.recent_buys.push_back((frame.at_ms, label, None, false));
                     }
                 }
@@ -692,12 +690,12 @@ impl Recorder {
                             Some(xp) => (dgold > 0 && xp == 0) || (dgold >= 0 && xp == 2),
                             None => dgold > 0,
                         };
-                        if unexplained_rise {
-                            if current.unexplained_rise.is_none() {
-                                current.unexplained_rise = Some((frame.at_ms, prev));
-                            }
-                        } else if dgold < 0 || dxp.is_some_and(|xp| xp >= 4) {
-                            current.unexplained_rise = None;
+                        // Keep the first of a close pair (gold, then XP). An older rise is no longer near
+                        // the boundary. Spending does not clear it: next round's income can be spent early.
+                        if unexplained_rise && current.unexplained_rise
+                            .is_none_or(|(at, _)| frame.at_ms.saturating_sub(at) > PRE_BOUNDARY_MS)
+                        {
+                            current.unexplained_rise = Some((frame.at_ms, prev));
                         }
                     }
                     if current.data.start_gold.is_none() && !current.start_gold_null {
@@ -705,6 +703,8 @@ impl Recorder {
                     }
                     current.data.end_gold = Some(hud.gold);
                     current.data.level = Some(hud.level);
+                    // Actions need XP to be told apart, so without it the counts are a minimum.
+                    if hud.xp.is_none() { current.data.partial = true; }
                     current.last_hud = Some(hud);
                 }
             }
@@ -854,7 +854,17 @@ impl Recorder {
     /// Paid roll shops arrive paired with their own `Action::Roll` capture.
     fn observe_free_shop(&mut self, level: Option<u8>, slots: [Slot; 5], units: [Option<String>; 5]) {
         let Some(current) = self.current.as_mut() else { return };
-        if current.saw_roll_shop { return; }
+        if current.saw_roll_shop {
+            // Only fill card names the roll's own capture missed, while that same card is still shown.
+            if let Some(pending) = current.pending_shop.as_mut() {
+                for i in 0..5 {
+                    if slots[i].occupied && pending.slots[i] == slots[i] && pending.units[i].is_none() {
+                        pending.units[i].clone_from(&units[i]);
+                    }
+                }
+            }
+            return;
+        }
         match current.pending_shop.as_mut() {
             None => {
                 let locked = self.last_shop_sigs.as_ref().is_some_and(|prev_sigs| {
@@ -915,6 +925,45 @@ impl Recorder {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn income_after_an_early_orb_or_before_a_quick_buy_never_becomes_closing_gold() {
+        let shop = ([1, 2, 3, 4, 5], ["DA_Ekko19"; 5]);
+        for spend_first in [false, true] {
+            let mut rec = Recorder::default();
+            rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
+            settle_pair(&mut rec, 0, (2, 1), hud(4, 2, 10, 20), shop);
+            settle_pair(&mut rec, 1_000, (2, 1), hud(4, 2, 10, 23), shop); // orb
+            settle_pair(&mut rec, 9_000, (2, 1), hud(4, 4, 10, 30), shop); // next round's income, old label
+            if spend_first { settle_pair(&mut rec, 9_500, (2, 1), hud(4, 4, 10, 28), shop); }
+            settle_pair(&mut rec, 10_000, (2, 2), hud(4, 4, 10, 28), shop);
+            let out = rec.end_game();
+            let first = out[0].round.as_ref().unwrap();
+            assert_eq!((first.round.as_str(), first.end_gold), ("2-1", None), "spend_first={spend_first}");
+        }
+    }
+
+    #[test]
+    fn level_10_without_xp_is_a_minimum_and_roll_shops_fill_missed_names() {
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
+        let ten = HudRead { level: 10, xp: None, goal: None, gold: 40 };
+        settle_pair(&mut rec, 0, (2, 1), ten, ([1, 2, 3, 4, 5], ["DA_Ekko19"; 5]));
+        assert!(rec.end_game()[0].round.as_ref().unwrap().partial);
+
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
+        settle_pair(&mut rec, 0, (2, 1), hud(4, 2, 10, 20), ([1, 2, 3, 4, 5], ["DA_Ekko19"; 5]));
+        let read = ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Ahri19"];
+        let missed = ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", ""];
+        let (f, u) = frame(500, (2, 1), Some(hud(4, 2, 10, 18)), Some(([6, 7, 8, 9, 10], read)),
+            vec![roll_action((2, 1), Some(4), [6, 7, 8, 9, 10], missed)]);
+        rec.observe(f, u);
+        let out = rec.end_game();
+        let round = out[0].round.as_ref().unwrap();
+        assert_eq!((round.rolls, round.shops.len()), (1, 2));
+        assert_eq!(round.shops[1].units[4].as_deref(), Some("DA_Ahri19"));
+    }
+
     use super::*;
     use super::super::super::cheat::{infer, Infer, ShopState};
 
@@ -953,11 +1002,12 @@ mod tests {
             hud: h, shop, timed_actions, uncertain_round: None, uncertain_ambiguous: false, paused,
         }, units)
     }
-    fn settle_pair(rec: &mut Recorder, at_ms: u64, round: (u8, u8), h: HudRead, shop: ([u64; 5], [&str; 5])) {
+    fn settle_pair(rec: &mut Recorder, at_ms: u64, round: (u8, u8), h: HudRead, shop: ([u64; 5], [&str; 5])) -> Vec<Output> {
         let (f, u) = frame(at_ms, round, Some(h), Some(shop), vec![]);
-        rec.observe(f, u);
+        let mut out = rec.observe(f, u);
         let (f, u) = frame(at_ms + 120, round, Some(h), Some(shop), vec![]);
-        rec.observe(f, u);
+        out.extend(rec.observe(f, u));
+        out
     }
 
     #[test]
@@ -1012,14 +1062,14 @@ mod tests {
         // Delayed rolls: B at 100 ms, C at 250 ms, releases at 400 ms and 550 ms -> A, B, C (no duplicate C).
         let mut rec = Recorder::default();
         rec.sync_match(Some("ada#euw"), Some("m1"), 1_000);
-        settle_pair(&mut rec, 0, (4, 2), hud(7, 0, 60, 50), ([1, 2, 3, 4, 5], ["DA_Lux19"; 5]));
-        let (f, u) = frame(100, (4, 2), Some(hud(7, 0, 60, 48)), Some(([6, 7, 8, 9, 10], ["DA_Ekko19"; 5])), vec![]);
+        settle_pair(&mut rec, 0, (2, 1), hud(7, 0, 60, 50), ([1, 2, 3, 4, 5], ["DA_Lux19"; 5]));
+        let (f, u) = frame(100, (2, 1), Some(hud(7, 0, 60, 48)), Some(([6, 7, 8, 9, 10], ["DA_Ekko19"; 5])), vec![]);
         rec.observe(f, u);
-        let (f, u) = frame(250, (4, 2), Some(hud(7, 0, 60, 46)), Some(([11, 12, 13, 14, 15], ["DA_Jinx19"; 5])), vec![]);
+        let (f, u) = frame(250, (2, 1), Some(hud(7, 0, 60, 46)), Some(([11, 12, 13, 14, 15], ["DA_Jinx19"; 5])), vec![]);
         rec.observe(f, u);
-        let (f, u) = frame(400, (4, 2), Some(hud(7, 0, 60, 46)), Some(([11, 12, 13, 14, 15], ["DA_Jinx19"; 5])), vec![roll_action((4, 2), Some(7), [6, 7, 8, 9, 10], ["DA_Ekko19"; 5])]);
+        let (f, u) = frame(400, (2, 1), Some(hud(7, 0, 60, 46)), Some(([11, 12, 13, 14, 15], ["DA_Jinx19"; 5])), vec![roll_action((2, 1), Some(7), [6, 7, 8, 9, 10], ["DA_Ekko19"; 5])]);
         rec.observe(f, u);
-        let (f, u) = frame(550, (4, 2), Some(hud(7, 0, 60, 46)), Some(([11, 12, 13, 14, 15], ["DA_Jinx19"; 5])), vec![roll_action((4, 2), Some(7), [11, 12, 13, 14, 15], ["DA_Jinx19"; 5])]);
+        let (f, u) = frame(550, (2, 1), Some(hud(7, 0, 60, 46)), Some(([11, 12, 13, 14, 15], ["DA_Jinx19"; 5])), vec![roll_action((2, 1), Some(7), [11, 12, 13, 14, 15], ["DA_Jinx19"; 5])]);
         rec.observe(f, u);
         let ended = rec.end_game();
         let r = ended[0].round.as_ref().unwrap();
@@ -1033,13 +1083,13 @@ mod tests {
         let mut rec = Recorder::default();
         rec.sync_match(Some("ada#euw"), Some("m2"), 2_000);
         let mut prev_state = shop_state(hud(7, 0, 60, 50), [1, 2, 3, 4, 5]);
-        settle_pair(&mut rec, 0, (4, 2), hud(7, 0, 60, 50), ([1, 2, 3, 4, 5], ["DA_Lux19"; 5]));
+        settle_pair(&mut rec, 0, (2, 1), hud(7, 0, 60, 50), ([1, 2, 3, 4, 5], ["DA_Lux19"; 5]));
         for i in 1..=15u64 {
             let gold = (50 - i * 2) as u16;
             let sigs = [i * 10 + 1, i * 10 + 2, i * 10 + 3, i * 10 + 4, i * 10 + 5];
             let next_state = shop_state(hud(7, 0, 60, gold), sigs);
             assert_eq!(infer(&prev_state, &next_state, false, 0), Infer::Actions(vec![Action::Roll]));
-            let (f, u) = frame(i * 500, (4, 2), Some(hud(7, 0, 60, gold)), Some((sigs, ["DA_Ekko19"; 5])), vec![roll_action((4, 2), Some(7), sigs, ["DA_Ekko19"; 5])]);
+            let (f, u) = frame(i * 500, (2, 1), Some(hud(7, 0, 60, gold)), Some((sigs, ["DA_Ekko19"; 5])), vec![roll_action((2, 1), Some(7), sigs, ["DA_Ekko19"; 5])]);
             rec.observe(f, u);
             prev_state = next_state;
         }
@@ -1093,15 +1143,16 @@ mod tests {
     #[test]
     fn carousel_hidden_shop_keeps_label_with_null_gold_and_store_complete() {
         let mut rec = Recorder::default();
+        let mut ended = Vec::new();
         rec.sync_match(Some("ada#euw"), Some("m1"), 1_000);
         for (t, r, g) in [(0, (2, 1), 10u16), (2_000, (2, 2), 16), (4_000, (2, 3), 22)] {
-            settle_pair(&mut rec, t, r, hud(4, (r.1 as usize - 1) * 2, 10, g), ([u64::from(r.1); 5], ["DA_Lux19"; 5]));
+            ended.extend(settle_pair(&mut rec, t, r, hud(4, (r.1 as usize - 1) * 2, 10, g), ([u64::from(r.1); 5], ["DA_Lux19"; 5])));
         }
         // Hidden carousel round 2-4 delivers only verified round label.
         let (f, u) = frame_raw(6_000, (2, 4), (2, 4), None, None, vec![], true);
-        rec.observe(f, u);
-        settle_pair(&mut rec, 20_000, (2, 5), hud(4, 6, 10, 28), ([5; 5], ["DA_Ekko19"; 5]));
-        let ended = rec.end_game();
+        ended.extend(rec.observe(f, u));
+        ended.extend(settle_pair(&mut rec, 20_000, (2, 5), hud(4, 6, 10, 28), ([5; 5], ["DA_Ekko19"; 5])));
+        ended.extend(rec.end_game());
         let labels: Vec<_> = ended.iter().filter_map(|o| o.round.as_ref().map(|r| r.round.as_str())).collect();
         assert_eq!(labels, ["2-1", "2-2", "2-3", "2-4", "2-5"]);
         let carousel = ended[3].round.as_ref().unwrap();

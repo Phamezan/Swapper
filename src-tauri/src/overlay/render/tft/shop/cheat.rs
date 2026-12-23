@@ -748,20 +748,15 @@ impl Detector {
         let Some(gold) = get(2, GOLD, true, true).and_then(|v| v.parse::<usize>().ok()) else {
             return (None, None);
         };
-        // Level 10 hides the XP bar text: keep level and gold for recap, never infer actions.
-        if level == 10 {
-            return (None, Some((level, gold)));
+        let bar = get(1, XP, false, false).and_then(|bar| {
+            let (xp, goal) = bar.split_once('/')?;
+            Some((xp.trim().parse::<usize>().ok()?, goal.trim().parse::<usize>().ok()?))
+        });
+        match bar {
+            Some((xp, goal)) => (Some(RawHud { level, xp, goal, gold }), None),
+            // Level 10 can hide the XP text: keep level and gold for the recap, never infer actions.
+            None => (None, (level == 10).then_some((level, gold))),
         }
-        let Some(bar) = get(1, XP, false, false) else {
-            return (None, None);
-        };
-        let Some((xp, goal)) = bar.split_once('/') else {
-            return (None, None);
-        };
-        let (Ok(xp), Ok(goal)) = (xp.trim().parse::<usize>(), goal.trim().parse::<usize>()) else {
-            return (None, None);
-        };
-        (Some(RawHud { level, xp, goal, gold }), None)
     }
 
     fn slots(&mut self, row: Row, pixels: &[u32], width: usize) -> Option<[Slot; 5]> {
@@ -891,7 +886,6 @@ impl Detector {
                 signal.level = Some(hud.level);
                 self.timeline.see_with_names(now, hud.shop_state(slots, bench), grace, shop_names.cloned());
             } else if level10_gold.is_some() {
-                signal.level = Some(10);
                 self.timeline.gap(now);
             }
         } else if !self.covered(ocr, strip_pixels, strip.width as usize) {
