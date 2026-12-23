@@ -25,7 +25,7 @@ import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, SOURCE_
 import { augmentIdentity } from "./compAugments";
 import { encounterTip, searchTechVault, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
-import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
+import { augmentId, augmentIndex, encounterId, filterSmeech, matchesAugment, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
 import {
   bundleQty, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
   FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
@@ -482,9 +482,12 @@ function AugmentList({ augments, matches, data }: {
   const [source, setSource] = useState<RatingSource>("TFTAcademy");
   // Same filter as the overlay's Augments tab (`filters` in `src-tauri/src/overlay/render/tft/paint/reference.rs`).
   const [rarity, setRarity] = useState<AugmentTierName | null>(null);
+  const [query, setQuery] = useState("");
   const mine = new Map((rows ?? []).filter(row => row.provider === source).map(row => [row.augment_api_name, row]));
   // A searched augment shows even when this source does not rate it.
   const picked = [...matches ?? []][0]?.slice("augment-".length);
+  // A pick from the page search must not stay hidden behind this list's own search.
+  useEffect(() => { if (picked) setQuery(""); }, [picked]);
   useEffect(() => { if (rows && picked) reveal(augmentId(picked)); }, [rows, picked]);
   const rawIds = picked && !mine.has(picked) ? [...mine.keys(), picked] : [...mine.keys()];
   const displayKey = (id: string) => augmentIdentity(id, augments[id]);
@@ -498,9 +501,9 @@ function AugmentList({ augments, matches, data }: {
     return true;
   });
   const shown = rarity ? deduped.filter(id => augments[id]?.tier === AUGMENT_TIERS.indexOf(rarity) + 1) : deduped;
-  const ids = picked && rawIds.includes(picked)
+  const ids = (picked && rawIds.includes(picked)
     ? [picked, ...shown.filter(id => displayKey(id) !== pickedKey)]
-    : shown;
+    : shown).filter(id => matchesAugment(assetName(id, augments[id]), query));
   const groups = TIER_ORDER.map(tier => ({ tier, ids: ids.filter(id => (mine.get(id)?.tier ?? "X").toUpperCase() === tier) }));
   const ratings = new Map<string, Rating[]>();
   for (const row of rows ?? []) {
@@ -509,6 +512,8 @@ function AugmentList({ augments, matches, data }: {
     ratings.set(row.augment_api_name, list);
   }
   return <>
+    <SearchField wrapperClassName="tool-aug-search" aria-label="Search augments" placeholder="Search augments" value={query}
+      clearOnEscape onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
     <div className="tool-switch" role="group" aria-label="Augment source">{RATING_SOURCES.map(value => <Button variant="ghost" key={value} aria-pressed={value === source} onClick={() => setSource(value)}>
       <img src={RATING_ICONS[value]} alt="" />{value}
     </Button>)}</div>
@@ -517,7 +522,7 @@ function AugmentList({ augments, matches, data }: {
     </Button>)}</div>
     {error && <Notice tone="error">{error}</Notice>}
     {rows === null && !error && <Skeleton label="Loading augment tiers" rows={4} height={48} />}
-    {rows && !ids.length && !error && <EmptyState title="No augments to show">Try another source or rarity.</EmptyState>}
+    {rows && !ids.length && !error && <EmptyState title="No augments to show">Try another {query.trim() ? "name, source" : "source"} or rarity.</EmptyState>}
     <div className="tool-tier-board">{groups.map(({ tier, ids }, index) => ids.length > 0 && <section className="tool-tier-block" key={tier}
       style={{ "--tier-tone": TIER_COLORS[index] ? `var(--ui-tier-${TIER_COLORS[index]})` : "var(--ui-text-2)" } as CSSProperties}>
       <h3 aria-label={tier === "X" ? "Unrated" : `${tier} tier`}>{tier === "X" ? "—" : tier}</h3>

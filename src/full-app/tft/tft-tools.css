@@ -92,6 +92,7 @@
   .tool-head:has(.tool-source-reference) { flex-wrap: wrap; }
 }
 
+.tft-tools .tool-aug-search { width: min(320px, 100%); margin-bottom: 12px; }
 .tool-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .tool-switch button, .tool-open {
   min-height: 30px; height: auto; gap: 6px; padding: 4px 9px; border: 1px solid var(--ui-line-2);

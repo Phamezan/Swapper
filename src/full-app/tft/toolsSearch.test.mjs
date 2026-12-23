@@ -3,7 +3,7 @@ import { deepEqual, ok } from "node:assert/strict";
 import { EMBLEMS } from "./emblemData.ts";
 import { CHEAT_CODE_STAGES } from "./cheatCodeData.ts";
 import { STAGE_DAMAGE, SURVIVOR_DAMAGE } from "./toolsData.ts";
-import { augmentIndex, searchTools } from "./toolsSearch.ts";
+import { augmentIndex, matchesAugment, searchTools } from "./toolsSearch.ts";
 
 test("searches checkpoint names and exact numbers across tabs", () => {
   deepEqual(searchTools(" True Damage 60 ").map(hit => hit.anchor), ["td-60"]);
@@ -104,4 +104,11 @@ test("rated augments remain searchable without assets and across duplicate provi
   for (const label of ["Cloning", "Jeweled Lotus II", "The Trait Tree Plus", "Glass Cannon II"]) {
     deepEqual(searchTools(label, index).map(hit => hit.label), [label]);
   }
+});
+
+test("augment search finds any part of the name, like the overlay", () => {
+  ok(matchesAugment("Pyramid Scheme", ""));
+  ok(matchesAugment("Pyramid Scheme", "SCHEME"));
+  ok(matchesAugment("I'm Built Different", "im built"));
+  ok(!matchesAugment("Pyramid Scheme", "pyramid crown"));
 });

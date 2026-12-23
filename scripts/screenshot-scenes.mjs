@@ -1197,6 +1197,12 @@ export const scenes = [
     await ctx.page.visible('[aria-label="Augment rarity"] button:nth-child(4)[aria-pressed="true"]');
     await ctx.page.settle();
   }),
+  fullPage("tft-tools-search", "?page=TFT%20Tools&tft-search=true%20damage", ".tool-suggest-option"),
+  fullPage("tft-augment-search", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug", async ctx => {
+    await ctx.page.click(".tool-aug-search input");
+    await ctx.cdp.send("Input.insertText", { text: "scheme" });
+    await ctx.page.settle();
+  }),
   fullPage("tft-patch-notes", "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card"),
   {
     files: ["tft-patch-dev-note", "tft-patch-unit-dev-note"],

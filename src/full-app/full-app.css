@@ -865,7 +865,7 @@ body { background: var(--ui-surface-0); }
 }
 [data-control="result"] :is(img, .champion-icon, .champion-icon-fallback) {
   flex: none; width: 22px; height: 22px; object-fit: contain;
-  border-radius: var(--ui-btn-r); filter: grayscale(1);
+  border-radius: var(--ui-btn-r);
 }
 [data-control="result"] .tool-suggest-copy strong { font: inherit; color: inherit; }
 [data-control="result"]:has(.tool-suggest-copy small, .palette-player-copy small) {
