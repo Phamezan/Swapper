@@ -89,6 +89,10 @@ fn exit_app(app: &tauri::AppHandle) {
     let _ = app.remove_tray_by_id(TRAY_ID);
     let app = app.clone();
     std::thread::spawn(move || {
+        if let Some(tft) = app.try_state::<overlay::TftController>() {
+            tft.shutdown(std::time::Duration::from_secs(2));
+        }
+        tft::game_tracks::flush(std::time::Duration::from_millis(1000));
         if let Some(state) = app.try_state::<AppState>() {
             state.remote.clone().shutdown();
         }

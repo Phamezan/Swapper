@@ -71,6 +71,7 @@ pub(crate) struct TrackRound {
     pub rolls: u32,
     pub xp_buys: u32,
     pub buys: u32,
+    /// Gold rises of unknown source (loot orbs, win/streak gold, and actual sales).
     pub sells: u32,
     pub bought: Vec<String>,
     pub shops: Vec<TrackShop>,
@@ -252,7 +253,8 @@ fn clamp_bought(round: &mut TrackRound) {
 fn merge_round(dst: &mut TrackRound, mut src: TrackRound) {
     dst.level = src.level.or(dst.level);
     dst.start_gold = dst.start_gold.or(src.start_gold);
-    dst.end_gold = src.end_gold.or(dst.end_gold);
+    // A later reconnect fragment's unknown end_gold must replace an earlier exact one.
+    dst.end_gold = src.end_gold;
     dst.rolls = dst.rolls.saturating_add(src.rolls);
     dst.xp_buys = dst.xp_buys.saturating_add(src.xp_buys);
     dst.buys = dst.buys.saturating_add(src.buys);
@@ -752,6 +754,23 @@ mod tests {
         assert!(!should_emit_on_record(false, Some(false)));
         assert!(should_emit_on_record(true, Some(true)));
         assert!(should_emit_on_record(true, Some(false)));
+    }
+
+    #[test]
+    fn reconnect_null_end_gold_replaces_earlier_exact_gold() {
+        let root = std::env::temp_dir().join(format!("swapper-game-tracks-null-end-{}", uuid::Uuid::new_v4()));
+        let id = "00000000-0000-0000-0000-0000000000bb";
+        assert!(record_round_at(&root, "ada#euw", Some(id), 12_000, Some(sample_round("3-2", 40, 28, 1)), None));
+        let mut later = sample_round("3-2", 28, 0, 1);
+        later.start_gold = None;
+        later.end_gold = None;
+        assert!(record_round_at(&root, "ada#euw", Some(id), 12_000, Some(later), Some(false)));
+        let store = load_at(&root);
+        let merged = &store.get(&format!("ada#euw|{id}")).unwrap().track.rounds[0];
+        assert_eq!(merged.start_gold, Some(40));
+        assert_eq!(merged.end_gold, None);
+        assert!(merged.partial);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
