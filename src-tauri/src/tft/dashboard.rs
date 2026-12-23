@@ -25,7 +25,13 @@ const LP_POINTS: u32 = 50;
 const MATCH_PAGE: u64 = 20;
 /// Tracked picks and the finished game start can differ by a few seconds.
 const TRACKED_SAME_GAME_MS: i64 = 5 * 60 * 1000;
+/// Short LoLCHESS cache age while a recent recorded game is still missing `last_round`.
+const RECENT_MISSING_LAST_ROUND_WINDOW_SECS: u64 = 3 * 60 * 60;
+const RECENT_MISSING_LAST_ROUND_TTL_SECS: u64 = 3 * 60;
+const MAX_SHORT_RETRIES_PER_GAME: u8 = 5;
 static HTTP: OnceCell<reqwest::Client> = OnceCell::const_new();
+static SHORT_FETCH_COUNTS: std::sync::Mutex<BTreeMap<u64, u8>> =
+    std::sync::Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub(crate) struct Rank {
@@ -636,13 +642,21 @@ fn merge_games(local: Vec<SavedGame>, remote: Vec<SavedGame>) -> Vec<SavedGame> 
 }
 
 fn tracked_game_start(game: &SavedGame) -> Option<i64> {
-    match game.duration {
-        Some(duration) => game.ended_at.or(game.at).map(|end| end - i64::from(duration) * 1000),
-        None => game.at,
+    let duration = game.duration?;
+    game.ended_at.or(game.at).map(|end| end - i64::from(duration) * 1000)
+}
+
+fn numeric_id_mismatch(game_id: u64, match_id: Option<&str>) -> bool {
+    match match_id.and_then(|s| s.parse::<u64>().ok()) {
+        Some(entry_id) => entry_id != game_id,
+        None => false,
     }
 }
 
-fn tracked_time_compatible(game: &SavedGame, started_at: u64) -> bool {
+fn tracked_time_compatible(game: &SavedGame, match_id: Option<&str>, started_at: u64) -> bool {
+    if numeric_id_mismatch(game.id, match_id) {
+        return false;
+    }
     let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(started_at)) else {
         return false;
     };
@@ -654,7 +668,7 @@ fn tracked_entry_compatible(game: &SavedGame, match_id: Option<&str>, started_at
     if match_id == Some(id.as_str()) {
         return true;
     }
-    tracked_time_compatible(game, started_at)
+    tracked_time_compatible(game, match_id, started_at)
 }
 
 fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
@@ -750,7 +764,7 @@ fn apply_tracked_game_tracks(games: &mut [SavedGame], store: &super::game_tracks
             if entry_claimed[ei] {
                 continue;
             }
-            if tracked_time_compatible(game, entry.started_at) {
+            if tracked_time_compatible(game, entry.match_id.as_deref(), entry.started_at) {
                 time_game_candidates[gi].push(ei);
                 time_entry_candidates[ei].push(gi);
             }
@@ -1102,26 +1116,72 @@ async fn fetch_dak_matches(shard: &str, who: &Who, set: u32) -> Result<Vec<Saved
     Ok(games)
 }
 
+fn eligible_short_retry_ids(
+    local: &[SavedGame],
+    store: &super::game_tracks::TrackStore,
+    account: &str,
+    now_secs: u64,
+) -> Vec<u64> {
+    let account = account.trim().to_ascii_lowercase();
+    local
+        .iter()
+        .filter(|game| {
+            if game.last_round.is_some() {
+                return false;
+            }
+            let Some(end_ms) = game.ended_at.or(game.at) else {
+                return false;
+            };
+            let Ok(end_secs) = u64::try_from(end_ms / 1000) else {
+                return false;
+            };
+            if now_secs.saturating_sub(end_secs) > RECENT_MISSING_LAST_ROUND_WINDOW_SECS {
+                return false;
+            }
+            store.values().any(|entry| {
+                entry.account == account
+                    && entry.track.version == super::game_tracks::TRACK_VERSION
+                    && !entry.track.rounds.is_empty()
+                    && tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at)
+            })
+        })
+        .map(|game| game.id)
+        .collect()
+}
+
+fn pick_short_retry_ttl(eligible: &[u64], counts: &BTreeMap<u64, u8>) -> u64 {
+    if eligible
+        .iter()
+        .any(|id| counts.get(id).copied().unwrap_or(0) < MAX_SHORT_RETRIES_PER_GAME)
+    {
+        RECENT_MISSING_LAST_ROUND_TTL_SECS
+    } else {
+        cache::TTL
+    }
+}
+
 async fn load_provider<T: serde::de::DeserializeOwned + Serialize>(
     path: &Path,
     now: u64,
+    ttl: u64,
     fetch: impl std::future::Future<Output = Result<T, String>>,
-) -> (Attempt, Option<Entry<T>>) {
+) -> (Attempt, Option<Entry<T>>, bool) {
     let cached: Option<Entry<T>> = fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
     if cached.as_ref().is_some_and(|entry| {
-        now.checked_sub(entry.fetched_at).is_some_and(|age| age < cache::TTL)
+        now.checked_sub(entry.fetched_at).is_some_and(|age| age < ttl)
     }) {
-        return (Attempt::Fresh, cached);
+        return (Attempt::Fresh, cached, false);
     }
     match fetch.await {
         Ok(data) => {
             let entry = Entry::fresh(now, data);
             let _ = cache::save_json(path, &entry);
-            (Attempt::Fresh, Some(entry))
+            (Attempt::Fresh, Some(entry), true)
         }
         Err(_) => (
             if cached.is_some() { Attempt::Stale } else { Attempt::Miss },
             cached,
+            true,
         ),
     }
 }
@@ -1129,19 +1189,20 @@ async fn load_provider<T: serde::de::DeserializeOwned + Serialize>(
 async fn providers<T: serde::de::DeserializeOwned + Serialize>(
     dak_path: PathBuf,
     meta_path: PathBuf,
+    dak_ttl: u64,
     dak_fetch: impl std::future::Future<Output = Result<T, String>>,
     meta_fetch: impl std::future::Future<Output = Result<T, String>>,
-) -> Option<(Entry<T>, &'static str, bool)> {
+) -> Option<(Entry<T>, &'static str, bool, bool)> {
     let now = now();
-    let (dak_state, dak) = load_provider(&dak_path, now, dak_fetch).await;
-    let (meta_state, meta) = if matches!(dak_state, Attempt::Fresh) {
-        (Attempt::Miss, None)
+    let (dak_state, dak, dak_fetched) = load_provider(&dak_path, now, dak_ttl, dak_fetch).await;
+    let (meta_state, meta, _) = if matches!(dak_state, Attempt::Fresh) {
+        (Attempt::Miss, None, false)
     } else {
-        load_provider(&meta_path, now, meta_fetch).await
+        load_provider(&meta_path, now, cache::TTL, meta_fetch).await
     };
     let (source, stale) = pick_source(dak_state, meta_state)?;
     let entry = if source == "lolchess" { dak } else { meta };
-    Some((entry?, source, stale))
+    Some((entry?, source, stale, dak_fetched))
 }
 
 fn active_account(state: &crate::AppState) -> Option<crate::vault::Account> {
@@ -1177,7 +1238,7 @@ pub(crate) async fn tft_player(state: State<'_, crate::AppState>, riot_id: Strin
         clear_seen_players(&root, SystemTime::now());
     }
     let set = super::current_set().await.map_err(|error| error.to_string())?;
-    let mut dashboard = load(&who, Some(set), region_label(&account), Vec::new(), "seen-").await;
+    let mut dashboard = load(&who, Some(set), region_label(&account), Vec::new(), "seen-", Vec::new()).await;
     for game in &mut dashboard.games {
         game.gold_left = None;
         game.last_round = None;
@@ -1205,32 +1266,45 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
     };
     let local = crate::vault::data_root().ok()
         .map(|dir| read_games(&dir.join("tft-history"), &who, set)).unwrap_or_default();
-    let mut dashboard = load(&who, set, region, local, "").await;
-    let account = format!("{}#{}", who.name, who.tag).to_ascii_lowercase();
-    apply_tracked_augments(&mut dashboard.games, &super::augment_picks::load(), &account);
-    apply_tracked_game_tracks(&mut dashboard.games, &super::game_tracks::load(), &account);
+    let account_key = format!("{}#{}", who.name, who.tag).to_ascii_lowercase();
+    let track_store = super::game_tracks::load();
+    let retry_ids = eligible_short_retry_ids(&local, &track_store, &account_key, now());
+    let mut dashboard = load(&who, set, region, local, "", retry_ids).await;
+    apply_tracked_augments(&mut dashboard.games, &super::augment_picks::load(), &account_key);
+    apply_tracked_game_tracks(&mut dashboard.games, &track_store, &account_key);
     Ok(dashboard)
 }
 
 /// `files` sets the cache files of players opened from a lobby apart (see `SEEN_FILES`).
-async fn load(who: &Who, set: Option<u32>, region: Option<String>, mut local: Vec<SavedGame>, files: &str) -> Dashboard {
+async fn load(
+    who: &Who,
+    set: Option<u32>,
+    region: Option<String>,
+    mut local: Vec<SavedGame>,
+    files: &str,
+    short_retry_ids: Vec<u64>,
+) -> Dashboard {
     let mut profile = Remote::default();
     let mut fetched_at = now();
     let mut stale = false;
     let mut source = None;
     let mut history = Vec::new();
+    let matches_dak_ttl = {
+        let counts = SHORT_FETCH_COUNTS.lock().unwrap_or_else(|e| e.into_inner());
+        pick_short_retry_ttl(&short_retry_ids, &counts)
+    };
     if let (Some(shard), Some(set), Ok(root)) = (who.shard.as_deref(), set, super::cache_root()) {
         let path = |kind: &str| root.join(cache_name(&format!("{files}{kind}"), shard, &who.slug, set));
         let meta_url = metatft_url(shard, who, set);
         let meta = OnceCell::new();
         let fetch_meta = || meta.get_or_init(|| get_json(&meta_url));
         let (rank, matches, catalog) = tokio::join!(
-            providers(path("lolchess"), path("metatft"), fetch_dak(shard, &who.slug, set), async {
+            providers(path("lolchess"), path("metatft"), cache::TTL, fetch_dak(shard, &who.slug, set), async {
                 let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
                 let remote = parse_metatft(body, set);
                 useful(&remote).then_some(remote).ok_or_else(|| "Rank profile had no rank".into())
             }),
-            providers(path("matches-lolchess-v2"), path("matches-metatft-v2"), fetch_dak_matches(shard, who, set), async {
+            providers(path("matches-lolchess-v2"), path("matches-metatft-v2"), matches_dak_ttl, fetch_dak_matches(shard, who, set), async {
                 let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
                 let games = meta_matches(body, who, set)?;
                 if games.is_empty() {
@@ -1248,13 +1322,20 @@ async fn load(who: &Who, set: Option<u32>, region: Option<String>, mut local: Ve
                 }
             }
         );
-        if let Some((entry, provider, cached)) = rank {
+        if let Some((entry, provider, cached, _)) = rank {
             profile = entry.data;
             fetched_at = entry.fetched_at;
             stale = cached;
             source = Some(provider.to_owned());
         }
-        if let Some((entry, _, _)) = matches {
+        if let Some((entry, _, _, dak_fetched)) = matches {
+            if dak_fetched && !short_retry_ids.is_empty() {
+                let mut counts = SHORT_FETCH_COUNTS.lock().unwrap_or_else(|e| e.into_inner());
+                for id in &short_retry_ids {
+                    let count = counts.entry(*id).or_insert(0);
+                    *count = count.saturating_add(1);
+                }
+            }
             history = entry.data;
         }
         if let Some(catalog) = catalog {
@@ -1744,6 +1825,91 @@ mod tests {
         apply_tracked_game_tracks(&mut no_last, &store, "ada#euw");
         assert!(!no_last[0].track.as_ref().unwrap().complete);
         assert_eq!(no_last[0].track.as_ref().unwrap().rounds.len(), 4);
+    }
+
+    #[test]
+    fn time_matching_rejects_missing_duration_and_mismatched_numeric_ids() {
+        let mut game = client_game();
+        game.id = 100;
+        let started = tracked_game_start(&game).unwrap() as u64;
+        assert!(tracked_time_compatible(&game, Some("uuid-abc"), started));
+        assert!(tracked_time_compatible(&game, Some("100"), started));
+        assert!(!tracked_time_compatible(&game, Some("200"), started));
+
+        game.duration = None;
+        assert_eq!(tracked_game_start(&game), None);
+        assert!(!tracked_time_compatible(&game, None, game.at.unwrap() as u64));
+    }
+
+    #[test]
+    fn short_lolchess_ttl_applies_only_to_recent_tracked_games_and_is_bounded() {
+        let mut game = client_game();
+        game.id = 555;
+        game.last_round = None;
+        let now_secs = 1_796_010_000_u64;
+        game.ended_at = Some((now_secs - 600) as i64 * 1000);
+        let started = tracked_game_start(&game).unwrap() as u64;
+        let mut store = super::super::game_tracks::TrackStore::new();
+        store.insert("ada#euw|uuid-555".into(), super::super::game_tracks::TrackEntry {
+            account: "ada#euw".into(),
+            match_id: Some("uuid-555".into()),
+            started_at: started,
+            fallback_starts: Vec::new(),
+            track: super::super::game_tracks::GameTrack {
+                version: super::super::game_tracks::TRACK_VERSION,
+                complete: true,
+                rounds: vec![super::super::game_tracks::TrackRound {
+                    round: "2-1".into(),
+                    level: Some(4),
+                    start_gold: Some(10),
+                    end_gold: Some(10),
+                    rolls: 0, xp_buys: 0, buys: 0, sells: 0,
+                    bought: Vec::new(), shops: Vec::new(), partial: false,
+                }],
+            },
+        });
+        let eligible = eligible_short_retry_ids(&[game.clone()], &store, "ada#euw", now_secs);
+        assert_eq!(eligible, [555]);
+        let mut counts = BTreeMap::new();
+        assert_eq!(pick_short_retry_ttl(&eligible, &counts), RECENT_MISSING_LAST_ROUND_TTL_SECS);
+        counts.insert(555, MAX_SHORT_RETRIES_PER_GAME);
+        assert_eq!(pick_short_retry_ttl(&eligible, &counts), cache::TTL);
+
+        // Old games past the window keep the normal 6h TTL.
+        game.ended_at = Some((now_secs - RECENT_MISSING_LAST_ROUND_WINDOW_SECS - 10) as i64 * 1000);
+        assert!(eligible_short_retry_ids(&[game], &store, "ada#euw", now_secs).is_empty());
+    }
+
+    #[test]
+    fn clean_game_with_hidden_carousels_and_matching_last_round_is_complete() {
+        let mut game = client_game();
+        game.id = 888;
+        game.last_round = Some(13); // 3-2 (2-1..2-7 = 5..11, 3-1 = 12, 3-2 = 13)
+        game.gold_left = Some(9);
+        let mk = |label: &str, partial: bool, gold: Option<u16>| super::super::game_tracks::TrackRound {
+            round: label.into(), level: Some(5), start_gold: gold, end_gold: gold,
+            rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: Vec::new(), shops: Vec::new(), partial,
+        };
+        let rounds = vec![
+            mk("2-1", false, Some(10)), mk("2-2", false, Some(15)), mk("2-3", false, Some(20)),
+            mk("2-4", true, None), // hidden carousel
+            mk("2-5", false, Some(26)), mk("2-6", false, Some(32)), mk("2-7", false, Some(38)),
+            mk("3-1", false, Some(44)), mk("3-2", false, Some(12)),
+        ];
+        let mut store = super::super::game_tracks::TrackStore::new();
+        store.insert("ada#euw|888".into(), super::super::game_tracks::TrackEntry {
+            account: "ada#euw".into(), match_id: Some("888".into()), started_at: 1, fallback_starts: Vec::new(),
+            track: super::super::game_tracks::GameTrack {
+                version: super::super::game_tracks::TRACK_VERSION, complete: true, rounds,
+            },
+        });
+        let mut games = vec![game];
+        apply_tracked_game_tracks(&mut games, &store, "ada#euw");
+        let track = games[0].track.as_ref().unwrap();
+        assert!(track.complete);
+        assert_eq!(track.rounds.len(), 9);
+        assert!(track.rounds[3].partial && track.rounds[3].start_gold.is_none());
+        assert_eq!(track.rounds.last().unwrap().end_gold, Some(9));
     }
 
     #[test]
