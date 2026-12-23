@@ -1,14 +1,18 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import {
+  findLevelReached,
   goldFinding,
   groupRoundsByStage,
   isShopChampion,
+  isTrackedGame,
   openingChapter,
+  pickStableChapter,
   poissonBinomialTails,
   recapCarry,
   resultFinding,
   roundBreakdown,
+  selectRankSample,
   shopLuckFinding,
   usualStats,
 } from "./tftRecap.ts";
@@ -24,6 +28,7 @@ const assets = {
     DA_Alune19: { name: "Alune", icon_url: null },
     DA_Vayne19: { name: "Vayne", icon_url: null },
     DA_Lux19: { name: "Lux", icon_url: null },
+    DA_Zeri19: { name: "Zeri", icon_url: null },
     DA_Prop: { name: "Prop", icon_url: null },
     DA_Unlock4: { name: "UnlockUnit", icon_url: null },
   },
@@ -36,6 +41,7 @@ const assets = {
     DA_Alune19: 4,
     DA_Vayne19: 4,
     DA_Lux19: 2,
+    DA_Zeri19: 5,
     DA_Prop: 0,
     DA_Unlock4: 4,
   },
@@ -85,8 +91,8 @@ function round(label, extra = {}) {
   };
 }
 
-function track(rounds, complete = true) {
-  return { version: 1, complete, rounds };
+function track(rounds, complete = true, version = 2) {
+  return { version, complete, rounds };
 }
 
 function shop(level, units) {
@@ -172,19 +178,22 @@ test("recapCarry breaks ties by items, then stars, then cost", () => {
 // ---------- Gold finding ----------
 
 test("goldFinding unspent threshold edge (19 vs 20) and 1st place exemption", () => {
-  const g19 = game(1, { placement: 6, track: track([round("4-2", { end_gold: 19 })]) });
+  const g19 = game(1, { placement: 6, gold_left: 19, track: track([round("4-2", { end_gold: 19 })]) });
   assert.notEqual(goldFinding(g19, [], assets)?.kind, "unspent");
 
-  const g20 = game(1, { placement: 6, track: track([round("4-2", { end_gold: 20 })]) });
+  const g20 = game(1, { placement: 6, gold_left: 20, track: track([round("4-2", { end_gold: 20 })]) });
   const f20 = goldFinding(g20, [], assets);
   assert.equal(f20?.kind, "unspent");
   assert.equal(f20?.label, "20 gold left unspent");
 
-  const first = game(1, { placement: 1, track: track([round("6-1", { end_gold: 40 })]) });
+  const first = game(1, { placement: 1, gold_left: 40, track: track([round("6-1", { end_gold: 40 })]) });
   assert.notEqual(goldFinding(first, [], assets)?.kind, "unspent");
 });
 
-test("goldFinding withholds unspent label on partial final round or incomplete track", () => {
+test("goldFinding withholds unspent label without Riot's leftover gold", () => {
+  const complete = game(1, { placement: 6, track: track([round("4-2", { end_gold: 26 })]) });
+  assert.notEqual(goldFinding(complete, [], assets)?.kind, "unspent");
+
   const partialLast = game(1, { placement: 6, track: track([round("4-2", { end_gold: 26, partial: true })], true) });
   assert.notEqual(goldFinding(partialLast, [], assets)?.kind, "unspent");
 
@@ -192,17 +201,38 @@ test("goldFinding withholds unspent label on partial final round or incomplete t
   assert.notEqual(goldFinding(incomplete, [], assets)?.kind, "unspent");
 });
 
+test("goldFinding trusts Riot's leftover gold over the overlay's last read", () => {
+  const gapped = track([round("4-2", { end_gold: 4, partial: true })], false);
+  const left = goldFinding(game(1, { placement: 6, gold_left: 26, track: gapped }), [], assets);
+  assert.equal(left?.kind, "unspent");
+  assert.equal(left?.numbers.gold, 26);
+
+  const read = track([round("4-2", { end_gold: 40 })], true);
+  assert.notEqual(goldFinding(game(1, { placement: 6, gold_left: 0, track: read }), [], assets)?.kind, "unspent");
+});
+
+test("goldFinding shows Riot's leftover gold for games the overlay never recorded", () => {
+  const others = [11, 12, 13, 14, 15].map(id => game(id, { gold_left: 10 }));
+  const left = goldFinding(game(1, { placement: 6, gold_left: 26 }), others, assets);
+  assert.equal(left?.label, "26 gold left unspent");
+  assert.equal(left?.numbers.usual, 10);
+  assert.equal(goldFinding(game(1, { placement: 6, gold_left: 19 }), others, assets), null);
+  assert.equal(goldFinding(game(1, { placement: 1, gold_left: 40 }), others, assets), null);
+  assert.equal(goldFinding(game(1, { placement: 6 }), others, assets), null);
+});
+
 test("goldFinding detects low-odds rolling (>= 20 gold at <= 10% odds) and marks partial minimums", () => {
   // Ahri is 4-cost: level 7 has 10% odds (counts), level 8 has 30% odds (does not count).
+  // Include 4-1 at level 7 so level 7 did not change mid-round during 4-2.
   const g9 = game(1, {
     placement: 5,
-    track: track([round("4-2", { level: 7, rolls: 9, end_gold: 4 })]),
+    track: track([round("4-1", { level: 7 }), round("4-2", { level: 7, rolls: 9, end_gold: 4 })]),
   });
   assert.notEqual(goldFinding(g9, [], assets)?.kind, "low_odds_roll");
 
   const g10 = game(1, {
     placement: 5,
-    track: track([round("4-2", { level: 7, rolls: 10, end_gold: 4 })]),
+    track: track([round("4-1", { level: 7 }), round("4-2", { level: 7, rolls: 10, end_gold: 4 })]),
   });
   const f10 = goldFinding(g10, [], assets);
   assert.equal(f10?.kind, "low_odds_roll");
@@ -211,7 +241,7 @@ test("goldFinding detects low-odds rolling (>= 20 gold at <= 10% odds) and marks
 
   const gPartial = game(1, {
     placement: 5,
-    track: track([round("4-2", { level: 7, rolls: 17, end_gold: 10, partial: true })]),
+    track: track([round("4-1", { level: 7 }), round("4-2", { level: 7, rolls: 17, end_gold: 10, partial: true })]),
   });
   const fp = goldFinding(gPartial, [], assets);
   assert.equal(fp?.kind, "low_odds_roll");
@@ -226,6 +256,110 @@ test("goldFinding detects low-odds rolling (>= 20 gold at <= 10% odds) and marks
   const f8 = goldFinding(gLvl8, [], assets);
   assert.equal(f8?.kind, "level8");
   assert.equal(f8?.label, "Reached level 8 at 4-2");
+});
+
+test("non-v2 tracks are treated as untracked for the game and usual averages", () => {
+  const v1 = game(1, { track: track([round("4-2", { end_gold: 26, shops: fillShops(20, 8) })], true, 1) });
+  assert.equal(isTrackedGame(v1), false);
+  assert.equal(goldFinding(v1, [], assets), null);
+  assert.equal(shopLuckFinding(v1, assets), null);
+
+  const v3 = game(2, { track: track([round("4-2", { end_gold: 26 })], true, 3) });
+  assert.equal(isTrackedGame(v3), false);
+
+  const target = game(10, { track: track([round("4-2", { end_gold: 26 })]) });
+  const v1Others = [11, 12, 13, 14, 15].map(id => game(id, { track: track([round("4-2", { end_gold: 10 })], true, 1) }));
+  const usual = usualStats(target, [target, ...v1Others]);
+  assert.equal(usual.trackedGames, 0);
+  assert.equal(usual.needed, 5);
+  assert.equal(usual.finishGold, null);
+});
+
+test("goldFinding never blames ending level for missed-shop rolls, handles locked shops, and marks left-out rolls", () => {
+  // Zeri is 5-cost: level 8 (3%) and level 9 (10%) are both <= 10% odds.
+  // 10 rolls at level 8 with one shop missed (partial round, 10 shops = free + 9 paid), then level to 9.
+  const zeriCarry = { api_name: "DA_Zeri19", stars: 2, items: ["A", "B", "C"] };
+  const missedThen9 = game(1, {
+    placement: 5,
+    units: [zeriCarry],
+    track: track([
+      round("4-1", { level: 8, end_gold: 50 }),
+      round("4-2", { level: 9, rolls: 10, xp_buys: 1, end_gold: 4, partial: true, shops: fillShops(10, 8) }),
+    ]),
+  });
+  assert.notEqual(goldFinding(missedThen9, [], assets)?.kind, "low_odds_roll");
+
+  // Single round ending at level 7 with no prior level and no shops cannot prove rolls were at level 7.
+  const unproven = game(1, {
+    placement: 5,
+    track: track([round("4-2", { level: 7, rolls: 10, end_gold: 4 })]),
+  });
+  assert.notEqual(goldFinding(unproven, [], assets)?.kind, "low_odds_roll");
+
+  // Non-partial locked free shop: shops.length === rolls, all 10 paid shops are at level 7.
+  const lockedShop = game(1, {
+    placement: 5,
+    track: track([
+      round("4-1", { level: 6, end_gold: 50 }),
+      round("4-2", { level: 7, rolls: 10, xp_buys: 1, end_gold: 4, partial: false, shops: fillShops(10, 7) }),
+    ]),
+  });
+  const fl = goldFinding(lockedShop, [], assets);
+  assert.equal(fl?.kind, "low_odds_roll");
+  assert.equal(fl?.label, "20 gold rolled at level 7");
+  assert.equal(fl?.partial, false);
+
+  // Known 20g at level 7 plus an unassignable roll in another round => "At least 20 gold rolled at level 7".
+  const withLeftOut = game(1, {
+    placement: 5,
+    track: track([
+      round("4-1", { level: 7, end_gold: 50 }),
+      round("4-2", { level: 7, rolls: 10, end_gold: 10 }),
+      round("4-3", { level: 8, rolls: 2, xp_buys: 1, end_gold: 2, shops: [] }),
+    ]),
+  });
+  const fLeft = goldFinding(withLeftOut, [], assets);
+  assert.equal(fLeft?.kind, "low_odds_roll");
+  assert.equal(fLeft?.label, "At least 20 gold rolled at level 7");
+  assert.equal(fLeft?.partial, true);
+});
+
+test("findLevelReached and usualStats require the immediately preceding round at a lower level", () => {
+  const gapTrack = track([
+    round("4-1", { level: 7, end_gold: 50 }),
+    round("4-3", { level: 8, end_gold: 10 }),
+  ]);
+  assert.equal(findLevelReached(gapTrack, 8), null);
+  const gapGame = game(1, { placement: 5, track: gapTrack });
+  assert.notEqual(goldFinding(gapGame, [], assets)?.kind, "level8");
+
+  const nullPrevTrack = track([
+    round("4-1", { level: 7, end_gold: 50 }),
+    round("4-2", { level: null, end_gold: 30 }),
+    round("4-3", { level: 8, end_gold: 10 }),
+  ]);
+  assert.equal(findLevelReached(nullPrevTrack, 8), null);
+
+  const adjacentTrack = track([
+    round("4-1", { level: 7, end_gold: 50 }),
+    round("4-2", { level: 8, end_gold: 10 }),
+  ]);
+  assert.equal(findLevelReached(adjacentTrack, 8)?.round, "4-2");
+
+  // The level-up could have happened in the unread end of 4-1.
+  const unreadTail = track([
+    round("4-1", { level: 7, end_gold: 50, partial: true }),
+    round("4-2", { level: 8, end_gold: 10 }),
+  ]);
+  assert.equal(findLevelReached(unreadTail, 8), null);
+  assert.equal(goldFinding(game(1, { placement: 5, track: unreadTail }), [], assets)?.label, "At least 50 gold banked");
+
+  const target = game(10, { track: adjacentTrack });
+  const gapOthers = [11, 12, 13, 14, 15].map(id => game(id, { track: gapTrack }));
+  assert.equal(usualStats(target, [target, ...gapOthers]).level8Round, null);
+
+  const adjOthers = [11, 12, 13, 14, 15].map(id => game(id, { track: adjacentTrack }));
+  assert.equal(usualStats(target, [target, ...adjOthers]).level8Round?.label, "4-2");
 });
 
 test("goldFinding uses exact per-shop levels when shops match paid rolls", () => {
@@ -252,6 +386,7 @@ test("usualStats needs 5 tracked games of the same queue and reports how many ar
   assert.equal(u3.finishGold, null);
 
   const tracked5 = [2, 3, 4, 5, 6].map(id => game(id, {
+    gold_left: 10,
     track: track([round("4-2", { end_gold: 10 })]),
   }));
   const u5 = usualStats(target, [target, ...tracked5]);
@@ -357,45 +492,120 @@ test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock
   assert.equal(shopLuckFinding(unlockGame, assets), null);
 });
 
+test("shopLuckFinding gates Normal and Lucky on empty partial rounds and on what unread slots could change", () => {
+  // Partial round with NO shops must still withhold Normal and Lucky, while keeping Unlucky.
+  const emptyPartial = copies => shopLuckFinding(game(1, {
+    track: track([
+      round("4-1", { partial: true, shops: [] }),
+      round("4-2", { level: 8, shops: fillShops(20, 8, "DA_Lux19", copies) }),
+    ]),
+  }), assets);
+  assert.equal(emptyPartial(1)?.kind, "partial");
+  assert.equal(emptyPartial(5)?.kind, "partial");
+  assert.equal(emptyPartial(0)?.kind, "unlucky");
+  assert.equal(emptyPartial(0)?.partial, true);
+
+  // Shops at an unknown level could have held enough copies to be lucky.
+  const tooManyNullLevels = game(1, {
+    track: track([round("4-2", {
+      level: 8,
+      shops: [
+        ...fillShops(20, 8, "DA_Lux19", 1),
+        shop(null, ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"]),
+        shop(null, ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"]),
+      ],
+    })]),
+  });
+  assert.equal(shopLuckFinding(tooManyNullLevels, assets)?.kind, "partial");
+
+  // Some unread slots of 100 (about 2.3 copies expected): the label stays only when no reading changes it.
+  const unread = (copies, slots) => {
+    const shops = fillShops(20, 8, "DA_Lux19", copies);
+    for (let i = 0; i < slots; i += 1) shops[19 - Math.floor(i / 5)].units[i % 5] = null;
+    return shopLuckFinding(game(1, { track: track([round("4-2", { level: 8, shops })]) }), assets)?.kind;
+  };
+  assert.equal(unread(2, 0), "normal");
+  assert.equal(unread(2, 1), "normal");
+  assert.equal(unread(3, 1), "normal");
+  assert.equal(unread(4, 1), "partial");
+  assert.equal(unread(2, 5), "partial");
+  assert.equal(unread(7, 1), "lucky");
+});
+
 // ---------- Round breakdown ----------
 
-test("roundBreakdown computes exact income and hides unknown unit spend or sells", () => {
-  // Contract example: 70 start, 17 rolls (34g), 2 known 4-cost buys (8g), 0 sells, 28 end => 0 income
+test("roundBreakdown hides income when actions occurred before end read and prefixes partial unit spend", () => {
+  // Start 30, roll at once, then 28 read for both start and end: must NOT claim "earned 2".
+  const immediateRoll = roundBreakdown(round("4-2", {
+    level: 7, start_gold: 28, end_gold: 28, rolls: 1, xp_buys: 0, buys: 0, sells: 0,
+  }), 7, assets);
+  assert.equal(immediateRoll.income, null);
+  assert.doesNotMatch(immediateRoll.sentence, /earned/);
+
+  // Spending round cannot prove start_gold was read before the first action, so income is omitted.
   const b1 = roundBreakdown(round("4-2", {
     level: 7, start_gold: 70, end_gold: 28, rolls: 17, xp_buys: 0, buys: 2, sells: 0,
     bought: ["DA_Leona19", "DA_Alune19"],
   }), 7, assets);
   assert.equal(b1.unitSpend, 8);
   assert.equal(b1.rollSpend, 34);
-  assert.equal(b1.income, 0);
+  assert.equal(b1.income, null);
   assert.equal(b1.kind, "roll");
 
-  // Wireframe example: 58 start, 12 income, 8 units, 34 rolls => 28 left
-  const b2 = roundBreakdown(round("4-2", {
-    level: 7, start_gold: 58, end_gold: 28, rolls: 17, xp_buys: 0, buys: 2, sells: 0,
-    bought: ["DA_Leona19", "DA_Alune19"],
+  // Save round with zero spending/selling: reads genuinely bound the round, so income is exact.
+  const save = roundBreakdown(round("4-1", {
+    level: 7, start_gold: 30, end_gold: 37, rolls: 0, xp_buys: 0, buys: 0, sells: 0,
   }), 7, assets);
-  assert.equal(b2.income, 12);
-  assert.match(b2.sentence, /Started with 58 gold, earned 12, spent 8 on units, 34 on 17 rolls, leaving 28 gold\./);
+  assert.equal(save.income, 7);
+  assert.match(save.sentence, /Started with 30 gold, earned 7, leaving 37 gold\./);
 
-  // Unknown sell hides income and unit gold.
+  // A gold rise of unknown source hides income, is never called a sale, and leaves named buys exact.
   const bSell = roundBreakdown(round("4-2", {
     start_gold: 50, end_gold: 40, buys: 1, sells: 1, bought: ["DA_Leona19"],
   }), 7, assets);
-  assert.equal(bSell.unitSpend, null);
+  assert.equal(bSell.unitSpend, assets.champion_costs.DA_Leona19);
   assert.equal(bSell.income, null);
+  assert.doesNotMatch(bSell.sentence, /sold/);
 
-  // Partial round says "at least" and hides derived income.
+  // Partial round says "at least" for both rolls and known unit spend, and hides income.
   const bPart = roundBreakdown(round("4-2", {
-    start_gold: 50, end_gold: 20, rolls: 10, partial: true,
+    start_gold: 50, end_gold: 20, rolls: 10, buys: 2, sells: 0,
+    bought: ["DA_Leona19", "DA_Alune19"], partial: true,
   }), 7, assets);
   assert.equal(bPart.income, null);
+  assert.equal(bPart.unitSpend, 8);
+  assert.match(bPart.sentence, /spent at least 8 on units/);
   assert.match(bPart.sentence, /at least 20 on 10 rolls/);
 
   // Stage grouping
   const stages = groupRoundsByStage([round("2-1"), round("4-2"), round("2-5")]);
   assert.deepEqual(stages.map(s => s.stage), [2, 4]);
   assert.deepEqual(stages[0].rounds.map(r => r.round), ["2-1", "2-5"]);
+});
+
+test("selectRankSample never presents level-only stats as the carry when carry has zero boards", () => {
+  const levelOnly = { games: 2200, avg: 5.38 };
+  const carryOk = { games: 500, avg: 5.88 };
+  const carryThin = { games: 120, avg: 5.5 };
+
+  // Zero-board carry (summarize returns null): must fall back explicitly to level_fallback.
+  assert.deepEqual(selectRankSample(null, levelOnly), { kind: "level_fallback", stats: levelOnly });
+  assert.deepEqual(selectRankSample(carryThin, levelOnly), { kind: "level_fallback", stats: levelOnly });
+  assert.deepEqual(selectRankSample(carryOk, levelOnly), { kind: "carry", stats: carryOk });
+  assert.deepEqual(selectRankSample(null, null), { kind: "none", stats: null });
+});
+
+test("Double Up games with individual places 5-8 produce no recap findings", () => {
+  const badDouble = game(1, {
+    queue: "double",
+    placement: 2,
+    lobby: [{ placement: 2, me: true }, { placement: 6, me: false }],
+    track: track([round("4-1", { level: 7 }), round("4-2", { level: 8, end_gold: 30, shops: fillShops(20, 8) })]),
+  });
+  const others = [2, 3, 4, 5, 6].map(id => game(id, { queue: "double", placement: 1 }));
+  assert.equal(resultFinding(badDouble, others), null);
+  assert.equal(goldFinding(badDouble, others, assets), null);
+  assert.equal(shopLuckFinding(badDouble, assets), null);
 });
 
 // ---------- Opening chapter priority order ----------
@@ -425,4 +635,18 @@ test("openingChapter picks highest strength and breaks ties gold -> shop -> resu
   assert.equal(openingChapter([{ id: "result", strength: 62 }, { id: "rank", strength: 40 }]), "result");
   assert.equal(openingChapter([{ id: "result", strength: 20 }, { id: "rank", strength: 40 }]), "rank");
   assert.equal(openingChapter([]), "result");
+});
+
+test("pickStableChapter does not jump when rank data arrives late, and picks rank when already present", () => {
+  // Opened while rank is still loading (strength 5): shows "result" (20).
+  const first = pickStableChapter(null, 1, [{ id: "result", strength: 20 }, { id: "rank", strength: 5 }]);
+  assert.deepEqual(first, { gameId: 1, chapter: "result" });
+
+  // Rank arrives later with strength 40: must stay on "result" for game 1.
+  const afterRank = pickStableChapter(first, 1, [{ id: "result", strength: 20 }, { id: "rank", strength: 40 }]);
+  assert.deepEqual(afterRank, { gameId: 1, chapter: "result" });
+
+  // Opening fresh when rank data is already there picks "rank".
+  const freshWithRank = pickStableChapter(null, 2, [{ id: "result", strength: 20 }, { id: "rank", strength: 40 }]);
+  assert.deepEqual(freshWithRank, { gameId: 2, chapter: "rank" });
 });

@@ -672,7 +672,7 @@ function previewShops(count: number, level: number, seedBase: number, hitIndices
 function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "double" | "usual", finishGold = 9) {
   if (variant === "usual") {
     return {
-      version: 1 as const,
+      version: 2 as const,
       complete: true,
       rounds: [
         { round: "2-1", level: 4, start_gold: 6, end_gold: 2, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
@@ -685,7 +685,7 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
   }
   if (variant === "unlucky") {
     return {
-      version: 1 as const,
+      version: 2 as const,
       complete: true,
       rounds: [
         { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
@@ -699,7 +699,7 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
   }
   if (variant === "shops25") {
     return {
-      version: 1 as const,
+      version: 2 as const,
       complete: true,
       rounds: [
         { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 2), partial: false },
@@ -713,7 +713,7 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
   }
   if (variant === "good" || variant === "double") {
     return {
-      version: 1 as const,
+      version: 2 as const,
       complete: true,
       rounds: [
         { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 3), partial: false },
@@ -726,7 +726,7 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
   }
   // "gold" — eliminated with 26 gold unspent, 4-2 rolldown at level 7 with 17 rolls.
   return {
-    version: 1 as const,
+    version: 2 as const,
     complete: true,
     rounds: [
       { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },

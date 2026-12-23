@@ -91,15 +91,16 @@ impl Flyout {
 }
 
 #[derive(Default)]
-pub(crate) struct Controller(Mutex<Option<mpsc::Sender<TftSettings>>>);
+pub(crate) struct Controller(Mutex<Option<(mpsc::Sender<TftSettings>, mpsc::Receiver<()>)>>);
 
 impl Controller {
     pub(crate) fn apply(&self, settings: TftSettings) -> Result<(), String> {
         let mut slot = self.0.lock().map_err(|e| e.to_string())?;
         if !settings.enabled {
             slot.take();
-        } else if !slot.as_ref().is_some_and(|s| s.send(settings).is_ok()) {
+        } else if !slot.as_ref().is_some_and(|(s, _)| s.send(settings).is_ok()) {
             let (tx, rx) = mpsc::channel();
+            let (done_tx, done_rx) = mpsc::sync_channel(1);
             std::thread::Builder::new()
                 .name("tft-overlay".into())
                 .spawn(move || {
@@ -109,11 +110,21 @@ impl Controller {
                     if let Err(e) = run(settings, rx) {
                         eprintln!("TFT overlay: {e}");
                     }
+                    let _ = done_tx.send(());
                 })
                 .map_err(|e| e.to_string())?;
-            *slot = Some(tx);
+            *slot = Some((tx, done_rx));
         }
         Ok(())
+    }
+
+    /// Stops the overlay thread and waits up to `timeout` for its shutdown flush.
+    pub(crate) fn shutdown(&self, timeout: Duration) {
+        let handle = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some((tx, done_rx)) = handle {
+            drop(tx);
+            let _ = done_rx.recv_timeout(timeout);
+        }
     }
 }
 
@@ -1705,14 +1716,26 @@ impl GameWindow {
     }
 }
 
-fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
+fn run(settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(), String> {
+    let mut recap = shop::Recap::new();
+    let result = run_inner(settings, rx, &mut recap);
+    recap.end_game();
+    crate::tft::game_tracks::flush(Duration::from_millis(500));
+    result
+}
+
+fn run_inner(
+    mut settings: TftSettings,
+    rx: mpsc::Receiver<TftSettings>,
+    recap: &mut shop::Recap,
+) -> Result<(), String> {
     let mut window = GameWindow::default();
     let vision = capture_mode::VisionGate::default();
     let mut shop = shop::Live::with_vision(vision.clone());
     let mut recorder = None;
     let mut client_log = None;
     let mut cheat = cheat::Live::default();
-    let mut recap = shop::Recap::new();
+    let mut last_eog_seq = crate::tft::game_tracks::latest_eog().map_or(0, |n| n.seq);
     let mut shop_clear = false;
     let mut last = None;
     let mut renderer = None;
@@ -1724,6 +1747,9 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let mut saved_plan: Option<plan::SavedPlan> = None;
     let mut last_minimized = settings.minimized;
     let mut capture = capture_mode::CaptureMode::new(vision.clone());
+    let mut cached_account: Option<String> = None;
+    let mut last_account_check: Option<Instant> = None;
+    let mut last_account_match: Option<(Option<String>, u64)> = None;
     loop {
         let mut dirty = false;
         match rx.recv_timeout(delay) {
@@ -1755,12 +1781,49 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         );
         dirty |= panel.apply_live_stars(&logged.live_stars);
         if window.verified.is_some() {
-            recap.sync_match(panel.match_id.as_deref(), panel.match_started_at);
+            let match_key = (panel.match_id.clone(), panel.match_started_at);
+            let match_changed = last_account_match.as_ref() != Some(&match_key);
+            let retry_due = cached_account.is_none()
+                && last_account_check.is_none_or(|t| t.elapsed() >= Duration::from_secs(5));
+            if match_changed || retry_due {
+                cached_account = crate::tft::augment_picks::active_account();
+                last_account_check = Some(Instant::now());
+                last_account_match = Some(match_key);
+            }
+            recap.sync_match(
+                cached_account.as_deref(),
+                panel.match_id.as_deref(),
+                panel.match_started_at,
+            );
+        }
+        match logged.view_scouting {
+            Some(true) => recap.enter_scouting(),
+            Some(false) => recap.confirm_own_view(),
+            // The client may never log the return, so the pause ends with the log's own lease.
+            None if !logged.scouting => recap.confirm_own_view(),
+            None => (),
+        }
+        if let Some(notice) = crate::tft::game_tracks::latest_eog() {
+            if notice.seq != last_eog_seq {
+                last_eog_seq = notice.seq;
+                if recap.matches_eog(notice.game_id, notice.approx_start_ms) {
+                    recap.eliminate_and_flush();
+                    crate::tft::game_tracks::flush(Duration::from_millis(500));
+                }
+            }
         }
         if let Some((old_start, new_start, id)) = panel.augment_reconcile.take() {
-            if let Some(account) = crate::tft::augment_picks::active_account() {
-                crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
+            if let Some(account) = recap
+                .pinned_account()
+                .or_else(|| cached_account.clone())
+            {
                 crate::tft::game_tracks::reconcile(&account, old_start, new_start, &id);
+            }
+            if let Some(account) = cached_account
+                .clone()
+                .or_else(crate::tft::augment_picks::active_account)
+            {
+                crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
             }
         }
         // Keep the last published layers visible if the snipping UI takes focus.
@@ -1783,6 +1846,10 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
                 crate::overlay::save_tft_cheat_banner(panel.settings);
             }
             recap.end_game();
+            crate::tft::game_tracks::flush(Duration::from_millis(500));
+            cached_account = None;
+            last_account_check = None;
+            last_account_match = None;
             recorder = None;
             input = Input::default();
             panel = Panel::default();

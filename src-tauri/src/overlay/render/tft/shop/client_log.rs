@@ -324,6 +324,8 @@ pub(in super::super) struct Update {
     pub seen_at: Option<u64>,
     pub delays: Vec<(String, i64)>,
     pub scouting: bool,
+    /// Last fresh `WasViewHiddenByScouting` event in this batch (`Some(true)` = scouting, `Some(false)` = own view).
+    pub view_scouting: Option<bool>,
     pub choosing: bool,
     pub scan_scene: bool,
 }
@@ -464,6 +466,7 @@ impl ClientLog {
                     update.scan_scene |= self.choosing_since.is_some() != phase.choosing();
                     self.choosing_since = phase.choosing().then_some(when);
                     self.scouting_since = phase.hidden.then_some(when);
+                    update.view_scouting = Some(phase.hidden);
                 }
                 _ => (),
             }
@@ -617,11 +620,25 @@ mod tests {
     fn augment_and_scouting_flags() {
         let mut log = ClientLog::fake(&[line(0, &augment([1, 3, 1, 0, 0, 1]))]);
         let update = log.poll();
-        assert!(update.choosing && update.scan_scene && !update.scouting);
-        assert!(!log.poll().scan_scene);
+        assert!(update.choosing && update.scan_scene && !update.scouting && update.view_scouting == Some(false));
+        let next = log.poll();
+        assert!(!next.scan_scene && next.view_scouting.is_none());
         let update = ClientLog::fake(&[line(0, &augment([1, 0, 0, 0, 1, 0])), line(0, &buy("DA_Ahri19"))]).poll();
-        assert!(update.scouting && update.purchases.is_empty());
+        assert!(update.scouting && update.view_scouting == Some(true) && update.purchases.is_empty());
         assert!(!ClientLog::fake(&[line(3_000, &augment([1, 0, 0, 0, 1, 0]))]).poll().scouting);
+
+        // Last view event in the batch wins: scouting [1] then own view [0] resumes.
+        let batch = ClientLog::fake(&[
+            line(200, &augment([1, 0, 0, 0, 1, 0])),
+            line(0, &augment([1, 0, 0, 0, 0, 0])),
+        ]).poll();
+        assert!(!batch.scouting && batch.view_scouting == Some(false));
+        // Reverse order: own view [0] then scouting [1] stays scouting.
+        let reverse = ClientLog::fake(&[
+            line(200, &augment([1, 0, 0, 0, 0, 0])),
+            line(0, &augment([1, 0, 0, 0, 1, 0])),
+        ]).poll();
+        assert!(reverse.scouting && reverse.view_scouting == Some(true));
     }
 
     #[test]

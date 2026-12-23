@@ -20,7 +20,7 @@ export const RANK_MIN_BOARDS = 200;
 
 /**
  * Opening chapter priority order (highest `strength` wins; ties break gold -> shop -> result -> rank):
- * 1. gold.unspent (90-100): eliminated with >= 20 gold on a complete, non-partial final round.
+ * 1. gold.unspent (90-100): eliminated with >= 20 gold, by Riot's figure.
  * 2. shop.unlucky / shop.lucky (80-95): exact tail chance <= 15% with >= 2 expected copies; lucky needs every round read.
  * 3. gold.low_odds_roll (75-90): >= 20 gold rolled at levels where carry cost odds are <= 10%.
  * 4. result.below / result.above (56-70): >= 1 place off the player's last 20 games in that queue.
@@ -39,7 +39,12 @@ function validPlace(place: number, queue: string) {
 }
 
 export function isTrackedGame(game: SavedGame): game is SavedGame & { track: GameTrack } {
-  return Boolean(game.track && Array.isArray(game.track.rounds) && game.track.rounds.length > 0);
+  return Boolean(
+    game.track
+    && game.track.version === 2
+    && Array.isArray(game.track.rounds)
+    && game.track.rounds.length > 0,
+  );
 }
 
 /** Units from the player's final board ordered by most items, stars, cost, then board order. */
@@ -103,7 +108,7 @@ export type ResultFinding = {
 };
 
 export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFinding | null {
-  if (!validPlace(game.placement, game.queue)) return null;
+  if (!finishPlayable(game) || !validPlace(game.placement, game.queue)) return null;
   const recent = sameQueueOthers(game, games, false);
   if (recent.length < USUAL_MIN_GAMES) return null;
   const avg = recent.reduce((sum, other) => sum + other.placement, 0) / recent.length;
@@ -133,6 +138,9 @@ export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFindin
 }
 
 // ---------- Usual baselines (last 20 other tracked games of that queue) ----------
+
+/** Gold left at the end, from Riot only: the overlay can miss the last spend before elimination. */
+const finalGold = (game: SavedGame): number | null => game.gold_left ?? null;
 
 export type UsualStats = {
   trackedGames: number;
@@ -167,18 +175,23 @@ function ordinalToRound(ordinal: number): string {
   return `${2 + Math.floor(after / 7)}-${1 + (after % 7)}`;
 }
 
-/** First round where level >= 8, only when a lower level was seen earlier or the track is complete. */
+function previousRoundLabel(label: string): string | null {
+  const ord = roundToOrdinal(label);
+  if (ord == null || ord <= 1) return null;
+  return ordinalToRound(ord - 1);
+}
+
+/** First round where level >= targetLevel, only when the round right before it was fully read at a lower level. */
 export function findLevelReached(track: GameTrack, targetLevel: number): TrackRound | null {
-  let sawLower = false;
-  for (const round of track.rounds) {
-    if (round.level == null) continue;
-    if (round.level < targetLevel) {
-      sawLower = true;
-      continue;
+  for (let i = 0; i < track.rounds.length; i += 1) {
+    const round = track.rounds[i];
+    if (round.level == null || round.level < targetLevel) continue;
+    const prevLabel = previousRoundLabel(round.round);
+    const prev = i > 0 ? track.rounds[i - 1] : null;
+    if (prev && prevLabel != null && prev.round === prevLabel && !prev.partial && prev.level != null && prev.level < targetLevel) {
+      return round;
     }
-    if (round.level >= targetLevel) {
-      return sawLower || track.complete ? round : null;
-    }
+    return null;
   }
   return null;
 }
@@ -193,13 +206,10 @@ export function usualStats(game: SavedGame, games: SavedGame[]): UsualStats {
   const trackedGames = others.length;
   const needed = Math.max(0, USUAL_MIN_GAMES - trackedGames);
 
-  const finishGolds: number[] = [];
+  // Riot's figure exists for games the overlay never recorded too.
+  const finishGolds = sameQueueOthers(game, games).map(finalGold).filter(left => left != null);
   const level8Ordinals: number[] = [];
   for (const other of others) {
-    const last = other.track.rounds[other.track.rounds.length - 1];
-    if (other.track.complete && last && !last.partial && last.end_gold != null && Number.isFinite(last.end_gold)) {
-      finishGolds.push(last.end_gold);
-    }
     const lvl8 = findLevelReached(other.track, 8);
     if (lvl8) {
       const ord = roundToOrdinal(lvl8.round);
@@ -251,6 +261,7 @@ function lowOddsRollsByLevel(rounds: TrackRound[], carryCost: number): {
   level: number; gold: number; rolls: number; oddsPct: number; partial: boolean; topRound: string; topRoundRolls: number;
 } | null {
   const byLevel = new Map<number, { gold: number; rolls: number; oddsPct: number; partial: boolean; topRound: string; topRoundRolls: number }>();
+  let anyLeftOut = false;
 
   const record = (level: number, rolls: number, oddsPct: number, roundLabel: string, partial: boolean) => {
     const entry = byLevel.get(level) ?? { gold: 0, rolls: 0, oddsPct, partial: false, topRound: roundLabel, topRoundRolls: 0 };
@@ -264,36 +275,61 @@ function lowOddsRollsByLevel(rounds: TrackRound[], carryCost: number): {
     byLevel.set(level, entry);
   };
 
+  let prevLevel: number | null = null;
   for (const round of rounds) {
+    const priorLevel = prevLevel;
+    if (round.level != null) prevLevel = round.level;
     if (!round.rolls || round.rolls <= 0) continue;
-    // Free shop is first; when paid shop count matches `rolls` and levels are known, count per shop.
-    const paidShops = round.shops.slice(1);
-    const exactShops = paidShops.length === round.rolls && paidShops.every(shop => shop.level != null);
-    if (exactShops) {
-      const counts = new Map<number, number>();
-      for (const shop of paidShops) {
-        const level = shop.level!;
-        const odds = shopOddsPct(level, carryCost);
-        if (odds != null && odds <= LOW_ODDS_MAX_PCT) {
-          counts.set(level, (counts.get(level) ?? 0) + 1);
-        }
-      }
-      for (const [level, rolls] of counts) {
-        record(level, rolls, shopOddsPct(level, carryCost)!, round.round, round.partial);
+
+    // In TFT level never decreases, so matching an earlier settled level proves no level change occurred mid-round.
+    const shopDisagrees = round.shops.some(shop => shop.level != null && shop.level !== round.level);
+    if (round.level != null && priorLevel === round.level && !shopDisagrees) {
+      const odds = shopOddsPct(round.level, carryCost);
+      if (round.partial) anyLeftOut = true;
+      if (odds != null && odds <= LOW_ODDS_MAX_PCT) {
+        record(round.level, round.rolls, odds, round.round, round.partial);
       }
       continue;
     }
-    if (round.level == null) continue;
-    const odds = shopOddsPct(round.level, carryCost);
-    if (odds != null && odds <= LOW_ODDS_MAX_PCT) {
-      record(round.level, round.rolls, odds, round.round, round.partial);
+
+    // Otherwise pair only shops known to be paid rolls: free shop is first, except on a non-partial locked-shop round.
+    let paidShops: TrackRound["shops"] = [];
+    if (round.shops.length === round.rolls + 1) {
+      paidShops = round.shops.slice(1);
+    } else if (round.shops.length === round.rolls && !round.partial) {
+      paidShops = round.shops;
+    } else if (round.shops.length > 1 && round.shops.length < round.rolls) {
+      paidShops = round.shops.slice(1);
+      anyLeftOut = true;
+    } else {
+      anyLeftOut = true;
+    }
+    if (round.partial) anyLeftOut = true;
+
+    const counts = new Map<number, number>();
+    for (const shop of paidShops) {
+      if (shop.level == null) {
+        anyLeftOut = true;
+        continue;
+      }
+      const odds = shopOddsPct(shop.level, carryCost);
+      if (odds == null) {
+        anyLeftOut = true;
+        continue;
+      }
+      if (odds <= LOW_ODDS_MAX_PCT) {
+        counts.set(shop.level, (counts.get(shop.level) ?? 0) + 1);
+      }
+    }
+    for (const [level, rolls] of counts) {
+      record(level, rolls, shopOddsPct(level, carryCost)!, round.round, round.partial);
     }
   }
 
   let best: (ReturnType<typeof lowOddsRollsByLevel>) = null;
   for (const [level, data] of byLevel) {
     if (!best || data.gold > best.gold) {
-      best = { level, ...data };
+      best = { level, ...data, partial: data.partial || anyLeftOut };
     }
   }
   return best;
@@ -313,40 +349,35 @@ function defaultFocusRound(rounds: TrackRound[]): string {
 }
 
 export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets): GoldFinding | null {
-  if (!isTrackedGame(game)) return null;
-  const track = game.track;
-  const rounds = track.rounds;
-  const last = rounds[rounds.length - 1];
+  if (!finishPlayable(game)) return null;
   const usual = usualStats(game, games);
-  const carry = recapCarry(game, assets);
-  const carryCost = carry ? assets?.champion_costs[carry.api_name] ?? null : null;
 
-  // 1. Eliminated (not 1st) with >= 20 gold on a complete, non-partial final round.
-  if (
-    game.placement !== 1
-    && last.end_gold != null
-    && Number.isFinite(last.end_gold)
-    && last.end_gold >= GOLD_UNSPENT_MIN
-    && track.complete
-    && !last.partial
-  ) {
+  // 1. Eliminated (not 1st) with >= 20 gold. The only gold finding an unrecorded game can have.
+  const left = finalGold(game);
+  if (game.placement !== 1 && left != null && left >= GOLD_UNSPENT_MIN) {
     const usualFinish = usual.finishGold;
-    const delta = usualFinish ? last.end_gold - usualFinish.avg : null;
+    const delta = usualFinish ? left - usualFinish.avg : null;
     return {
       kind: "unspent",
-      label: `${last.end_gold} gold left unspent`,
-      strength: 90 + Math.min(10, (last.end_gold - GOLD_UNSPENT_MIN) / 4),
+      label: `${left} gold left unspent`,
+      strength: 90 + Math.min(10, (left - GOLD_UNSPENT_MIN) / 4),
       partial: false,
-      focusRound: defaultFocusRound(rounds),
+      focusRound: isTrackedGame(game) ? defaultFocusRound(game.track.rounds) : "",
       numbers: {
-        gold: last.end_gold,
-        round: last.round,
+        gold: left,
         usual: usualFinish?.avg ?? null,
         usualGames: usualFinish?.games ?? null,
         delta,
       },
     };
   }
+
+  if (!isTrackedGame(game)) return null;
+  const track = game.track;
+  const rounds = track.rounds;
+  const last = rounds[rounds.length - 1];
+  const carry = recapCarry(game, assets);
+  const carryCost = carry ? assets?.champion_costs[carry.api_name] ?? null : null;
 
   // 2. Rolled >= 20 gold at levels where the carry's cost shows <= 10%.
   // Rolls are a minimum when partial, so a missing stretch cannot overturn >= 20.
@@ -391,19 +422,20 @@ export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets
     };
   }
 
-  let peak: { gold: number; round: string; partial: boolean } | null = null;
+  // Only opening and closing balances are kept, so the bank could have been higher in between.
+  let peak: { gold: number; round: string } | null = null;
   for (const round of rounds) {
     for (const value of [round.start_gold, round.end_gold]) {
       if (value == null || !Number.isFinite(value)) continue;
-      if (!peak || value > peak.gold) peak = { gold: value, round: round.round, partial: round.partial };
+      if (!peak || value > peak.gold) peak = { gold: value, round: round.round };
     }
   }
   if (peak) {
     return {
       kind: "peak",
-      label: peak.partial ? `At least ${peak.gold} gold banked` : `${peak.gold} gold peak bank`,
+      label: `At least ${peak.gold} gold banked`,
       strength: 15,
-      partial: peak.partial || !track.complete,
+      partial: true,
       focusRound: peak.round,
       numbers: { gold: peak.gold, round: peak.round },
     };
@@ -486,7 +518,7 @@ export function poissonBinomialTails(slotPs: number[], seen: number): { lowChanc
 }
 
 export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFinding | null {
-  if (!isTrackedGame(game)) return null;
+  if (!finishPlayable(game) || !isTrackedGame(game)) return null;
   const carry = recapCarry(game, assets);
   if (!carry || !isShopChampion(carry.api_name, assets)) return null;
   const cost = assets?.champion_costs[carry.api_name] ?? 0;
@@ -497,23 +529,26 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   const roundsWithShops = game.track.rounds.filter(round => round.shops.length > 0);
   if (!roundsWithShops.length) return null;
 
-  const hasPartial = !game.track.complete || roundsWithShops.some(round => round.partial);
+  // Check every round in the track so an entirely unread partial round still blocks Lucky and Normal.
+  const hasPartialRound = !game.track.complete || game.track.rounds.some(round => round.partial);
   const slotPs: number[] = [];
+  // Lowest and highest chance that each unread slot held the carry.
+  const unreadMinPs: number[] = [];
+  const unreadMaxPs: number[] = [];
+  const maxP = Math.max(...Array.from({ length: 11 }, (_, i) => shopOddsPct(i + 1, cost) ?? 0)) / 100 / poolUnits;
   let seen = 0;
   let expected = 0;
-  let unreadSlots = 0;
   let shops = 0;
   const levelMap = new Map<number, ShopLevelRow>();
 
   for (const round of roundsWithShops) {
     for (const shop of round.shops) {
-      if (shop.level == null) {
-        unreadSlots += shop.units.length;
-        continue;
-      }
       const oddsPct = shopOddsPct(shop.level, cost);
-      if (oddsPct == null) {
-        unreadSlots += shop.units.length;
+      if (shop.level == null || oddsPct == null) {
+        for (const _ of shop.units) {
+          unreadMinPs.push(0);
+          unreadMaxPs.push(maxP);
+        }
         continue;
       }
       shops += 1;
@@ -522,7 +557,8 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
       row.shops += 1;
       for (const slot of shop.units) {
         if (slot == null) {
-          unreadSlots += 1;
+          unreadMinPs.push(p);
+          unreadMaxPs.push(p);
           continue;
         }
         slotPs.push(p);
@@ -540,7 +576,14 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
 
   if (!slotPs.length) return null;
 
+  const unreadSlots = unreadMinPs.length;
   const { lowChance, highChance } = poissonBinomialTails(slotPs, seen);
+  // Lucky and Normal must hold whatever the unread slots showed: none of them the carry, or all of them.
+  const none = poissonBinomialTails([...slotPs, ...unreadMaxPs], seen);
+  const all = poissonBinomialTails([...slotPs, ...unreadMinPs], seen + unreadSlots);
+  const settled = unreadSlots === 0 || (expected >= SHOP_EXPECTED_MIN
+    && (none.highChance <= SHOP_TAIL_MAX || (none.lowChance > SHOP_TAIL_MAX && all.highChance > SHOP_TAIL_MAX)));
+  const hasPartial = hasPartialRound || !settled;
   const levels = [...levelMap.values()].sort((a, b) => a.level - b.level);
   const numbers = {
     seen,
@@ -587,7 +630,7 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   if (unlucky) {
     return {
       kind: "unlucky",
-      label: "Unlucky shops",
+      label: hasPartial ? "Unlucky in the shops read" : "Unlucky shops",
       strength: 80 + Math.round((SHOP_TAIL_MAX - lowChance) * 100),
       partial: hasPartial,
       carryId: carry.api_name,
@@ -642,6 +685,22 @@ export function rankPresetForTier(rank?: Rank | null): { preset: RankPreset; lab
   return { preset, label, boardsLabel: `${title} boards` };
 }
 
+export type RankSampleKind = "carry" | "level_fallback" | "none";
+
+/** Chooses the shown rank sample so a zero-board carry answer never labels level-only stats as the carry's average. */
+export function selectRankSample<T extends { games: number }>(
+  carryStats: T | null,
+  levelStats: T | null,
+): { kind: RankSampleKind; stats: T | null } {
+  if (carryStats && carryStats.games >= RANK_MIN_BOARDS) {
+    return { kind: "carry", stats: carryStats };
+  }
+  if (levelStats) {
+    return { kind: "level_fallback", stats: levelStats };
+  }
+  return { kind: "none", stats: null };
+}
+
 export function buildCarryRankQuestion(
   carry: Unit,
   level: number | null | undefined,
@@ -691,7 +750,6 @@ export type RoundBreakdown = {
   rolls: number;
   xpBuys: number;
   buys: number;
-  sells: number;
   bought: string[];
   kind: "roll" | "xp" | "save";
   sentence: string;
@@ -711,11 +769,11 @@ export function roundBreakdown(
   const startGold = round.start_gold != null && Number.isFinite(round.start_gold) ? round.start_gold : null;
   const endGold = round.end_gold != null && Number.isFinite(round.end_gold) ? round.end_gold : null;
 
-  // Unit gold is exact only when every bought champion is named with a known cost and nothing was sold.
+  // Unit gold is exact only when every bought champion is named with a known cost.
   let unitSpend: number | null = null;
-  if (buys === 0 && sells === 0) {
+  if (buys === 0) {
     unitSpend = 0;
-  } else if (sells === 0 && round.bought.length === buys) {
+  } else if (round.bought.length === buys) {
     let sum = 0;
     let allKnown = true;
     for (const id of round.bought) {
@@ -729,11 +787,19 @@ export function roundBreakdown(
     if (allKnown) unitSpend = sum;
   }
 
-  // Derive income only when it balances start -> end without guessing missing sells or partial steps.
+  // start_gold is only the first settled read, so income is bounded only without spending or gold of unknown source.
   let income: number | null = null;
-  if (!round.partial && startGold != null && endGold != null && unitSpend != null) {
-    const derived = endGold - startGold + rollSpend + xpSpend + unitSpend;
-    if (derived >= 0) income = derived;
+  if (
+    !round.partial
+    && startGold != null
+    && endGold != null
+    && rolls === 0
+    && xpBuys === 0
+    && buys === 0
+    && sells === 0
+    && endGold >= startGold
+  ) {
+    income = endGold - startGold;
   }
 
   const leveledUp = prevLevel != null && round.level != null && round.level > prevLevel;
@@ -747,9 +813,8 @@ export function roundBreakdown(
   const parts: string[] = [];
   if (startGold != null) parts.push(`Started with ${startGold} gold`);
   if (income != null && income > 0) parts.push(`earned ${income}`);
-  if (unitSpend != null && unitSpend > 0) parts.push(`spent ${unitSpend} on units`);
+  if (unitSpend != null && unitSpend > 0) parts.push(`spent ${min}${unitSpend} on units`);
   else if (buys > 0) parts.push(`bought ${min}${buys} ${buys === 1 ? "unit" : "units"}`);
-  if (sells > 0) parts.push(`sold ${min}${sells} ${sells === 1 ? "unit" : "units"}`);
   if (rolls > 0) parts.push(`${min}${rollSpend} on ${rolls === 1 ? "1 roll" : `${rolls} rolls`}`);
   if (xpBuys > 0) parts.push(`${min}${xpSpend} on XP`);
   const sentence = parts.length
@@ -771,7 +836,6 @@ export function roundBreakdown(
     rolls,
     xpBuys,
     buys,
-    sells,
     bought: round.bought,
     kind,
     sentence,
@@ -799,4 +863,16 @@ export function openingChapter(findings: FindingEntry[]): ChapterId {
   const sorted = [...findings].sort((a, b) =>
     b.strength - a.strength || CHAPTER_TIE_ORDER.indexOf(a.id) - CHAPTER_TIE_ORDER.indexOf(b.id));
   return sorted[0].id;
+}
+
+/** Keeps the chapter already shown for this game even when late data changes finding strengths. */
+export function pickStableChapter(
+  previous: { gameId: number; chapter: ChapterId } | null,
+  gameId: number,
+  findings: FindingEntry[],
+): { gameId: number; chapter: ChapterId } {
+  if (previous && previous.gameId === gameId && findings.some(entry => entry.id === previous.chapter)) {
+    return previous;
+  }
+  return { gameId, chapter: openingChapter(findings) };
 }

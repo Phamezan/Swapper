@@ -238,7 +238,7 @@ fn run(root: &Path, out: Option<&Path>) -> Vec<serde_json::Value> {
         let signal = scene.as_ref().map(|scene| Signal {
             // The tooltip itself is never recorded, only the code it gave.
             code: meta.scene.as_ref().and_then(|scene| scene.code.clone()),
-            ..detector.observe(&engine, game, scene, strip, &packed, &[], now, &meta.log)
+            ..detector.observe(&engine, game, scene, strip, &packed, &[], now, &meta.log, None)
         });
         let round = scene.as_ref().and_then(|_| detector.round_label());
         if let Some(signal) = &signal { tracker.observe(signal.clone(), now); }

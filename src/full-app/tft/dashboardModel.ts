@@ -42,6 +42,7 @@ export type TrackRound = {
   rolls: number;
   xp_buys: number;
   buys: number;
+  /** Gold rises of unknown source (loot, streak gold or a sale), never proof of a sale. */
   sells: number;
   bought: string[];
   shops: TrackShop[];
@@ -49,7 +50,7 @@ export type TrackRound = {
 };
 
 export type GameTrack = {
-  version: 1;
+  version: 2;
   /** The overlay saw round 1-x or 2-1 and kept reading to the last fight. */
   complete: boolean;
   /** Oldest first, one entry per round label that was seen. */
@@ -63,6 +64,8 @@ export type SavedGame = {
   queue: string;
   placement: number;
   level?: number | null;
+  /** Riot's own figure for the gold left when eliminated; LoLCHESS lists it minutes after the game. */
+  gold_left?: number | null;
   lp_delta?: number | null;
   duration?: number | null;
   set?: number | null;

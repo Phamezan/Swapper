@@ -570,9 +570,10 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
       }
     };
     const stops = [
-      // Rust sends both after a game: the same path, so the second waits instead of restarting the fetch.
+      // Rust sends these after a game or track write: the same path, so a second waits instead of restarting the fetch.
       listen("tft_pinned_comp_cleared", saved),
       listen("tft_game_saved", saved),
+      listen("tft_track_saved", saved),
     ];
     return () => { stops.forEach(stop => void stop.then(unlisten => unlisten()).catch(() => {})); };
   }, [queryClient]);
@@ -603,6 +604,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   useEffect(() => {
     pendingSeen.current = null;
     setFinishing(null);
+    setRecap(null);
   }, [accountId]);
   useEffect(() => {
     if (pageVisible && focused) return;
@@ -644,6 +646,8 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   }
 
   const games = filterQueue(data.games, queue);
+  const finishingGame = finishing ? (data.games.find(game => game.id === finishing.game.id) ?? finishing.game) : null;
+  const recapGame = recap ? (data.games.find(game => game.id === recap.game.id) ?? recap.game) : null;
   const points = chartPoints(data.lp, data.games, limit);
   const net = lpDelta(points);
   const rows = meta(data.games);
@@ -713,6 +717,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
             const others = carry ? (game.units ?? []).filter(unit => unit !== carry) : [];
             const played = when(game.at);
             const duration = durationLabel(game.duration);
+            const canRecap = !player && finishPlayable(game);
             return <div className="tft-match-entry" data-tone={placeTone(game.placement)} data-game-id={game.id} key={game.id}>
               <div className="tft-match-row">
                 <Button type="button" variant="ghost" className="tft-match" aria-expanded={expanded} aria-controls={`tft-lobby-${game.id}`} onClick={() => setOpen(expanded ? null : game.id)}>
@@ -735,10 +740,10 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
               </div>
               <div className="tft-lobby" id={`tft-lobby-${game.id}`} data-levels={levels || undefined} hidden={!expanded}>
                 {expanded && <>
-                  {(hasAugments(game) || duration || !player) && <div className="tft-lobby-meta">
+                  {(hasAugments(game) || duration || canRecap) && <div className="tft-lobby-meta">
                     {hasAugments(game) && <span className="tft-lobby-meta-item"><span>Augments</span><AugmentIcons augments={game.augments} assets={assets} /></span>}
                     {duration && <span className="tft-lobby-meta-item"><span>Duration</span><b>{duration}</b></span>}
-                    {!player && (
+                    {canRecap && (
                       <Button type="button" variant="outline" size="sm" className="tft-button tft-recap-open"
                         onClick={event => setRecap({ game, returnFocusTo: event.currentTarget })}>
                         Match recap
@@ -772,7 +777,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
         </section>
       </div>
     </div>
-    {finishing && <TftMatchFinish key={finishing.key} game={finishing.game} lp={finishing.lp} games={finishing.games} ranked={data.ranked} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
-    {recap && <TftRecap game={recap.game} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={recap.returnFocusTo} onClose={() => setRecap(null)} />}
+    {finishing && finishingGame && <TftMatchFinish key={finishing.key} game={finishingGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
+    {recap && recapGame && finishPlayable(recapGame) && <TftRecap game={recapGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={recap.returnFocusTo} onClose={() => setRecap(null)} />}
   </div>;
 }

@@ -5,6 +5,8 @@ pub(crate) mod live_client;
 mod model;
 #[cfg(test)]
 mod probe;
+pub(crate) use render::tft::Controller as TftController;
+
 mod render;
 mod scoreboard;
 

@@ -89,6 +89,10 @@ fn exit_app(app: &tauri::AppHandle) {
     let _ = app.remove_tray_by_id(TRAY_ID);
     let app = app.clone();
     std::thread::spawn(move || {
+        if let Some(tft) = app.try_state::<overlay::TftController>() {
+            tft.shutdown(std::time::Duration::from_secs(2));
+        }
+        tft::game_tracks::flush(std::time::Duration::from_millis(1000));
         if let Some(state) = app.try_state::<AppState>() {
             state.remote.clone().shutdown();
         }
@@ -181,6 +185,7 @@ Your settings file was not changed. Close programs that may be using it and star
             runes::spawn_watch(app.handle().clone());
             client_health::spawn(app.handle().clone());
             lifecycle::spawn_session_refresh(app.handle().clone());
+            tft::game_tracks::init(app.handle());
             tft_history::spawn_watch(app.handle().clone());
             app.handle().plugin(tauri_plugin_notification::init())?;
             app.handle().plugin(tauri_plugin_dialog::init())?;

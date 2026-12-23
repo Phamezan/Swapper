@@ -28,17 +28,17 @@ async function ask(request: Request, signal: AbortSignal): Promise<Reply> {
 }
 
 /** The answer to a question, asked once it settles. The last answer stays while the next one loads. */
-export function useExplorer(question: Question, view: View, subject: string) {
+export function useExplorer(question: Question, view: View, subject: string, remember = true) {
   const request = viewRequest(question, view, subject);
   const key = question.terms.length ? requestKey(request) : "";
-  const restored = rememberedExplorer(memory, key);
+  const restored = remember ? rememberedExplorer(memory, key) : emptyExplorerMemory();
   const [answer, setAnswerState] = useState<ExplorerAnswer | null>(restored.answer);
   const [failed, setFailedState] = useState<ExplorerFailureState | null>(restored.failed);
   const [slowKey, setSlowKeyState] = useState(restored.slowKey);
   const [attempt, setAttempt] = useState(0);
-  const setAnswer = (next: ExplorerAnswer | null) => { memory.answer = next; setAnswerState(next); };
-  const setFailed = (next: ExplorerFailureState | null) => { memory.failed = next; setFailedState(next); };
-  const setSlowKey = (next: string) => { memory.slowKey = next; setSlowKeyState(next); };
+  const setAnswer = (next: ExplorerAnswer | null) => { if (remember) memory.answer = next; setAnswerState(next); };
+  const setFailed = (next: ExplorerFailureState | null) => { if (remember) memory.failed = next; setFailedState(next); };
+  const setSlowKey = (next: string) => { if (remember) memory.slowKey = next; setSlowKeyState(next); };
 
   useEffect(() => {
     if (!key) { setFailed(null); setAnswer(null); return; }

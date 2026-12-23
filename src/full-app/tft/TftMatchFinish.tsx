@@ -236,15 +236,17 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
     };
   }, [phase, reduced, settled]);
 
+  const lpFrom = lp?.from ?? null;
+  const lpTo = lp?.to ?? null;
   useEffect(() => {
-    if (phase !== "result" || !lp || lp.from == null || lp.to == null) return;
+    if (phase !== "result" || lpFrom == null || lpTo == null) return;
     if (reduced || settledRef.current) {
-      setShownLp(lp.to);
+      setShownLp(lpTo);
       setProgress(endFill ?? 0);
       return;
     }
-    const from = lp.from;
-    const to = lp.to;
+    const from = lpFrom;
+    const to = lpTo;
     const fromProgress = startFill;
     const toProgress = endFill ?? fromProgress;
     setShownLp(from);
@@ -266,7 +268,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
       window.clearTimeout(timer);
       cancelAnimationFrame(raf);
     };
-  }, [endFill, lp, phase, reduced, startFill]);
+  }, [endFill, lpFrom, lpTo, phase, reduced, startFill]);
 
   const openRecap = useCallback(() => {
     markSeen();

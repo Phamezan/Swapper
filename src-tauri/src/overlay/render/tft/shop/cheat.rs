@@ -241,11 +241,52 @@ fn stable_value<T: Clone + PartialEq>(raw: Option<T>, previous: &mut Option<Opti
     false
 }
 
+/// Shop captured at a roll's own timestamp (only attached to `Action::Roll`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct RollShop {
+    pub level: Option<u8>,
+    pub slots: [Slot; 5],
+    pub names: [Option<String>; 5],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct TimedAction {
+    pub round: Option<(u8, u8)>,
+    pub action: cheat::Action,
+    pub roll_shop: Option<RollShop>,
+}
+
+fn attach_roll_shop(
+    more: Vec<cheat::Action>,
+    at: Instant,
+    seen: &Option<(ShopState, bool)>,
+    names: Option<[Option<String>; 5]>,
+) -> Vec<(Instant, cheat::Action, Option<RollShop>)> {
+    let last_roll = more.iter().rposition(|&a| a == cheat::Action::Roll);
+    let roll_shop = seen.as_ref().and_then(|(state, _)| {
+        last_roll?;
+        Some(RollShop {
+            level: u8::try_from(state.level).ok(),
+            slots: state.slots,
+            names: names.unwrap_or_default(),
+        })
+    });
+    more.into_iter()
+        .enumerate()
+        .map(|(i, action)| {
+            let shop = (Some(i) == last_roll).then(|| roll_shop.clone()).flatten();
+            (at, action, shop)
+        })
+        .collect()
+}
+
 /// Order actions by capture time, using line time for buys with no visual match.
 #[derive(Default)]
 struct Timeline {
     /// `None` breaks the chain: the next state has nothing to compare with.
     queue: VecDeque<(Instant, Option<(ShopState, bool)>)>,
+    /// OCR names pushed in lockstep with `queue` so released rolls carry their own capture shop.
+    queue_names: VecDeque<Option<[Option<String>; 5]>>,
     buys: Vec<Instant>,
     unmatched_visual_buys: VecDeque<Instant>,
     unmatched_log_buys: VecDeque<Instant>,
@@ -262,7 +303,18 @@ impl Timeline {
         }
     }
 
-    fn see(&mut self, at: Instant, mut next: ShopState, grace: bool) {
+    #[cfg(test)]
+    fn see(&mut self, at: Instant, next: ShopState, grace: bool) {
+        self.see_with_names(at, next, grace, None);
+    }
+
+    fn see_with_names(
+        &mut self,
+        at: Instant,
+        mut next: ShopState,
+        grace: bool,
+        names: Option<[Option<String>; 5]>,
+    ) {
         if let Some(latest) = self.latest() {
             // A buy always costs gold, so with gold not down an occupied slot
             // that reads empty is only covered: keep its last known card.
@@ -280,10 +332,79 @@ impl Timeline {
             }
         }
         self.queue.push_back((at, Some((next, grace))));
+        self.queue_names.push_back(names);
     }
 
     fn gap(&mut self, at: Instant) {
-        if self.latest().is_some() { self.queue.push_back((at, None)); }
+        if self.latest().is_some() {
+            self.queue.push_back((at, None));
+            self.queue_names.push_back(None);
+        }
+    }
+
+    /// Extracts proven actions strictly before `cutoff` for recap without altering
+    /// `self` (Cheat Code still resets on stage change). Returns `true` when any
+    /// pending item could not be proven and will be dropped.
+    fn rescue_before(
+        &self,
+        cutoff: Instant,
+    ) -> (Vec<(Instant, cheat::Action, Option<RollShop>)>, bool) {
+        let mut previous = self.previous.clone();
+        let mut buys = self.buys.clone();
+        let mut rescued = Vec::new();
+        let mut had_dropped = false;
+        for (idx, (at, seen)) in self.queue.iter().enumerate() {
+            let at = *at;
+            if at >= cutoff {
+                // The stage change itself queues a gap, and quiet reads carry no action: neither loses anything.
+                had_dropped |= previous.as_ref().is_some_and(|prev| self.queue.iter().skip(idx)
+                    .filter_map(|(_, seen)| seen.as_ref())
+                    .any(|(next, grace)| !matches!(cheat::infer(prev, next, *grace, 0), cheat::Infer::Quiet)));
+                break;
+            }
+            let bought = buys.iter().filter(|&&buy| buy <= at).count();
+            let next_capture = self.queue.get(idx + 1).map(|(next, _)| *next);
+            let late_mix = |buy: Instant| {
+                buy > at && buy <= at + MIXED_HOLD && next_capture.is_none_or(|next| buy < next)
+            };
+            let mixed = if let (Some(old), Some((new, grace))) = (&previous, seen) {
+                old.gold.saturating_sub(new.gold) >= 4
+                    && matches!(cheat::infer(old, new, *grace, 0), cheat::Infer::Actions(actions)
+                        if actions.first() == Some(&cheat::Action::Roll))
+                    && buys.iter().copied().any(late_mix)
+            } else {
+                false
+            };
+            if mixed {
+                had_dropped = true;
+                break;
+            }
+            let result = if let (Some(prev), Some((next, grace))) = (&previous, seen) {
+                cheat::infer(prev, next, *grace, bought as u8)
+            } else {
+                cheat::Infer::Actions(vec![cheat::Action::Buy; bought])
+            };
+            match result {
+                cheat::Infer::Actions(more) => {
+                    let names = self.queue_names.get(idx).cloned().flatten();
+                    let found = attach_roll_shop(more, at, seen, names);
+                    // A buy here can repeat one already counted from the client log, so leave it unknown.
+                    had_dropped |= found.iter().any(|(_, action, _)| *action == cheat::Action::Buy);
+                    rescued.extend(found.into_iter().filter(|(_, action, _)| *action != cheat::Action::Buy));
+                }
+                cheat::Infer::Quiet => (),
+                cheat::Infer::Uncertain => {
+                    had_dropped = true;
+                    break;
+                }
+            }
+            buys.retain(|&buy| buy > at);
+            previous = seen.as_ref().map(|(state, _)| state.clone());
+        }
+        if !buys.is_empty() {
+            had_dropped = true;
+        }
+        (rescued, had_dropped)
     }
 
     fn buy(&mut self, at: Instant) {
@@ -338,8 +459,12 @@ impl Timeline {
             || self.buys.iter().any(|&at| at <= cutoff)
     }
 
-    /// Actions old enough to be final, and whether their order is unknown.
-    fn release(&mut self, now: Instant) -> (Vec<cheat::Action>, bool) {
+    /// Actions old enough to be final, each tagged with its capture time and roll shop,
+    /// and the capture time of any uncertain step.
+    fn release_timed(
+        &mut self,
+        now: Instant,
+    ) -> (Vec<(Instant, cheat::Action, Option<RollShop>)>, Option<Instant>) {
         let due = |at: Instant| now.saturating_duration_since(at) >= HOLD;
         let mut actions = Vec::new();
         while self.due(now) {
@@ -364,6 +489,7 @@ impl Timeline {
             if uncertain && !actions.is_empty() { break; }
             self.buys.retain(|&buy| buy > at && !(mixed && late_mix(buy)));
             let (_, seen) = self.queue.pop_front().unwrap();
+            let names = self.queue_names.pop_front().flatten();
             let found = actions.len();
             if let cheat::Infer::Actions(mut more) = result {
                 let visual = if let (Some(previous), Some((next, grace))) = (&self.previous, &seen) {
@@ -388,34 +514,48 @@ impl Timeline {
                     let log_only = more.iter().filter(|&&action| action == cheat::Action::Buy).count();
                     self.unmatched_log_buys.extend(std::iter::repeat_n(at, log_only));
                 }
-                actions.extend(more);
+                actions.extend(attach_roll_shop(more, at, &seen, names));
             }
             if actions.len() > found || mixed { self.applied = Some(at); }
             self.previous = seen.map(|(state, _)| state);
-            if uncertain { return (actions, true); }
+            if uncertain { return (actions, Some(at)); }
         }
         self.unmatched_visual_buys.retain(|&at| now.saturating_duration_since(at) <= BUY_MATCH);
         // A buy with no later shop change stands alone.
         if self.queue.is_empty() {
-            let waiting = self.buys.len();
-            self.buys.retain(|&buy| {
-                if !due(buy) { return true; }
-                self.unmatched_log_buys.push_back(buy);
-                false
-            });
-            actions.extend(std::iter::repeat_n(cheat::Action::Buy, waiting - self.buys.len()));
+            let mut remaining = Vec::new();
+            for buy in self.buys.drain(..) {
+                if due(buy) {
+                    self.unmatched_log_buys.push_back(buy);
+                    actions.push((buy, cheat::Action::Buy, None));
+                } else {
+                    remaining.push(buy);
+                }
+            }
+            self.buys = remaining;
         }
         self.unmatched_log_buys.retain(|&at| now.saturating_duration_since(at) <= LOG_ONLY_MATCH);
-        (actions, false)
+        (actions, None)
+    }
+
+    /// Actions old enough to be final, and whether their order is unknown.
+    #[cfg(test)]
+    fn release(&mut self, now: Instant) -> (Vec<cheat::Action>, bool) {
+        let (timed, uncertain_at) = self.release_timed(now);
+        (timed.into_iter().map(|(_, action, _)| action).collect(), uncertain_at.is_some())
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct RecapTap {
     pub round: Option<(u8, u8)>,
-    pub action_round: Option<(u8, u8)>,
+    pub raw_round: Option<(u8, u8)>,
+    pub timed_actions: Vec<TimedAction>,
+    pub uncertain_round: Option<(u8, u8)>,
+    pub uncertain_ambiguous: bool,
     pub round_split: bool,
-    pub hud: Option<(usize, usize, usize, usize)>,
+    pub has_pending: bool,
+    pub hud: Option<(usize, Option<usize>, Option<usize>, usize)>,
     pub slots: Option<[Slot; 5]>,
 }
 
@@ -423,6 +563,8 @@ pub(super) struct RecapTap {
 pub(super) struct Detector {
     round: Option<(u8, u8)>,
     raw_round: Option<Option<(u8, u8)>>,
+    raw_round_seen: Option<(u8, u8)>,
+    transition_start: Option<Instant>,
     presence: Option<Option<u8>>,
     raw_presence: Option<Option<u8>>,
     absent_since: Option<Instant>,
@@ -435,9 +577,13 @@ pub(super) struct Detector {
     code_stage: Option<(u8, Vec<cheat::Action>)>,
     code_pending: Option<(u8, Vec<cheat::Action>)>,
     last_hud: Option<RawHud>,
+    last_level10_gold: Option<(usize, usize)>,
     last_slots: Option<[Slot; 5]>,
-    last_round_cutoff: Option<((u8, u8), Instant)>,
-    action_round: Option<(u8, u8)>,
+    /// `(old_round, ambiguous_from, confirmed_at)` for within-stage round transitions.
+    round_cutoffs: Vec<((u8, u8), Instant, Instant)>,
+    recap_timed_actions: Vec<TimedAction>,
+    recap_uncertain_round: Option<(u8, u8)>,
+    recap_uncertain_ambiguous: bool,
     round_split: bool,
 }
 
@@ -475,19 +621,50 @@ impl Detector {
         self.raw_presence = None;
         self.absent_since = None;
         self.raw_round = None;
+        self.raw_round_seen = None;
+        self.transition_start = None;
         self.code_pending = None;
         self.last_hud = None;
+        self.last_level10_gold = None;
         self.last_slots = None;
+        self.recap_timed_actions.clear();
+        self.recap_uncertain_round = None;
+        self.recap_uncertain_ambiguous = false;
     }
 
     pub(super) fn recap_tap(&self) -> RecapTap {
+        let hud = self
+            .last_hud
+            .map(|h| (h.level, Some(h.xp), Some(h.goal), h.gold))
+            .or_else(|| self.last_level10_gold.map(|(level, gold)| (level, None, None, gold)));
         RecapTap {
             round: self.round,
-            action_round: self.action_round,
+            raw_round: self.raw_round_seen,
+            timed_actions: self.recap_timed_actions.clone(),
+            uncertain_round: self.recap_uncertain_round,
+            uncertain_ambiguous: self.recap_uncertain_ambiguous,
             round_split: self.round_split,
-            hud: self.last_hud.map(|h| (h.level, h.xp, h.goal, h.gold)),
+            has_pending: self.timeline.has_pending(),
+            hud,
             slots: self.last_slots,
         }
+    }
+
+    fn classify_time(&self, at: Instant) -> Option<(u8, u8)> {
+        for &(old_round, ambig_from, confirmed_at) in &self.round_cutoffs {
+            if at < ambig_from {
+                return Some(old_round);
+            }
+            if at <= confirmed_at {
+                return None;
+            }
+        }
+        if let Some(start) = self.transition_start {
+            if at >= start {
+                return None;
+            }
+        }
+        self.round
     }
 
     /// Something held is now old enough to apply.
@@ -506,6 +683,7 @@ impl Detector {
     fn stage(&mut self, engine: &OcrEngine, crop: Option<&GrayImage>, now: Instant) -> Option<(u8, u8)> {
         let Some(crop) = crop else {
             self.raw_round = None;
+            self.raw_round_seen = None;
             return self.round;
         };
         let raw = if let Some((old, value)) = &self.stage_cache {
@@ -519,17 +697,24 @@ impl Detector {
             self.stage_cache = Some((crop.clone(), value));
             value
         };
+        self.raw_round_seen = raw;
         if let Some(round) = raw {
             if self.round != Some(round) {
                 self.grace_until = Some(now + Duration::from_millis(MAX_ROUND_DELAY_MS));
+                if self.round.is_some() && self.transition_start.is_none() {
+                    self.transition_start = Some(now);
+                }
+            } else {
+                self.transition_start = None;
             }
         }
         let prev_round = self.round;
         if stable_value(raw, &mut self.raw_round, &mut self.round) {
+            let ambig_from = self.transition_start.take().unwrap_or(now);
             if let Some(new_round) = self.round {
                 if let Some(old_round) = prev_round {
                     if old_round.0 == new_round.0 && self.timeline.has_pending() {
-                        self.last_round_cutoff = Some((old_round, now));
+                        self.round_cutoffs.push((old_round, ambig_from, now));
                     }
                 }
                 self.grace_until = Some(now + Duration::from_millis(MAX_ROUND_DELAY_MS));
@@ -547,7 +732,13 @@ impl Detector {
         strip_bar(engine, *row, pixels, width).is_some_and(|[_, now]| now == goal)
     }
 
-    fn read_hud(&mut self, engine: &OcrEngine, row: Row, pixels: &[u32], width: usize) -> Option<RawHud> {
+    fn read_hud_fields(
+        &mut self,
+        engine: &OcrEngine,
+        row: Row,
+        pixels: &[u32],
+        width: usize,
+    ) -> (Option<RawHud>, Option<(usize, usize)>) {
         let mut get = |i: usize, rect: [i32; 4], numeric: bool, blue: bool| -> Option<String> {
             let crop = row.crop(pixels, width, rect, blue)?;
             if let Some((old, text)) = &self.hud_cache[i] {
@@ -557,13 +748,21 @@ impl Detector {
             self.hud_cache[i] = Some((crop, text.clone()));
             Some(text)
         };
-        let level = get(0, LEVEL, true, false)?.parse::<usize>().ok()?;
-        let bar = get(1, XP, false, false)?;
-        let (xp, goal) = bar.split_once('/')?;
-        let xp = xp.trim().parse::<usize>().ok()?;
-        let goal = goal.trim().parse::<usize>().ok()?;
-        let gold = get(2, GOLD, true, true)?.parse::<usize>().ok()?;
-        Some(RawHud { level, xp, goal, gold })
+        let Some(level) = get(0, LEVEL, true, false).and_then(|v| v.parse::<usize>().ok()) else {
+            return (None, None);
+        };
+        let Some(gold) = get(2, GOLD, true, true).and_then(|v| v.parse::<usize>().ok()) else {
+            return (None, None);
+        };
+        let bar = get(1, XP, false, false).and_then(|bar| {
+            let (xp, goal) = bar.split_once('/')?;
+            Some((xp.trim().parse::<usize>().ok()?, goal.trim().parse::<usize>().ok()?))
+        });
+        match bar {
+            Some((xp, goal)) => (Some(RawHud { level, xp, goal, gold }), None),
+            // Level 10 can hide the XP text: keep level and gold for the recap, never infer actions.
+            None => (None, (level == 10).then_some((level, gold))),
+        }
     }
 
     fn slots(&mut self, row: Row, pixels: &[u32], width: usize) -> Option<[Slot; 5]> {
@@ -596,21 +795,32 @@ impl Detector {
         full: &[u32],
         now: Instant,
         log: &Observation,
+        shop_names: Option<&[Option<String>; 5]>,
     ) -> Signal {
         let mut signal = Signal::default();
         let Some(ocr) = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok()).as_ref() else {
             return signal;
         };
         self.round_split = false;
+        let previous_round = self.round;
         let previous_stage = self.round.map(|(stage, _)| stage);
+        let stage_ambig_from = self.transition_start.unwrap_or(now);
         signal.stage = self.stage(ocr, scene.round.as_ref(), now).map(|(stage, _)| stage);
         let buys = log.buys.iter().filter_map(|&age| now.checked_sub(Duration::from_millis(age.into())));
-        // Reconcile late lines from the old stage before dropping the rest.
+        let mut rescued_actions = Vec::new();
+        // Reconcile late lines from the old stage; rescue proven closing actions before dropping the rest.
         if previous_stage.is_some() && previous_stage != signal.stage {
-            if self.timeline.has_pending() {
+            let (rescued, had_dropped) = self.timeline.rescue_before(stage_ambig_from);
+            rescued_actions.extend(rescued.into_iter().map(|(_, action, roll_shop)| TimedAction {
+                round: previous_round,
+                action,
+                roll_shop,
+            }));
+            if had_dropped {
                 self.round_split = true;
             }
-            self.last_round_cutoff = None;
+            self.round_cutoffs.clear();
+            self.transition_start = None;
             self.timeline.change_stage(buys);
         } else {
             for at in buys { self.timeline.buy(at); }
@@ -672,47 +882,42 @@ impl Detector {
             if self.slot_crops.as_ref().is_some_and(|(_, old)| *old != row) {
                 self.timeline.gap(now);
             }
-            let hud = self.read_hud(ocr, row, strip_pixels, strip.width as usize);
+            let (hud, level10_gold) = self.read_hud_fields(ocr, row, strip_pixels, strip.width as usize);
             let slots = self.slots(row, strip_pixels, strip.width as usize);
             let bench = scene.bench_hash();
             self.last_hud = hud;
+            self.last_level10_gold = level10_gold;
             self.last_slots = slots;
             if let (Some(hud), Some(slots)) = (hud, slots) {
                 signal.level = Some(hud.level);
-                self.timeline.see(now, hud.shop_state(slots, bench), grace);
+                self.timeline.see_with_names(now, hud.shop_state(slots, bench), grace, shop_names.cloned());
+            } else if level10_gold.is_some() {
+                self.timeline.gap(now);
             }
         } else if !self.covered(ocr, strip_pixels, strip.width as usize) {
             self.last_hud = None;
+            self.last_level10_gold = None;
             self.last_slots = None;
             self.timeline.gap(now);
             self.slot_crops = None;
         } else {
             self.last_hud = None;
+            self.last_level10_gold = None;
             self.last_slots = None;
         }
-        let cutoff = self.last_round_cutoff;
-        let prev_applied = self.timeline.applied;
-        let had_old = cutoff.is_some_and(|(_, c)| self.timeline.has_before(c));
-        (signal.actions, signal.uncertain) = self.timeline.release(now);
-        let still_has_old = cutoff.is_some_and(|(_, c)| self.timeline.has_before(c));
-        self.action_round = match cutoff {
-            Some((old_round, c)) => {
-                if self.timeline.applied.is_some_and(|at| at <= c)
-                    || (had_old && !still_has_old && self.timeline.applied == prev_applied && !signal.actions.is_empty())
-                {
-                    if !still_has_old { self.last_round_cutoff = None; }
-                    Some(old_round)
-                } else if had_old && self.timeline.applied.is_some_and(|at| at > c) {
-                    self.round_split = true;
-                    self.last_round_cutoff = None;
-                    self.round
-                } else {
-                    if !still_has_old { self.last_round_cutoff = None; }
-                    self.round
-                }
-            }
-            None => self.round,
-        };
+        let (timed, uncertain_at) = self.timeline.release_timed(now);
+        signal.actions = timed.iter().map(|(_, action, _)| *action).collect();
+        signal.uncertain = uncertain_at.is_some();
+        rescued_actions.extend(timed.into_iter().map(|(at, action, roll_shop)| TimedAction {
+            round: self.classify_time(at),
+            action,
+            roll_shop,
+        }));
+        self.recap_timed_actions = rescued_actions;
+        let uncertain_class = uncertain_at.map(|at| self.classify_time(at));
+        self.recap_uncertain_round = uncertain_class.flatten();
+        self.recap_uncertain_ambiguous = matches!(uncertain_class, Some(None));
+        self.round_cutoffs.retain(|&(_, _, confirmed)| self.timeline.has_before(confirmed));
         signal
     }
 }
@@ -905,7 +1110,7 @@ mod tests {
         let shown = Scene::sample(game, &frame).unwrap();
         let (engine, mut detector, zero) = (OnceLock::new(), Detector::default(), Instant::now());
         let mut see = |ms, scene: &Scene| detector.observe(&engine, game, scene, strip, &blank,
-            &frame, zero + Duration::from_millis(ms), &Observation::default()).presence;
+            &frame, zero + Duration::from_millis(ms), &Observation::default(), None).presence;
         see(0, &shown);
         assert_eq!(see(250, &shown), Presence::Present(2));
         for ms in [500, 750, 5_500] { assert_eq!(see(ms, &gone), Presence::Present(2), "{ms}"); }
@@ -936,7 +1141,7 @@ mod tests {
                 let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true, true).unwrap().1;
                 if tick > 0 { assert!(reading.hud.is_some()); }
                 let shop_ms = start.elapsed().as_secs_f64() * 1000.;
-                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, &frame, start, &Observation::default());
+                let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, &frame, start, &Observation::default(), None);
                 let total_ms = start.elapsed().as_secs_f64() * 1000.;
                 if tick > 0 { assert_eq!(signal.presence, Presence::Present(2)); }
                 println!("{width}x{height} tick={tick} shop={shop_ms:.2}ms cheat={:.2}ms total={total_ms:.2}ms", total_ms - shop_ms);
@@ -1353,6 +1558,51 @@ mod tests {
             (16978, 7, 18, 60, 75, "Briar Malzahar - DrMundo -"),
             (17651, 7, 18, 60, 73, "Neeko RenataGlasc Yone DrMundo Kaisa"),
         ], &[1435, 5493], &[(17920, 74), (18190, 76), (18460, 80), (18730, 82), (19200, 83)]);
+    }
+
+    #[test]
+    fn release_timed_keeps_capture_times_and_roll_shops_across_a_round_cutoff() {
+        use cheat::Action::Roll;
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let name_b = [Some("Zoe".into()), None, None, None, None];
+        let name_c = [Some("Kayn".into()), None, None, None, None];
+        let mut line = Timeline::default();
+        line.see_with_names(at(0), shop(20, 1, [1, 2, 3, 4, 5]), false, None);
+        line.see_with_names(at(100), shop(18, 1, [6, 7, 8, 9, 10]), false, Some(name_b.clone()));
+        line.see_with_names(at(250), shop(16, 1, [11, 12, 13, 14, 15]), false, Some(name_c.clone()));
+        let (timed, uncertain) = line.release_timed(at(600));
+        assert!(uncertain.is_none());
+        assert_eq!(timed.len(), 2);
+        assert_eq!((timed[0].0, timed[0].1), (at(100), Roll));
+        assert_eq!(timed[0].2.as_ref().unwrap().names, name_b);
+        assert_eq!((timed[1].0, timed[1].1), (at(250), Roll));
+        assert_eq!(timed[1].2.as_ref().unwrap().names, name_c);
+
+        // rescue_before keeps proven closing actions before the stage cutoff and flags dropped ones.
+        let mut line = Timeline::default();
+        line.see_with_names(at(0), shop(20, 1, [1, 2, 3, 4, 5]), false, None);
+        line.see_with_names(at(100), shop(18, 1, [6, 7, 8, 9, 10]), false, Some(name_b));
+        line.see_with_names(at(200), shop(16, 1, [11, 12, 13, 14, 15]), false, Some(name_c));
+        let (rescued, dropped) = line.rescue_before(at(150));
+        assert!(dropped);
+        assert_eq!(rescued.len(), 1);
+        assert_eq!((rescued[0].0, rescued[0].1), (at(100), Roll));
+
+        // A quiet stage change loses nothing, although it queues a gap.
+        let mut line = Timeline::default();
+        line.see(at(0), shop(20, 1, [1, 2, 3, 4, 5]), false);
+        line.see(at(100), shop(20, 1, [1, 2, 3, 4, 5]), false);
+        line.see(at(200), shop(20, 1, [1, 2, 3, 4, 5]), false);
+        line.gap(at(300));
+        assert_eq!(line.rescue_before(at(150)), (vec![], false));
+
+        let mut detector = Detector::default();
+        detector.round = Some((2, 2));
+        detector.round_cutoffs.push(((2, 1), at(150), at(200)));
+        assert_eq!(detector.classify_time(at(100)), Some((2, 1)));
+        assert_eq!(detector.classify_time(at(175)), None);
+        assert_eq!(detector.classify_time(at(250)), Some((2, 2)));
     }
 
     #[test]
