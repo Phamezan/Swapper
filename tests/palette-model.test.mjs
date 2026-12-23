@@ -281,7 +281,7 @@ test("Palette passes toolValues to PaletteTool and keeps explorer history and vi
   assert.equal((mainSrc.match(/isPageVisible\(item, visibility\)/g) ?? []).length, 2, "sidebar and palette share isPageVisible");
   const toolsSrc = readFileSync(new URL("../src/full-app/palette/tools.tsx", import.meta.url), "utf8");
   assert.match(toolsSrc, /XP_BUY_GOLD/);
-  assert.match(toolsSrc, /MAX_SURVIVORS/);
+  assert.match(readFileSync(new URL("../src/full-app/tft/PlayerDamage.tsx", import.meta.url), "utf8"), /MAX_SURVIVORS/);
   assert.doesNotMatch(toolsSrc, /cp-rec-head" aria-hidden/);
 });
 

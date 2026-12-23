@@ -461,8 +461,8 @@ export const scenes = [
       await tft("pool 4", ".cp-pips");
       await ctx.page.text(".cp-sh h2", "4-cost pool");
       await ctx.shot("palette-tft-pool");
-      await tft("damage 4 3", ".cp-hp");
-      await ctx.page.text(".cp-sh h2", "Stage 4, 3 units left");
+      await tft("damage 4 3", ".pd-answer strong");
+      await ctx.page.text(".pd-answer", "7 from stage 4 plus 3 from 3 units");
       await ctx.shot("palette-tft-damage");
       await tft("recipes bo v", ".cp-rec");
       await ctx.page.text(".cp-rec-made h2", "Titan's Resolve");
@@ -1329,6 +1329,11 @@ export const scenes = [
     await ctx.page.settle();
   }),
   fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=augments&tft-table=slightly-magic-roll", ".tft-tools .tool-loot-sheet"),
+  fullPage("tft-tools-player-damage", "?page=TFT%20Tools&tft-tab=odds&tft-table=player-damage", ".tft-tools .pd"),
+  fullPage("tft-tools-cheat-code-narrow", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat", async ctx => {
+    await ctx.viewport(900, 820);
+    await ctx.page.settle();
+  }),
   fullPage("tft-tools-cheat-code", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat"),
   fullPage("tft-tools-tech-vault", "?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault", ".tool-vault"),
   fullPage("tft-tools-encounters", "?page=TFT%20Tools&tft-tab=set19&tft-table=encounters", ".tft-tools .enc-grid"),

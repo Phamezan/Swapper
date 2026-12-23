@@ -181,67 +181,28 @@
 .tool-cheat-tier button:focus-visible {
   outline: 0; box-shadow: var(--ui-focus);
 }
-.tool-cheat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 0; list-style: none; color: var(--ui-text-1); font-size: 13px; }
-.tool-cheat-legend li { display: inline-flex; align-items: center; gap: 5px; }
-.tool-cheat-legend li[data-action="roll"] { --tool-action: var(--ui-tier-a); }
-.tool-cheat-legend li[data-action="buy"] { --tool-action: var(--ui-tier-b); }
-.tool-cheat-legend li[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
-.tool-cheat-legend li[data-action="sell"] { --tool-action: var(--ui-loss); }
-.tool-cheat-legend-icon {
-  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--tool-action) 48%, transparent);
-  background: color-mix(in srgb, var(--tool-action) 14%, var(--ui-well-deep));
-  color: var(--tool-action);
+.tool-cheat-action-icon { display: block; flex: none; width: 16px; height: 16px; object-fit: contain; color: var(--ui-loss); }
+.tool-cheat-table { max-width: 100%; border-collapse: collapse; color: var(--ui-text-1); font-size: 14px; }
+.tool-cheat-table :is(th, td) { padding: 12px 0; border-bottom: 1px solid var(--ui-line-1); text-align: left; vertical-align: middle; }
+.tool-cheat-table thead th { padding-block: 8px; font-weight: 600; white-space: nowrap; }
+.tool-cheat-table tbody tr:last-child > * { border-bottom: 0; }
+.tool-cheat-table tbody th { width: 56px; font-size: 20px; font-weight: 700; }
+.tool-cheat-table :is(th, td):last-child { padding-left: 16px; }
+.tool-cheat-code { display: flex; align-items: center; gap: 8px; }
+.tool-cheat-code + .tool-cheat-code { margin-top: 8px; }
+.tool-cheat-chance { flex: none; width: 40px; font-variant-numeric: tabular-nums; }
+.tool-cheat-steps { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.tool-cheat-steps ol { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.tool-cheat-steps li {
+  display: flex; align-items: center; justify-content: center; gap: 4px; width: 57px; height: 30px; border-radius: 4px;
+  background: color-mix(in srgb, var(--tool-action) 16%, var(--ui-surface-2)); font-weight: 600;
 }
-.tool-cheat-action-icon { display: block; width: 16px; height: 16px; object-fit: contain; color: currentColor; }
-.tool-cheat-stages { display: flex; flex-direction: column; gap: 6px; }
-.tool-cheat-stage {
-  background: var(--ui-surface-2); border: 1px solid var(--ui-line-2);
-  border-radius: var(--ui-radius-sm); overflow: hidden;
-}
-.tool-cheat-stage-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  padding: 5px 10px; background: var(--ui-surface-1); border-bottom: 1px solid var(--ui-line-1);
-}
-.tool-cheat-stage-title { display: flex; align-items: baseline; gap: 6px; }
-.tool-cheat-stage-title b { color: var(--ui-text-1); font-size: 14px; font-weight: 750; }
-.tool-cheat-stage-title span { color: var(--ui-text-1); font-size: 13px; }
-.tool-cheat-payout {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 1px 8px 1px 6px;
-  border: 1px solid color-mix(in srgb, var(--cheat-payout) 48%, transparent); border-radius: 5px;
-  background: color-mix(in srgb, var(--cheat-payout) 12%, var(--ui-well-deep));
-  color: var(--ui-text-1); font-size: 12.5px; font-weight: 600;
-}
-.tool-cheat-payout[data-tier="0"] { --cheat-payout: var(--ui-tft-silver); }
-.tool-cheat-payout[data-tier="1"] { --cheat-payout: var(--ui-gold); }
-.tool-cheat-payout[data-tier="2"] { --cheat-payout: var(--ui-tier-splus); }
-.tool-cheat-payout > b { color: var(--cheat-payout); font-weight: 700; white-space: nowrap; }
-.tool-cheat-payout .tool-code-reward { color: var(--ui-text-1); font-size: 12.5px; }
-.tool-cheat-codes { display: flex; flex-direction: column; }
-.tool-cheat-code { display: grid; gap: 4px; padding: 5px 10px; border-top: 1px solid var(--ui-line-1); }
-.tool-cheat-code:first-child { border-top: 0; }
-.tool-cheat-code-head { display: flex; align-items: center; gap: 6px; min-height: 18px; }
-.tool-cheat-code-name { color: var(--ui-text-1); font-size: 12.5px; font-weight: 650; }
-.tool-cheat-chance { color: var(--ui-text-1); font-size: 12px; font-weight: 600; }
-.tool-cheat-beats { display: flex; flex-direction: column; gap: 3px; }
-.tool-cheat-beat { display: grid; grid-template-columns: 30px repeat(4, minmax(0, 1fr)); align-items: center; gap: 3px; }
-.tool-cheat-beat-label { color: var(--ui-text-1); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.tool-cheat-steps { display: contents; }
-.tool-cheat-step {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: 0; height: 26px; padding: 2px 4px 0 18px; border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--tool-action) 40%, transparent);
-  background: color-mix(in srgb, var(--tool-action) 11%, var(--ui-well-deep));
-  color: var(--ui-text-1); font-family: inherit;
-}
-.tool-cheat-step[data-action="roll"] { --tool-action: var(--ui-tier-a); }
-.tool-cheat-step[data-action="buy"] { --tool-action: var(--ui-tier-b); }
-.tool-cheat-step[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
-.tool-cheat-step[data-action="sell"] { --tool-action: var(--ui-loss); }
-.tool-cheat-step-num { position: absolute; left: 4px; top: 2px; color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 700; line-height: 1; }
-.tool-cheat-step-icon { display: grid; place-items: center; flex: none; width: 14px; height: 14px; color: var(--tool-action); }
-.tool-cheat-step-icon .tool-cheat-action-icon { width: 14px; height: 14px; }
-.tool-cheat-step-label { color: var(--ui-text-1); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.tool-cheat-steps li[data-action="roll"] { --tool-action: var(--ui-tier-a); }
+.tool-cheat-steps li[data-action="buy"] { --tool-action: var(--ui-tier-b); }
+.tool-cheat-steps li[data-action="xp"] { --tool-action: var(--ui-tft-cost-7); }
+.tool-cheat-steps li[data-action="sell"] { --tool-action: var(--ui-loss); }
+.tool-cheat-reward { display: flex; gap: 12px; font-weight: 600; }
+.tool-cheat-reward .tool-code-reward img { width: 24px; height: 24px; }
 @media (prefers-reduced-motion: reduce) {
   .tool-cheat-tier button { transition: none; }
 }
@@ -271,9 +232,6 @@
 .tool-solo-sheet thead th:first-child { width: 25%; }
 .tool-solo-sheet tr > td:first-child { padding-left: 9px; }
 .tool-solo-sheet tbody + tbody tr:first-child > * { border-top: 1px solid var(--ui-line-2); }
-.tool-damage-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 238px), 1fr)); gap: 12px; }
-.tool-damage-tables tbody th { color: var(--ui-text-1); font-weight: 500; }
-.tool-damage-tables tbody td { font-weight: 650; }
 .tool-shop th:first-child { width: 18%; }
 .tool-shop tr > :last-child { width: 15%; text-align: center; padding-right: 9px; }
 .tool-shop .tool-bag > * { height: 34px; background: var(--ui-well); font-size: 12px; }

@@ -15,7 +15,8 @@ import { AUGMENT_LOOT, SOLO_ROUNDS } from "./augmentLootData";
 import { COST_ICONS, LOOT_ICONS, lootReward } from "./lootIcons";
 import type { Assets } from "./model";
 import { lootRowId, soloRoundId } from "./toolsSearch";
-import { STAGE_DAMAGE, SURVIVOR_DAMAGE, TOOLS_PATCH } from "./toolsData";
+import { PlayerDamage } from "./PlayerDamage";
+import { TOOLS_PATCH } from "./toolsData";
 
 export const CHEAT_CODE_TIERS = [
   { id: "silver", label: "Silver", icon: "https://assets.tftacademy.com/augments/DA_CheatCode.webp" },
@@ -24,10 +25,10 @@ export const CHEAT_CODE_TIERS = [
 ] as const;
 
 const ACTIONS = {
-  roll: { long: "Roll the shop", short: "Roll", icon: rollIcon },
-  buy: { long: "Buy a champion", short: "Buy", icon: buyChampionIcon },
-  xp: { long: "Buy XP", short: "XP", icon: buyXpIcon },
-  sell: { long: "Sell a champion", short: "Sell", icon: null },
+  roll: { label: "Roll", icon: rollIcon },
+  buy: { label: "Buy", icon: buyChampionIcon },
+  xp: { label: "XP", icon: buyXpIcon },
+  sell: { label: "Sell", icon: null },
 } as const;
 
 type CheatAction = keyof typeof ACTIONS;
@@ -69,58 +70,27 @@ export function CheatCodeTable() {
           <span className={index === 2 ? "ui-tier-prismatic" : undefined}>{label}</span>
         </button>)}
       </div>
-      <ul className="tool-cheat-legend" aria-label="Cheat Code actions">
-        {(Object.keys(ACTIONS) as CheatAction[]).map(action => <li key={action} data-action={action}>
-          <span className="tool-cheat-legend-icon"><ActionIcon action={action} size={16} /></span>
-          {ACTIONS[action].long}
-        </li>)}
-      </ul>
     </div>
-    <div className="tool-cheat-stages">
-      {CHEAT_CODE_STAGES.map(stageData => {
-        const { stage, codes } = stageData;
-        const bundle = cheatTierRewards(stageData, tier);
-        return <section className="tool-cheat-stage" key={stage} aria-labelledby={`tool-cheat-stage-${stage}`}>
-          <header className="tool-cheat-stage-head">
-            <div className="tool-cheat-stage-title">
-              <b id={`tool-cheat-stage-${stage}`}>Stage {stage}</b>
-              <span>{codes.length === 1 ? "1 code" : `${codes.length} alternative codes`}</span>
-            </div>
-            <div className="tool-cheat-payout" data-tier={tier}>
-              <b>{tierLabel} reward</b>
-              {bundle.map(reward => <RewardIcon key={`${reward.kind}-${"cost" in reward ? reward.cost : ""}-${reward.count}`} reward={reward} />)}
-            </div>
-          </header>
-          <div className="tool-cheat-codes">
-            {codes.map(({ steps, chance }, codeIndex) => {
-              const beats = cheatCodeBeats(steps);
-              const codeLabel = codes.length > 1 ? `Alt ${codeIndex + 1}` : "Code";
-              return <div className="tool-cheat-code" key={`${stage}:${codeIndex}`}>
-                <div className="tool-cheat-code-head">
-                  <span className="tool-cheat-code-name">{codeLabel}</span>
-                  <span className="tool-cheat-chance">{Number(chance.toFixed(1))}%</span>
-                </div>
-                <div className="tool-cheat-beats">
-                  {beats.map(beat => <div className="tool-cheat-beat" key={beat.label}>
-                    <span className="tool-cheat-beat-label" aria-hidden>{beat.label}</span>
-                    <div className="tool-cheat-steps" role="group" aria-label={`Steps ${beat.label}`}>
-                      {beat.steps.map(step => {
-                        const action = step.action as CheatAction;
-                        return <span key={step.index} className="tool-cheat-step" data-action={action}>
-                          <span className="tool-cheat-step-num">{step.number}</span>
-                          <span className="tool-cheat-step-icon"><ActionIcon action={action} size={15} /></span>
-                          <span className="tool-cheat-step-label">{ACTIONS[action].short}</span>
-                        </span>;
-                      })}
-                    </div>
-                  </div>)}
-                </div>
-              </div>;
-            })}
+    <table className="tool-cheat-table">
+      <thead><tr><th scope="col">Stage</th><th scope="col">Chance and code</th><th scope="col">{tierLabel} reward</th></tr></thead>
+      <tbody>{CHEAT_CODE_STAGES.map(stageData => <tr key={stageData.stage}>
+        <th scope="row">{stageData.stage}</th>
+        <td>{stageData.codes.map(({ steps, chance }, codeIndex) => <div className="tool-cheat-code" key={codeIndex}>
+          <span className="tool-cheat-chance">{Math.round(chance)}%</span>
+          <div className="tool-cheat-steps">
+            {cheatCodeBeats(steps).map(beat => <ol key={beat.label} start={beat.start + 1}>
+              {beat.steps.map(step => {
+                const action = step.action as CheatAction;
+                return <li key={step.index} data-action={action}><ActionIcon action={action} />{ACTIONS[action].label}</li>;
+              })}
+            </ol>)}
           </div>
-        </section>;
-      })}
-    </div>
+        </div>)}</td>
+        <td><div className="tool-cheat-reward">
+          {cheatTierRewards(stageData, tier).map(reward => <RewardIcon key={`${reward.kind}-${"cost" in reward ? reward.cost : ""}-${reward.count}`} reward={reward} />)}
+        </div></td>
+      </tr>)}</tbody>
+    </table>
     <p className="tool-code-note">From Stage 6, the two codes alternate after the first draw.</p>
   </div>;
 }
@@ -212,18 +182,7 @@ export function SoloCostTable({ assets, matches }: { assets: Assets | null; matc
 }
 
 export function PlayerDamageTables() {
-  return <div className="tool-damage-tables">
-    <table className="tool-table" aria-label="Base damage by stage">
-      <thead><tr><th scope="col">Stage</th><th scope="col">Base damage</th></tr></thead>
-      <tbody>{STAGE_DAMAGE.map((damage, index) => <tr key={index}>
-        <th scope="row">Stage {index + 1}</th><td>{damage}</td>
-      </tr>)}</tbody>
-    </table>
-    <table className="tool-table" aria-label="Additional damage by surviving enemy units">
-      <thead><tr><th scope="col">Surviving enemy units</th><th scope="col">Added damage</th></tr></thead>
-      <tbody>{Array.from({ length: 8 }, (_, index) => index + 1).map(units => <tr key={units}>
-        <th scope="row">{units}</th><td>+{units * SURVIVOR_DAMAGE}</td>
-      </tr>)}</tbody>
-    </table>
-  </div>;
+  // Opens on a worked example, so the sum explains itself.
+  const [picked, setPicked] = useState<{ stage: number; units?: number }>({ stage: 4, units: 3 });
+  return <PlayerDamage {...picked} onPick={(stage, units) => setPicked({ stage, units })} />;
 }

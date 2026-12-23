@@ -2,10 +2,11 @@ import type { CSSProperties } from "react";
 import type { Assets } from "../tft/model";
 import { AUGMENT_PATHS, AUGMENT_TIERS, type AugmentTierName } from "../tft/augmentOdds";
 import {
-  MAX_SURVIVORS, POOL_ROWS, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_COSTS, SHOP_LEVELS,
-  STAGE_DAMAGE, SURVIVOR_DAMAGE, XP_BUY_AMOUNT, XP_BUY_GOLD, XP_ROWS,
+  POOL_ROWS, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_COSTS, SHOP_LEVELS,
+  XP_BUY_AMOUNT, XP_BUY_GOLD, XP_ROWS,
 } from "../tft/toolsData";
 import { COMPONENT_CODES, lootTables, oddsAfter, type ToolArg, type ToolId } from "./model";
+import { PlayerDamage } from "../tft/PlayerDamage";
 import { TIER_ICON } from "../tft/TftToolMark";
 import { componentArt } from "./art";
 import { COST_ICONS } from "../tft/toolIcons";
@@ -30,7 +31,7 @@ export function PaletteTool({ tool, args, invalid, assets, lootId, active, onHov
     case "shop": return <ShopOdds args={args} invalid={invalid} onArg={onArg} />;
     case "xp": return <XpToLevel args={args} invalid={invalid} onArg={onArg} />;
     case "pool": return <ChampionPool args={args} invalid={invalid} assets={assets} onArg={onArg} />;
-    case "player-damage": return <PlayerDamage args={args} invalid={invalid} onArg={onArg} />;
+    case "player-damage": return <PlayerDamageTool args={args} invalid={invalid} onArg={onArg} />;
     case "recipes": return <Recipes args={args} invalid={invalid} assets={assets} onArg={onArg} />;
     case "augment-loot": return <AugmentLoot id={lootId} active={active ?? 0} onHover={onHover} onOpen={onOpenTable} />;
   }
@@ -163,27 +164,11 @@ function ChampionPool({ args, invalid, assets, onArg }: { args: ToolArg[]; inval
   </div>;
 }
 
-function PlayerDamage({ args, invalid, onArg }: { args: ToolArg[]; invalid?: string; onArg: (args: ToolArg[]) => void }) {
-  const valid = !invalid;
-  const stage = args[0] as number | undefined;
-  const units = args[1] as number | undefined;
-  const base = stage ? (STAGE_DAMAGE[stage - 1] ?? 0) : 0;
-  const total = stage ? base + (units ?? 0) * SURVIVOR_DAMAGE : null;
+function PlayerDamageTool({ args, invalid, onArg }: { args: ToolArg[]; invalid?: string; onArg: (args: ToolArg[]) => void }) {
   return <div className="cp-tool">
-    <div className="cp-sh" aria-live="polite">
-      <h2>{!invalid && stage ? `Stage ${stage}${units === undefined ? "" : `, ${units} units left`}` : "Player damage after a loss"}</h2>
-      <span className="cp-dim">{invalid ? invalid : stage ? `Base ${base}, plus ${SURVIVOR_DAMAGE} for each surviving enemy unit` : `Stage base damage plus ${SURVIVOR_DAMAGE} per surviving enemy unit`}</span>
-    </div>
-    {valid && stage && <><div className="cp-answer" aria-live="polite"><strong className="cp-loss">{total}</strong><span>{units === undefined ? "base damage, add the units" : "damage"}</span></div>
-      <div className="cp-hp" aria-hidden><i style={{ width: `${Math.max(0, 100 - (total ?? 0))}%` }} /></div></>}
-    <span className="cp-label">Stage</span>
-    <div className="cp-pick">{STAGE_DAMAGE.map((damage, index) => <button key={index} type="button" data-on={stage === index + 1 || undefined}
-      onMouseDown={event => event.preventDefault()} onClick={() => onArg([index + 1, ...(units === undefined ? [] : [units])])}>
-      <b>{index + 1}</b><span>{damage}</span>
-    </button>)}</div>
-    <span className="cp-label">Surviving enemy units</span>
-    <div className="cp-pick">{Array.from({ length: MAX_SURVIVORS + 1 }, (_, value) => <button key={value} type="button" data-on={valid && units === value || undefined} disabled={!stage}
-      onMouseDown={event => event.preventDefault()} onClick={() => stage && onArg([stage, value])}><b>{value}</b></button>)}</div>
+    <div className="cp-sh"><h2>Player damage after a loss</h2>{invalid && <span className="cp-dim">{invalid}</span>}</div>
+    <PlayerDamage stage={args[0] as number | undefined} units={args[1] as number | undefined} invalid={Boolean(invalid)}
+      onPick={(stage, units) => onArg(units === undefined ? [stage] : [stage, units])} />
   </div>;
 }
 
