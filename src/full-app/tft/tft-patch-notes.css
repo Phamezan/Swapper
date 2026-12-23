@@ -53,8 +53,7 @@
 .tft-pn-flow > * { flex: 1 1 100%; min-width: 0; margin: 0; }
 .tft-pn-flow > [hidden] { display: none; }
 .tft-pn .tft-pn-flow > .tft-pn-card { flex: var(--tft-basis) 1 calc(var(--tft-basis) * 1px); min-width: auto; max-width: 100%; position: relative; overflow: visible; display: flex; flex-direction: column; border: 1px solid transparent; border-top-color: var(--ui-line-1); border-radius: 0; background: transparent; box-shadow: none; }
-.tft-pn .tft-pn-flow > .tft-pn-card.is-open { border-color: transparent; border-radius: var(--ui-radius-sm) var(--ui-radius-sm) 0 0; background: var(--ui-surface-3); }
-.tft-pn-card.is-open::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; background: var(--ui-surface-3); pointer-events: none; }
+.tft-pn .tft-pn-flow > .tft-pn-card.is-open { border-color: transparent; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); }
 .tft-pn-card:focus-visible { box-shadow: var(--ui-focus); }
 .tft-pn-card-head { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 65px; padding: 10px 13px; container-type: inline-size; }
 .tft-pn-card-title { flex: 1 0 auto; max-width: 100%; }
