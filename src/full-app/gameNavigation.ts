@@ -4,7 +4,7 @@ import {
   PatchNotesIcon, PlayIcon, SettingsIcon, TierlistIcon, WrenchIcon,
 } from "./ui/icons";
 
-type PageItem = {
+export type PageItem = {
   id: string;
   icon: typeof DashboardIcon;
   label?: string;
@@ -56,7 +56,15 @@ export const APP_PAGES = [
 export type GameId = typeof GAMES[number]["id"];
 export type AppPage = typeof APP_PAGES[number]["id"];
 type GamePage = Exclude<typeof GAMES[number]["groups"][number]["pages"][number], { later: true }>["id"];
-export type Location = AppPage | GamePage | `Match:${number}` | `Match:${number}:${string}` | `Player:${string}` | `TftPlayer:${string}` | `TftComp:${string}` | `TftRecap:${number}`;
+export type Location = AppPage | GamePage | `Match:${number}` | `Match:${number}:${string}` | `Player:${string}` | `TftPlayer:${string}` | `TftComp:${string}` | `TftTool:${string}` | `TftRecap:${number}`;
+
+/** Single visibility check shared by the sidebar and the command palette. */
+export function isPageVisible(item: PageItem, state: { inDraft: boolean; customMods: boolean }): boolean {
+  if (item.later) return false;
+  if (item.requires === "draft") return state.inDraft;
+  if (item.requires === "mods") return state.customMods;
+  return true;
+}
 
 const GAME_KEY = "full-app-last-game";
 export const gameEntry = (id: GameId) => GAMES.find(game => game.id === id) ?? GAMES[0];
@@ -69,7 +77,7 @@ export const pageIcons = new Map<string, PageItem["icon"]>(
 
 export function gameOf(page: string) {
   if (page.startsWith("Match:") || page.startsWith("Player:")) return "league";
-  if (page.startsWith("TftPlayer:") || page.startsWith("TftComp:") || page.startsWith("TftRecap:")) return "tft";
+  if (page.startsWith("TftPlayer:") || page.startsWith("TftComp:") || page.startsWith("TftTool:") || page.startsWith("TftRecap:")) return "tft";
   return GAMES.find(game => gamePages(game.id).some(item => !item.later && item.id === page))?.id;
 }
 

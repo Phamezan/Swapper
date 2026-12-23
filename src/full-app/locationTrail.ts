@@ -8,12 +8,17 @@ export function locationTrail(page: string, context: {
   match?: { champion: string; win: boolean } | null;
   matchPlayer?: string;
   tftComp?: string | null;
+  tftTool?: string | null;
   live?: boolean;
 } = {}): LocationSegment[] {
   if (page.startsWith('TftPlayer:')) return [{ label: 'Dashboard', page: 'TFT Dashboard' }, { label: page.slice('TftPlayer:'.length) }];
   if (page.startsWith('TftComp:')) return [
     { label: 'Comps', page: 'TFT Comps' },
     ...(context.tftComp ? [{ label: context.tftComp }] : []),
+  ];
+  if (page.startsWith('TftTool:')) return [
+    { label: 'Tools', page: 'TFT Tools' },
+    ...(context.tftTool ? [{ label: context.tftTool }] : []),
   ];
   if (page.startsWith('TftRecap:')) return [
     { label: 'Dashboard', page: 'TFT Dashboard' },
