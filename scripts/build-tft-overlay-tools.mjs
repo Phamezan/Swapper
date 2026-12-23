@@ -251,9 +251,9 @@ const PRISMATIC_QUESTS = {
     },
   },
   "True Damage": {
-    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 at 40+ Tactician HP. No plus version.",
+    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 if you have 40+ HP. No plus version.",
     quest: {
-      title: "Field 5 True Damage (offered at 4-2 at 40+ Tactician HP)",
+      title: "Field 5 True Damage (offered at 4-2 with 40+ HP)",
       goals: [
         { qty: "7", icon: "combat", text: "player combats in your assigned W/L order" },
       ],

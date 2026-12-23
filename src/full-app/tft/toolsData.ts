@@ -1736,7 +1736,7 @@ export const PRISMATIC: Quest[] = [
       "4-2"
     ],
     "blurb": "With 7 Heartsteel (Heartsteel units only): deal 125,000 physical damage, 75,000 magic damage, mitigate 130,000 damage, and heal 32,000 health.",
-    "reward": "Bandwagon knocks up and stuns all enemies for % max HP physical damage; band gains enhanced stats.",
+    "reward": "Bandwagon knocks up and stuns all enemies, dealing physical damage based on their max HP; band gains bonus stats.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1877,7 +1877,7 @@ export const PRISMATIC: Quest[] = [
     "stages": [
       "4-2"
     ],
-    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 at 40+ Tactician HP. No plus version.",
+    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 if you have 40+ HP. No plus version.",
     "reward": "A-Side: true damage to all enemies every 4 beats. B-Side: band becomes giants, gains HP and heals every 4 beats.",
     "bundles": [
       {
