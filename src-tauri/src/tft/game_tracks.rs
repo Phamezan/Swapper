@@ -140,6 +140,20 @@ fn round_order(label: &str) -> (u8, u8) {
     (stage, round)
 }
 
+/// Converts a round label (e.g. "2-1") into Riot's `lastRound` ordinal.
+/// 1-1 = 1, stage 1 has 4 rounds, later stages have 7 (2-1 = 5, 5-7 = 32, 6-1 = 33).
+pub(crate) fn round_ordinal(label: &str) -> Option<u32> {
+    let (stage, round) = round_order(label);
+    if stage == u8::MAX || round == u8::MAX || stage == 0 || round == 0 {
+        return None;
+    }
+    if stage == 1 {
+        (round <= 4).then_some(u32::from(round))
+    } else {
+        (round <= 7).then_some(4 + u32::from(stage - 2) * 7 + u32::from(round))
+    }
+}
+
 pub(crate) fn is_start_round(label: (u8, u8)) -> bool {
     label.0 == 1 || (label.0 == 2 && label.1 == 1)
 }
@@ -483,6 +497,10 @@ enum Command {
     Flush(mpsc::SyncSender<()>),
 }
 
+fn should_emit_on_record(wrote: bool, finished_complete: Option<bool>) -> bool {
+    wrote && finished_complete.is_some()
+}
+
 fn sender() -> Option<&'static mpsc::Sender<Command>> {
     static QUEUE: OnceLock<Option<mpsc::Sender<Command>>> = OnceLock::new();
     QUEUE
@@ -491,7 +509,6 @@ fn sender() -> Option<&'static mpsc::Sender<Command>> {
             std::thread::Builder::new()
                 .name("tft-track-store".into())
                 .spawn(move || {
-                    WRITER_STARTED.store(true, Ordering::Release);
                     for command in rx {
                         match command {
                             Command::Record {
@@ -502,14 +519,15 @@ fn sender() -> Option<&'static mpsc::Sender<Command>> {
                                 finished_complete,
                             } => {
                                 let Ok(root) = super::cache_root() else { continue };
-                                if record_round_at(
+                                let wrote = record_round_at(
                                     &root,
                                     &account,
                                     match_id.as_deref(),
                                     started_at,
                                     round,
                                     finished_complete,
-                                ) {
+                                );
+                                if should_emit_on_record(wrote, finished_complete) {
                                     emit_saved();
                                 }
                             }
@@ -531,7 +549,11 @@ fn sender() -> Option<&'static mpsc::Sender<Command>> {
                     }
                 })
                 .ok()
-                .map(|_| tx)
+                .map(|_| {
+                    // Mark started before any caller can send, so a flush right after the first record drains it.
+                    WRITER_STARTED.store(true, Ordering::Release);
+                    tx
+                })
         })
         .as_ref()
 }
@@ -708,6 +730,28 @@ mod tests {
         assert!(!record_round_at(&corrupt, "ada#euw", None, 10_000, Some(sample_round("2-1", 10, 8, 0)), None));
         let _ = fs::remove_dir_all(root);
         let _ = fs::remove_dir_all(corrupt);
+    }
+
+    #[test]
+    fn round_ordinal_and_emit_gate_match_contract() {
+        assert_eq!(round_ordinal("1-1"), Some(1));
+        assert_eq!(round_ordinal("1-4"), Some(4));
+        assert_eq!(round_ordinal("2-1"), Some(5));
+        assert_eq!(round_ordinal("5-3"), Some(28));
+        assert_eq!(round_ordinal("5-6"), Some(31));
+        assert_eq!(round_ordinal("5-7"), Some(32));
+        assert_eq!(round_ordinal("6-1"), Some(33));
+        assert_eq!(round_ordinal("6-2"), Some(34));
+        assert_eq!(round_ordinal("1-5"), None);
+        assert_eq!(round_ordinal("2-8"), None);
+        assert_eq!(round_ordinal("bad"), None);
+
+        // Emit only on finished-game flushes that actually reached disk.
+        assert!(!should_emit_on_record(true, None));
+        assert!(!should_emit_on_record(false, Some(true)));
+        assert!(!should_emit_on_record(false, Some(false)));
+        assert!(should_emit_on_record(true, Some(true)));
+        assert!(should_emit_on_record(true, Some(false)));
     }
 
     #[test]

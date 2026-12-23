@@ -172,7 +172,7 @@ impl Live {
     }
 
     pub(in super::super) fn end_game(&mut self) {
-        Self::flush(self.recorder.end_game(false));
+        Self::flush(self.recorder.end_game());
     }
 }
 
@@ -499,7 +499,7 @@ impl Recorder {
         };
         let mut out = Vec::new();
         if switch {
-            out.extend(self.end_game(false));
+            out.extend(self.end_game());
         }
         // Pin account when the game is first seen; never overwrite mid-game on account switch.
         if self.account.is_none() {
@@ -558,7 +558,7 @@ impl Recorder {
         let account = self.account.clone();
         let match_id = self.match_id.clone();
         let started_at = self.started_at;
-        let out = self.end_game(false);
+        let out = self.end_game();
         self.account = account;
         self.match_id = match_id;
         self.started_at = started_at;
@@ -1041,9 +1041,10 @@ impl Recorder {
         }
     }
 
-    /// `tail_verified` must only be `true` when real evidence verifies the last own round
-    /// was the player's last alive round. Process exit alone never proves it.
-    pub(super) fn end_game(&mut self, tail_verified: bool) -> Vec<Output> {
+    /// Store-level completeness means recording started at 1-x/2-1 with no missing
+    /// round labels, no long gap, and no uncertain view. Final verification against
+    /// Riot's `lastRound` happens when attaching the track in `dashboard.rs`.
+    pub(super) fn end_game(&mut self) -> Vec<Output> {
         let mut out = Vec::new();
         let has_pending_names = !self.pending_names.is_empty();
         if let Some((closing, _)) = self.closing.take() {
@@ -1058,11 +1059,10 @@ impl Recorder {
             let complete = self.saw_start
                 && !self.long_gap
                 && !self.missing_round
-                && !self.view_uncertain
-                && tail_verified;
+                && !self.view_uncertain;
             out.push(self.make_output(Some(current.finish(unresolved)), Some(complete)));
         } else if self.saw_start {
-            let complete = !self.long_gap && !self.missing_round && !self.view_uncertain && tail_verified;
+            let complete = !self.long_gap && !self.missing_round && !self.view_uncertain;
             out.push(self.make_output(None, Some(complete)));
         }
         *self = Self::default();
@@ -1579,7 +1579,7 @@ mod tests {
         assert!(!r.partial);
 
         // Verified end marks complete; unverified process exit keeps complete false.
-        let ended = rec.end_game(true);
+        let ended = rec.end_game();
         assert_eq!(ended.len(), 1);
         assert_eq!(ended[0].finished_complete, Some(true));
         let last = ended[0].round.as_ref().unwrap();
@@ -1630,7 +1630,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         let r21 = ended[0].round.as_ref().unwrap();
         let r22 = ended[1].round.as_ref().unwrap();
         assert_eq!(r21.start_gold, Some(20));
@@ -1641,7 +1641,7 @@ mod tests {
         assert_eq!(r22.end_gold, Some(26));
         assert_eq!(r22.shops.len(), 1);
         assert!(!r22.partial);
-        assert_eq!(ended[1].finished_complete, Some(false));
+        assert_eq!(ended[1].finished_complete, Some(true));
     }
 
     #[test]
@@ -1705,7 +1705,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         let r21 = ended[0].round.as_ref().unwrap();
         let r22 = ended[1].round.as_ref().unwrap();
         assert_eq!(r21.end_gold, Some(20), "income before label must not overwrite old end_gold");
@@ -1758,30 +1758,14 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         assert_eq!(ended[0].round.as_ref().unwrap().end_gold, Some(20));
         assert_eq!(ended[1].round.as_ref().unwrap().start_gold, None);
         assert_eq!(ended[1].round.as_ref().unwrap().end_gold, None);
     }
 
     #[test]
-    fn crash_mid_game_and_skipped_labels_stay_incomplete() {
-        let mut rec = Recorder::default();
-        rec.sync_match(Some("ada#euw"), Some("m1"), 1_000);
-        let (f, u) = frame(
-            0,
-            (2, 1),
-            Some(hud(4, 0, 10, 20)),
-            Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])),
-            vec![],
-            false,
-        );
-        rec.observe(f, u);
-        // Crash/process exit without verified tail -> complete is false.
-        let ended = rec.end_game(false);
-        assert_eq!(ended[0].finished_complete, Some(false));
-
-        // Skipped round label (2-1 -> 2-3) clears complete even if tail_verified were true.
+    fn skipped_labels_clear_store_complete() {
         let mut rec = Recorder::default();
         rec.sync_match(Some("ada#euw"), Some("m2"), 2_000);
         let (f, u) = frame(
@@ -1802,7 +1786,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(true);
+        let ended = rec.end_game();
         assert_eq!(ended[1].finished_complete, Some(false));
         assert!(ended[1].round.as_ref().unwrap().partial);
     }
@@ -1878,7 +1862,7 @@ mod tests {
             false,
         );
         assert!(rec.observe(f, u).is_empty());
-        assert!(rec.end_game(true).is_empty());
+        assert!(rec.end_game().is_empty());
     }
 
     #[test]
@@ -1936,7 +1920,7 @@ mod tests {
         );
         rec.observe(f, u);
         rec.bought(100, Some("DA_Leona19".into()));
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         let r = ended[0].round.as_ref().unwrap();
         assert_eq!(r.buys, 0);
         assert!(r.bought.is_empty());
@@ -1979,7 +1963,7 @@ mod tests {
             (Some((2, 2)), Action::Roll),
         ];
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         assert_eq!(ended.len(), 2);
         let r21 = ended[0].round.as_ref().unwrap();
         let r22 = ended[1].round.as_ref().unwrap();
@@ -2021,7 +2005,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         let r = ended[0].round.as_ref().unwrap();
         assert_eq!(r.shops.len(), 2);
         assert_eq!(r.shops[0].level, Some(4));
@@ -2043,7 +2027,7 @@ mod tests {
         rec.observe(f, u);
         // Active account switches mid-game; same match keeps original pinned account.
         rec.sync_match(Some("other#euw"), Some("m1"), 1_000);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         assert_eq!(ended[0].account.as_deref(), Some("ada#euw"));
     }
 
@@ -2083,7 +2067,7 @@ mod tests {
         // Confirmed roll with no visible shop marks round partial.
         let (f, u) = frame(900, (4, 2), Some(hud(7, 0, 60, 44)), None, vec![Action::Roll], false);
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         let r = ended[0].round.as_ref().unwrap();
         assert_eq!(r.rolls, 3);
         assert_eq!(r.shops.len(), 3);
@@ -2144,7 +2128,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(true);
+        let ended = rec.end_game();
         assert_eq!(ended.len(), 2);
         let r21 = ended[0].round.as_ref().unwrap();
         let r22 = ended[1].round.as_ref().unwrap();
@@ -2197,7 +2181,7 @@ mod tests {
             true,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         let r = ended[0].round.as_ref().unwrap();
         assert_eq!(r.rolls, 2);
         assert_eq!(r.shops.len(), 2);
@@ -2253,7 +2237,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(false);
+        let ended = rec.end_game();
         assert!(ended[0].round.as_ref().unwrap().partial);
     }
 
@@ -2358,7 +2342,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(true);
+        let ended = rec.end_game();
         assert_eq!(ended[0].finished_complete, Some(false));
 
         let mut rec = Recorder::default();
@@ -2382,7 +2366,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(true);
+        let ended = rec.end_game();
         assert_eq!(ended[0].finished_complete, Some(true));
         assert!(!ended[0].round.as_ref().unwrap().partial);
     }
@@ -2410,7 +2394,7 @@ mod tests {
         );
         rec.observe(f, u);
         assert!(rec.sync_match(Some("ada#euw"), Some("m-uuid"), 1_200).is_empty());
-        let ended = rec.end_game(true);
+        let ended = rec.end_game();
         assert_eq!(ended[0].match_id.as_deref(), Some("m-uuid"));
         assert_eq!(ended[0].started_at, 1_200);
         assert_eq!(ended[0].finished_complete, Some(true));
@@ -2449,7 +2433,7 @@ mod tests {
             false,
         );
         rec.observe(f, u);
-        let ended = rec.end_game(true);
+        let ended = rec.end_game();
         assert_eq!(ended[0].finished_complete, Some(false));
         let r = ended[0].round.as_ref().unwrap();
         assert_eq!(r.end_gold, Some(30));
