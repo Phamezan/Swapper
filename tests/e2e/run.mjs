@@ -1997,6 +1997,46 @@ async function main() {
     await page.text('.tft-tools .tool-head h2', 'True Damage');
     await page.wait("document.querySelectorAll('.tft-tools [data-match=\"true\"]').length > 0", 'the searched entry is highlighted');
   });
+  await check('TFT tools Smeech builder picks units, reaches no board and opens a way out', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock`, '.smeech-hex-grid .smeech-cz');
+    for (const id of ['DA_Kayn19', 'DA_Kobuko19', 'DA_Ziggs19', 'DA_Katarina19']) {
+      await page.click(`.smeech-cz[data-champ-id="${id}"]`);
+    }
+    await page.text('.smeech-head9 b', '3');
+    await page.text('.smeech-best .smeech-cost', '7 gold');
+    // Pick four more and restrict additions to hit no board, then take the "Allow 2 swaps" way out.
+    for (const id of ['DA_Gnar19', 'DA_Olaf19', 'DA_Elise19', 'DA_Taric19']) {
+      await page.click(`.smeech-cz[data-champ-id="${id}"]`);
+    }
+    await page.click('.smeech-filter-btn');
+    await page.visible('#smeech-filters');
+    await page.evaluate(`(() => {
+      const labels = [...document.querySelectorAll('#smeech-filters .smeech-switch-label')];
+      for (const text of ['4-cost', '5-cost', '7-cost', 'Only use my emblems']) {
+        labels.find(l => l.textContent?.includes(text))?.querySelector('[data-slot="switch"]')?.click();
+      }
+    })()`);
+    await page.click('#smeech-filters .smeech-link');
+    await page.click('[aria-label="Add Pentakill Emblem"]');
+    await page.text('.smeech-state h4', 'No board from here');
+    await page.click('.smeech-state-acts button[data-variant="default"]');
+    await page.text('.smeech-best .smeech-cost', '3 gold');
+    // Details view opens and returns cleanly.
+    await page.click('.smeech-bh-right button');
+    await page.visible('.smeech-lines');
+    await page.click('.smeech-bh button');
+    await page.visible('.smeech-alt-row');
+  });
+  await check('TFT tools Smeech builder opens From comp guides tab on search jump with highlight', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=smeech-unlock`, '.smeech-hex-grid .smeech-cz');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.smeech-boards'))"), false, 'guides tab is not mounted initially');
+    if (await page.evaluate("!!document.querySelector('.puffball-hint-dismiss')")) await page.click('.puffball-hint-dismiss');
+    await page.type('.tool-page-search input', 'Swiftstriker Kayle');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Enter');
+    await page.visible('.smeech-boards .smeech-row[data-match="true"]');
+    assert.equal(await page.evaluate("document.querySelector('.smeech-tabs button:nth-child(2)').getAttribute('aria-selected')"), 'true', 'jump selects From comp guides tab');
+  });
   await check('Palette on TFT runs augment odds inside and opens a Tools table', async () => {
     await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.game-switch [role=radio]')].some(b => b.getAttribute('aria-checked') === 'true' && b.getAttribute('aria-label') === 'Teamfight Tactics')"), true, "the sidebar switch is on TFT");

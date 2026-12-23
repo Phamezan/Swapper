@@ -20,6 +20,7 @@ import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { Art, TraitChip } from "./TftBoard";
 import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
+import { SmeechUnlock } from "./SmeechBuilder";
 import { TftRollSimulator } from "./TftRollSimulator";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type FailureKind, type Source, type Tier } from "./model";
@@ -799,12 +800,12 @@ function Encounters({ matches }: { matches: Matches }) {
 const SMEECH_ROW_HEIGHT = 126;
 type SmeechData = { rule: string | null; rows: SmeechRow[] };
 
-function SmeechBoards({ data, failed, pin, assets, anchor }: {
-  data: SmeechData | null; failed: boolean; pin: string | null; assets: Assets | null; anchor: string;
+function SmeechBoards({ data, failed, onRetry, pin, assets, anchor }: {
+  data: SmeechData | null; failed: boolean; onRetry: () => void; pin: string | null; assets: Assets | null; anchor: string;
 }) {
   const [query, setQuery] = useState("");
   const [sourceError, setSourceError] = useState("");
-  if (failed) return <p className="tool-note" role="status">Couldn’t load the Smeech boards.</p>;
+  if (failed) return <Notice tone="error" action={<Button type="button" variant="outline" onClick={onRetry}>Retry</Button>}>Couldn’t load the Smeech boards.</Notice>;
   if (!data || !assets) return <Skeleton label="Loading Smeech boards" rows={3} height={100} />;
   const rows = filterSmeech(data.rows, query, assets).sort((a, b) => Number(b.comp_id === pin) - Number(a.comp_id === pin));
   const champion = (id: string) => assetName(id, assets.champions[id]);
@@ -815,7 +816,7 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
     <SearchField aria-label="Find a Smeech board by unit or trait" placeholder="Find a unit or trait" value={query}
       onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
-    {rows.length ? <div className="smeech-ledger">{rows.map((row, index) => <NearRow className="smeech-row" key={row.id} estimate={SMEECH_ROW_HEIGHT} eager={index < 8}
+    {rows.length ? <div className="smeech-ledger">{rows.map((row, index) => <NearRow className="smeech-row" key={row.id} estimate={SMEECH_ROW_HEIGHT} eager={index < 8 || anchor === smeechId(row.id)}
       id={smeechId(row.id)} data-match={anchor === smeechId(row.id)}>{() => <>
       <header className="smeech-comp"><h3>{row.title}</h3>
         {row.source === "Bamboo" ? <BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} /> : <span>{row.source}</span>}
@@ -965,14 +966,14 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
       </nav>
       <div className="tool-page-main">
         {table && <>
-          {table.id !== "shop" && <header className="tool-head">
+          {table.id !== "shop" && table.id !== "smeech-unlock" && <header className="tool-head">
             <div><h2>
               {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>
                 <img key={label} src={icon} alt="" />)}</span> : table.id !== "recipes" && markFor(table.id)}
               <span data-augment-tier={sheet?.tier}
                 className={table.id === "prismatic" || sheet?.tier === 3 ? "ui-tier-prismatic" : undefined}>{table.title}</span>
               {sheet && <span className="tool-loot-round">{sheet.rounds.join(", ")}</span>}
-            </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.id === "smeech-unlock" ? smeech?.rule || table.blurb : table.blurb}</p>}</div>
+            </h2>{table.id !== "golden-egg" && table.blurb && <p>{table.blurb}</p>}</div>
             {table.id === "recipes" && <nav className="tool-switch tool-item-jumps" aria-label="Item tables">
               <Button variant="ghost" onClick={() => jumpTo("recipes")}>Recipes</Button>
               <Button variant="ghost" onClick={() => jumpTo("emblems-origin")}>Origin emblems</Button>
@@ -982,7 +983,18 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
           </header>}
           {table.id === "shop" ? <ShopTable assets={assets} />
             : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
-            : table.id === "smeech-unlock" ? <SmeechBoards key={picked.n} data={smeech} failed={smeechFailed} pin={pin} assets={assets} anchor={picked.anchor} />
+            : table.id === "smeech-unlock" ? <SmeechUnlock
+                assets={assets}
+                assetsLoading={assetsQuery.isPending}
+                assetsError={Boolean(assetsQuery.error)}
+                onRetryAssets={() => void assetsQuery.refetch()}
+                smeechRows={smeech?.rows ?? null}
+                rule={smeech?.rule ?? null}
+                pin={pin}
+                jumpAnchor={picked.anchor}
+                jumpSeq={picked.n}
+                renderGuides={() => <SmeechBoards data={smeech} failed={smeechFailed} onRetry={() => void smeechQuery.refetch()} pin={pin} assets={assets} anchor={picked.anchor} />}
+              />
             : <TableBody key={`${table.id}:${picked.n}`} table={table} assets={assets} matches={matches} first={first} second={second}
             onFirst={tier => { if (first !== tier) { setFirst(tier); setSecond(null); } }} onSecond={setSecond} />}
         </>}

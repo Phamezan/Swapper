@@ -3,6 +3,7 @@ import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
 import explorer from "./explorerFixture.json";
 import smeech from "./smeechPreview.json";
+import { EMBLEMS } from "./emblemData";
 import { emptyQuestion, patchKey, requestKey, type Request } from "./explorerQuery";
 import { levelAddRequest } from "./levelAdds";
 
@@ -468,6 +469,64 @@ const levelAddFixtures: Record<string, LevelFixtureRow[]> = {
   ],
 };
 
+const SMEECH_PREVIEW_UNLOCKS: Record<string, string> = {
+  DA_AkaliKDA19: "12 unique star levels of K/DA without True Damage Akali unlocked.",
+  DA_Akali_TrueDamage19: "Earn 320 True Damage Bling without K/DA Akali unlocked.",
+  DA_Alistar19: "A Chain Vest equipped to a Caster or Marksman.",
+  DA_Alune19: "4 unique Heartsteel or Prodigy champions.",
+  DA_Aphelios19: "2-star Alune or Yone.",
+  DA_Ashe19: "A Beach Pop champion with 2 items.",
+  DA_BaronNashor19: "Collect all 5 members of Baron's ensemble. / Deal 60000 damage with your strongest Malzahar.",
+  DA_Evelynn19: "3 unique K/DA or Renegade champions.",
+  DA_Gwen19: "Ionic Spark fans cheer 250 times.",
+  DA_Janna19: "Earn 25 interest while fielding Xayah.",
+  DA_Jinx19: "3 items on an Ionic Spark or Hitmaker champion.",
+  DA_Kayle19: "4 unique Pentakill or Swiftstriker champions.",
+  DA_Kobuko19: "2-star Ziggs with 1 item.",
+  DA_LeeSin19: "Deal 40 player damage while fielding Xayah.",
+  DA_Lulu19: "Have your Hyperpop champions cast 10 times with the trait active.",
+  DA_Mordekaiser19: "9 unique star levels of Pentakill.",
+  DA_Pyke19: "Have 85 or more gold at the end of combat.",
+  DA_Rakan19: "Win 4 combats in a row at Level 8+ / Lose 3 combats in a row at Level 8+.",
+  DA_Samira19: "2 items on a Classical, Renegade, or Trickshot champion.",
+  DA_Seraphine19_Indie: "Reroll 4 times before Stage 2 Carousel.",
+  DA_Sona19: "Collab champions are inspired 20 times during player combat.",
+  DA_Taliyah19: "A champion of each cost starts in a Beach Pop hex.",
+  DA_Teemo19: "Collect 900 Hyperpop Hype.",
+  DA_Thresh19: "Enemies spend 275 seconds Captivated by Classical.",
+  DA_Tibbers19: "2-star Annie holding 1 item.",
+  DA_Tristana19: "Get 5 kills with Hyperpop active.",
+  DA_Vayne19: "5 unique star levels of Rock or Trickshot.",
+  DA_Vladimir19: "Only 1 champion in the 2 front rows of the battlefield.",
+  DA_Wukong19: "Allies deal 25000 damage while fielding Xayah.",
+  DA_Yasuo19: "6 unique star levels of True Damage or Slayer champions.",
+  DA_Zac19: "5 unique Beach Pop or Juggernaut champions.",
+};
+
+let smeechPreviewCatalog: Assets | null = null;
+function getSmeechPreviewCatalog(): Assets {
+  if (smeechPreviewCatalog) return smeechPreviewCatalog;
+  const base = explorer.catalog as Assets;
+  const traitByName = new Map(Object.entries(base.traits).map(([id, a]) => [a.name.toLowerCase(), id]));
+  const item_traits: Record<string, string> = { ...base.item_traits };
+  for (const emb of EMBLEMS) {
+    const tid = traitByName.get(emb.name.replace(/\s+Emblem$/i, "").toLowerCase());
+    if (tid && emb.id in base.items) item_traits[emb.id] = tid;
+  }
+  const champion_cards: Assets["champion_cards"] = { ...base.champion_cards };
+  for (const [id, unlock] of Object.entries(SMEECH_PREVIEW_UNLOCKS)) {
+    if (id in base.champions) champion_cards[id] = { ...champion_cards[id], unlock };
+  }
+  const trait_breakpoints = { ...base.trait_breakpoints };
+  const trait_colors = { ...base.trait_colors };
+  if (trait_breakpoints.DA_OceanSong19?.every(n => n === 0)) {
+    trait_breakpoints.DA_OceanSong19 = [3, 5, 7];
+    trait_colors.DA_OceanSong19 = [1, 3, 5];
+  }
+  smeechPreviewCatalog = { ...base, item_traits, champion_cards, trait_breakpoints, trait_colors };
+  return smeechPreviewCatalog;
+}
+
 export function tftPreview(params: URLSearchParams) {
   let pinned: string | null = academy[1].id;
   const patchVersion = params.get("tft-patch") === "18.7" ? "18.7" : "19.1";
@@ -518,7 +577,7 @@ export function tftPreview(params: URLSearchParams) {
     },
     tft_assets: ({ set }: Record<string, unknown>) => {
       if (set === 18 || set === 19) return patchAssets[set];
-      if (params.get("tft-table") === "smeech-unlock") return explorer.catalog;
+      if (params.get("tft-table") === "smeech-unlock") return getSmeechPreviewCatalog();
       if (params.get("tft-tab") === "explorer" || params.get("page") === "TFT Stats explorer") return explorer.catalog;
       const withAugments = { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
       if (params.has("tft-tab")) return withAugments;

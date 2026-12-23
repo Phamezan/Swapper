@@ -1,4 +1,5 @@
 //! Set 19 level-nine boards for Smeech's unlock.
+//! Core board/trait/emblem rules mirror `src/full-app/tft/smeechSolver.ts`.
 use super::model::{BambooVariation, BambooVariationAdd, Catalog, Comp, Source, Unit};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
