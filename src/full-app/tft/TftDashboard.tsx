@@ -24,8 +24,8 @@ import { Place } from "./TftPlace";
 import { assetName, type Assets } from "./model";
 import {
   avgTone, carryUnit, chartPoints, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, meta, moreGamesLabel, nextStep, percentileMark,
-  placeTone, placementSpread, rankLabel, serverRank, summarize, traitTone,
-  type Dashboard, type LobbyPlayer, type MetaRow, type SavedGame, type Trait, PAGE, STRIP,
+  placeTone, placementSpread, rankLabel, readQueueFilter, rememberQueueFilter, serverRank, summarize, traitTone,
+  type Dashboard, type LobbyPlayer, type MetaRow, type QueueFilter, type SavedGame, type Trait, PAGE, STRIP,
 } from "./dashboardModel";
 import { finishAutoplay, finishPlayable, finishSeenKey, nextFinishGame, parseFinishSeen, savedFetchAction, type FinishSeen } from "./tftFinish";
 import "./tft-comps.css";
@@ -37,7 +37,6 @@ const SOURCES = {
 } as const;
 const TABS = { comps: "Comps", traits: "Traits", units: "Units", items: "Items", augments: "Augments" } as const;
 type Tab = keyof typeof TABS;
-type Queue = "all" | "ranked" | "double";
 const STOPS = [0.1, 1, 10, 100];
 const STOP_LABEL = ["Top 0.1%", "1%", "10%", "100%"];
 const TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
@@ -508,18 +507,40 @@ function Lobby({ player, assets, levels, you, onOpenPlayer }: {
 }
 
 /** The signed-in account's dashboard or, with `player`, the same page for a Riot ID opened from a lobby. */
-export default function TftDashboard({ gameFound = false, accountId, player, onOpenPlayer, onBack }: {
+export default function TftDashboard({ gameFound = false, accountId, player, onOpenPlayer, onBack, recapGameId, onOpenRecap, onCloseRecap }: {
   gameFound?: boolean; accountId?: string | null; player?: string; onOpenPlayer?: (riotId: string) => void; onBack?: () => void;
+  recapGameId?: number | null; onOpenRecap?: (gameId: number) => void; onCloseRecap?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState<20 | 50>(20);
   const [tab, setTab] = useState<Tab>("comps");
-  const [queue, setQueue] = useState<Queue>("all");
+  const [queue, setQueue] = useState<QueueFilter>(() => readQueueFilter(accountId, player));
   const [perfQueue, setPerfQueue] = useState<"ranked" | "double">("ranked");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
   const [finishing, setFinishing] = useState<{ game: SavedGame; key: number; lp: Dashboard["lp"]; games: SavedGame[] } | null>(null);
-  const [recap, setRecap] = useState<{ game: SavedGame; returnFocusTo: HTMLElement | null } | null>(null);
+  const [localRecap, setLocalRecap] = useState<{ gameId: number; returnFocusTo: HTMLElement | null } | null>(null);
+  const recapFocusRef = useRef<HTMLElement | null>(null);
+  const controlledRecap = recapGameId !== undefined;
+  const activeRecapId = controlledRecap ? recapGameId : (localRecap?.gameId ?? null);
+  const closeRecap = useCallback(() => {
+    if (controlledRecap) onCloseRecap?.();
+    else setLocalRecap(null);
+  }, [controlledRecap, onCloseRecap]);
+  const openRecap = useCallback((game: SavedGame, opener: HTMLElement | null) => {
+    recapFocusRef.current = opener;
+    if (controlledRecap) onOpenRecap?.(game.id);
+    else setLocalRecap({ gameId: game.id, returnFocusTo: opener });
+  }, [controlledRecap, onOpenRecap]);
+  const pickQueue = (name: QueueFilter) => {
+    setQueue(name);
+    rememberQueueFilter(accountId, player, name);
+    setShown(PAGE);
+    setOpen(null);
+  };
+  useEffect(() => {
+    setQueue(readQueueFilter(accountId, player));
+  }, [accountId, player]);
   const recapArt = useFinishArt();
   const recapReduced = useReducedMotion();
   const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
@@ -604,7 +625,11 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   useEffect(() => {
     pendingSeen.current = null;
     setFinishing(null);
-    setRecap(null);
+    if (controlledRecap) {
+      if (recapGameId != null) onCloseRecap?.();
+    } else {
+      setLocalRecap(null);
+    }
   }, [accountId]);
   useEffect(() => {
     if (pageVisible && focused) return;
@@ -647,7 +672,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
 
   const games = filterQueue(data.games, queue);
   const finishingGame = finishing ? (data.games.find(game => game.id === finishing.game.id) ?? finishing.game) : null;
-  const recapGame = recap ? (data.games.find(game => game.id === recap.game.id) ?? recap.game) : null;
+  const recapGame = activeRecapId != null ? (data.games.find(game => game.id === activeRecapId) ?? null) : null;
   const points = chartPoints(data.lp, data.games, limit);
   const net = lpDelta(points);
   const rows = meta(data.games);
@@ -704,7 +729,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
             </Button>
           </Tooltip>}
           <div className="tft-dash-switch" role="group" aria-label="Queue">
-            {(["all", "ranked", "double"] as const).map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={queue === name} onClick={() => { setQueue(name); setShown(PAGE); setOpen(null); }}>{name === "all" ? "All" : name === "ranked" ? "Ranked" : "Double Up"}</Button>)}
+            {(["all", "ranked", "double"] as const).map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={queue === name} onClick={() => pickQueue(name)}>{name === "all" ? "All" : name === "ranked" ? "Ranked" : "Double Up"}</Button>)}
           </div>
         </header>
         <div className="tft-dash-ledger">
@@ -745,7 +770,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
                     {duration && <span className="tft-lobby-meta-item"><span>Duration</span><b>{duration}</b></span>}
                     {canRecap && (
                       <Button type="button" variant="outline" size="sm" className="tft-button tft-recap-open"
-                        onClick={event => setRecap({ game, returnFocusTo: event.currentTarget })}>
+                        onClick={event => openRecap(game, event.currentTarget)}>
                         Match recap
                       </Button>
                     )}
@@ -778,6 +803,6 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
       </div>
     </div>
     {finishing && finishingGame && <TftMatchFinish key={finishing.key} game={finishingGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
-    {recap && recapGame && finishPlayable(recapGame) && <TftRecap game={recapGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={recap.returnFocusTo} onClose={() => setRecap(null)} />}
+    {recapGame && finishPlayable(recapGame) && <TftRecap game={recapGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={controlledRecap ? recapFocusRef.current : (localRecap?.returnFocusTo ?? null)} onClose={closeRecap} />}
   </div>;
 }

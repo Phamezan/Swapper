@@ -143,10 +143,10 @@ async function navigate(url, selector) {
 
 async function shell() {
   await page.visible('nav[aria-label="League pages"]');
-  // Draft only shows while champion select or a game is live.
+  // Draft only shows while champion select or a game is live; Live game only replaces it when live.
   for (const label of ["Dashboard", "Tier list", "Matchups"]) await page.text('nav[aria-label="League pages"] button', label);
   for (const label of ["Accounts", "Settings"]) await page.text(".sidebar-foot button", label);
-  assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].filter(b => b.textContent.includes('Live game')).length"), 0);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].filter(b => b.textContent.includes('Live game') && !b.querySelector('.nav-badge.live')).length"), 0);
   if (!await page.evaluate("document.querySelector('nav[aria-label=\"League pages\"] [aria-current=\"page\"]')?.textContent.includes('Draft')")) await page.visible(".ui-page-header h1, .ui-dash-empty h2");
 }
 
@@ -907,7 +907,7 @@ async function main() {
     await page.visible('button[aria-label="Opponent: Any opponent"]');
     await page.text('.mv-match-count', '125 VODs');
     assert.equal(await page.evaluate("!!document.querySelector('.mv-banner-art')"), false, 'no champion uses a neutral banner');
-    await page.text('.mv-champion-picker', 'Choose champion');
+    await page.text('.mv-champion-picker', 'All champions');
     await page.text('.mv-player-tabs', 'Pros');
     assert.equal(await page.evaluate("document.querySelector('.mv-player-tabs button:last-child').dataset.tooltip"), 'Pros and well-known streamers');
     await page.wait("document.querySelectorAll('.mv-vod-row').length===60", 'all-champion library starts with sixty rows');
@@ -1245,7 +1245,7 @@ async function main() {
     assert.ok(await page.evaluate("window.__vodFrame.isConnected"), 'entering draft must not stop the VOD');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {event:'champ_select',payload:{phase:'None'}})");
     await page.evaluate("window.previewGamePhase('InProgress')");
-    await page.wait("Array.from(document.querySelectorAll('nav button')).some(button => button.getAttribute('aria-label') === 'Draft' && button.querySelector('.nav-badge.live'))", 'combined draft route stays available during playback');
+    await page.wait("Array.from(document.querySelectorAll('nav button')).some(button => button.getAttribute('aria-label') === 'Live game' && button.querySelector('.nav-badge.live'))", 'combined draft route stays available during playback');
     assert.ok(await page.evaluate("window.__vodFrame.isConnected"), 'starting a game must not stop the VOD');
     await page.evaluate("window.previewGamePhase('None')");
     await screenshot('vod-mini-player');
@@ -1281,7 +1281,7 @@ async function main() {
     await page.click('.mv-back');
     await page.visible('.mv-vod-row');
     await page.evaluate("window.previewGamePhase('InProgress')");
-    await page.text('nav button[aria-current="page"]', 'Draft');
+    await page.text('nav button[aria-current="page"]', 'Live game');
     // The lazy Live Game page must commit before the game ends; otherwise the matchup page never unmounts and the next check inherits it.
     await page.visible(':is(.lg, .lg-empty, .ui-notice)');
     await page.evaluate("window.previewGamePhase('None')");
@@ -2134,7 +2134,7 @@ async function main() {
         await page.text(".ui-page-actions", "Saved 2h ago");
       }
       if (query === "live=1") {
-        await nav("Draft", ".lg-team");
+        await nav("Live game", ".lg-team");
         assert.equal(await page.evaluate("document.querySelectorAll('.lg-row').length"), 10);
       }
     });
@@ -2402,13 +2402,13 @@ async function main() {
       await page.evaluate(`window.previewGamePhase('${phase}')`);
       await page.visible(".lg-team");
       await page.text('.ui-page-header h1', 'Live game');
-      await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Draft");
+      await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Live game");
       assert.equal(await page.evaluate("document.querySelectorAll('.lg-row').length"), 10);
     }
     await nav("Dashboard", ".match-row");
     await page.evaluate("window.previewNavigate('live')");
     await page.visible(".lg-team");
-    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Draft");
+    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Live game");
     await page.evaluate("window.previewGamePhase('EndOfGame')");
     await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Dashboard");
     await shell();
