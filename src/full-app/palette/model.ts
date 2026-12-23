@@ -179,9 +179,41 @@ export function tierChoices(args: ToolArg[]): AugmentTierName[] {
 
 export type ToolInput = { args: ToolArg[]; draft: string; error: string };
 
+/** Text that represents a committed piece when rebuilding a player search after a pick or removal. */
+export function rawPieceText(id: ToolId, value: ToolArg, index: number, champions: ChampEntry[] = []): string {
+  switch (id) {
+    case "recipes": return RECIPE_COMPONENTS[value as number]?.name ?? String(value);
+    case "shop":
+    case "xp":
+    case "pool":
+    case "player-damage":
+      return String(value);
+    case "matchup":
+    case "build":
+      return champions.find(champ => champ.id === Number(value))?.name ?? String(value);
+    case "cooldowns":
+      return index === 0
+        ? champions.find(champ => champ.id === Number(value))?.name ?? String(value)
+        : SPELL_KEYS[value as number] ?? String(value);
+    default: return String(value);
+  }
+}
+
+const defaultToolWord = (id: ToolId) =>
+  id === "player-damage" ? "damage" : id === "augment-odds" ? "aug" : id === "cooldowns" ? "cd" : id;
+
+/** Rebuilds the raw search line from the tool word, committed pieces and current field text. */
+export function rawToolQuery(id: ToolId, args: ToolArg[], text: string, champions: ChampEntry[] = [], toolWord?: string): string {
+  const word = toolWord?.trim() || defaultToolWord(id);
+  const head = [word, ...args.map((value, index) => rawPieceText(id, value, index, champions))].filter(Boolean).join(" ");
+  if (!text) return head;
+  if (text.startsWith("#") || text.startsWith(" ")) return `${head}${text}`;
+  return `${head} ${text}`;
+}
+
 function feedLeagueTool(id: ToolId, args: ToolArg[], text: string, champions: ChampEntry[]): ToolInput {
   const slots = toolDef(id)?.slots ?? 0;
-  const normalized = text.toLowerCase().replace(/\s+/g, " ");
+  const normalized = text.replace(/\s+/g, " ");
   const parts = normalized.split(" ");
   const next = [...args];
   let i = 0;
@@ -189,16 +221,17 @@ function feedLeagueTool(id: ToolId, args: ToolArg[], text: string, champions: Ch
     const word = parts[i];
     if (!word) { i += 1; continue; }
     if (next.length >= slots) return { args: next, draft: parts.slice(i).join(" "), error: tooManyMessage(id) };
+    const lowerWord = word.toLowerCase();
     if (id === "cooldowns" && next.length === 1) {
-      const spell = "qwer".indexOf(word);
-      if (word.length === 1 && spell >= 0) {
+      const spell = "qwer".indexOf(lowerWord);
+      if (lowerWord.length === 1 && spell >= 0) {
         next.push(spell);
         i += 1;
         continue;
       }
       return { args: next, draft: parts.slice(i).join(" "), error: "Press q, w, e or r" };
     }
-    if (id === "matchup" && next.length === 1 && word === "vs" && i < parts.length - 1) {
+    if (id === "matchup" && next.length === 1 && lowerWord === "vs" && i < parts.length - 1) {
       i += 1;
       continue;
     }
@@ -249,10 +282,10 @@ export function feedTool(id: ToolId, args: ToolArg[], text: string, champions: C
   const slots = def?.slots ?? 0;
   if (id === "augment-odds") {
     const picked = [...args];
-    const compact = text.toLowerCase().replace(/\s+/g, "");
+    const compact = text.replace(/\s+/g, "");
     for (let i = 0; i < compact.length; i += 1) {
       const letter = compact[i];
-      const tier = AUGMENT_LETTERS[letter];
+      const tier = AUGMENT_LETTERS[letter.toLowerCase()];
       if (!tier) return { args: picked, draft: compact.slice(i), error: "Only s, g or p" };
       if (picked.length >= slots) return { args: picked, draft: compact.slice(i), error: "Three augments already picked" };
       if (!tierChoices(picked).includes(tier)) return { args: picked, draft: compact.slice(i), error: `${picked.join(" then ")} is never followed by ${tier}` };
@@ -260,24 +293,25 @@ export function feedTool(id: ToolId, args: ToolArg[], text: string, champions: C
     }
     return { args: picked, draft: "", error: "" };
   }
-  const normalized = text.toLowerCase().replace(/\s+/g, " ");
+  const normalized = text.replace(/\s+/g, " ");
   const words = normalized.split(" ");
   const next = [...args];
   for (let i = 0; i < words.length - 1; i += 1) {
     const word = words[i];
     if (!word) continue;
     if (next.length >= slots) return { args: next, draft: words.slice(i).join(" "), error: tooManyMessage(id) };
-    const value = parseValue(id, word, next);
+    const value = parseValue(id, word.toLowerCase(), next);
     if (value == null) return { args: next, draft: words.slice(i).join(" "), error: refuseMessage(id) };
     next.push(value);
   }
   const draft = words[words.length - 1] ?? "";
   if (!draft) return { args: next, draft: "", error: "" };
   if (next.length >= slots) return { args: next, draft, error: tooManyMessage(id) };
-  if (parseValue(id, draft, next) != null) return { args: next, draft, error: "" };
+  const lowerDraft = draft.toLowerCase();
+  if (parseValue(id, lowerDraft, next) != null) return { args: next, draft, error: "" };
   const viable = id === "recipes"
-    ? COMPONENT_NAMES.some((name, at) => name.startsWith(draft) || COMPONENT_CODES[at].startsWith(draft))
-    : allowed(id, next).some(value => String(value).startsWith(draft));
+    ? COMPONENT_NAMES.some((name, at) => name.startsWith(lowerDraft) || COMPONENT_CODES[at].startsWith(lowerDraft))
+    : allowed(id, next).some(value => String(value).startsWith(lowerDraft));
   return { args: next, draft, error: viable ? "" : refuseMessage(id) };
 }
 
@@ -334,7 +368,7 @@ export function toolFromTyping(game: PaletteGame, text: string, names: string[],
     const rest = words.slice(count).join(" ");
     if (!rest.trim()) return null;
     if (names.some(name => name.startsWith(`${phrase} ${rest.toLowerCase()}`))) return null;
-    if (feedTool(id, [], rest, champions).error) return null;
+    if (game !== "league" && feedTool(id, [], rest, champions).error) return null;
     return { id, rest };
   }
   return null;

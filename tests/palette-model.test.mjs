@@ -526,3 +526,35 @@ test("League search keeps plain ahri as champion, turns pair queries into Matchu
   assert.equal(player[0].kind, "player");
   assert.equal(player[0].name, "ahri#EUW");
 });
+
+test("League invalid tool paste enters tool with editable text and error, never an example", () => {
+  const names = results.knownNames();
+  assert.deepEqual(model.toolFromTyping("league", "build ahri x", names, richLeagueChampions), { id: "build", rest: "ahri x" });
+  assert.deepEqual(model.toolFromTyping("league", "matchup ahri zed x", names, richLeagueChampions), { id: "matchup", rest: "ahri zed x" });
+  assert.deepEqual(model.toolFromTyping("league", "build notachamp", names, richLeagueChampions), { id: "build", rest: "notachamp" });
+  assert.equal(model.toolFromTyping("league", "build Ahri#EUW", names, richLeagueChampions), null);
+
+  const badNote = results.resolve({
+    game: "league", text: "build ahri x", pages: ["Tier list & Builds"], assets: null, champions: richLeagueChampions, players: [], launchLabel: "Restart client",
+  });
+  assert.equal(badNote[0].kind, "note");
+});
+
+test("feedTool and rawToolQuery preserve original case and spaces for player search fallback", () => {
+  const nunu = [{ id: 20, name: "Nunu & Willump" }, ...richLeagueChampions];
+  const fed = model.feedTool("build", [], "Nunu & Willump", nunu);
+  assert.equal(fed.draft, "Nunu & Willump");
+  assert.equal(fed.error, "");
+
+  const rebuiltMatchup = model.rawToolQuery("matchup", [103], "Vi#EUW", nunu);
+  assert.equal(rebuiltMatchup, "matchup Ahri Vi#EUW");
+
+  const rebuiltShop = model.rawToolQuery("shop", [4], "#EUW", nunu);
+  assert.equal(rebuiltShop, "shop 4#EUW");
+
+  const rebuiltCustomWord = model.rawToolQuery("build", [], "Nunu & Willump#EUW", nunu, "Build");
+  assert.equal(rebuiltCustomWord, "Build Nunu & Willump#EUW");
+
+  const tftDraft = model.feedTool("recipes", [], "BoZ", nunu);
+  assert.equal(tftDraft.draft, "BoZ");
+});

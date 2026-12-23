@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronRight, Clock3 } from "@/components/icons/lucide";
+import { ChevronRight, Clock3, Swords, Wrench } from "@/components/icons/lucide";
 import { displayPatch } from "../../patchDisplay";
 import { ChampionIcon } from "../../runes/ChampionIcon";
 import { TIER_OPTIONS, type ChampionOption, type ChampionOverviewView, type TierListView, type TierRow } from "../../runes/types";
@@ -22,23 +22,37 @@ import { matchChampions, SPELL_KEYS, type ToolArg, type ToolId } from "./model";
 const TIER = "emerald_plus";
 const DEFAULT_ROLE = "mid";
 
-const fetchRoleLists = (tier: string): Promise<Record<string, TierRow[]>> =>
-  Promise.all(ROLES.map(role =>
-    invoke<TierListView>("get_tier_list", { position: role, tier })
-      .then(view => [role, view.rows] as [string, TierRow[]])
-      .catch(() => [role, []] as [string, TierRow[]])))
-    .then(entries => Object.fromEntries(entries) as Record<string, TierRow[]>);
+export type ChampionRoleState = {
+  role: string | null;
+  status: "idle" | "loading" | "ready" | "error";
+  retry: () => void;
+};
 
-export function useChampionRole(championId: number) {
+/** Throws only when every role request fails, so one missing role still works and total failure is retryable. */
+async function fetchRoleLists(tier: string): Promise<Record<string, TierRow[]>> {
+  let ok = 0;
+  const entries = await Promise.all(ROLES.map(role =>
+    invoke<TierListView>("get_tier_list", { position: role, tier })
+      .then(view => { ok += 1; return [role, view.rows] as [string, TierRow[]]; })
+      .catch(() => [role, []] as [string, TierRow[]])));
+  if (ok === 0) throw new Error("Could not load roles.");
+  return Object.fromEntries(entries) as Record<string, TierRow[]>;
+}
+
+export function useChampionRole(championId: number): ChampionRoleState {
   const query = useQuery({
     queryKey: ["get_tier_list", "roles", TIER],
     queryFn: () => fetchRoleLists(TIER),
     enabled: championId > 0,
     retry: false,
   });
+  if (championId <= 0) return { role: null, status: "idle", retry: () => {} };
+  if (query.isError) return { role: null, status: "error", retry: () => void query.refetch() };
+  if (query.isPending || !query.data) return { role: null, status: "loading", retry: () => void query.refetch() };
   return {
-    role: championId > 0 && query.data ? mainRoles(query.data).get(championId) ?? DEFAULT_ROLE : DEFAULT_ROLE,
-    ready: championId <= 0 || !query.isPending,
+    role: mainRoles(query.data).get(championId) ?? DEFAULT_ROLE,
+    status: "ready",
+    retry: () => void query.refetch(),
   };
 }
 
@@ -54,16 +68,19 @@ function useAbilities(championId: number) {
 function useSpellIcon(championId: number, spellKey: string): string | null {
   const query = useAbilities(championId);
   const path = query.data?.spells.find(spell => spell.key === spellKey)?.iconPath ?? null;
-  const [src, setSrc] = useState<string | null>(null);
+  const requestKey = `${championId}:${spellKey}:${path ?? ""}`;
+  const [loaded, setLoaded] = useState<{ key: string; src: string | null } | null>(null);
   useEffect(() => {
-    if (!path) { setSrc(null); return; }
-    if (path.startsWith("http") || path.startsWith("data:")) { setSrc(path); return; }
+    if (!path) { setLoaded(null); return; }
+    if (path.startsWith("http") || path.startsWith("data:")) { setLoaded({ key: requestKey, src: path }); return; }
     let live = true;
-    setSrc(null);
-    void invoke<string>("ability_icon", { path }).then(data => { if (live) setSrc(data); }).catch(() => { if (live) setSrc(null); });
+    setLoaded(null);
+    void invoke<string>("ability_icon", { path })
+      .then(data => { if (live) setLoaded({ key: requestKey, src: data }); })
+      .catch(() => { if (live) setLoaded({ key: requestKey, src: null }); });
     return () => { live = false; };
-  }, [path]);
-  return src;
+  }, [path, requestKey]);
+  return loaded?.key === requestKey ? loaded.src : null;
 }
 
 const num = (value: number) => String(Math.round(value * 100) / 100);
@@ -76,12 +93,12 @@ function shortCooldown(row: CooldownRow): string {
   return `${values.map(num).join(" / ")} s`;
 }
 
-/** Icon for a League tool in the overview, search rows and active tool chip. */
+/** Static icons for overview and search rows; live champion art only after a champion is chosen. */
 export function LeagueToolArt({ tool, championId }: { tool: ToolId; championId?: number }) {
-  const cdChamp = tool === "cooldowns" ? (championId || 238) : 0;
+  const cdChamp = tool === "cooldowns" && championId ? championId : 0;
   const rIcon = useSpellIcon(cdChamp, "R");
-  if (tool === "matchup") return <ChampionIcon id={238} mode="desktop" />;
-  if (tool === "build") return championId ? <ChampionIcon id={championId} mode="desktop" /> : <Slot kind="item" id={3118} size={22} />;
+  if (tool === "matchup") return <Swords size={17} aria-hidden />;
+  if (tool === "build") return championId ? <ChampionIcon id={championId} mode="desktop" /> : <Wrench size={17} aria-hidden />;
   return rIcon
     ? <span className="cp-ab-art"><img src={rIcon} alt="" /><kbd>R</kbd></span>
     : <Clock3 size={17} aria-hidden />;
@@ -102,15 +119,17 @@ type Props = {
   args: ToolArg[];
   draft: string;
   invalid?: string;
+  listboxId: string;
   champions: ChampionOption[];
   pickerIndex: number;
   pickerMoved: boolean;
+  roleState: ChampionRoleState;
   onPickerHover: (index: number) => void;
   onArg: (args: ToolArg[]) => void;
   onOpenTool: (tool: ToolId, args: ToolArg[]) => void;
 };
 
-export function LeaguePaletteTool({ tool, args, draft, invalid, champions, pickerIndex, pickerMoved, onPickerHover, onArg, onOpenTool }: Props) {
+export function LeaguePaletteTool({ tool, args, draft, invalid, listboxId, champions, pickerIndex, pickerMoved, roleState, onPickerHover, onArg, onOpenTool }: Props) {
   const champA = typeof args[0] === "number" ? champions.find(champ => champ.id === args[0]) : undefined;
   const champB = typeof args[1] === "number" ? champions.find(champ => champ.id === args[1]) : undefined;
   const trimmed = draft.trim();
@@ -124,6 +143,7 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, champions, picke
       const heading = args.length === 0 ? "Your champion" : "Enemy champion";
       const filtered = args.length === 1 ? pickList.filter(champ => champ.id !== args[0]) : pickList;
       return <ChampionFacePicker
+        listboxId={listboxId}
         heading={heading}
         hint={invalid || (trimmed ? "Enter picks the highlighted champion" : "Type a name, or click")}
         champions={filtered}
@@ -132,10 +152,12 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, champions, picke
         onPick={champ => onArg([...args.slice(0, 1), champ.id])}
       />;
     }
+    if (invalid) return <div className="cp-tool"><p className="cp-dim">{invalid}</p></div>;
     return <MatchupAnswer
       key={`${args[0]}-${args[1]}`}
       champion={champA ?? { id: Number(args[0]), name: String(args[0]) }}
       enemy={champB ?? { id: Number(args[1]), name: String(args[1]) }}
+      roleState={roleState}
       onOpenSpell={(champId, spellIndex) => onOpenTool("cooldowns", [champId, spellIndex])}
     />;
   }
@@ -143,6 +165,7 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, champions, picke
   if (tool === "build") {
     if (args.length < 1) {
       return <ChampionFacePicker
+        listboxId={listboxId}
         heading="Champion"
         hint={invalid || (trimmed ? "Enter picks the highlighted champion" : "Type a name, or click")}
         champions={pickList}
@@ -151,15 +174,18 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, champions, picke
         onPick={champ => onArg([champ.id])}
       />;
     }
+    if (invalid) return <div className="cp-tool"><p className="cp-dim">{invalid}</p></div>;
     return <BuildAnswer
       key={String(args[0])}
       champion={champA ?? { id: Number(args[0]), name: String(args[0]) }}
+      roleState={roleState}
     />;
   }
 
   // cooldowns
   if (args.length < 1) {
     return <ChampionFacePicker
+      listboxId={listboxId}
       heading="Champion"
       hint={invalid || (trimmed ? "Enter picks the highlighted champion" : "Type a name, or click")}
       champions={pickList}
@@ -168,19 +194,19 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, champions, picke
       onPick={champ => onArg([champ.id])}
     />;
   }
+  if (invalid) return <div className="cp-tool"><p className="cp-dim">{invalid}</p></div>;
   const champion = champA ?? { id: Number(args[0]), name: String(args[0]) };
   const spellIndex = args.length > 1 && typeof args[1] === "number" ? args[1] : null;
   return <CooldownsAnswer
     key={`${champion.id}-${spellIndex ?? "all"}`}
     champion={champion}
     spellIndex={spellIndex}
-    invalid={invalid}
     onPickSpell={index => onArg([champion.id, index])}
   />;
 }
 
-function ChampionFacePicker({ heading, hint, champions, active, onHover, onPick }: {
-  heading: string; hint: string; champions: ChampionOption[]; active: number;
+function ChampionFacePicker({ listboxId, heading, hint, champions, active, onHover, onPick }: {
+  listboxId: string; heading: string; hint: string; champions: ChampionOption[]; active: number;
   onHover: (index: number) => void; onPick: (champion: ChampionOption) => void;
 }) {
   return <div className="cp-tool cp-faces-wrap">
@@ -188,7 +214,7 @@ function ChampionFacePicker({ heading, hint, champions, active, onHover, onPick 
       <h2>{heading}</h2>
       <span className="cp-dim">{hint}</span>
     </div>
-    {champions.length ? <div className="cp-faces" role="listbox" aria-label={heading}>
+    {champions.length ? <div id={listboxId} className="cp-faces" role="listbox" aria-label={heading}>
       {champions.map((champ, index) => <Tooltip key={champ.id} label={champ.name}>
         <button id={`palette-${index}`} type="button" role="option" aria-selected={index === active}
           aria-label={champ.name} className="cp-face" data-on={index === active || undefined}
@@ -235,9 +261,10 @@ function MatchupCooldowns({ championId, query, onPickSpell }: {
     {SPELL_KEYS.map((key, index) => {
       const row = rows.find(item => item.key === key);
       const spell = query.data?.spells.find(item => item.key === key);
+      const path = spell?.iconPath ?? row?.iconPath ?? null;
       return <Tooltip key={key} label={spell?.name || row?.name || key}>
         <button type="button" className="cp-cd-btn" onMouseDown={event => event.preventDefault()} onClick={() => onPickSpell(championId, index)}>
-          <AbilityIcon path={spell?.iconPath ?? row?.iconPath ?? null} letter={key} />
+          <AbilityIcon key={`${championId}:${key}:${path ?? ""}`} path={path} letter={key} />
           <span>{row ? shortCooldown(row) : "–"}</span>
         </button>
       </Tooltip>;
@@ -256,10 +283,12 @@ function resolveTipText(text: string, abilitiesMap: Record<number, Abilities | u
   }).join("");
 }
 
-function MatchupAnswer({ champion, enemy, onOpenSpell }: {
-  champion: ChampionOption; enemy: ChampionOption; onOpenSpell: (champId: number, spellIndex: number) => void;
+function MatchupAnswer({ champion, enemy, roleState, onOpenSpell }: {
+  champion: ChampionOption; enemy: ChampionOption; roleState: ChampionRoleState;
+  onOpenSpell: (champId: number, spellIndex: number) => void;
 }) {
-  const { role, ready: roleReady } = useChampionRole(champion.id);
+  const roleReady = roleState.status === "ready" && Boolean(roleState.role);
+  const role = roleState.role ?? "";
   const champAbilities = useAbilities(champion.id);
   const enemyAbilities = useAbilities(enemy.id);
   const guideQuery = useQuery({
@@ -269,7 +298,7 @@ function MatchupAnswer({ champion, enemy, onOpenSpell }: {
     retry: false,
   });
   const result = guideQuery.data ?? null;
-  const pairGuide = result?.guide && result.guide.champion === champion.id && result.guide.enemy === enemy.id && result.guide.lane === role
+  const pairGuide = roleReady && result?.guide && result.guide.champion === champion.id && result.guide.enemy === enemy.id && result.guide.lane === role
     ? result.guide
     : null;
   const abilitiesMap: Record<number, Abilities | undefined> = {
@@ -286,7 +315,9 @@ function MatchupAnswer({ champion, enemy, onOpenSpell }: {
       <MatchupCooldowns championId={champion.id} query={champAbilities} onPickSpell={onOpenSpell} />
       <MatchupCooldowns championId={enemy.id} query={enemyAbilities} onPickSpell={onOpenSpell} />
     </div>
-    {!roleReady || guideQuery.isPending ? <div className="cp-tips-skeleton" aria-label="Loading guide">
+    {roleState.status === "error" ? <div className="cp-tips-empty">
+      <RetryLine message="Couldn't load the lane." onRetry={roleState.retry} />
+    </div> : !roleReady || guideQuery.isPending ? <div className="cp-tips-skeleton" aria-label="Loading guide">
       <span className="cp-sk-line" />
       <span className="cp-sk-line is-short" />
     </div> : guideQuery.isError ? <div className="cp-tips-empty">
@@ -299,8 +330,9 @@ function MatchupAnswer({ champion, enemy, onOpenSpell }: {
   </div>;
 }
 
-function BuildAnswer({ champion }: { champion: ChampionOption }) {
-  const { role, ready: roleReady } = useChampionRole(champion.id);
+function BuildAnswer({ champion, roleState }: { champion: ChampionOption; roleState: ChampionRoleState }) {
+  const roleReady = roleState.status === "ready" && Boolean(roleState.role);
+  const role = roleState.role ?? "";
   const splash = useChampionArt(champion.id, "splash");
   const overviewQuery = useQuery({
     queryKey: ["get_champion_overview", champion.id, role, TIER],
@@ -315,17 +347,29 @@ function BuildAnswer({ champion }: { champion: ChampionOption }) {
   });
   const abilitiesQuery = useAbilities(champion.id);
   const names = catalogQuery.data ? runeNames(catalogQuery.data) : new Map<number, string>();
-  const overview = overviewQuery.data ?? null;
+  const overview = roleReady ? overviewQuery.data ?? null : null;
   const build = overview?.build ?? null;
   const stats = overview?.stats ?? null;
   const order = build ? maxOrder(build.skillOrder, build.items.skillPriority) : [];
-  const tierLabel = TIER_OPTIONS.find(option => option.value === (build?.fromTier || TIER))?.label ?? "Emerald+";
+
+  const fromWider = Boolean(build?.fromTier);
+  const sourceTier = build?.fromTier || TIER;
+  const tierLabel = TIER_OPTIONS.find(option => option.value === sourceTier)?.label ?? null;
+  const buildGames = build
+    ? (build.items.coreGames > 0 ? build.items.coreGames : build.items.games > 0 ? build.items.games : null)
+    : null;
+  const footerParts = build ? [
+    tierLabel ? `Most picked in ${tierLabel}` : "Most picked",
+    !fromWider && stats?.patch ? `patch ${displayPatch(stats.patch)}` : null,
+    buildGames != null ? `${fmtCount(buildGames)} games` : null,
+  ].filter(Boolean) : [];
 
   const starters = build?.items.starters ?? [];
   const core = build?.items.items.slice(0, build.items.coreLen || 3) ?? [];
   const coreIds = new Set(core.map(item => item.id));
+  const sameItemStatsTier = build && (overview?.itemStats?.fromTier ?? null) === (build.fromTier ?? null);
   const fourthOptions = build
-    ? (overview?.itemStats?.slots[2]?.length
+    ? (sameItemStatsTier && overview?.itemStats?.slots[2]?.length
       ? overview.itemStats.slots[2]
       : build.items.options.filter(item => item.slot === 4)
     ).filter(item => !coreIds.has(item.id)).slice(0, 2)
@@ -335,65 +379,66 @@ function BuildAnswer({ champion }: { champion: ChampionOption }) {
     <div className="cp-build-body">
       <div className="cp-build-head">
         <h2>{champion.name}</h2>
-        <span className="cp-dim">{roleLabel(role)}</span>
+        {roleReady && <span className="cp-dim">{roleLabel(role)}</span>}
       </div>
-      {!roleReady || overviewQuery.isPending ? <div className="cp-build-skeleton" aria-label="Loading build">
-        <span className="cp-sk-line" />
-        <span className="cp-sk-line is-short" />
-        <span className="cp-sk-line" />
-      </div> : overviewQuery.isError ? <RetryLine message={`Couldn't load the build for ${champion.name}.`} onRetry={() => void overviewQuery.refetch()} />
-        : !build ? <p className="cp-dim">No build available for {champion.name}.</p>
-          : <>
-            {build.runes && <div className="cp-build-line" aria-label="Runes">
-              <Slot kind="rune" id={build.runes.keystone} size={46} label={names.get(build.runes.keystone)} />
-              {build.runes.primaryRunes.map(id => <Slot key={id} kind="rune" id={id} size={30} label={names.get(id)} />)}
-              <span className="cp-sep" aria-hidden />
-              {build.runes.secondaryRunes.map(id => <Slot key={id} kind="rune" id={id} size={30} label={names.get(id)} />)}
-            </div>}
-            <div className="cp-build-line">
-              <div className="cp-build-group" aria-label="Summoner spells">
-                {build.spells.map((id, index) => <Slot key={`${id}-${index}`} kind="spell" id={id} size={36} label={`${spellName(id)} (${index ? "F" : "D"})`} />)}
-              </div>
-              {order.length > 0 && <>
+      {roleState.status === "error" ? <RetryLine message="Couldn't load the lane." onRetry={roleState.retry} />
+        : !roleReady || overviewQuery.isPending ? <div className="cp-build-skeleton" aria-label="Loading build">
+          <span className="cp-sk-line" />
+          <span className="cp-sk-line is-short" />
+          <span className="cp-sk-line" />
+        </div> : overviewQuery.isError || (overview?.unavailable && !build)
+          ? <RetryLine message={`Couldn't load the build for ${champion.name}.`} onRetry={() => void overviewQuery.refetch()} />
+          : !build ? <p className="cp-dim">No build available for {champion.name}.</p>
+            : <>
+              {build.runes && <div className="cp-build-line" aria-label="Runes">
+                <Slot kind="rune" id={build.runes.keystone} size={46} label={names.get(build.runes.keystone)} />
+                {build.runes.primaryRunes.map(id => <Slot key={id} kind="rune" id={id} size={30} label={names.get(id)} />)}
                 <span className="cp-sep" aria-hidden />
-                <div className="cp-build-group" aria-label={`Skill order ${order.join(" then ")}`}>
-                  {order.map((key, index) => {
-                    const spell = abilitiesQuery.data?.spells.find(item => item.key === key);
-                    return <Fragment key={key}>
-                      {index > 0 && <ChevronRight size={14} className="cp-arrow" aria-hidden />}
-                      <Tooltip label={spell?.name || key}>
-                        <span className="cp-cd-mini"><AbilityIcon path={spell?.iconPath ?? null} letter={key} /></span>
-                      </Tooltip>
-                    </Fragment>;
-                  })}
-                </div>
-              </>}
-            </div>
-            <div className="cp-build-items" aria-label="Items">
-              {starters.length > 0 && <div className="cp-item-block">
-                <span className="cp-dim">Start</span>
-                <div className="cp-item-row">{starters.map(item => <span key={item.id} className="cp-item-stack">
-                  <Slot kind="item" id={item.id} size={36} label={item.name} />
-                  {item.count > 1 && <b>×{item.count}</b>}
-                </span>)}</div>
+                {build.runes.secondaryRunes.map(id => <Slot key={id} kind="rune" id={id} size={30} label={names.get(id)} />)}
               </div>}
-              {starters.length > 0 && core.length > 0 && <ChevronRight size={14} className="cp-arrow cp-item-arrow" aria-hidden />}
-              {core.length > 0 && <div className="cp-item-block">
-                <span className="cp-dim">Core</span>
-                <div className="cp-item-row">{core.map(item => <Slot key={item.id} kind="item" id={item.id} size={36} label={item.name} />)}</div>
-              </div>}
-              {fourthOptions.length > 0 && <>
-                <ChevronRight size={14} className="cp-arrow cp-item-arrow" aria-hidden />
-                <div className="cp-item-block">
-                  <span className="cp-dim">Fourth</span>
-                  <div className="cp-item-row">{fourthOptions.map(item => <Slot key={item.id} kind="item" id={item.id} size={36} label={item.name} />)}</div>
+              <div className="cp-build-line">
+                <div className="cp-build-group" aria-label="Summoner spells">
+                  {build.spells.map((id, index) => <Slot key={`${id}-${index}`} kind="spell" id={id} size={36} label={`${spellName(id)} (${index ? "F" : "D"})`} />)}
                 </div>
-              </>}
-            </div>
-            <p className="cp-dim cp-build-meta">
-              {stats ? `Most picked in ${tierLabel}, patch ${displayPatch(stats.patch)}, ${fmtCount(stats.games)} games` : `Most picked in ${tierLabel}`}
-            </p>
-          </>}
+                {order.length > 0 && <>
+                  <span className="cp-sep" aria-hidden />
+                  <div className="cp-build-group" aria-label={`Skill order ${order.join(" then ")}`}>
+                    {order.map((key, index) => {
+                      const spell = abilitiesQuery.data?.spells.find(item => item.key === key);
+                      const path = spell?.iconPath ?? null;
+                      return <Fragment key={key}>
+                        {index > 0 && <ChevronRight size={14} className="cp-arrow" aria-hidden />}
+                        <Tooltip label={spell?.name || key}>
+                          <span className="cp-cd-mini"><AbilityIcon key={`${champion.id}:${key}:${path ?? ""}`} path={path} letter={key} /></span>
+                        </Tooltip>
+                      </Fragment>;
+                    })}
+                  </div>
+                </>}
+              </div>
+              <div className="cp-build-items" aria-label="Items">
+                {starters.length > 0 && <div className="cp-item-block">
+                  <span className="cp-dim">Start</span>
+                  <div className="cp-item-row">{starters.map(item => <span key={item.id} className="cp-item-stack">
+                    <Slot kind="item" id={item.id} size={36} label={item.name} />
+                    {item.count > 1 && <b>×{item.count}</b>}
+                  </span>)}</div>
+                </div>}
+                {starters.length > 0 && core.length > 0 && <ChevronRight size={14} className="cp-arrow cp-item-arrow" aria-hidden />}
+                {core.length > 0 && <div className="cp-item-block">
+                  <span className="cp-dim">Core</span>
+                  <div className="cp-item-row">{core.map(item => <Slot key={item.id} kind="item" id={item.id} size={36} label={item.name} />)}</div>
+                </div>}
+                {fourthOptions.length > 0 && <>
+                  <ChevronRight size={14} className="cp-arrow cp-item-arrow" aria-hidden />
+                  <div className="cp-item-block">
+                    <span className="cp-dim">Fourth</span>
+                    <div className="cp-item-row">{fourthOptions.map(item => <Slot key={item.id} kind="item" id={item.id} size={36} label={item.name} />)}</div>
+                  </div>
+                </>}
+              </div>
+              {footerParts.length > 0 && <p className="cp-dim cp-build-meta">{footerParts.join(", ")}</p>}
+            </>}
     </div>
     <div className="cp-build-splash">
       {splash && <img src={splash} alt={`${champion.name} splash art`} draggable={false} />}
@@ -403,8 +448,8 @@ function BuildAnswer({ champion }: { champion: ChampionOption }) {
 
 const roleLabel = (role: string) => ({ top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" }[role] ?? role);
 
-function CooldownsAnswer({ champion, spellIndex, invalid, onPickSpell }: {
-  champion: ChampionOption; spellIndex: number | null; invalid?: string; onPickSpell: (index: number) => void;
+function CooldownsAnswer({ champion, spellIndex, onPickSpell }: {
+  champion: ChampionOption; spellIndex: number | null; onPickSpell: (index: number) => void;
 }) {
   const query = useAbilities(champion.id);
   const splash = useChampionArt(champion.id, "splash");
@@ -430,10 +475,11 @@ function CooldownsAnswer({ champion, spellIndex, invalid, onPickSpell }: {
     const range = ability ? perRank(ability.ranges) : "";
     const details = ability ? abilityDetails(ability) : [];
     const text = ability?.tooltip || ability?.description || "";
+    const path = ability?.iconPath ?? row?.iconPath ?? null;
     return <div className="cp-split">
       <div className="cp-build-body">
         <div className="cp-spell-head">
-          <AbilityIcon path={ability?.iconPath ?? row?.iconPath ?? null} letter={key} />
+          <AbilityIcon key={`${champion.id}:${key}:${path ?? ""}`} path={path} letter={key} />
           <h2>{ability?.name || key}</h2>
         </div>
         <p className="cp-dim">{champion.name} {key}, {row?.recharge ? "recharge" : "cooldown"} by rank in seconds</p>
@@ -451,15 +497,16 @@ function CooldownsAnswer({ champion, spellIndex, invalid, onPickSpell }: {
   return <div className="cp-tool">
     <div className="cp-sh">
       <h2>{champion.name}</h2>
-      <span className="cp-dim">{invalid || "Base cooldowns. Press q, w, e or r"}</span>
+      <span className="cp-dim">Base cooldowns. Press q, w, e or r</span>
     </div>
     <div className="cp-cdbig">
       {SPELL_KEYS.map((key, index) => {
         const row = rows.find(item => item.key === key);
         const ability = sheet?.spells.find(item => item.key === key);
+        const path = ability?.iconPath ?? row?.iconPath ?? null;
         return <button key={key} type="button" className="cp-cdbig-btn"
           onMouseDown={event => event.preventDefault()} onClick={() => onPickSpell(index)}>
-          <AbilityIcon path={ability?.iconPath ?? row?.iconPath ?? null} letter={key} />
+          <AbilityIcon key={`${champion.id}:${key}:${path ?? ""}`} path={path} letter={key} />
           <strong>{row ? shortCooldown(row) : "–"}</strong>
           <span>{ability?.name || row?.name || key}</span>
         </button>;

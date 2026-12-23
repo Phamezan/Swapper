@@ -273,12 +273,12 @@
 }
 .cp-face .champion-icon { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 5px; }
 .cp-face .champion-icon-fallback { width: 100%; height: 100%; border-radius: 5px; background: var(--ui-surface-3); }
-.cp-face:hover, .cp-face[data-on] { background: var(--ui-surface-hover); box-shadow: inset 0 0 0 2px var(--ui-brand); }
+.cp-face[data-on] { background: var(--ui-surface-hover); box-shadow: inset 0 0 0 2px var(--ui-brand); }
 .cp-face:active { transform: scale(.96); }
 
 /* Retry & skeletons */
 .cp-error-line { display: flex; align-items: center; gap: 12px; color: var(--ui-text-1); font-size: 14px; }
-.cp-retry {
+.cp-dialog .cp-retry {
   padding: 5px 12px; border: 0; border-radius: var(--ui-radius-xs);
   background: var(--ui-surface-3); color: var(--ui-text-1); font: 600 14px "Outfit", sans-serif; cursor: pointer;
   transition: background-color 120ms var(--ui-ease), transform 120ms var(--ui-ease);
@@ -315,7 +315,7 @@
 .cp-cds-side { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 9px 12px 7px; }
 .cp-cds-side + .cp-cds-side { border-left: 3px solid var(--ui-line-1); }
 .cp-cds-side.is-error { display: flex; align-items: center; justify-content: center; }
-.cp-cd-btn {
+.cp-dialog .cp-cd-btn {
   display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 4px;
   border: 0; border-radius: 6px; background: none; color: var(--ui-text-1);
   font: 700 14px "Outfit", sans-serif; white-space: nowrap; cursor: pointer;
@@ -372,7 +372,7 @@
 
 /* Cooldowns overview & spell detail */
 .cp-cdbig { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--ui-line-1); }
-.cp-cdbig-btn {
+.cp-dialog .cp-cdbig-btn {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   padding: 20px 8px; border: 0; border-right: 1px solid var(--ui-line-1); border-radius: 0;
   background: none; color: var(--ui-text-1); font: inherit; cursor: pointer;
@@ -414,5 +414,5 @@
   .cp-split { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
   .cp-cdbig-btn strong { font-size: 20px; }
   .cp-vs-side h2 { font-size: 21px; }
-  .cp-cd-btn { font-size: 13px; padding: 6px 2px; }
+  .cp-dialog .cp-cd-btn { font-size: 14px; padding: 6px 2px; }
 }

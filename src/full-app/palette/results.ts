@@ -100,6 +100,8 @@ function shortcut(game: PaletteGame, text: string, champions: ChampEntry[]): Res
         if (values.length) {
           return { key: `run:${id}:${values.join(",")}`, kind: "run", tool: id, values, name: `${toolDefName(id)}: ${rest.join(" ")}`, sub: "Use here" };
         }
+      } else {
+        return { key: `note:${id}:range`, kind: "note", name: fed.error, sub: toolDefName(id) };
       }
     }
     const pair = matchPair(champions, phrase);
@@ -258,6 +260,7 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
     out.push(...champStarts, ...actionResults);
     if (!fullId) out.push(...playerResults);
     out.push(...pagesFound, ...leagueToolRows, ...champContains);
+    if (hit?.kind === "note" && !out.length) out.push(hit);
   }
   return out;
 }

@@ -1,23 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "@/components/icons/lucide";
 import { ChampionIcon } from "../../runes/ChampionIcon";
-import type { ChampionOption, TierRow } from "../../runes/types";
-import { mainRoles } from "../championsModel";
+import type { ChampionOption } from "../../runes/types";
 import type { Snapshot } from "../types";
 import { RECENT_KEY, readRecents, remember, type Recent } from "../playerModel";
 import type { Assets } from "../tft/model";
 import { AUGMENT_TIERS, type AugmentTierName } from "../tft/augmentOdds";
 import { COST_ICONS } from "../tft/toolIcons";
 import { componentArt, TIER_ICON, toolArt } from "./art";
-import { LeaguePaletteTool, LeagueSpellPiece, LeagueToolArt } from "./leagueTools";
+import { LeaguePaletteTool, LeagueSpellPiece, LeagueToolArt, useChampionRole } from "./leagueTools";
 import { usePlayerSearch } from "./playerSearch";
 import { PaletteOverview, type FooterEntry } from "./Overview";
 import { PaletteResults } from "./ResultRows";
 import { PaletteTool } from "./tools";
 import {
   feedTool, isLeagueTool, isUnfinished, lootTables, matchChampions, moveActive, overviewCells, overviewGroups,
-  pieceLabel, refuseMessage, stepBack, stepRow, toolComplete, toolDef, toolValues,
+  pieceLabel, rawToolQuery, refuseMessage, stepBack, stepRow, toolComplete, toolDef, toolValues,
   type OverviewEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
 import { committedTool, resolve, tryRows, type Result } from "./results";
@@ -75,7 +73,6 @@ function PieceArt({ tool, value, index, all, champions }: { tool: ToolId; value:
 /** One calm overview, a search list, and the TFT and League tools that run inside the palette. */
 export function Palette(props: PaletteProps) {
   const { game, onClose } = props;
-  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [tool, setTool] = useState<ToolId | null>(null);
   const [args, setArgs] = useState<ToolArg[]>([]);
@@ -89,9 +86,12 @@ export function Palette(props: PaletteProps) {
   const noteTimer = useRef(0);
   /** What was typed before the field switched to a tool, so a "#" can turn it back into a player search. */
   const typed = useRef<string | null>(null);
+  const toolWord = useRef<string | null>(null);
+  const pendingOpen = useRef<{ tool: ToolId; champA: ChampionOption; enemyId?: number } | null>(null);
   const rowsId = "palette-results";
   const overId = "palette-overview";
   const lootId = "palette-loot";
+  const facesId = "palette-faces";
   const mode = tool ? "tool" : query.trim() ? "search" : "over";
   const search = usePlayerSearch(query, props.snapshot, mode === "search");
   const [recents, setRecents] = useState<Recent[]>(() => { try { return readRecents(localStorage.getItem(RECENT_KEY)); } catch { return []; } });
@@ -121,11 +121,16 @@ export function Palette(props: PaletteProps) {
 
   const enterTool = (id: ToolId, values: ToolArg[] = []) => {
     typed.current = null;
+    toolWord.current = null;
+    pendingOpen.current = null;
     setTool(id); setArgs(values); setQuery(""); setToolError(""); setNote("");
     window.requestAnimationFrame(() => input.current?.focus());
   };
   const toOverview = () => {
     if (!tool && !query) return false;
+    typed.current = null;
+    toolWord.current = null;
+    pendingOpen.current = null;
     setTool(null); setArgs([]); setQuery(""); setToolError(""); setNote("");
     window.requestAnimationFrame(() => input.current?.focus());
     return true;
@@ -193,20 +198,24 @@ export function Palette(props: PaletteProps) {
   const detail = tool ? toolDef(tool) : undefined;
 
   const onFieldChange = (text: string) => {
+    pendingOpen.current = null;
     if (tool) {
       if (tool === "augment-loot") return;
-      if (typed.current != null) {
-        typed.current = typed.current.slice(0, typed.current.length - query.length) + text;
-        if (text.includes("#")) {
-          setTool(null); setArgs([]); setToolError(""); setNote(""); setQuery(typed.current);
-          return;
-        }
-      }
       if (text.includes("#")) {
-        setTool(null); setArgs([]); setToolError(""); setNote(""); setQuery(text);
+        const raw = typed.current != null
+          ? typed.current.slice(0, Math.max(0, typed.current.length - query.length)) + text
+          : rawToolQuery(tool, args, text, props.champions, toolWord.current ?? undefined);
+        typed.current = null;
+        toolWord.current = null;
+        setTool(null); setArgs([]); setToolError(""); setNote(""); setQuery(raw);
         return;
       }
+      if (typed.current != null) {
+        const nextRaw = typed.current.slice(0, Math.max(0, typed.current.length - query.length)) + text;
+        typed.current = nextRaw;
+      }
       const fed = feedTool(tool, args, text, props.champions);
+      if (fed.args.length !== args.length && fed.draft.length > text.length) typed.current = null;
       setArgs(fed.args);
       setToolError(fed.error);
       setNote("");
@@ -222,6 +231,7 @@ export function Palette(props: PaletteProps) {
         setToolError(fed.error);
         setQuery(fed.draft);
         typed.current = text;
+        toolWord.current = text.slice(0, text.length - committed.rest.length).trim() || null;
       }
       return;
     }
@@ -239,6 +249,38 @@ export function Palette(props: PaletteProps) {
   const invalid = toolError || (tool && isUnfinished(tool, args, query, props.champions) ? refuseMessage(tool) : "");
   const currentValues = tool ? (toolError ? args : toolValues(tool, args, query, props.champions)) : [];
   const leagueTool = tool != null && isLeagueTool(tool);
+  const roleChampId = leagueTool && (tool === "matchup" || tool === "build") && typeof currentValues[0] === "number"
+    ? currentValues[0]
+    : 0;
+  const roleState = useChampionRole(roleChampId);
+
+  const openLeagueTarget = (activeTool: ToolId, champA: ChampionOption, enemyId?: number, lane?: string | null) => {
+    pendingOpen.current = null;
+    if (activeTool === "matchup" && enemyId != null) {
+      if (props.onPickMatchup && lane) props.onPickMatchup(champA, enemyId, lane);
+      else props.onPickChampion(champA);
+    } else {
+      props.onPickChampion(champA);
+    }
+    onClose(true);
+  };
+
+  useEffect(() => {
+    const pending = pendingOpen.current;
+    if (!pending) return;
+    if (tool !== pending.tool || invalid || currentValues[0] !== pending.champA.id
+      || (pending.tool === "matchup" && currentValues[1] !== pending.enemyId)) {
+      pendingOpen.current = null;
+      return;
+    }
+    if (roleState.status === "ready" && roleState.role) {
+      openLeagueTarget(pending.tool, pending.champA, pending.enemyId, roleState.role);
+    } else if (roleState.status === "error") {
+      pendingOpen.current = null;
+      flash("Couldn't load the lane. Retry first.");
+    }
+  }, [tool, invalid, currentValues, roleState.status, roleState.role]);
+
   const showFacePicker = leagueTool && ((tool === "matchup" && args.length < 2 && currentValues.length < 2)
     || ((tool === "build" || tool === "cooldowns") && args.length < 1 && currentValues.length < 1));
   const faceList = useMemo(() => {
@@ -273,16 +315,20 @@ export function Palette(props: PaletteProps) {
       if (event.key === "Enter" && lootList[active]) { event.preventDefault(); openPage(`TFT Tools:${lootList[active].id}`); return; }
     }
     if (showFacePicker && faceList.length && event.key.startsWith("Arrow")) {
-      event.preventDefault();
-      const grid = dialog.current?.querySelector(".cp-faces");
-      const cols = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length) : 1;
-      const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : event.key === "ArrowDown" ? cols : -cols;
-      setPickerMoved(true);
-      setPickerIndex(current => Math.min(Math.max(0, current + delta), faceList.length - 1));
-      return;
+      const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+      if (!horizontal || !query) {
+        event.preventDefault();
+        const grid = dialog.current?.querySelector(".cp-faces");
+        const cols = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length) : 1;
+        const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : event.key === "ArrowDown" ? cols : -cols;
+        setPickerMoved(true);
+        setPickerIndex(current => Math.min(Math.max(0, current + delta), faceList.length - 1));
+        return;
+      }
     }
     if (event.key === "Backspace" && !query) {
-      if (!args.length) { event.preventDefault(); setTool(null); setArgs([]); setToolError(""); setNote(""); return; }
+      pendingOpen.current = null;
+      if (!args.length) { event.preventDefault(); typed.current = null; toolWord.current = null; setTool(null); setArgs([]); setToolError(""); setNote(""); return; }
       event.preventDefault();
       typed.current = null;
       setArgs(stepBack(args));
@@ -307,16 +353,22 @@ export function Palette(props: PaletteProps) {
     if (leagueTool) {
       const champA = props.champions.find(champ => champ.id === Number(values[0]));
       if (!champA) { flash(refuseMessage(tool)); return; }
-      if (tool === "matchup") {
-        if (values.length < 2) { flash("Pick an enemy champion"); return; }
-        const lists = queryClient.getQueryData<Record<string, TierRow[]>>(["get_tier_list", "roles", "emerald_plus"]);
-        const lane = (lists && mainRoles(lists).get(champA.id)) ?? "mid";
-        if (props.onPickMatchup) props.onPickMatchup(champA, Number(values[1]), lane);
-        else props.onPickChampion(champA);
-      } else {
-        props.onPickChampion(champA);
+      if (tool === "matchup" || tool === "build") {
+        const enemyId = tool === "matchup" ? Number(values[1]) : undefined;
+        if (tool === "matchup" && values.length < 2) { flash("Pick an enemy champion"); return; }
+        if (roleState.status === "loading") {
+          pendingOpen.current = { tool, champA, enemyId };
+          flash("Finding the lane…");
+          return;
+        }
+        if (roleState.status === "error") {
+          flash("Couldn't load the lane. Retry first.");
+          return;
+        }
+        openLeagueTarget(tool, champA, enemyId, roleState.role);
+        return;
       }
-      onClose(true);
+      openLeagueTarget(tool, champA);
       return;
     }
     props.onOpenTftTable(tool);
@@ -325,8 +377,8 @@ export function Palette(props: PaletteProps) {
 
   const activeFooter = mode === "over" && active >= entries.length ? active - entries.length : -1;
   const shownNote = toolError || note;
-  const hasListbox = mode === "over" || mode === "search" || tool === "augment-loot" || showFacePicker;
-  const listboxId = mode === "over" ? overId : tool === "augment-loot" ? lootId : rowsId;
+  const hasListbox = mode === "over" || mode === "search" || tool === "augment-loot" || (showFacePicker && faceList.length > 0);
+  const listboxId = mode === "over" ? overId : tool === "augment-loot" ? lootId : showFacePicker ? facesId : rowsId;
   const activeOption = mode === "over" ? (entries.length ? `palette-${active}` : undefined)
     : tool === "augment-loot" ? (lootList[active] ? `palette-${active}` : undefined)
       : showFacePicker ? ((query.trim() || pickerMoved) && faceList[pickerIndex] ? `palette-${pickerIndex}` : undefined)
@@ -369,7 +421,7 @@ export function Palette(props: PaletteProps) {
       </div>
       <span className="cp-note" role="status" aria-live="polite" data-on={shownNote ? "true" : undefined}>{shownNote}</span>
       {(tool || query) && <button type="button" className="cp-clear" aria-label="Clear" onMouseDown={event => event.preventDefault()}
-        onClick={() => { setTool(null); setArgs([]); setQuery(""); setToolError(""); setNote(""); input.current?.focus(); }}><X size={15} aria-hidden /></button>}
+        onClick={() => { typed.current = null; toolWord.current = null; pendingOpen.current = null; setTool(null); setArgs([]); setQuery(""); setToolError(""); setNote(""); input.current?.focus(); }}><X size={15} aria-hidden /></button>}
     </div>
     {mode === "over" && <PaletteOverview id={overId} groups={groups} active={active} footer={footer} activeFooter={activeFooter}
       accountIcon={props.accountIcon} onHover={setActive} onOpen={openEntry} onAction={runAction} />}
@@ -378,8 +430,9 @@ export function Palette(props: PaletteProps) {
     {statusText && <p className="cp-status" role="status">{statusText}</p>}
     {mode === "tool" && tool && (leagueTool
       ? <LeaguePaletteTool tool={tool} args={currentValues} draft={query} invalid={invalid || undefined}
-        champions={props.champions} pickerIndex={pickerIndex} pickerMoved={pickerMoved} onPickerHover={index => { setPickerMoved(true); setPickerIndex(index); }}
-        onArg={next => { typed.current = null; setArgs(next); setQuery(""); setToolError(""); setNote(""); }}
+        listboxId={facesId} champions={props.champions} pickerIndex={pickerIndex} pickerMoved={pickerMoved} roleState={roleState}
+        onPickerHover={index => { setPickerMoved(true); setPickerIndex(index); }}
+        onArg={next => { typed.current = null; pendingOpen.current = null; setArgs(next); setQuery(""); setToolError(""); setNote(""); }}
         onOpenTool={enterTool} />
       : <PaletteTool tool={tool} args={currentValues} invalid={invalid || undefined}
         assets={props.assets} lootId={lootId} active={active} onHover={setActive}
