@@ -338,7 +338,7 @@ fn render_overlay_screenshots() {
     let emblems = stats::search_catalog(p.catalog.as_ref().unwrap(), "emblem");
     assert!(!emblems.is_empty());
     assert_eq!(p.stats.item_target(true), stats::ItemTarget::Any);
-    assert!(emblems.iter().all(|hit| hit.kind.label() == "Item"));
+    assert!(emblems.iter().all(|hit| hit.kind == stats::SearchKind::Item));
     for (picker, file) in [(stats::Picker::Add, "overlay-stats-filter"), (stats::Picker::Exclude, "overlay-stats-exclude")] {
         p.act(Action::Explore(stats::Edit::Pick(picker)), None, false);
         assert!(p.search && p.query.is_empty());

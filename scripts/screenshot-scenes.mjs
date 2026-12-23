@@ -857,7 +857,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-exclude", "tft-explorer-items-rest", "tft-explorer-items-hover", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-holder", "tft-explorer-min-games", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-variants", "tft-explorer-exclude", "tft-explorer-items-rest", "tft-explorer-items-hover", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-holder", "tft-explorer-min-games", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -1006,6 +1006,25 @@ export const scenes = [
         await ctx.key("Escape", 27);
         await ctx.key("Escape", 27);
       }
+      // Real mouse clicks: leaving the search and clicking back in must reopen the list and keep it open.
+      const clickAt = async (target) => {
+        const point = await ctx.page.evaluate(`(() => { const r = ${target}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        for (const type of ["mousePressed", "mouseReleased"]) await ctx.cdp.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+        await ctx.page.settle();
+      };
+      const searchInput = `document.querySelector('.xp-block[aria-label="Filter #2"] input')`;
+      await clickAt(searchInput);
+      await ctx.cdp.send("Input.insertText", { text: "gnar" });
+      await ctx.page.visible(".xp-suggestions [role=option]");
+      await clickAt(`document.querySelector("h1")`);
+      if (await ctx.page.evaluate(`!!document.querySelector(".xp-suggestions")`)) throw new Error("Explorer search stayed open after a click outside");
+      await clickAt(searchInput);
+      const rows = await ctx.page.evaluate(`[...document.querySelectorAll(".xp-suggestions [role=option]")].map(row => row.innerText.replace(/\\s+/g, " ").trim())`);
+      if (rows.slice(0, 5).join("|") !== "Gnar|Gnar 3 items|Gnar 3 star|Gnar 2 star|Gnar Excluded") throw new Error("Explorer search lost its rows after a click back in: " + rows.join("|"));
+      await ctx.shot("tft-explorer-variants");
+      await clickAt(`document.querySelectorAll(".xp-suggestions [role=option]")[4]`);
+      if (!await ctx.page.evaluate(`/Gnar/.test(document.querySelector('.xp-block[aria-label="Exclude"]').innerText)`)) throw new Error("Gnar Excluded did not reach the Exclude list");
+      await ctx.page.evaluate(`document.querySelector('.xp-block[aria-label="Exclude"] button[aria-label*="Gnar"]').click()`);
       await ctx.viewport(1280, 820);
       await ctx.page.evaluate("document.activeElement.blur()");
       await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });

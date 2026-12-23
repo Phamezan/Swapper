@@ -5,8 +5,7 @@ import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
   allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
   addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
-  RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
-} from "./explorerQuery.ts";
+  RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor, requireThreeItems, withVariants } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
 const { catalog: assets, answers } = JSON.parse(readFileSync(new URL("./explorerFixture.json", import.meta.url), "utf8"));
@@ -690,4 +689,22 @@ test("rail suggestions are portalled outside sibling search stacking contexts wi
   const search = readFileSync(new URL("./TftExplorerQuestion.tsx", import.meta.url), "utf8").split("export function ExplorerSearch")[1];
   assert.match(search, /<Popover.Anchor[^>]*>\s*<SearchField/);
   assert.match(search, /<Popover.Portal>\s*<Popover.Content[^]*?onOpenAutoFocus=\{event => event.preventDefault\(\)\}[^]*?role="listbox"[^]*?<\/Popover.Portal>/);
+});
+
+test("the best unit match also offers 3 items, 3 star, 2 star and excluded", () => {
+  const hits = question => withVariants(searchTerms("kayle", assets, null), question);
+  const own = hits(emptyQuestion).slice(0, 5);
+  assert.ok(own.every(hit => hit.id === KAYLE));
+  assert.deepEqual(own.map(hit => [hit.stars, !!hit.threeItems, !!hit.exclude]), [[null, false, false], [null, true, false], [3, false, false], [2, false, false], [null, false, true]]);
+  // A typed star level already says which one, and an excluded unit cannot be excluded twice.
+  assert.equal(withVariants(searchTerms("kayle 2", assets, null), emptyQuestion).filter(hit => hit.id === KAYLE).length, 1);
+  assert.ok(!hits(putTerm(emptyQuestion, exclusionFor(own[4]))).some(hit => hit.exclude));
+  assert.deepEqual(requireThreeItems(emptyQuestion, KAYLE).terms[0], unitTerm(KAYLE, { itemCount: "3" }));
+});
+
+test("traits keep their steps before the excluded row, and items exclude for any unit", () => {
+  const trait = withVariants(searchTerms("juggernaut", assets, null), emptyQuestion).filter(hit => hit.id === JUGGERNAUT);
+  assert.ok(trait.at(-1).exclude && trait.slice(0, -1).every(hit => !hit.exclude));
+  const item = withVariants(searchTerms("jg", assets, KAYLE), emptyQuestion).find(hit => hit.exclude);
+  assert.deepEqual([item.id, item.on], ["DA_JeweledGauntlet", null]);
 });

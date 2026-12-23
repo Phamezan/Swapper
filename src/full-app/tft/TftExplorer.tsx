@@ -15,7 +15,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, setCommonStars, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
+  addItem, addUnit, setCommonStars, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, exclusionFor, ladderTerm, requireThreeItems, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
   replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, siteUrl, totalRequest, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -175,8 +175,9 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   }
 
   function add(hit: Hit) {
+    if (hit.exclude) return change(putTerm(question, exclusionFor(hit)));
     if (hit.kind === "unit") {
-      return change(addUnit(question, hit.id, hit.stars, hit.up), subject?.kind === "unit" ? undefined : { kind: "unit", id: hit.id });
+      return change(hit.threeItems ? requireThreeItems(question, hit.id) : addUnit(question, hit.id, hit.stars, hit.up), subject?.kind === "unit" ? undefined : { kind: "unit", id: hit.id });
     }
     if (hit.kind === "board") return change(putTerm(question, { ...hit, not: false }));
     if (hit.kind !== "item") return change(putTerm(question, ladderTerm(hit)));

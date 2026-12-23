@@ -10,7 +10,7 @@ import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import "./tft-comps.css";
 import "./tool-search.css";
 import {
-  breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, SLOTS, STARS,
+  breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, withVariants, SLOTS, STARS,
   type Hit, type ItemCount, type ItemTerm, type Question, type Step, type Term, type UnitTerm,
 } from "./explorerQuery";
 
@@ -343,15 +343,13 @@ export function QuestionLine({ question, against, assets }: { question: Question
 
 // ---------- Search ----------
 
-// Mirrors SearchKind::label in src-tauri/src/overlay/render/tft/stats.rs.
-const HIT_KIND: Record<Hit["kind"], string> = { unit: "Unit", item: "Item", trait: "Trait", level: "Level", board: "Board" };
-
 function hitDetail(hit: Hit, assets: Assets) {
-  if (hit.kind === "unit" && hit.stars) return `${hit.stars}${hit.up ? "+" : ""}★`;
-  if (hit.kind !== "item") return "";
-  if (hit.on) return `On ${assetName(hit.on, assets.champions[hit.on])}`;
-  return "Any unit";
+  if (hit.exclude) return "Excluded";
+  if (hit.kind === "unit" && hit.threeItems) return "3 items";
+  if (hit.kind === "unit" && hit.stars) return `${hit.stars}${hit.up ? "+" : ""} star`;
+  return hit.kind === "item" && hit.on ? `On ${assetName(hit.on, assets.champions[hit.on])}` : "";
 }
+const hitKey = (hit: Hit) => [hit.kind, hit.id, hit.kind === "item" ? hit.on : hit.kind === "trait" ? hit.at : hit.kind === "unit" ? hit.threeItems ? "items" : hit.stars : "", hit.exclude].join("|");
 
 export function ExplorerSearch({ assets, question, holder, exclude = false, disabled, onPick }: {
   assets: Assets; question?: Question; holder: string | null; exclude?: boolean; disabled?: boolean; onPick: (hit: Hit) => void;
@@ -364,7 +362,8 @@ export function ExplorerSearch({ assets, question, holder, exclude = false, disa
   const hits = useMemo(() => {
     const holders = question?.terms.flatMap(term => term.kind === "unit" && !term.not && (exclude || term.held.length < SLOTS) ? [term.id] : []);
     const found = searchTerms(query, assets, holder, exclude ? Infinity : 12, holders);
-    if (!exclude || !question) return found;
+    if (!question) return found;
+    if (!exclude) return withVariants(found, question);
     const available = found.filter(hit => allowsExclusion(question, exclusionFor(hit)));
     return /^(?:\d+|board)$/i.test(query.trim()) ? available : available.slice(0, 12);
   }, [query, assets, holder, question, exclude]);
@@ -411,17 +410,19 @@ export function ExplorerSearch({ assets, question, holder, exclude = false, disa
         role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={list}
         aria-activedescendant={shown && hits[active] ? `${list}-${active}` : undefined}
         trailing={!exclude && !query && <kbd>/</kbd>} onClear={() => { type(""); input.current?.focus(); }}
-        onChange={event => type(event.target.value)} onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} />
+        onChange={event => type(event.target.value)} onKeyDown={onKeyDown} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)} />
     </Popover.Anchor>
     <Popover.Portal>
       <Popover.Content className="tool-suggest xp-suggestions" align="start" sideOffset={6} collisionPadding={12}
         onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
         // The input owns Escape. Dismissing in Radix capture would also clear the text on that key.
-        onEscapeKeyDown={event => event.preventDefault()} onPointerDown={event => event.preventDefault()}>
+        onEscapeKeyDown={event => event.preventDefault()}
+        // Clicking back into the input is "outside" to Radix, which closed the list just as focus opened it. Blur closes it instead.
+        onInteractOutside={event => event.preventDefault()} onPointerDown={event => event.preventDefault()}>
         <div id={list} role="listbox" aria-label="Conditions">{hits.map((hit, index) => {
           const table = hit.kind === "unit" ? assets.champions : hit.kind === "trait" ? assets.traits : assets.items;
           const detail = hitDetail(hit, assets);
-          return <div key={`${hit.kind}${hit.id}${hit.kind === "item" ? hit.on ?? "" : hit.kind === "trait" ? hit.at ?? "" : ""}`} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
+          return <div key={hitKey(hit)} data-exclude={hit.exclude} id={`${list}-${index}`} className="tool-suggest-option" role="option" aria-selected={index === active}
             onPointerMove={() => setActive(index)} onClick={() => pick(hit)}>
             {hit.kind === "level" || hit.kind === "board" ? <img src={STYLE_ICONS.boost} alt="" />
               : hit.kind === "trait" && hit.at ? <TraitHex tone={breakpointTone(assets.trait_colors[hit.id]?.[hit.at - 1], hit.at - 1)} className="xp-trait-hex"><Art id={hit.id} asset={table[hit.id]} /></TraitHex>
@@ -430,7 +431,6 @@ export function ExplorerSearch({ assets, question, holder, exclude = false, disa
               <strong>{hit.kind === "trait" && hit.at ? `${breakpointLabel(hit.id, hit.at, assets)}${hit.up ? "+" : ""} ` : ""}{hit.name}</strong>
               {detail && <small>{detail}</small>}
             </span>
-            <span className="tool-suggest-tab">{HIT_KIND[hit.kind]}</span>
           </div>;
         })}</div>
         {!hits.length && <div className="tool-suggest-empty" role="status">No matches. Try “board” for more filters.</div>}

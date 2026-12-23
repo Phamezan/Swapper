@@ -444,6 +444,12 @@ export function addUnit(question: Question, id: string, stars: number | null = n
   return putTerm(question, { ...term, not: false, stars: stars == null ? term.stars : { at: stars, up } });
 }
 
+/** The unit with three items, at any star level unless one is already asked. */
+export function requireThreeItems(question: Question, id: string): Question {
+  const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === id);
+  return putTerm(question, { ...(known ?? unitTerm(id)), itemCount: "3" });
+}
+
 export function holdItem(question: Question, unit: string, item: string, not = false): Question {
   const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.not === not && other.id === unit);
   if (!term || term.held.length >= SLOTS) return question;
@@ -726,10 +732,10 @@ export function breakpointLabel(id: string, at: number, assets: Assets) {
 
 export type Hit = (
   | BoardHit
-  | { kind: "unit"; id: string; name: string; stars: number | null }
+  | { kind: "unit"; id: string; name: string; stars: number | null; threeItems?: boolean }
   | { kind: "trait"; id: string; name: string; at: number | null }
   | { kind: "item"; id: string; name: string; on: string | null }
-  | { kind: "level"; id: "level"; name: string; at: number }) & { up?: boolean };
+  | { kind: "level"; id: "level"; name: string; at: number }) & { up?: boolean; exclude?: boolean };
 
 /** The holder an item search hit picks: its named unit, or Any unit.
  *  Mirrors the overlay's per-pick target in `item_edit` (`src-tauri/src/overlay/render/tft/stats.rs`). */
@@ -781,6 +787,19 @@ function boardHit(raw: string, assets: Assets): BoardHit | null {
     return hit(key, low + "-" + (up ? "any" : high), name);
   }
   return null;
+}
+
+/** The best match's common filters right under it: a unit with 3 items, at 3 or 2 stars, and "excluded" for a unit, trait or item.
+ *  App only: the overlay's search has no such rows. */
+export function withVariants(hits: Hit[], question: Question): Hit[] {
+  const [best] = hits;
+  if (!best || best.kind === "board" || best.kind === "level" || best.up) return hits;
+  if (best.kind === "unit" ? best.stars != null : best.kind === "trait" && best.at != null) return hits;
+  const own = hits.filter(hit => hit.kind === best.kind && hit.id === best.id);
+  const plainHit: Hit = best.kind === "item" ? { ...best, on: null } : best;
+  const units: Hit[] = best.kind === "unit" ? [{ ...best, threeItems: true }, { ...best, stars: 3 }, { ...best, stars: 2 }] : [];
+  const excluded: Hit[] = canExclude(question) && allowsExclusion(question, exclusionFor(plainHit)) ? [{ ...plainHit, exclude: true }] : [];
+  return [...own, ...units, ...excluded, ...hits.filter(hit => !own.includes(hit))];
 }
 
 /** `kayle 2` is a 2-star Kayle, `4 jug` is 4 Juggernaut, `4` alone is every trait at 4. `holder` takes the items that are typed.

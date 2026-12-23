@@ -268,11 +268,15 @@ button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underli
 .tool-suggest.xp-suggestions {
   position: relative; inset: auto; z-index: 100; box-sizing: border-box;
   width: max(260px, var(--radix-popover-trigger-width)); max-height: min(292px, var(--radix-popover-content-available-height));
-  background: var(--ui-surface-2); transform-origin: var(--radix-popover-content-transform-origin);
+  transform-origin: var(--radix-popover-content-transform-origin);
 }
+.tool-suggest.xp-suggestions .tool-suggest-option { height: auto; min-height: 42px; padding-block: 5px; contain-intrinsic-size: auto 42px; }
+.xp-suggestions .tool-suggest-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.xp-suggestions .tool-suggest-copy small { color: var(--ui-text-2); }
+.xp-suggestions .tool-suggest-option[data-exclude] .tft-art { filter: grayscale(.7); opacity: .6; }
+.xp-suggestions .tool-suggest-option[data-exclude] small { color: var(--ui-loss); }
 .xp-suggestions .tool-suggest-option > .xp-trait-hex { margin-inline: 1px; }
 .xp-suggestions .tool-suggest-option > .tft-art { flex: none; width: 28px; height: 28px; border-radius: var(--ui-radius-xs); }
-.xp-suggestions .tool-suggest-option:hover:not([aria-selected="true"]) { background: var(--ui-surface-hover); }
 
 /* Steps: patch, date, trait and level ladders */
 .xp-steps { flex: none; display: inline-flex; align-items: center; white-space: nowrap; gap: 2px; justify-self: start; max-width: 100%; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }

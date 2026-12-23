@@ -1753,20 +1753,6 @@ pub(super) enum SearchKind {
     Level,
 }
 
-impl SearchKind {
-    // Mirrors HIT_KIND in src/full-app/tft/TftExplorerQuestion.tsx. Holder scope
-    // affects where an item goes, never which type of result it is.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Unit => "Unit",
-            Self::Trait => "Trait",
-            Self::Item => "Item",
-            Self::Level => "Level",
-            Self::Board(_) => "Board",
-        }
-    }
-}
-
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct SearchHit {
     pub kind: SearchKind,

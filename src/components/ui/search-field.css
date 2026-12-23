@@ -181,14 +181,11 @@
   color: var(--ui-btn-primary-hover);
 }
 
-:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:has(input:focus-visible) {
-  outline: 2px solid var(--ui-focus-color);
-  outline-offset: 2px;
-}
-
+/* The lighter fill, brighter edge and caret show focus. Only the command palette draws a ring, so this undoes the label ring in dashboard.css. */
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:has(input:focus-visible) { outline: none; }
 :is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:is([data-editing="true"], :has(input[aria-expanded="true"])) {
   background: var(--ui-surface-hover);
-  border-color: var(--ui-text-3);
+  border-color: var(--ui-line-3);
   color: var(--ui-btn-primary-hover);
   font-weight: 600;
 }
@@ -230,10 +227,6 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-}
-
-:is(.fa-frame, .fa-picker-popover) .sw-search.is-flush[data-control="search"]:has(input:focus-visible) {
-  outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

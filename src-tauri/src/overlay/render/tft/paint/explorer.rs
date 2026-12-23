@@ -209,9 +209,9 @@ impl Canvas<'_> {
                 INK
             };
             let label = hit.label(up);
-            self.text([x + 43, y, w - 130, 38], &label, 14, true, color, false)?;
-            let tag = if capped { "5/5 full" } else { hit.kind.label() };
-            self.label([x + w - 74, y, 64, 38], tag, 12, if capped { GOLD } else { TEXT_3 }, true)?;
+            // Art and name already say what a result is, as in the app's explorer search.
+            self.text([x + 43, y, w - if capped { 130 } else { 53 }, 38], &label, 14, true, color, false)?;
+            if capped { self.label([x + w - 74, y, 64, 38], "5/5 full", 12, GOLD, true)?; }
             y += 38;
         }
         self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: None });
