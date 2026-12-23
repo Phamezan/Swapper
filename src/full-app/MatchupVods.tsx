@@ -167,7 +167,7 @@ export function MatchupVods({ request, onChampionChange, onGuideSection, onRetur
           {champion && splash && <img className="mv-banner-art" src={splash} alt="" draggable={false} />}
           <div className="mv-banner-top">
             <div className="mv-banner-matchup">
-              <Picker label="Champion" className="mv-champion-picker" trigger={champion?.name ?? "Choose champion"} searchable defaultValue="0" value={String(champion?.id ?? 0)} onChange={id => {
+              <Picker label="Champion" className="mv-champion-picker" trigger={champion?.name ?? "All champions"} searchable defaultValue="0" value={String(champion?.id ?? 0)} onChange={id => {
                 onChampionChange?.(champions.find(c => c.id === Number(id)) ?? null);
               }} options={[{ value: "0", label: "All champions", count: all?.length, disabled: all?.length === 0 }, ...champions.map(c => {
                 const games = championCounts.get(c.id) ?? 0;
