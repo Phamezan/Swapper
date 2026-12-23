@@ -660,7 +660,9 @@ function TableBody({ table, assets, matches, first, second, onFirst, onSecond }:
 function PrismaticBoard({ matches }: { matches: Matches }) {
   return <div className="tool-layout">
     <div className="tool-groups">{PRISMATIC.map(quest => <section className="quest" id={quest.id} key={quest.id} data-match={matches?.has(quest.id)}>
-      <div className="quest-copy"><img src={TRAIT_ICONS[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p></div>
+      <div className="quest-copy"><img src={TRAIT_ICONS[quest.name] ?? PRISMATIC_ICON} alt="" /><h3>{quest.name}</h3><p>{quest.blurb}</p>
+        <div className="quest-reward"><small>Completion reward</small><span>{quest.reward}</span></div>
+      </div>
       <div className="quest-bundles">{quest.bundles.map(bundle => <div className="quest-bundle" key={bundle.when}><b>{bundle.when}</b><Icons icons={bundle.icons} label={bundleQty(quest.name, bundle.when)} />{bundle.note && <span>{bundle.note}</span>}</div>)}</div>
     </section>)}</div>
     <SetRail jumps={PRISMATIC.map(quest => ({ id: quest.id, label: quest.name }))} />

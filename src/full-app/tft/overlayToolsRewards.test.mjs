@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { output } from "../../../scripts/build-tft-overlay-tools.mjs";
+import { PRISMATIC } from "./toolsData.ts";
 import explorer from "./explorerFixture.json" with { type: "json" };
 
 const tools = JSON.parse(readFileSync(output, "utf8"));
@@ -203,6 +204,7 @@ test("prismatic sheet has structured quests, completion rewards and parsed stage
     assert.ok(questRow.quest.title.trim().length > 0, `Empty quest title on ${group.title}`);
     assert.equal(typeof questRow.quest.reward, "string", `Missing quest reward on ${group.title}`);
     assert.ok(questRow.quest.reward.trim().length > 0, `Empty quest reward on ${group.title}`);
+    assert.equal(questRow.quest.reward, PRISMATIC.find(q => q.name === group.title)?.reward, `Reward mismatch on ${group.title}`);
     assert.ok(Array.isArray(questRow.quest.goals) && questRow.quest.goals.length >= 1, `Empty quest goals on ${group.title}`);
 
     for (const goal of questRow.quest.goals) {

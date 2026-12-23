@@ -1721,7 +1721,7 @@ export function bundleQty(name: string, when: string) {
 }
 
 export type QuestBundle = { when: string; note: string; icons: string[] };
-export type Quest = { id: string; name: string; stages: string[]; blurb: string; bundles: QuestBundle[] };
+export type Quest = { id: string; name: string; stages: string[]; blurb: string; reward: string; bundles: QuestBundle[] };
 export const TRAIT_ICONS: Record<string, string> = Object.fromEntries(Object.entries({
   Heartsteel: "Heartsteel", "Ionic Spark": "IonicSpark", "K/DA": "KDA", Pentakill: "Pentakill", "True Damage": "TrueDamage",
 }).map(([name, id]) => [name, `https://assets.tftacademy.com/traits/DA_${id}19.webp`]));
@@ -1736,6 +1736,7 @@ export const PRISMATIC: Quest[] = [
       "4-2"
     ],
     "blurb": "With 7 Heartsteel (Heartsteel units only): deal 125,000 physical damage, 75,000 magic damage, mitigate 130,000 damage, and heal 32,000 health.",
+    "reward": "Bandwagon knocks up and stuns all enemies for % max HP physical damage; band gains enhanced stats.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1772,6 +1773,7 @@ export const PRISMATIC: Quest[] = [
       "4-2"
     ],
     "blurb": "With 7 Ionic Spark, collect 10 unique album signatures (a 2-star Ionic Spark member starts combat in the fansign hex), then field 10 Ionic Spark.",
+    "reward": "Waves of fans every 1.5s deal 700 ramping magic damage (ignore 50% MR); band gains bonus HP.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1806,6 +1808,7 @@ export const PRISMATIC: Quest[] = [
       "3-2"
     ],
     "blurb": "Reach 21 total star levels of K/DA champions.",
+    "reward": "Members ascend to 4-star every 2.5s, lowest cost first.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1841,6 +1844,7 @@ export const PRISMATIC: Quest[] = [
       "4-2"
     ],
     "blurb": "With 7 Pentakill, score a Pentakill to crown the Lightbringer, get 55 kills with them, and reach Level 10.",
+    "reward": "Ghoul mosh pit pulses every 1s for 12% max HP physical damage and heals members.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1874,6 +1878,7 @@ export const PRISMATIC: Quest[] = [
       "4-2"
     ],
     "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 at 40+ Tactician HP. No plus version.",
+    "reward": "A-Side: true damage to all enemies every 4 beats. B-Side: band becomes giants, gains HP and heals every 4 beats.",
     "bundles": [
       {
         "when": "4-2 Base",

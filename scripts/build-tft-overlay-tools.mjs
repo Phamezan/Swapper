@@ -214,7 +214,7 @@ const PRISMATIC_QUESTS = {
         { qty: "130,000", icon: "mitigated", text: "damage mitigated" },
         { qty: "32,000", icon: "heal", text: "health healed" },
       ],
-      reward: "Bandwagon stuns all enemies (% max HP physical damage); band gains massive bonus stats",
+      reward: T.PRISMATIC.find(q => q.name === "Heartsteel").reward,
     },
   },
   "Ionic Spark": {
@@ -225,7 +225,7 @@ const PRISMATIC_QUESTS = {
         { qty: "10", icon: "signature", text: "unique album signatures (2-star Ionic Spark starts combat in fansign hex)" },
         { qty: "10", icon: "units", text: "Ionic Spark fielded after" },
       ],
-      reward: "Fans rush the stage every 1.5s dealing 700 ramping magic damage (ignores 50% MR); band gains massive bonus HP",
+      reward: T.PRISMATIC.find(q => q.name === "Ionic Spark").reward,
     },
   },
   "K/DA": {
@@ -235,7 +235,7 @@ const PRISMATIC_QUESTS = {
       goals: [
         { qty: "21", icon: "star", text: "K/DA star levels fielded" },
       ],
-      reward: "K/DA releases a new track: members ascend to 4-star every 2.5s",
+      reward: T.PRISMATIC.find(q => q.name === "K/DA").reward,
     },
   },
   Pentakill: {
@@ -247,7 +247,7 @@ const PRISMATIC_QUESTS = {
         { qty: "55", icon: "combat", text: "kills by the Lightbringer" },
         { qty: null, icon: null, text: "Reach Level 10" },
       ],
-      reward: "Ghouls form a mosh pit pulsing every 1s (% max HP physical damage to enemies, healing band)",
+      reward: T.PRISMATIC.find(q => q.name === "Pentakill").reward,
     },
   },
   "True Damage": {
@@ -257,7 +257,7 @@ const PRISMATIC_QUESTS = {
       goals: [
         { qty: "7", icon: "combat", text: "player combats in your assigned W/L order" },
       ],
-      reward: "A-Side: true damage to all enemies every 4 beats; B-Side: band becomes GIANTS with bonus HP and % max HP heal",
+      reward: T.PRISMATIC.find(q => q.name === "True Damage").reward,
     },
   },
 };

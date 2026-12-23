@@ -1961,6 +1961,8 @@ struct PrismaticCard<'a> {
     head_h: i32,
     sub_lines: Vec<String>,
     well: QuestWell<'a>,
+    reward_lines: Vec<String>,
+    reward_h: i32,
     stages: Vec<StageLayout<'a>>,
     h: i32,
 }
@@ -2029,6 +2031,8 @@ impl Canvas<'_> {
                 head_h: PRISMATIC_COLLAPSED_H,
                 sub_lines: Vec::new(),
                 well: QuestWell::None,
+                reward_lines: Vec::new(),
+                reward_h: 0,
                 stages: Vec::new(),
                 h: PRISMATIC_COLLAPSED_H,
             });
@@ -2190,8 +2194,18 @@ impl Canvas<'_> {
             stages_h += layout.h;
             stages.push(layout);
         }
+        let reward_lines = match quest.map(|q| q.reward.trim()).filter(|s| !s.is_empty()) {
+            Some(text) => self.wrap(text, PRISMATIC_INNER_W - 20, 12)?,
+            None => Vec::new(),
+        };
+        let reward_h = if reward_lines.is_empty() {
+            0
+        } else {
+            8 + 16 + reward_lines.len() as i32 * 16 + 8
+        };
         let h = head_h
             + if well_h > 0 { 10 + well_h } else { 0 }
+            + if reward_h > 0 { 8 + reward_h } else { 0 }
             + if stages_h > 0 { 6 + stages_h } else { 0 }
             + 8;
         Ok(PrismaticCard {
@@ -2202,6 +2216,8 @@ impl Canvas<'_> {
             head_h,
             sub_lines,
             well,
+            reward_lines,
+            reward_h,
             stages,
             h,
         })
@@ -2568,6 +2584,38 @@ impl Canvas<'_> {
                 }
                 cy += *h;
             }
+        }
+
+        if card.reward_h > 0 {
+            cy += 8;
+            self.slab(
+                [PRISMATIC_INNER_X, cy, PRISMATIC_INNER_W, card.reward_h],
+                4,
+                DEEP_WELL,
+                Some(0x20ffffff),
+            )?;
+            self.label(
+                [PRISMATIC_INNER_X + 10, cy + 7, PRISMATIC_INNER_W - 20, 16],
+                "Completion reward",
+                12,
+                TEXT_3,
+                false,
+            )?;
+            for (j, line) in card.reward_lines.iter().enumerate() {
+                self.label(
+                    [
+                        PRISMATIC_INNER_X + 10,
+                        cy + 23 + j as i32 * 16,
+                        PRISMATIC_INNER_W - 20,
+                        16,
+                    ],
+                    line,
+                    12,
+                    INK,
+                    false,
+                )?;
+            }
+            cy += card.reward_h;
         }
 
         if !card.stages.is_empty() {

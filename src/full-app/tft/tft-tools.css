@@ -448,6 +448,9 @@
 .quest h3 { font-size: 16px; }
 .quest-copy img { width: 40px; height: 40px; object-fit: contain; }
 .quest-copy p { grid-column: 1/-1; margin: 0; color: var(--ui-text-1); font-size: 14px; line-height: 1.45; }
+.quest-reward { grid-column: 1/-1; display: grid; gap: 2px; padding-top: 8px; border-top: 1px solid var(--ui-line-1); }
+.quest-reward small { color: var(--ui-text-3); font-size: 12px; }
+.quest-reward span { color: var(--ui-text-1); font-size: 14px; line-height: 1.4; }
 .quest-bundles { display: grid; gap: 6px; }
 .quest-bundle { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; min-height: 56px; padding: 7px 9px; border: 1px solid var(--ui-line-1); border-radius: 7px; background: var(--ui-surface-2); font-size: 12px; }
 .quest-bundle b { max-width: 76px; color: var(--ui-text-1); }

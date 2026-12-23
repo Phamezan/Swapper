@@ -1214,6 +1214,11 @@ export const scenes = [
   fullPage("tft-tools-prismatic", "?page=TFT%20Tools&tft-tab=set19&tft-table=prismatic", ".quest", async ctx => {
     await ctx.page.evaluate(`document.querySelector('#pentakill')?.scrollIntoView({ block: 'center' })`);
   }),
+  fullPage("tft-tools-prismatic-narrow", "?page=TFT%20Tools&tft-tab=set19&tft-table=prismatic", ".quest", async ctx => {
+    await ctx.cdp.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ctx.page.evaluate(`document.querySelector('#ionic-spark')?.scrollIntoView({ block: 'start' })`);
+    await ctx.page.settle();
+  }),
   fullPage("tft-augment-sources", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug", async ctx => {
     const point = await ctx.page.evaluate(`(async () => {
       const el = document.querySelector('#augment-DA_19_PyramidScheme');
