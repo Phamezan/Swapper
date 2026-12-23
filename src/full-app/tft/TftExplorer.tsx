@@ -15,13 +15,13 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, isNoise, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
-  replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowSubject, siteUrl, suggestedUnitFilters, totalRequest, undoQuestion, unitsAnswerFor, viewsFor,
+  addItem, addUnit, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, ladderTerm, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
+  replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, siteUrl, totalRequest, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
-import { MIN_GAMES, summarize } from "./explorerStats";
+import { MIN_GAMES, placeTone, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, unitSplashUrls, type Assets } from "./model";
-import { useExplorer, type ExplorerAnswer, type ExplorerFailure } from "./useExplorer";
+import { useExplorer, useSuggestedUnits, type ExplorerFailure } from "./useExplorer";
 import { useExplorerPatches } from "./useExplorerPatches";
 import { useRankCounts } from "./useRankCounts";
 import "./tft-explorer.css";
@@ -117,7 +117,6 @@ function UnitBackdrop({ id, name }: { id: string; name: string }) {
 export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
   const [state, setState] = useState(memory);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
-  const [unitsCache, setUnitsCache] = useState<{ key: string; answer: ExplorerAnswer } | null>(null);
   const [rowFilter, setRowFilter] = useState("");
   const [itemType, setItemType] = useState<ItemType>("All");
   const [minGames, setMinGames] = useState(10);
@@ -132,6 +131,7 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const activeQuestion = shownDays === question.days ? question : { ...question, days: shownDays };
   const { answer, pending, failure, busy, slow, retry } = useExplorer(activeQuestion, view, subject?.id ?? "");
   const rankCounts = useRankCounts(question.patch, shownDays);
+  const suggestions = useSuggestedUnits(answer);
 
   const change = (next: Question, focused?: Focus | null, target?: ItemTarget | null | "keep") => {
     setState(last => {
@@ -208,11 +208,6 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
     const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
     setTrail(lastTrail => lastTrail.now?.key === now.key ? { ...lastTrail, now } : { now, before: lastTrail.now });
   }, [answer]);
-  useEffect(() => {
-    if (!answer || view !== "units") return;
-    const key = savedKey(answer.question);
-    setUnitsCache(last => last?.key === key && last.answer === answer ? last : { key, answer });
-  }, [answer, view]);
 
   if (!assets && assetsFailed) return <Notice tone="error">The unit and item list didn't load. Reopen the page to try again.</Notice>;
   if (!assets) return <Skeleton label="Loading units and items" rows={6} height={48} />;
@@ -230,19 +225,10 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const filterTerms = positives.filter(term => termKey(term) !== subjectKey);
   const positiveUnits = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
 
-  const unitsAnswer = unitsAnswerFor(activeQuestion, view === "units" ? answer : null, unitsCache?.answer ?? null);
   const familyChoices = (() => {
     if (!resultAnswer || !resultStats || failure || (view !== "items" && view !== "builds")) return null;
     return resultFamilyChoices(view, resultAnswer.rows, resultAnswer.question, resultAnswer.subject, rowFilter, minGames, assets);
   })();
-
-  const unitCandidates = unitsAnswer ? unitsAnswer.rows.flatMap(row => {
-    const parsed = rowSubject("units", row.key);
-    if (!parsed || parsed.kind !== "unit" || parsed.copy !== 1 || isNoise(question, "units", "", parsed)) return [];
-    const rowStats = summarize(row.places);
-    return rowStats ? [{ id: parsed.id, games: rowStats.games }] : [];
-  }) : [];
-  const suggestions = unitsAnswer ? suggestedUnitFilters(unitCandidates, question) : [];
 
   // What to take back when nothing matches: the last item in hand, else the last condition.
   const last = question.terms[question.terms.length - 1];
@@ -352,13 +338,14 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
 
         <ExclusionsPanel question={question} assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onChange={change} />
 
-        {unitsAnswer && suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
-          <div className="xp-block-head"><small>Suggested filters</small></div>
-          <div className="xp-suggest-list">{suggestions.map(id => {
+        {suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
+          <div className="xp-block-head"><small>Suggested filters</small><small>Avg place</small></div>
+          <div className="xp-suggest-list">{suggestions.map(({ id, avg }) => {
             const name = assetName(id, assets.champions[id]);
             return <button key={id} type="button" className="xp-suggest" onClick={() => change(addUnit(question, id))}>
               <span className="xp-suggest-art"><Art id={id} asset={assets.champions[id]} /></span>
               <span>{name}</span>
+              <span className="xp-suggest-avg" data-place-tone={placeTone(avg)}>{avg.toFixed(2)}</span>
               <Plus size={14} aria-hidden />
             </button>;
           })}</div>

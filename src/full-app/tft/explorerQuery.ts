@@ -2,7 +2,7 @@
 // and what its rows mean. No React and no Tauri, so the overlay can use it too.
 import board from "./explorerBoard.json" with { type: "json" };
 import { assetName, type Assets } from "./model.ts";
-import { summarize, type Places } from "./explorerStats.ts";
+import { MIN_GAMES, summarize, type Places } from "./explorerStats.ts";
 
 /** One step of a ladder (stars, breakpoints, level): exactly `at`, or `at` and everything above it. */
 export type Step = { at: number; up: boolean };
@@ -243,14 +243,6 @@ export function loadingAnswer<T extends { key: string; view: string; subject: st
   answer: T | null, key: string, view: string, subject: string, busy: boolean,
 ): T | null {
   return busy && answer && answer.key !== key && answer.view === view && answer.subject === subject ? answer : null;
-}
-
-/** The Units answer used for Suggested filters: the current one, else the last Units answer kept
- *  for the same question while looking at another tab. */
-export function unitsAnswerFor<T extends { question: Question }>(question: Question, current: T | null, cached: T | null): T | null {
-  const key = requestKey(totalRequest(question));
-  if (current && requestKey(totalRequest(current.question)) === key) return current;
-  return cached && requestKey(totalRequest(cached.question)) === key ? cached : null;
 }
 
 /** Desktop mirror of `Report::new` in `src-tauri/src/overlay/render/tft/stats.rs`:
@@ -560,17 +552,31 @@ export function itemSlotStates(term: Pick<UnitTerm, "held">): (string | null)[] 
   return Array.from({ length: SLOTS }, (_, index) => term.held[index] ?? null);
 }
 
-/** Top unit rows by games for Suggested filters, skipping the subject and any unit
- *  already in Filter #2 or Exclude. Mirrors the suggested-filter list in
- *  `src-tauri/src/overlay/render/tft/stats.rs`. */
-export function suggestedUnitFilters(candidates: readonly { id: string; games: number }[], question: Question, limit = 3): string[] {
+/** Boards matching a question and the units on them. */
+export type UnitSample = { total: Places; rows: readonly { key: string | null; places: Places }[] };
+
+/** A partner may place at most this much worse than the question before it is no longer suggested. */
+const WORSE_SLACK = 0.1;
+
+/** Units worth adding as a filter: played with this question far more than they usually are.
+ *  Ranked by share * ln(share / usual share), so neither a unit found in every comp nor a rare
+ *  oddity wins, and units that clearly place worse than the question are left out.
+ *  Mirrors `suggested_filters` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function suggestedUnitFilters(asked: UnitSample, usual: UnitSample, question: Question, limit = 5): { id: string; avg: number }[] {
+  const all = summarize(asked.total);
+  const usualGames = summarize(usual.total)?.games;
+  if (!all || !usualGames) return [];
   const taken = new Set(question.terms.filter(term => term.kind === "unit").map(term => term.id));
-  const best = new Map<string, number>();
-  for (const candidate of candidates) {
-    if (taken.has(candidate.id) || !(candidate.games > 0)) continue;
-    best.set(candidate.id, Math.max(best.get(candidate.id) ?? 0, candidate.games));
-  }
-  return [...best].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([id]) => id);
+  const usualShare = new Map(usual.rows.map(row => [row.key, (summarize(row.places)?.games ?? 0) / usualGames]));
+  return asked.rows.flatMap(row => {
+    const parsed = rowSubject("units", row.key);
+    const stats = summarize(row.places);
+    const usually = usualShare.get(row.key) ?? 0;
+    if (parsed?.kind !== "unit" || parsed.copy !== 1 || taken.has(parsed.id) || !stats || !usually) return [];
+    const share = stats.games / all.games;
+    const score = share * Math.log(share / usually);
+    return score > 0 && stats.games >= MIN_GAMES && stats.avg <= all.avg + WORSE_SLACK ? [{ id: parsed.id, avg: stats.avg, score }] : [];
+  }).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit).map(({ id, avg }) => ({ id, avg }));
 }
 
 // ---------- Names ----------

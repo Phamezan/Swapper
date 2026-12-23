@@ -6,7 +6,7 @@ import type { Assets } from "./model";
 
 type Item = { key: string; id: string; name: string; avg: number; onHold?: () => void };
 
-export function TftExplorerFrequency({ items, assets, onPreview }: {
+export function TftExplorerSpecials({ items, assets, onPreview }: {
   items: Item[]; assets: Assets; onPreview: (key: string | null) => void;
 }) {
   const [hidden, setHidden] = useState(() => document.hidden);
@@ -45,8 +45,8 @@ export function TftExplorerFrequency({ items, assets, onPreview }: {
     };
     return <CardTip key={key} label={name} card={cardFor("item", id, assets)} side="top">
       {copy
-        ? <span className="xp-frequency-item" aria-disabled={!onHold || undefined} {...pointer} onClick={onHold}>{content}</span>
-        : <Button type="button" variant="ghost" className="xp-frequency-item"
+        ? <span className="xp-specials-item" aria-disabled={!onHold || undefined} {...pointer} onClick={onHold}>{content}</span>
+        : <Button type="button" variant="ghost" className="xp-specials-item"
             aria-label={`Hold ${name}. Average place ${value}`} aria-disabled={!onHold || undefined}
             {...pointer} onClick={onHold}
             onFocus={event => {
@@ -74,14 +74,14 @@ export function TftExplorerFrequency({ items, assets, onPreview }: {
     scroller.scrollLeft += Math.min(0, rect.left - bounds.left) + Math.max(0, rect.right - bounds.right);
   }, [keyboard]);
 
-  return <section className="xp-frequency" aria-label="Most frequent items">
-    <div className="xp-frequency-label"><strong>Most frequent</strong><span>Avg place</span></div>
-    <div className="xp-frequency-viewport" ref={viewport} data-moving={moving || undefined}
+  return <section className="xp-specials" aria-label="Special items">
+    <div className="xp-specials-label"><strong>Special items</strong><span>Avg place</span></div>
+    <div className="xp-specials-viewport" ref={viewport} data-moving={moving || undefined}
       data-hidden={hidden || undefined} data-keyboard={keyboard || undefined}
       onPointerLeave={() => { if (!focused.current) setKeyboard(false); }}>
-      <div className="xp-frequency-track">
-        <div className="xp-frequency-group">{items.map(item => renderItem(item, false))}</div>
-        {moving && <div className="xp-frequency-group xp-frequency-copy" aria-hidden="true">
+      <div className="xp-specials-track">
+        <div className="xp-specials-group">{items.map(item => renderItem(item, false))}</div>
+        {moving && <div className="xp-specials-group xp-specials-copy" aria-hidden="true">
           {items.map(item => renderItem(item, true))}
         </div>}
       </div>

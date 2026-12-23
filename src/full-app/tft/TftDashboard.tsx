@@ -388,54 +388,54 @@ function Duo({ rank }: { rank: NonNullable<Dashboard["double_up"]> }) {
   </aside>;
 }
 
-function Stats({ games, lp, queue, onQueue }: {
-  games: SavedGame[]; lp: number | null; queue: "ranked" | "double"; onQueue: (queue: "ranked" | "double") => void;
-}) {
-  const summary = summarize(games, lp, queue);
-  const spread = placementSpread(games, queue);
-  const peak = Math.max(1, ...spread);
+function RankedStats({ games, lp }: { games: SavedGame[]; lp: number | null }) {
+  const summary = summarize(games, lp, "ranked");
   const cells = [
     ["Games", String(summary.games), null],
     ["Avg place", summary.avgPlace == null ? null : summary.avgPlace.toFixed(2), null],
-    [queue === "double" ? "Top 2" : "Top 4", summary.top4 == null ? null : pct(summary.top4), null],
+    ["Top 4", summary.top4 == null ? null : pct(summary.top4), null],
     ["Wins", summary.games ? String(summary.wins) : null, summary.winRate == null ? null : pct(summary.winRate)],
     ["Avg level", summary.avgLevel == null ? null : summary.avgLevel.toFixed(1), null],
-    ["LP this set", queue === "ranked" && summary.lp != null ? `${summary.lp > 0 ? "+" : ""}${summary.lp.toLocaleString("en-US")}` : null,
-      queue === "ranked" && summary.lp != null ? summary.lp >= 0 ? "up" : "down" : null],
+    ["LP this set", summary.lp != null ? `${summary.lp > 0 ? "+" : ""}${summary.lp.toLocaleString("en-US")}` : null,
+      summary.lp != null ? summary.lp >= 0 ? "up" : "down" : null],
   ] as const;
+  return <div className="tft-dash-metrics">
+    {cells.flatMap(([label, value, extra]) => value == null ? [] : [<div key={label}>
+      <span>{label}</span>
+      <div>
+        <b className={extra === "up" || extra === "down" ? extra : undefined}>{value}</b>
+        {extra && extra !== "up" && extra !== "down" && <small>{extra}</small>}
+      </div>
+    </div>])}
+  </div>;
+}
 
-  return <section className="tft-dash-stats">
+function Placements({ games, queue, onQueue }: {
+  games: SavedGame[]; queue: "ranked" | "double"; onQueue: (queue: "ranked" | "double") => void;
+}) {
+  const spread = placementSpread(games, queue);
+  const played = spread.reduce((sum, count) => sum + count, 0);
+  const peak = Math.max(1, ...spread);
+  return <div className="tft-dash-stat-group">
     <header className="tft-dash-stats-head">
-      <h2>Set performance</h2>
-      <div className="tft-dash-switch" role="group" aria-label="Set performance queue">
+      <h2>Placements</h2>
+      <div className="tft-dash-switch" role="group" aria-label="Placements queue">
         {(["ranked", "double"] as const).map(name => <Button key={name} type="button" variant="ghost" className="tft-button"
           aria-pressed={queue === name} onClick={() => onQueue(name)}>{name === "ranked" ? "Ranked" : "Double Up"}</Button>)}
       </div>
     </header>
-    <div className="tft-dash-metrics">
-      {cells.flatMap(([label, value, extra]) => value == null ? [] : [<div key={label}>
-        <span>{label}</span>
-        <div>
-          <b className={extra === "up" || extra === "down" ? extra : undefined}>{value}</b>
-          {extra && extra !== "up" && extra !== "down" && <small>{extra}</small>}
-        </div>
-      </div>])}
-    </div>
-    {summary.games > 0 && <div className="tft-dash-stat-group">
-      <header><span>Placements</span><span>{gamesLabel(summary.games)}</span></header>
-      <div className="tft-dash-spread" style={{ "--places": spread.length } as CSSProperties}>
-        {spread.map((count, index) => <div key={index}>
-          <span style={{ height: `${count / peak * 100}%` }}>
-            <b>{count}</b>
-            {/* One segment per game while the gaps remain legible. */}
-            <i data-tone={placeTone(index + 1)}
-              style={{ backgroundSize: count && peak <= 20 ? `100% ${100 / count}%` : undefined }} />
-          </span>
-          <small>{ordinal(index + 1)}</small>
-        </div>)}
-      </div>
-    </div>}
-  </section>;
+    {played > 0 ? <div className="tft-dash-spread" style={{ "--places": spread.length } as CSSProperties}>
+      {spread.map((count, index) => <div key={index}>
+        <span style={{ height: `${count / peak * 100}%` }}>
+          <b>{count}</b>
+          {/* One segment per game while the gaps remain legible. */}
+          <i data-tone={placeTone(index + 1)}
+            style={{ backgroundSize: count && peak <= 20 ? `100% ${100 / count}%` : undefined }} />
+        </span>
+        <small>{ordinal(index + 1)}</small>
+      </div>)}
+    </div> : <p className="tft-dash-form-empty">No {queue === "double" ? "Double Up" : "Ranked"} games yet.</p>}
+  </div>;
 }
 
 function Recent({ games, queue }: { games: SavedGame[]; queue: "ranked" | "double" }) {
@@ -656,7 +656,7 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
       <section className="tft-dash-standing">
         {data.ranked ? <RankBlock rank={data.ranked} region={data.region} />
           : <div><p className="tft-dash-label">Ranked</p><h2>Rank unavailable</h2></div>}
-        {data.double_up && <Duo rank={data.double_up} />}
+        <RankedStats games={data.games} lp={seasonLp} />
       </section>
       <section className="tft-dash-graph">
         <div className="tft-dash-head">
@@ -668,19 +668,27 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
         </div>
         {points.length > 1 ? <Graph points={points} assets={assets} /> : <GraphStart point={points[0]} />}
       </section>
-      <Stats games={data.games} lp={seasonLp} queue={perfQueue} onQueue={setPerfQueue} />
+      <section className="tft-dash-stats">
+        {data.double_up && <Duo rank={data.double_up} />}
+        <Placements games={data.games} queue={perfQueue} onQueue={setPerfQueue} />
+      </section>
     </div>
     <div className="tft-dash-grid">
       <section className="tft-dash-history">
         <header>
           <h2>Match history</h2>
+          {visible[0] && finishPlayable(visible[0]) && <Tooltip label="Replay the finish of your last game">
+            <Button type="button" variant="ghost" size="sm" className="tft-button tft-match-replay" aria-label="Replay last game" onClick={() => replay(visible[0])}>
+              <RotateCcw size={14} aria-hidden /><span>Replay last game</span>
+            </Button>
+          </Tooltip>}
           <div className="tft-dash-switch" role="group" aria-label="Queue">
             {(["all", "ranked", "double"] as const).map(name => <Button key={name} type="button" variant="ghost" className="tft-button" aria-pressed={queue === name} onClick={() => { setQueue(name); setShown(PAGE); setOpen(null); }}>{name === "all" ? "All" : name === "ranked" ? "Ranked" : "Double Up"}</Button>)}
           </div>
         </header>
         <div className="tft-dash-ledger">
           {visible.length === 0 ? <EmptyState title="No matches found" icon={<DashboardIcon />}>Finished TFT games from this queue show up here.</EmptyState>
-          : visible.map((game, index) => {
+          : visible.map(game => {
             const expanded = open === game.id;
             const traits = (game.traits ?? []).filter(trait => (trait.style ?? 0) > 0).slice(0, 3);
             const levels = game.lobby.some(player => player.level != null);
@@ -688,7 +696,6 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
             const others = carry ? (game.units ?? []).filter(unit => unit !== carry) : [];
             const played = when(game.at);
             const duration = durationLabel(game.duration);
-            const newest = index === 0;
             return <div className="tft-match-entry" data-tone={placeTone(game.placement)} data-game-id={game.id} key={game.id}>
               <div className="tft-match-row">
                 <Button type="button" variant="ghost" className="tft-match" aria-expanded={expanded} aria-controls={`tft-lobby-${game.id}`} onClick={() => setOpen(expanded ? null : game.id)}>
@@ -708,11 +715,6 @@ export default function TftDashboard({ gameFound = false, accountId }: { gameFou
                   </span>
                   <span className="tft-match-when"><b>{queueLabel(game.queue)}</b>{played && <small>{played}</small>}</span>
                 </Button>
-                {newest && finishPlayable(game) && <Tooltip label="Replay match finish">
-                  <Button type="button" variant="outline" size="sm" className="tft-match-replay" aria-label="Replay match finish" onClick={() => replay(game)}>
-                    <RotateCcw size={13} aria-hidden />Replay
-                  </Button>
-                </Tooltip>}
               </div>
               <div className="tft-lobby" id={`tft-lobby-${game.id}`} data-levels={levels || undefined} hidden={!expanded}>
                 {expanded && <>

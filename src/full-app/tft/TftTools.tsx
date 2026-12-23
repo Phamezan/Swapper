@@ -21,9 +21,8 @@ import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ToolSearch } from "./ToolSearch";
 import { TftRollSimulator } from "./TftRollSimulator";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
-import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, orderedBoardUnits, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type Comp, type FailureKind, type Source, type Tier } from "./model";
+import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type FailureKind, type Source, type Tier } from "./model";
 import { augmentIdentity } from "./compAugments";
-import { loadPinnedComp } from "./tftGuideData";
 import { encounterTip, searchTechVault, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
@@ -312,54 +311,24 @@ function LevelBadge({ level, active }: { level: number; active?: boolean }) {
 }
 
 function ShopTable({ assets }: { assets: Assets | null }) {
-  const queryClient = useQueryClient();
   const [unitId, setUnitId] = useState("");
   const [level, setLevel] = useState(8);
   const [gold, setGold] = useState(40);
   const [owned, setOwned] = useState(0);
   const [taken, setTaken] = useState(0);
-  const pinnedQuery = useQuery({
-    queryKey: ["tft_pinned_comp"],
-    queryFn: loadPinnedComp,
-    staleTime: 0,
-    retry: false,
-  });
-
-  useEffect(() => {
-    const stop = listen("tft_pinned_comp_cleared", () => {
-      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"] });
-    });
-    return () => { void stop.then(unlisten => unlisten()).catch(() => {}); };
-  }, [queryClient]);
-
-  const pinned: Comp | null | undefined = pinnedQuery.isPending ? undefined : pinnedQuery.isError ? null : pinnedQuery.data;
-  const error = pinnedQuery.isError ? "Couldn't read the pinned comp." : "";
-
-  const units = useMemo(() => {
-    if (!pinned) return [];
-    const seen = new Set<string>();
-    return orderedBoardUnits(pinned, assets ?? undefined).filter(unit => {
-      const cost = assets?.champion_costs[unit.api_name];
-      if (cost != null && !(SHOP_COSTS as readonly number[]).includes(cost)) return false;
-      if (seen.has(unit.api_name)) return false;
-      seen.add(unit.api_name);
-      return true;
-    });
-  }, [pinned, assets]);
-
-  useEffect(() => {
-    if (!units.length) { setUnitId(""); return; }
-    setUnitId(current => units.some(unit => unit.api_name === current) ? current
-      : (units.find(unit => unit.api_name === pinned?.main_champion) ?? units[0]).api_name);
-  }, [units, pinned]);
-
-  const target = units.find(unit => unit.api_name === unitId) ?? units[0];
-  const targetId = target?.api_name ?? "";
-  const cost = (assets?.champion_costs[targetId] ?? 4) as (typeof SHOP_COSTS)[number];
+  const units = useMemo(() => Object.entries(assets?.champion_costs ?? {})
+    .filter(([, cost]) => (SHOP_COSTS as readonly number[]).includes(cost))
+    .map(([id, cost]) => ({ id, cost, name: assetName(id, assets?.champions[id]) }))
+    .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name)), [assets]);
+  // A 4-cost carry at level 8 is the roll most players plan.
+  const firstPick = units.find(unit => unit.cost === 4) ?? units[0];
+  const target = units.find(unit => unit.id === unitId) ?? firstPick;
+  const targetId = target?.id ?? "";
+  const cost = (target?.cost ?? 4) as (typeof SHOP_COSTS)[number];
   const costIndex = Math.max(0, (SHOP_COSTS as readonly number[]).indexOf(cost));
   const bag = POOL_ROWS.find(row => row.cost === cost) ?? POOL_ROWS[3];
   const costIcon = COST_ICONS[costIndex] ?? COST_ICONS[3];
-  const name = target ? assetName(targetId, assets?.champions[targetId]) : "";
+  const name = target?.name ?? "";
   const levelOdds = SHOP_LEVELS.find(row => row.level === level)?.odds ?? [];
   const odds = levelOdds[costIndex] ?? 0;
   const slots = rollSlots(gold);
@@ -370,18 +339,17 @@ function ShopTable({ assets }: { assets: Assets | null }) {
 
   useEffect(() => { setOwned(0); setTaken(0); }, [targetId]);
 
-  if (error) return <Notice tone="error">{error}</Notice>;
-  if (pinned === undefined) return <Skeleton label="Loading pinned comp" rows={4} height={64} />;
-  if (!pinned || !target) return <EmptyState title="Pin a comp to run roll odds">Units from your pinned comp appear here for the shop odds and roll calculator.</EmptyState>;
+  if (!target) return <Skeleton label="Loading units" rows={4} height={64} />;
 
   return <div className="tool-odds">
     <section id="roll-calculator" className="tool-odds-target" aria-label="Target unit and roll settings">
       <div className="tool-odds-controls">
         <div className="tool-field">
           <span>Target unit</span>
-          <Picker className="tool-level-picker tool-target-picker" label="Target unit" hideLabel value={targetId} defaultValue={units.find(unit => unit.api_name === pinned?.main_champion)?.api_name ?? units[0]?.api_name} onChange={setUnitId}
-            options={units.map(unit => ({ value: unit.api_name, label: assetName(unit.api_name, assets?.champions[unit.api_name]),
-              icon: <Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /> }))}
+          <Picker className="tool-level-picker tool-target-picker" label="Target unit" hideLabel value={targetId} defaultValue={firstPick?.id} onChange={setUnitId}
+            searchable selectFirstOnEnter searchLabel="Search units" searchPlaceholder="Search units…" emptyLabel="No units match that search."
+            options={units.map(unit => ({ value: unit.id, label: unit.name, detail: `${unit.cost}-cost`,
+              icon: <Art id={unit.id} asset={assets?.champions[unit.id]} /> }))}
             trigger={<><Art id={targetId} asset={assets?.champions[targetId]} /><span>{name}</span></>} />
         </div>
         <div className="tool-field"><span>Shop level</span>
@@ -392,19 +360,6 @@ function ShopTable({ assets }: { assets: Assets | null }) {
         <Stepper label="Copies owned" value={owned} max={bag.copies - taken} unit={`of ${bag.copies}`} icon={costIcon} onChange={setOwned} />
         <Stepper label="Other copies out" value={taken} max={bag.copies - owned} unit={`of ${bag.copies}`} icon={costIcon} onChange={setTaken} />
         <Stepper label="Gold to roll" value={gold} max={100} step={2} unit="gold" icon={GOLD_ICON} onChange={setGold} />
-      </div>
-      <div className="tool-odds-quick">
-        <span className="tool-odds-quick-label">Units in {pinned.name}</span>
-        <div className="tool-odds-units" role="group" aria-label={`Units in ${pinned.name}`}>
-          {units.map(unit => {
-            const unitName = assetName(unit.api_name, assets?.champions[unit.api_name]);
-            const unitCost = assets?.champion_costs[unit.api_name];
-            return <Tooltip key={unit.api_name} label={unitName}>
-              <button type="button" className="tool-odds-unit-btn" data-cost={unitCost} aria-pressed={unit.api_name === targetId}
-                aria-label={unitName} onClick={() => setUnitId(unit.api_name)}><Art id={unit.api_name} asset={assets?.champions[unit.api_name]} /></button>
-            </Tooltip>;
-          })}
-        </div>
       </div>
       <div className="tool-results" data-cost={cost} aria-live="polite">
         {chances.map((chance, index) => <div key={index}>

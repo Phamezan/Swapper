@@ -64,7 +64,7 @@
 .tft-dash-lp { font-size: 20px; font-weight: 650; color: var(--ui-brand); }
 .tft-dash-bar { height: 4px; background: var(--ui-line-3); margin: 5px 0; }
 .tft-dash-bar i { display: block; height: 100%; background: var(--ui-brand); }
-.tft-dash-duo { border-top: 1px solid var(--ui-line-2); padding-top: 10px; }
+.tft-dash-duo { border-bottom: 1px solid var(--ui-line-2); padding-bottom: 14px; }
 .tft-dash-duo h3 span { color: var(--ui-text-1); margin-left: 6px; font-size: 14px; }
 .tft-dash h2 { margin: 0; color: var(--ui-text-1); font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
 .tft-dash p { margin: 0; }
@@ -184,11 +184,12 @@
 .tft-dash-stats-head h2 { margin: 0; }
 .tft-dash-stats-head .tft-dash-switch { height: 32px; margin-left: 0; padding: 2px; }
 .tft-dash-stats-head .tft-dash-switch .tft-button { height: 26px; padding: 0 7px; }
+.tft-dash-standing .tft-dash-metrics { padding-top: 14px; border-top: 1px solid var(--ui-line-2); }
 .tft-dash-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 6px; }
 .tft-dash-metrics span { color: var(--ui-text-1); font-size: 13px; }
 .tft-dash-metrics b, .tft-dash-form b { display: inline-block; font-size: 21px; font-weight: 650; line-height: 1.2; }
 .tft-dash-metrics small { margin-left: 5px; }
-.tft-dash-stat-group { display: flex; flex-direction: column; flex: 1; border-top: 1px solid var(--ui-line-2); padding-top: 12px; }
+.tft-dash-stat-group { display: flex; flex-direction: column; flex: 1; }
 .tft-dash-stat-group header { display: flex; justify-content: space-between; gap: 8px; color: var(--ui-text-1); font-size: 13px; }
 .tft-dash-spread { display: grid; flex: 1; grid-template-columns: repeat(var(--places, 8), 1fr); gap: 5px; margin-top: 26px; min-height: 78px; }
 .tft-dash-spread div { display: flex; flex-direction: column; justify-content: end; gap: 4px; font-size: 12px; text-align: center; padding-bottom: 20px; position: relative; }
@@ -311,20 +312,6 @@
 .tft-match-when { grid-area: when; display: grid; gap: 1px; min-width: 0; }
 .tft-match-when b { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .tft-match-when small { overflow: hidden; color: var(--ui-text-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.tft-match-row > .tft-match-replay {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  z-index: 1;
-  height: 26px;
-  padding: 0 8px;
-  gap: 4px;
-  border-radius: 3px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.tft-match-row > .tft-match-replay svg { flex: none; }
-.tft-match-entry:has(.tft-match-replay) .tft-match-when { align-self: start; margin-top: 8px; }
 .tft-match .tft-traits { gap: 4px 8px; }
 .tft-lobby-board { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px; min-width: 0; }
 .tft-dash .tft-unit-stars { gap: 0; top: -6px; }
@@ -408,8 +395,8 @@
   .tft-dash-top { grid-template-columns: minmax(250px, 1fr) 1.65fr; }
   .tft-dash-grid { grid-template-columns: minmax(0, 1fr); }
   .tft-dash-top:has(.tft-dash-graph) .tft-dash-stats { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.2fr; border: 0; border-top: 1px solid var(--ui-line-2); }
-  .tft-dash-stats .tft-dash-stats-head { grid-column: 1; }
-  .tft-dash-stats .tft-dash-stat-group { grid-column: 2; grid-row: 1 / 3; }
+  .tft-dash-stats .tft-dash-duo { align-self: start; border: 0; }
+  .tft-dash-stats > .tft-dash-stat-group:only-child { grid-column: 1 / -1; }
 }
 @container history (max-width: 610px) {
   .tft-dash .tft-match { grid-template-columns: 30px minmax(84px, 1fr) 38px 60px minmax(0, 1fr) auto 72px; gap: 6px; padding: 0 4px 0 8px; }
@@ -419,7 +406,6 @@
   .tft-dash .tft-match-others .tft-unit { width: 24px; margin-right: -6px; }
   .tft-match-comp b { font-size: 14px; }
   .tft-match-comp .tft-trait-icon { width: 18px; height: 20px; }
-  .tft-match-row > .tft-match-replay { right: 6px; padding: 0 6px; }
 }
 @container history (max-width: 500px) {
   .tft-dash .tft-match { grid-template-columns: 30px minmax(72px, 1fr) 36px auto 68px; grid-template-areas: "place comp carry result when"; }

@@ -585,14 +585,6 @@
   border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md); background: var(--ui-surface-1);
 }
 .tool-odds-target { display: grid; gap: 12px; padding: 12px 14px 14px; }
-.tool-odds-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.tool-odds-quick-label { min-width: 0; color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
-.tool-odds-units { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
-.tool-odds-unit-btn { flex: none; width: 40px; height: 40px; padding: 2px; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: var(--ui-radius-xs); background: var(--ui-surface-0); overflow: hidden; cursor: pointer; transition: transform 140ms var(--ui-ease), border-color 120ms ease, box-shadow 120ms ease; }
-.tool-odds-unit-btn .tft-art { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
-.tool-odds-unit-btn:hover { border-color: var(--ui-text-2); }
-.tool-odds-unit-btn[aria-pressed="true"] { border-color: var(--ui-text-1); box-shadow: 0 0 0 1px var(--ui-line-3); }
-.tool-odds-unit-btn:active { transform: scale(.97); }
 .tool-target-picker .tft-art, .tool-level-picker .tft-art { flex: none; width: 24px; height: 24px; border-radius: 4px; object-fit: cover; }
 .tool-target-picker > span:not(.tft-art), .tool-level-picker > span:not(.tool-level-badge) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The shared picker stretches its first span; here that is the portrait or level badge. */
@@ -647,8 +639,7 @@
   .tool-odds-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tool-odds-unit-btn, .xp-team-row, .xp-team-open, .xp-swap-option { transition: none; }
-  .tool-odds-unit-btn:active { transform: none; }
+  .xp-team-row, .xp-team-open, .xp-swap-option { transition: none; }
 }
 
 /* Shop odds roll simulator */
