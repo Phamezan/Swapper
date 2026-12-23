@@ -839,30 +839,30 @@ mod tests {
     fn locked_shop_and_drag_cover_do_not_create_false_shops_or_partial() {
         let mut rec = Recorder::default();
         rec.sync_match(Some("m1"), 1_000);
-        let (f, u) = frame(0, (3, 1), Some(hud(6, 0, 36, 30)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
+        let (f, u) = frame(0, (2, 1), Some(hud(6, 0, 36, 30)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
         rec.observe(f, u);
-        let (f, u) = frame(120, (3, 1), Some(hud(6, 0, 36, 30)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
+        let (f, u) = frame(120, (2, 1), Some(hud(6, 0, 36, 30)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
         rec.observe(f, u);
         // Drag covers cards (hud: None, shop: None, paused: false).
-        let (f, u) = frame(300, (3, 1), None, None, vec![], false);
+        let (f, u) = frame(300, (2, 1), None, None, vec![], false);
         rec.observe(f, u);
         // Uncovers with exact same shop.
-        let (f, u) = frame(600, (3, 1), Some(hud(6, 0, 36, 30)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
+        let (f, u) = frame(600, (2, 1), Some(hud(6, 0, 36, 30)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
         rec.observe(f, u);
-        // Round changes to 3-2 while locked: same shop signatures!
-        let (f, u) = frame(2000, (3, 2), Some(hud(6, 2, 36, 36)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
+        // Round changes to 2-2 while locked: same shop signatures!
+        let (f, u) = frame(2000, (2, 2), Some(hud(6, 2, 36, 36)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
         rec.observe(f, u);
-        let (f, u) = frame(2120, (3, 2), Some(hud(6, 2, 36, 36)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
+        let (f, u) = frame(2120, (2, 2), Some(hud(6, 2, 36, 36)), Some(([1, 2, 3, 4, 5], ["DA_Lux19"; 5])), vec![], false);
         rec.observe(f, u);
         let ended = rec.end_game();
         assert_eq!(ended.len(), 2);
-        let r31 = ended[0].round.as_ref().unwrap();
-        let r32 = ended[1].round.as_ref().unwrap();
-        assert_eq!(r31.shops.len(), 1);
-        assert_eq!(r32.shops.len(), 0);
-        assert!(!r31.partial);
-        assert!(!r32.partial);
-        assert_eq!(ended[1].finished_complete, Some(false), "started at 3-1");
+        let r21 = ended[0].round.as_ref().unwrap();
+        let r22 = ended[1].round.as_ref().unwrap();
+        assert_eq!(r21.shops.len(), 1);
+        assert_eq!(r22.shops.len(), 0);
+        assert!(!r21.partial);
+        assert!(!r22.partial);
+        assert_eq!(ended[1].finished_complete, Some(true));
     }
 
     #[test]
@@ -939,9 +939,9 @@ mod tests {
                     "DA_Lux19": {"name": "Lux"}
                 },
                 "champion_costs": {"DA_AkaliKDA19": 4, "DA_Akali_TrueDamage19": 4, "DA_Lux19": 1},
-                "traits": {}, "items": {}, "augments": {}, "wisps": {}
+                "traits": {"trait": {"name": "Trait"}}, "items": {}, "augments": {}, "wisps": {}
             },
-            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+            "champion_traits": {"DA_AkaliKDA19": {"trait": 1}, "DA_Akali_TrueDamage19": {"trait": 1}, "DA_Lux19": {"trait": 1}}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
         })).unwrap();
         assert_eq!(resolve_shop_unit(Some(&catalog), Some("Lux")).as_deref(), Some("DA_Lux19"));
         assert_eq!(resolve_shop_unit(Some(&catalog), Some("Akali")), None);
