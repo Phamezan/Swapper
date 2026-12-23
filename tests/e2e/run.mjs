@@ -438,7 +438,7 @@ async function main() {
         </script></body></html>`;
         return cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: Buffer.from(html).toString('base64') });
       }
-      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com", "assets.tftacademy.com", "www.metatft.com", "cmsassets.rgpub.io"].includes(url.hostname)) {
+      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com", "assets.tftacademy.com", "www.metatft.com", "cmsassets.rgpub.io", "tftflow.com", "cdn.metatft.com"].includes(url.hostname)) {
         record({ kind: "network", text: `Unexpected external request: ${url.href}` });
         return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
       }
@@ -1637,6 +1637,7 @@ async function main() {
   }
   const searchInput = '.title-location input';
   await check('Location search opens in place by pill click, Esc and blur leave search', async () => {
+    await navigate(fullApp, '.match-row');
     const locationBox = () => page.evaluate("JSON.stringify(document.querySelector('.title-location').getBoundingClientRect().toJSON())");
     const before = await locationBox();
     // The current segment and empty pill area belong to the Search button.
@@ -1645,55 +1646,65 @@ async function main() {
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...label, button: 'left', clickCount: 1 });
     await page.visible('input[role="combobox"]:focus');
     assert.equal(await locationBox(), before);
-    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-controls')"), 'palette-results');
-    const anchor = await page.evaluate("({input: document.querySelector('.title-location').getBoundingClientRect().bottom, results: document.querySelector('.palette').getBoundingClientRect().top})");
-    assert.ok(anchor.results > anchor.input && anchor.results - anchor.input < 12);
+    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-controls')"), 'palette-overview');
+    const anchor = await page.evaluate("({input: document.querySelector('.title-location').getBoundingClientRect().bottom, results: document.querySelector('.cp-dialog').getBoundingClientRect().top})");
+    assert.ok(anchor.results > anchor.input - 48);
     await key('Escape');
     await page.visible('.location-search-button:focus');
     await page.text('.location-trail [aria-current="page"]', 'Dashboard');
     await key('k', 2);
     await page.visible(searchInput);
     await page.evaluate("document.querySelector('nav[aria-label=\"League pages\"] button').focus()");
-    await page.wait("!document.querySelector('.palette')", 'blur closes search');
+    await page.wait("!document.querySelector('.cp-dialog')", 'blur closes search');
     assert.equal(await page.evaluate("document.activeElement.closest('nav').getAttribute('aria-label')"), 'League pages');
     await page.click('.location-search-button');
     await page.click('nav[aria-label="League pages"] button', 'Dashboard');
-    await page.wait("!document.querySelector('.palette')", 'outside click closes search');
+    await page.wait("!document.querySelector('.cp-dialog')", 'outside click closes search');
   });
-  await check('Palette icons, groups, focus and empty results', async () => {
+  await check('Palette overview columns, plain rows and nothing found', async () => {
+    await navigate(fullApp, '.match-row');
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
-    await page.visible('.palette');
-    await page.text('.palette h3', 'Pages');
+    await page.visible('.cp-dialog');
+    // Four calm columns, one selected thing, the footer selects too.
+    await page.text('.cp-cols h3', 'Champions');
+    await page.text('.cp-foot', 'Refresh stats');
+    assert.ok(await page.evaluate("document.querySelectorAll('.cp-cols > div').length >= 3"));
+    assert.equal(await page.evaluate("document.querySelectorAll('.cp-item[aria-selected=\"true\"]').length"), 1);
+    // No white ring on the field: focus is the lighter fill only.
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.title-location input')).outlineStyle"), 'none');
-    assert.ok(await page.evaluate("document.querySelector('.palette-nav-icon svg') !== null"));
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cp-query')).outlineStyle"), 'none');
     await page.type(searchInput, 'nothing-will-match');
-    await page.text('.palette-empty', 'No results found');
-    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')"), null);
+    // Nothing found shows ordinary example rows, so arrows and Enter still reach them.
+    await page.text('.cp-row', 'ahri');
+    assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')"), 'palette-0');
     await key('ArrowDown');
+    // One Escape returns to the overview, the next closes and restores focus.
+    await key('Escape');
+    await page.visible('.cp-cols');
     await key('Escape');
     await page.visible('.location-search-button:focus');
   });
-  await check('Palette champion selection and local recents', async () => {
+  await check('Palette champion selection and stored recents', async () => {
+    await navigate(fullApp, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Ahri');
-    await page.visible('.palette-option .champion-icon');
+    await page.visible('.cp-row .champion-icon');
     await key('Enter');
     await page.text('.cv-identity h1', 'Ahri');
     await page.text('.location-trail [aria-current="page"]', 'Ahri');
     await page.click('.location-search-button');
-    await page.text('.palette h3', 'Recent');
-    await page.click('.palette-hint button', 'Clear recent');
-    assert.equal(await page.evaluate("document.querySelector('[role=group][aria-label=Recent]')"), null);
+    // The overview no longer shows recents, but they are still stored for player ranking.
+    assert.ok(await page.evaluate("JSON.parse(localStorage.getItem('swapper.search.recents.v1')).length >= 1"));
     await key('Escape');
   });
   await check('Partial names appear while typing without Enter', async () => {
     await navigate(fullApp + '?search-slow', '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'pLaYeR 1');
-    await page.text('.palette-player-copy', 'Player 1#DEMO');
+    await page.text('.cp-row .cp-name', 'Player 1#DEMO');
     assert.equal(await page.evaluate("document.querySelector('.player-page')"), null);
-    await page.text('.palette-hint', 'Searching players');
+    await page.text('.cp-status', 'Searching players');
     assert.equal(await page.evaluate('window.liveChecks.length'), 0);
     await screenshot('search-typing-results');
     await key('Escape');
@@ -1705,14 +1716,14 @@ async function main() {
     await page.wait("window.searchCalls.some(c => c.online && c.query === 'exam')", 'online debounce');
     await page.evaluate("document.querySelector('.title-location input').select()");
     await page.cdp.send('Input.insertText', { text: 'Player 2' });
-    await page.text('.palette-player-copy', 'Player 2#DEMO');
+    await page.text('.cp-row .cp-name', 'Player 2#DEMO');
     await page.wait("window.searchCalls.some(c => c.online && c.query === 'Player 2')", 'new query requested');
-    await page.wait("!document.querySelector('.palette-hint').textContent.includes('Searching')", 'new query settled');
+    await page.wait("!document.querySelector('.cp-status').textContent.includes('Searching')", 'new query settled');
     await page.wait("window.searchCalls.some(c => c.query === 'exam' && c.online && c.done)", 'stale response finished');
-    assert.equal(await page.evaluate("document.querySelector('.palette-player-copy').textContent.includes('Example')"), false);
+    assert.equal(await page.evaluate("document.querySelector('.cp-row .cp-name').textContent.includes('Example')"), false);
     await page.evaluate("document.querySelector('.title-location input').select()");
     await page.cdp.send('Input.insertText', { text: 'Example' });
-    await page.text('.palette-player-copy', 'Example#TAG');
+    await page.text('.cp-row .cp-name', 'Example#TAG');
     assert.equal(await page.evaluate('window.liveChecks.length'), 0);
     await key('Enter');
     await page.text('.player-identity h2', 'Example#TAG');
@@ -1721,8 +1732,8 @@ async function main() {
     await navigate(fullApp + '?profile-live', '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1');
-    await page.text('.palette-player-copy', 'Player 1#DEMO');
-    await page.visible('.palette-option .nav-badge.live');
+    await page.text('.cp-row .cp-name', 'Player 1#DEMO');
+    await page.visible('.cp-row .nav-badge.live');
     await key('Enter');
     await page.visible('.player-live-badge');
     await screenshot('profile-live-badge');
@@ -1743,7 +1754,7 @@ async function main() {
     await navigate(fullApp + '?profile-live&profile-live-fail', '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1');
-    await page.text('.palette-player-copy', 'Player 1#DEMO');
+    await page.text('.cp-row .cp-name', 'Player 1#DEMO');
     await key('Enter');
     await page.click('.player-live-badge');
     await page.text('.player-live-game', 'Live players unavailable');
@@ -1751,17 +1762,60 @@ async function main() {
     await page.visible('.player-identity');
     await navigate(fullApp, '.match-row');
   });
+  await check('Palette fits the window at 1280 and 900 for both games and its tools', async () => {
+    const fits = () => page.evaluate(`(() => {
+      const d = document.querySelector('.cp-dialog'); if (!d) return ['no dialog'];
+      const r = d.getBoundingClientRect(); const out = [];
+      if (r.left < 0 || r.right > innerWidth + 1) out.push('dialog wider than window ' + Math.round(r.width));
+      if (r.bottom > innerHeight + 1) out.push('dialog taller than window ' + Math.round(r.height));
+      const query = d.querySelector('.cp-query'); if (query && Math.abs(query.getBoundingClientRect().height - 66) > 1.5) out.push('query height ' + query.getBoundingClientRect().height);
+      for (const col of d.querySelectorAll('.cp-cols > div')) if (col.getBoundingClientRect().width < 40) out.push('thin column');
+      const body = d.querySelector('.cp-cols, .cp-rows, .cp-tool, .cp-aug'); if (body && body.getBoundingClientRect().width > r.width + 1) out.push('body overflows dialog');
+      return out;
+    })()`);
+    for (const [width, height] of [[1280, 820], [900, 700]]) {
+      await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await navigate(`${fullApp}?page=Dashboard`, '.match-row');
+      await page.click('.location-search-button');
+      await page.visible('.cp-cols');
+      assert.deepEqual(await fits(), [], `${width}px League overview`);
+      await page.type(searchInput, 'Ahri');
+      await page.visible('.cp-row');
+      assert.deepEqual(await fits(), [], `${width}px League search`);
+      await key('Escape');
+      await key('Escape');
+      await page.wait("!document.querySelector('.cp-dialog')");
+      await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
+      await page.click('.location-search-button');
+      await page.visible('.cp-cols');
+      assert.deepEqual(await fits(), [], `${width}px TFT overview`);
+      await page.type(searchInput, 'aug');
+      await key('Enter');
+      await page.visible('.cp-aug');
+      await page.type('.cp-typed input', 'sgp');
+      assert.deepEqual(await fits(), [], `${width}px augment odds`);
+      // Tool Escape goes back to the overview, then the palette closes.
+      await key('Escape');
+      await page.visible('.cp-cols');
+      await key('Escape');
+      await page.wait("!document.querySelector('.cp-dialog')");
+    }
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    // Leave the app on League so the checks after this one see the Dashboard.
+    await page.evaluate("localStorage.removeItem('full-app-last-game')");
+    await navigate(fullApp, '.match-row');
+  });
   await check('Palette player profile, match details and back', async () => {
     await navigate(fullApp, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
-    await page.visible('.palette-option .search-profile-icon');
-    await page.text('.palette-player-copy', 'Played with you');
+    await page.visible('.cp-row .search-profile-icon');
+    await page.text('.cp-row .cp-sub', 'Played with you');
     await key('Enter');
     await page.text('.player-identity h2', 'Player 1#DEMO');
     await page.text('.location-trail button', 'Player');
     await page.text('.location-trail [aria-current="page"]', 'Player 1#DEMO');
-    assert.equal(await page.evaluate("document.querySelector('.palette')"), null);
+    assert.equal(await page.evaluate("document.querySelector('.cp-dialog')"), null);
     await page.visible('.player-history .player-match');
     // ---- profile2: shared roles, honest rank and cached teammate portraits ----
     await page.text('.player-standing', 'Solo/Duo');
@@ -1821,7 +1875,7 @@ async function main() {
     await navigate(`${fullApp}?locbar-long`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'A very long');
-    await page.visible('.palette-player-copy');
+    await page.visible('.cp-row .cp-name');
     await key('Enter');
     await page.visible('.player-history .player-match');
     await page.click('.player-history .player-match-open');
@@ -1849,26 +1903,69 @@ async function main() {
     await cdp.send('Emulation.setEmulatedMedia', { features: [] });
     await navigate(fullApp, '.match-row');
   });
-  await check('Palette no-client saved players and keyboard across groups', async () => {
+  await check('Palette no-client saved players and keyboard across the overview', async () => {
     await navigate(`${fullApp}?stale`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 5');
-    await page.text('.palette-player-copy', 'Played against you');
-    await page.text('.palette-player-status', 'Open League Client');
+    await page.text('.cp-row .cp-sub', 'Played against you');
+    await page.text('.cp-status', 'Open League Client');
     await key('Enter');
     await page.text('.player-page .ui-notice', 'Open League Client');
     await page.visible('.player-history .player-match');
     await page.click('.location-search-button');
-    assert.ok(await page.evaluate("document.querySelectorAll('.palette [role=group][aria-label=Recent] [role=option]').length >= 1"));
+    // The overview's first column on League is Champions; arrow right reaches the next column.
+    await page.text('.cp-cols h3', 'Champions');
+    const first = await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')");
     await key('ArrowRight');
+    const next = await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')");
+    assert.notEqual(next, first, 'right moves to another overview column');
     await key('Enter');
-    await page.text('.ui-page-header h1', 'Dashboard');
-    await page.click('.location-search-button');
-    await page.click('.palette-hint button', 'Clear recent');
+    await page.visible('.ui-page-header h1');
     await key('Escape');
     await navigate(fullApp, '.match-row');
   });
-  // ---- profile2: shared role tooltips/empty states and missing season record ----
+  await check('Palette on TFT runs augment odds inside and opens a Tools table', async () => {
+    await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.game-switch [role=radio]')].some(b => b.getAttribute('aria-checked') === 'true' && b.getAttribute('aria-label') === 'Teamfight Tactics')"), true, "the sidebar switch is on TFT");
+    await page.click('.location-search-button');
+    await page.visible('.cp-dialog');
+    await page.text('.cp-cols h3', 'Use here');
+    await page.text('.cp-item', 'Shop odds');
+    // The six TFT tools run inside the palette.
+    await page.type(searchInput, 'aug');
+    await page.text('.cp-row', 'Augment tier odds');
+    await key('Enter');
+    await page.visible('.cp-aug');
+    assert.equal(await page.evaluate("document.querySelectorAll('.cp-aug-sections section').length"), 3);
+    // `sgp` walks the path; the 4-2 odds and the path chance appear.
+    await page.type('.cp-typed input', 'sgp');
+    await page.text('.cp-say', 'Silver, Gold, Prismatic');
+    await page.text('.cp-aug-sections', '4-2');
+    // One Escape returns to the overview, a second closes back to the page.
+    await key('Escape');
+    await page.visible('.cp-cols');
+    await key('Escape');
+    await page.wait("!document.querySelector('.cp-dialog')", 'a second Escape closes the palette');
+    await page.visible('.location-search-button:focus');
+    // A Tools table opens its page from the palette.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'golden egg');
+    await page.text('.cp-row', 'The Golden Egg');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the Tools page');
+    await page.visible('.tft-tools');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Tools');
+    // Enter on a TFT champion in search opens the Stats explorer for that champion.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'jax');
+    await page.visible('.cp-row .cp-hex');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the explorer');
+    await page.visible('.xp-tool-main, .tft-explorer, [aria-label="TFT"], .dashboard-main');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Stats explorer');
+    await page.evaluate("localStorage.removeItem('full-app-last-game')");
+    await navigate(fullApp, '.match-row');
+  });
   await check('Player missing record keeps tier and LP with five empty roles', async () => {
     await navigate(fullApp + '?profile-no-record&profile-no-roles', '.match-row');
     await page.click('.location-search-button');
@@ -1907,7 +2004,7 @@ async function main() {
     await navigate(`${fullApp}?search-partial`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
-    await page.visible('.palette-player-copy');
+    await page.visible('.cp-row .cp-name');
     await key('Enter');
     await page.text('.player-page .ui-notice', 'Some profile data could not be loaded');
     await page.visible('.player-history .player-match');
@@ -1917,7 +2014,7 @@ async function main() {
     await navigate(`${fullApp}?search-error`, '.match-row');
     await page.click('.location-search-button');
     await page.type(searchInput, 'Player 1#DEMO');
-    await page.visible('.palette-player-copy');
+    await page.visible('.cp-row .cp-name');
     await key('Enter');
     await page.text('.player-page .ui-notice', "Couldn't load this profile");
     await page.visible('.player-history .player-match');
@@ -2063,9 +2160,9 @@ async function main() {
   await check("Ctrl+K palette restarts the client", async () => {
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
-    await page.visible('.palette');
+    await page.visible('.cp-dialog');
     await page.type(searchInput, 'restart');
-    await page.text('.palette-option', 'Restart client');
+    await page.text('.cp-row', 'Restart client');
     await screenshot("restart-palette", 1920, 1080);
     await key('Enter');
     await page.text('.switch-overlay h2', 'Restarting client');
@@ -2082,21 +2179,21 @@ async function main() {
     await page.wait("!document.querySelector('.account-picker')");
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
-    await page.visible('.palette');
+    await page.visible('.cp-dialog');
     await page.type(searchInput, 'launch league');
-    await page.text('.palette-option', 'Launch League');
+    await page.text('.cp-row', 'Launch League');
     for (const query of ['restart', 'restart client', 'restart riot client']) {
       await page.evaluate("document.querySelector('.title-location input').select()");
       await page.cdp.send('Input.insertText', { text: query });
-      await page.text('.palette-option', 'Launch League');
+      await page.text('.cp-row', 'Launch League');
     }
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: true, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'ok' })");
-    await page.text('.palette-option', 'Restart client');
+    await page.text('.cp-row', 'Restart client');
     await page.text('.fa-account-card.is-active .fa-restart', 'Restart');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: false, valorant: false, tft: false } })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
-    await page.text('.palette-option', 'Launch League');
+    await page.text('.cp-row', 'Launch League');
     await page.text('.fa-account-card.is-active .fa-restart', 'Launch');
     await key('Enter');
     await page.text('.switch-overlay p', 'Signing in through Riot Client.');
@@ -2377,8 +2474,8 @@ async function main() {
   await check("A real draft closes the simulator", async () => {
     await navigate(fullApp, ".nav-group");
     await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", modifiers: 2, windowsVirtualKeyCode: 75 });
-    await page.type('.palette-input input', 'Draft');
-    await page.click('.palette-option', 'DraftPage');
+    await page.type('.cp-typed input', 'Draft');
+    await page.click('.cp-row', 'DraftPage');
     await page.click('.fa-draft-empty button');
     await page.visible('.sim-bar');
     await page.evaluate("window.previewGamePhase('ChampSelect')");
