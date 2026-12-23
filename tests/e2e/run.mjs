@@ -2130,12 +2130,31 @@ async function main() {
     await page.visible('.smeech-boards .smeech-row[data-match="true"]');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 700, deviceScaleFactor: 1, mobile: false });
     await page.settle();
-    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.smeech-comp > span, .smeech-comp > strong, .smeech-swaps, .smeech-swaps p')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.textContent)"), [], 'guide text is at least 14px');
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.smeech-comp > h3, .smeech-comp > strong, .smeech-swaps, .smeech-swaps p')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.textContent)"), [], 'guide text is at least 14px');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    // Source buttons filter the list; each row shows its source as an avatar, not text.
+    await page.click('.smeech-filter .tool-switch button', 'Bamboo');
+    await page.wait("!document.querySelector('.smeech-row .tool-source') && document.querySelectorAll('.smeech-row .tft-bamboo-avatar').length > 0", 'only Bamboo boards stay');
+    await page.click('.smeech-filter .tool-switch button', 'TFTAcademy');
+    await page.wait("!document.querySelector('.smeech-row .tft-bamboo-avatar') && document.querySelectorAll('.smeech-row .tool-source img').length > 0", 'only TFTAcademy boards stay');
+    assert.doesNotMatch(await page.evaluate("document.querySelector('.smeech-comp').textContent"), /TFTAcademy/, 'the source is an avatar');
     // Leaving on the guides tab and coming back the plain way starts on Your units.
     await page.click('.tool-nav-tool', 'Prismatic Tour');
     await page.click('.tool-nav-tool', 'Smeech unlock');
     await page.visible('#smeech-tab-units[aria-selected="true"]');
+  });
+  await check('TFT tools Tech Vault groups tips and jumps from its rail', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault`, '.tool-vault .pn-rail');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.tool-vault .ui-notice'))"), false, 'fresh tips show no banner');
+    const titles = "[...document.querySelectorAll('.tool-vault .pn-section-title')].map(h => h.firstChild.textContent).join()";
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.tool-vault .tft-pn-rail-list > li > .pn-checkpoint .pn-checkpoint-name')].map(n => n.textContent).join()"), await page.evaluate(titles), 'rail lists the page sections');
+    await page.click('.tool-vault [aria-label="Read Items tips"]');
+    await page.visible('.tool-vault li.is-open > [aria-label="Read Items tips"]');
+    await page.wait("!!document.querySelector('.tool-vault li.is-open .is-child')?.checkVisibility()", 'the open section lists its subjects');
+    await page.click('.tool-vault-filters button', 'Units');
+    await page.wait(`${titles} === 'Units'`, 'a filter narrows the page and the rail');
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault&vault-state=unreadable`, '.tool-vault .ui-notice');
+    await page.text('.tool-vault .ui-notice', "Bamboo sent data we couldn't read. Showing saved tips");
   });
   await check('Palette on TFT runs augment odds inside and opens a Tools table', async () => {
     await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');

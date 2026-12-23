@@ -20,7 +20,6 @@ const METATFT: &str = "https://api.metatft.com/public/profile/lookup_by_riotid";
 const RANKED: u64 = 1100;
 const DOUBLE_UP: u64 = 1160;
 const RETIRED_HYPER_ROLL: u64 = 1130;
-const MAX_BODY: usize = 16 * 1024 * 1024;
 const LP_POINTS: u32 = 50;
 const MATCH_PAGE: u64 = 20;
 /// Tracked picks and the finished game start can differ by a few seconds.
@@ -954,7 +953,7 @@ async fn get_json(url: &str) -> Result<Value, String> {
     }
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "Rank request failed".to_owned())? {
-        if body.len() + chunk.len() > MAX_BODY {
+        if body.len() + chunk.len() > super::MAX_BODY {
             return Err("Rank response was too large".into());
         }
         body.extend_from_slice(&chunk);

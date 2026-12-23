@@ -561,7 +561,7 @@ export function tftPreview(params: URLSearchParams) {
       const comp = casitaDetails[String(id ?? "")];
       return comp ? { data: comp, fetched_at: Math.floor(Date.now() / 1000) - 7200, stale: false, set: comp.set, old_set: false } : null;
     },
-    tft_bamboo_tips: () => ({ tips: bambooTips, champion_items: bambooChampionItems, fetched_at: Math.floor(Date.now() / 1000) - 7200, stale: false }),
+    tft_bamboo_tips: () => ({ tips: bambooTips, champion_items: bambooChampionItems, fetched_at: Math.floor(Date.now() / 1000) - 7200, stale: params.get("vault-state") === "unreadable", failure: params.get("vault-state") === "unreadable" ? "bad_data" : null }),
     tft_level_options: ({ id }: Record<string, unknown>) => {
       const key = String(id ?? "");
       const empty = { boards: [], curve: [] };

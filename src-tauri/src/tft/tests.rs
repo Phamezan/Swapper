@@ -2693,3 +2693,22 @@ fn bamboo_stale_tips_explicit_retry_bypasses_fresh_cache() {
     assert!(!failed.tips.is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn fetch_accepts_a_page_larger_than_two_megabytes() {
+    use std::io::{Read, Write};
+    // Bamboo's page grew to 2.3 MB and the old 2 MB cap left Tech Vault on saved tips.
+    const SIZE: usize = 3 * 1024 * 1024;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 4096]).unwrap();
+        write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {SIZE}\r\nConnection: close\r\n\r\n").unwrap();
+        let _ = stream.write_all(&vec![b'a'; SIZE]);
+    });
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let body = rt.block_on(super::fetch_bytes(&url));
+    server.join().unwrap();
+    assert_eq!(body.map(|bytes| bytes.len()).ok(), Some(SIZE));
+}
