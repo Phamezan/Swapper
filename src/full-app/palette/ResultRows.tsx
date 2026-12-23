@@ -5,6 +5,8 @@ import { ProfileIcon } from "../ProfileIcon";
 import { pageIcons } from "../gameNavigation";
 import { DashboardIcon, RefreshIcon, SwitchIcon } from "../ui/icons";
 import { SHEET_ART, toolArt } from "./art";
+import { LeagueToolArt } from "./leagueTools";
+import { isLeagueTool } from "./model";
 import type { Result } from "./results";
 
 type Props = { id: string; results: Result[]; active: number; onHover: (index: number) => void; onPick: (result: Result | undefined) => void };
@@ -36,7 +38,7 @@ const goLabel = (result: Result) => {
 
 function RowLead({ result }: { result: Result }) {
   switch (result.kind) {
-    case "run": return <span className="cp-art"><img src={toolArt(result.tool)} alt="" /></span>;
+    case "run": return <span className="cp-art">{isLeagueTool(result.tool) ? <LeagueToolArt tool={result.tool} /> : <img src={toolArt(result.tool)} alt="" />}</span>;
     case "unit": return <span className="cp-art cp-hex" style={{ "--k": `var(--ui-tft-cost-${result.cost ?? 1})` } as CSSProperties}>
       {result.iconUrl ? <img src={result.iconUrl} alt="" /> : null}
     </span>;

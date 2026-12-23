@@ -376,6 +376,56 @@ export const scenes = [
   fullPage("palette-player-search", "?page=Dashboard", ".match-row", async ctx => { await openSearch(ctx, "Player 1"); await ctx.page.visible(".cp-row .search-profile-icon"); }),
   {
     files: [
+      "palette-league-matchup-picker", "palette-league-matchup-ahri-zed",
+      "palette-league-build-ahri", "palette-league-cooldowns-zed",
+      "palette-league-cooldowns-zed-r",
+      "palette-900-league-matchup", "palette-900-league-build", "palette-900-league-cooldowns",
+    ],
+    async run(ctx) {
+      const waitImgs = () => ctx.page.evaluate("Promise.race([Promise.all([...document.querySelectorAll('.cp-dialog img')].map(i => { if (!i.complete) i.loading = 'eager'; return i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }); })), new Promise(r => setTimeout(r, 6000))])");
+      await ctx.viewport(1280, 820);
+      await ctx.go(`${FULL}?page=Dashboard`, ".match-row");
+      await openSearch(ctx, "matchup");
+      await ctx.page.visible(".cp-row");
+      await ctx.key("Enter", 13);
+      await ctx.page.visible(".cp-faces .cp-face");
+      await waitImgs();
+      await ctx.shot("palette-league-matchup-picker");
+      await ctx.page.type(".cp-typed input", "ahri zed");
+      await ctx.page.visible(".cp-vs-side img");
+      await ctx.page.visible(".cp-tips li");
+      await waitImgs();
+      await ctx.shot("palette-league-matchup-ahri-zed");
+      await ctx.viewport(900, 700);
+      await ctx.shot("palette-900-league-matchup");
+      await ctx.viewport(1280, 820);
+      await ctx.key("Escape", 27);
+      await ctx.key("Escape", 27);
+      await openSearch(ctx, "build ahri");
+      await ctx.page.visible(".cp-build-items");
+      await ctx.page.visible(".cp-build-splash img");
+      await waitImgs();
+      await ctx.shot("palette-league-build-ahri");
+      await ctx.viewport(900, 700);
+      await ctx.shot("palette-900-league-build");
+      await ctx.viewport(1280, 820);
+      await ctx.key("Escape", 27);
+      await ctx.key("Escape", 27);
+      await openSearch(ctx, "cd zed");
+      await ctx.page.visible(".cp-cdbig-btn strong");
+      await waitImgs();
+      await ctx.shot("palette-league-cooldowns-zed");
+      await ctx.viewport(900, 700);
+      await ctx.shot("palette-900-league-cooldowns");
+      await ctx.viewport(1280, 820);
+      await ctx.page.type(".cp-typed input", " r");
+      await ctx.page.visible(".cp-ranks");
+      await waitImgs();
+      await ctx.shot("palette-league-cooldowns-zed-r");
+    },
+  },
+  {
+    files: [
       "palette-tft-search-jax", "palette-tft-augment-sg", "palette-tft-augment-sgp",
       "palette-tft-shop", "palette-tft-xp", "palette-tft-pool", "palette-tft-damage",
       "palette-tft-recipes", "palette-tft-augment-loot",

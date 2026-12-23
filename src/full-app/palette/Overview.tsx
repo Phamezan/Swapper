@@ -3,7 +3,8 @@ import { RotateCcw, User } from "@/components/icons/lucide";
 import { RefreshIcon } from "../ui/icons";
 import { pageIcons } from "../gameNavigation";
 import { toolArt, SHEET_ART } from "./art";
-import type { OverviewEntry, OverviewGroup, ToolId } from "./model";
+import { LeagueToolArt } from "./leagueTools";
+import { isLeagueTool, type OverviewEntry, type OverviewGroup, type ToolId } from "./model";
 
 export type FooterEntry = { id: string; name: string };
 
@@ -21,7 +22,10 @@ type Props = {
 
 /** One icon per entry, so a glance names every door. */
 function EntryArt({ entry }: { entry: OverviewEntry }) {
-  if (entry.kind === "tool") return <img src={toolArt(entry.id as ToolId)} alt="" />;
+  if (entry.kind === "tool") {
+    const id = entry.id as ToolId;
+    return isLeagueTool(id) ? <LeagueToolArt tool={id} /> : <img src={toolArt(id)} alt="" />;
+  }
   if (entry.kind === "loot") return <img src={toolArt("augment-loot")} alt="" />;
   if (entry.kind === "table") return <img src={SHEET_ART[`TFT Tools:${entry.id}`]} alt="" />;
   const Icon = pageIcons.get(entry.id);

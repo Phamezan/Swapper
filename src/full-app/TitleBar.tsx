@@ -28,6 +28,7 @@ type Props = {
   champions: ChampionOption[];
   pages: string[];
   onPickChampion: (champion: ChampionOption) => void;
+  onPickMatchup?: (champion: ChampionOption, enemy: number, lane: string) => void;
   onPickPage: (page: string) => void;
   onPickPlayer: (riotId: string) => void;
   onOpenTftTable: (id: string) => void;
@@ -88,6 +89,7 @@ export function TitleBar(props: Props) {
     <div className="title-spacer" data-tauri-drag-region />
     <nav className={`title-location${open ? " is-searching" : ""}`} aria-label="Location">
       {open ? <Palette
+        key={game}
         game={game}
         champions={props.champions}
         pages={props.pages}
@@ -96,6 +98,7 @@ export function TitleBar(props: Props) {
         accountIcon={props.accountIcon}
         launchLabel={closed ? launchLabel(props.target) : "Restart client"}
         onPickChampion={props.onPickChampion}
+        onPickMatchup={props.onPickMatchup}
         onPickPage={props.onPickPage}
         onPickPlayer={props.onPickPlayer}
         onOpenTftTable={props.onOpenTftTable}

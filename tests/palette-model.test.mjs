@@ -130,8 +130,9 @@ test("overview groups show the game's own doors and hide the other game", () => 
   assert.ok(goTo.includes("Dashboard") && goTo.includes("Settings"), "visible TFT pages and the app pages");
   assert.ok(!goTo.includes("Matchups"), "no League page leaks into TFT");
   const league = model.overviewGroups("league", ["Dashboard", "Tier list & Builds", "Settings", "Accounts"]);
-  assert.deepEqual(league.map(group => group.title), ["Champions", "Your game", "App"]);
-  assert.deepEqual(league[0].entries.map(entry => entry.name), ["Tier list & Builds"]);
+  assert.deepEqual(league.map(group => group.title), ["Use here", "Champions", "Your game", "App"]);
+  assert.deepEqual(league[0].entries.map(entry => entry.name), ["Matchup", "Build", "Cooldowns"]);
+  assert.deepEqual(league[1].entries.map(entry => entry.name), ["Tier list & Builds"]);
   assert.ok(!league.flatMap(group => group.entries).some(entry => entry.name === "Shop odds"), "no TFT tool leaks into League");
 });
 
@@ -264,7 +265,7 @@ test("every tryRows example resolves to a real result in both games", () => {
 
 test("Palette passes toolValues to PaletteTool and keeps explorer history and visibility shared", () => {
   const paletteSrc = readFileSync(new URL("../src/full-app/palette/Palette.tsx", import.meta.url), "utf8");
-  assert.match(paletteSrc, /toolValues\(tool, args, query\)/);
+  assert.match(paletteSrc, /toolValues\(tool, args, query, props\.champions\)/);
   assert.match(paletteSrc, /<PaletteTool tool=\{tool\} args=\{currentValues\} invalid=\{invalid \|\| undefined\}/);
   const routeSrc = readFileSync(new URL("../src/full-app/toolsRoute.ts", import.meta.url), "utf8");
   assert.match(routeSrc, /return addUnit\(base, unitId\);/);
@@ -280,6 +281,22 @@ test("Palette passes toolValues to PaletteTool and keeps explorer history and vi
   assert.match(toolsSrc, /XP_BUY_GOLD/);
   assert.match(toolsSrc, /MAX_SURVIVORS/);
   assert.doesNotMatch(toolsSrc, /cp-rec-head" aria-hidden/);
+});
+
+test("editRaw keeps typed spaces and case through a tidied field", () => {
+  assert.equal(model.editRaw("Build Star ", "Star", "StarP"), "Build Star P");
+  assert.equal(model.editRaw("Build Lee  Sin", "Lee Sin", "Lee Sin#EUW"), "Build Lee  Sin#EUW");
+  assert.equal(model.editRaw("Build Zed", "Zed", "Ze"), "Build Ze");
+  assert.equal(model.editRaw("Build Star ", "Star", "Sta"), null);
+  assert.equal(model.editRaw(null, "a", "ab"), null);
+});
+
+test("a spell key may follow the champion without a space", () => {
+  const champs = [{ id: 238, name: "Zed" }, { id: 64, name: "Lee Sin" }, { id: 254, name: "Vi" }, { id: 112, name: "Viktor" }, { id: 234, name: "Viego" }];
+  assert.deepEqual(model.feedTool("cooldowns", [], "zedq", champs), { args: [238, 0], draft: "", error: "" });
+  assert.deepEqual(model.feedTool("cooldowns", [], "Lee SinR", champs), { args: [64, 3], draft: "", error: "" });
+  assert.deepEqual(model.feedTool("cooldowns", [], "vie", champs).args, [], "still typing Viego");
+  assert.ok(model.feedTool("cooldowns", [], "xq", champs).error);
 });
 
 test("a half-typed last value counts as unfinished, a finished or empty one does not", () => {
@@ -392,4 +409,168 @@ test("isPageVisible hides draft and mods unless active", () => {
   assert.match(navSrc, /export function isPageVisible/);
   assert.match(navSrc, /if \(item\.requires === "draft"\) return state\.inDraft;/);
   assert.match(navSrc, /if \(item\.requires === "mods"\) return state\.customMods;/);
+});
+
+const richLeagueChampions = [
+  { id: 103, name: "Ahri" },
+  { id: 238, name: "Zed" },
+  { id: 64, name: "Lee Sin" },
+  { id: 145, name: "Kai'Sa" },
+  { id: 36, name: "Dr. Mundo" },
+  { id: 62, name: "Wukong" },
+  { id: 897, name: "K'Sante" },
+  { id: 254, name: "Vi" },
+  { id: 234, name: "Viego" },
+  { id: 112, name: "Viktor" },
+];
+
+test("League tool shortcuts commit for matchup, build and cd, and stay search for # or builds", () => {
+  const names = results.knownNames();
+  assert.deepEqual(model.toolFromTyping("league", "matchup ahri zed", names, richLeagueChampions), { id: "matchup", rest: "ahri zed" });
+  assert.deepEqual(model.toolFromTyping("league", "vs ahri zed", names, richLeagueChampions), { id: "matchup", rest: "ahri zed" });
+  assert.deepEqual(model.toolFromTyping("league", "build ahri", names, richLeagueChampions), { id: "build", rest: "ahri" });
+  assert.deepEqual(model.toolFromTyping("league", "cd zed", names, richLeagueChampions), { id: "cooldowns", rest: "zed" });
+  assert.deepEqual(model.toolFromTyping("league", "cd zed r", names, richLeagueChampions), { id: "cooldowns", rest: "zed r" });
+  assert.equal(model.toolFromTyping("league", "ahri#euw", names, richLeagueChampions), null);
+  assert.equal(model.toolFromTyping("league", "matchup ahri#euw", names, richLeagueChampions), null);
+  assert.equal(model.toolFromTyping("league", "builds", names, richLeagueChampions), null);
+  assert.equal(model.toolFromTyping("league", "matchup ", names, richLeagueChampions), null);
+  assert.equal(model.toolFromTyping("league", "cd ", names, richLeagueChampions), null);
+});
+
+test("League champion matching handles ambiguous prefixes, punctuation, spaces and vi vs viktor/viego", () => {
+  // Unique prefix answers immediately while staying in draft.
+  const ahr = model.feedTool("build", [], "ahr", richLeagueChampions);
+  assert.deepEqual(ahr.args, []);
+  assert.equal(ahr.draft, "ahr");
+  assert.equal(ahr.error, "");
+  assert.deepEqual(model.toolValues("build", ahr.args, ahr.draft, richLeagueChampions), [103]);
+  assert.equal(model.isUnfinished("build", ahr.args, ahr.draft, richLeagueChampions), false);
+
+  // "vi" must NOT commit early because Viktor and Viego also start with "vi".
+  const vi = model.feedTool("build", [], "vi", richLeagueChampions);
+  assert.deepEqual(vi.args, []);
+  assert.equal(vi.draft, "vi");
+  assert.equal(vi.error, "");
+  assert.deepEqual(model.toolValues("build", vi.args, vi.draft, richLeagueChampions), []);
+  assert.equal(model.isUnfinished("build", vi.args, vi.draft, richLeagueChampions), true);
+  assert.deepEqual(model.matchChampions(richLeagueChampions, "vi").map(c => c.name), ["Vi", "Viego", "Viktor"]);
+
+  // Trailing space commits exact Vi; continuing to "vik" resolves Viktor.
+  const viDone = model.feedTool("matchup", [], "vi ", richLeagueChampions);
+  assert.deepEqual(viDone.args, [254]);
+  assert.equal(viDone.draft, "");
+  const vik = model.feedTool("build", [], "vik", richLeagueChampions);
+  assert.deepEqual(model.toolValues("build", vik.args, vik.draft, richLeagueChampions), [112]);
+
+  // Multi-word and punctuated names work with spaces or stripped punctuation.
+  const leeHold = model.feedTool("matchup", [], "lee ", richLeagueChampions);
+  assert.deepEqual(leeHold.args, [], "lee followed by space waits for sin");
+  assert.equal(leeHold.draft, "lee ");
+  const leeSin = model.feedTool("matchup", [], "lee sin zed", richLeagueChampions);
+  assert.deepEqual(leeSin.args, [64]);
+  assert.equal(leeSin.draft, "zed");
+  assert.deepEqual(model.toolValues("matchup", leeSin.args, leeSin.draft, richLeagueChampions), [64, 238]);
+
+  const leeShort = model.feedTool("matchup", [], "lee zed", richLeagueChampions);
+  assert.deepEqual(model.toolValues("matchup", leeShort.args, leeShort.draft, richLeagueChampions), [64, 238]);
+
+  for (const [input, expected] of [["kai sa", 145], ["kaisa", 145], ["dr mundo", 36], ["dr. mundo", 36], ["wukong", 62], ["k sante", 897]]) {
+    const fed = model.feedTool("build", [], input, richLeagueChampions);
+    assert.equal(fed.error, "", input);
+    assert.deepEqual(model.toolValues("build", fed.args, fed.draft, richLeagueChampions), [expected], input);
+  }
+});
+
+test("League matchup skips vs separator and refuses duplicate or unknown champions", () => {
+  const vs = model.feedTool("matchup", [], "ahri vs zed", richLeagueChampions);
+  assert.equal(vs.error, "");
+  assert.deepEqual(model.toolValues("matchup", vs.args, vs.draft, richLeagueChampions), [103, 238]);
+
+  const dup = model.feedTool("matchup", [103], "ahri ", richLeagueChampions);
+  assert.deepEqual(dup.args, [103]);
+  assert.notEqual(dup.error, "");
+
+  const bad = model.feedTool("build", [], "notachamp", richLeagueChampions);
+  assert.deepEqual(bad.args, []);
+  assert.notEqual(bad.error, "");
+});
+
+test("Cooldowns tool accepts a champion then q, w, e or r and refuses other keys", () => {
+  const cd = model.feedTool("cooldowns", [], "zed r", richLeagueChampions);
+  assert.equal(cd.error, "");
+  assert.deepEqual(cd.args, [238, 3]);
+  assert.equal(cd.draft, "");
+  assert.equal(model.pieceLabel("cooldowns", 238, 0, [238, 3], richLeagueChampions), "Zed");
+  assert.equal(model.pieceLabel("cooldowns", 3, 1, [238, 3], richLeagueChampions), "R");
+
+  const badKey = model.feedTool("cooldowns", [238], "x", richLeagueChampions);
+  assert.deepEqual(badKey.args, [238]);
+  assert.notEqual(badKey.error, "");
+  assert.deepEqual(model.stepBack([238, 3]), [238]);
+});
+
+test("League search keeps plain ahri as champion, turns pair queries into Matchup, and keeps # as player", () => {
+  const plain = results.resolve({
+    game: "league", text: "ahri", pages: ["Tier list & Builds"], assets: null, champions: richLeagueChampions, players: [], launchLabel: "Restart client",
+  });
+  assert.equal(plain[0].kind, "champion");
+  assert.equal(plain[0].name, "Ahri");
+
+  for (const query of ["ahri zed", "ahri vs zed"]) {
+    const pair = results.resolve({
+      game: "league", text: query, pages: ["Matchups"], assets: null, champions: richLeagueChampions, players: [], launchLabel: "Restart client",
+    });
+    assert.equal(pair[0].kind, "run", query);
+    assert.equal(pair[0].tool, "matchup", query);
+    assert.deepEqual(pair[0].values, [103, 238], query);
+    assert.equal(pair[0].name, "Ahri vs Zed", query);
+  }
+
+  const spacedPair = results.resolve({
+    game: "league", text: "lee sin vs kai sa", pages: ["Matchups"], assets: null, champions: richLeagueChampions, players: [], launchLabel: "Restart client",
+  });
+  assert.equal(spacedPair[0].kind, "run");
+  assert.equal(spacedPair[0].tool, "matchup");
+  assert.deepEqual(spacedPair[0].values, [64, 145]);
+
+  const player = results.resolve({
+    game: "league", text: "ahri#euw", pages: ["Matchups"], assets: null, champions: richLeagueChampions,
+    players: [{ riotId: "ahri#EUW", icon: null, level: 55, ally: null, lastPlayed: null }],
+    launchLabel: "Restart client",
+  });
+  assert.equal(player[0].kind, "player");
+  assert.equal(player[0].name, "ahri#EUW");
+});
+
+test("League invalid tool paste enters tool with editable text and error, never an example", () => {
+  const names = results.knownNames();
+  assert.deepEqual(model.toolFromTyping("league", "build ahri x", names, richLeagueChampions), { id: "build", rest: "ahri x" });
+  assert.deepEqual(model.toolFromTyping("league", "matchup ahri zed x", names, richLeagueChampions), { id: "matchup", rest: "ahri zed x" });
+  assert.deepEqual(model.toolFromTyping("league", "build notachamp", names, richLeagueChampions), { id: "build", rest: "notachamp" });
+  assert.equal(model.toolFromTyping("league", "build Ahri#EUW", names, richLeagueChampions), null);
+
+  const badNote = results.resolve({
+    game: "league", text: "build ahri x", pages: ["Tier list & Builds"], assets: null, champions: richLeagueChampions, players: [], launchLabel: "Restart client",
+  });
+  assert.equal(badNote[0].kind, "note");
+});
+
+test("feedTool and rawToolQuery preserve original case and spaces for player search fallback", () => {
+  const nunu = [{ id: 20, name: "Nunu & Willump" }, ...richLeagueChampions];
+  const fed = model.feedTool("build", [], "Nunu & Willump", nunu);
+  assert.equal(fed.draft, "Nunu & Willump");
+  assert.equal(fed.error, "");
+
+  const rebuiltMatchup = model.rawToolQuery("matchup", [103], "Vi#EUW", nunu);
+  assert.equal(rebuiltMatchup, "matchup Ahri Vi#EUW");
+
+  const rebuiltShop = model.rawToolQuery("shop", [4], "#EUW", nunu);
+  assert.equal(rebuiltShop, "shop 4#EUW");
+
+  const rebuiltCustomWord = model.rawToolQuery("build", [], "Nunu & Willump#EUW", nunu, "Build");
+  assert.equal(rebuiltCustomWord, "Build Nunu & Willump#EUW");
+
+  const tftDraft = model.feedTool("recipes", [], "BoZ", nunu);
+  assert.equal(tftDraft.draft, "BoZ");
 });

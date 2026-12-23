@@ -1668,6 +1668,7 @@ async function main() {
     await page.visible('.cp-dialog');
     // Four calm columns, one selected thing, the footer selects too.
     await page.text('.cp-cols h3', 'Champions');
+    await page.text('.cp-cols h3', 'Use here');
     await page.text('.cp-foot', 'Refresh stats');
     assert.ok(await page.evaluate("document.querySelectorAll('.cp-cols > div').length >= 3"));
     assert.equal(await page.evaluate("document.querySelectorAll('.cp-item[aria-selected=\"true\"]').length"), 1);
@@ -1772,7 +1773,10 @@ async function main() {
     await navigate(fullApp, '.match-row');
   });
   await check('Palette fits the window at 1280 and 900 for both games and its tools', async () => {
-    const fits = (checkNames = false) => page.evaluate(`(() => {
+    const fits = async (checkNames = false) => {
+      // Loading is not broken: judge images only once every one has finished or failed.
+      await waitImages();
+      return page.evaluate(`(() => {
       const d = document.querySelector('.cp-dialog'); if (!d) return ['no dialog'];
       const r = d.getBoundingClientRect(); const out = [];
       if (r.left < 0 || r.right > innerWidth + 1) out.push('dialog wider than window ' + Math.round(r.width));
@@ -1802,6 +1806,7 @@ async function main() {
       const body = d.querySelector('.cp-cols, .cp-rows, .cp-tool, .cp-aug'); if (body && body.getBoundingClientRect().width > r.width + 1) out.push('body overflows dialog');
       return out;
     })()`);
+    };
     const waitImages = () => page.evaluate(`Promise.race([Promise.all([...document.querySelectorAll('.cp-dialog img')].map(i => { if (!i.complete) i.loading = 'eager'; return i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }); })), new Promise(r => setTimeout(r, 6000))])`);
     for (const [width, height] of [[1280, 820], [900, 700]]) {
       await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -2117,6 +2122,292 @@ async function main() {
     await page.text('.xp-unit-name, .tft-explorer, .xp-tool-main, [aria-label="TFT"]', 'Jax');
     await page.evaluate("localStorage.removeItem('full-app-last-game')");
     await navigate(fullApp, '.match-row');
+  });
+  await check('Palette on League runs matchup, build and cooldowns inside and opens the full page', async () => {
+    await navigate(fullApp, '.match-row');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup ahri zed');
+    await page.visible('.cp-vs-side img');
+    await page.text('.cp-vs-side.is-left h2', 'Ahri');
+    await page.text('.cp-vs-side.is-right h2', 'Zed');
+    await page.visible('.cp-cd-btn');
+    await page.visible('.cp-tips li');
+    assert.equal(await page.evaluate("document.querySelector('.cp-tips').textContent.includes('{cd:')"), false, 'live cooldown tokens resolve');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'matchup Enter closes palette');
+    await page.text('.mg-hero-title', 'Ahri');
+    await page.text('.mg-hero-title', 'Zed');
+
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'build ahri');
+    await page.text('.cp-build-head h2', 'Ahri');
+    await page.visible('.cp-build-line[aria-label="Runes"]');
+    await page.visible('.cp-build-group[aria-label="Summoner spells"]');
+    await page.visible('.cp-build-items');
+    await page.visible('.cp-build-splash img');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'build Enter closes palette');
+    await page.text('.cv-identity h1', 'Ahri');
+
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'cd zed');
+    await page.text('.cp-sh h2', 'Zed');
+    await page.wait("document.querySelectorAll('.cp-cdbig-btn strong').length === 4", 'Q W E R cooldowns shown');
+    await page.text('.cp-cdbig', 'Death Mark');
+    await page.type('.cp-typed input', ' r');
+    await page.text('.cp-spell-head h2', 'Death Mark');
+    await page.wait("document.querySelectorAll('.cp-ranks > div').length === 3", 'R has 3 ranks');
+    await page.text('.cp-ranks', '120');
+  });
+  await check('Palette on League handles missing guide, failed load retry and late response', async () => {
+    await navigate(fullApp, '.match-row');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup ahri yasuo');
+    await page.text('.cp-vs-side.is-left h2', 'Ahri');
+    await page.text('.cp-vs-side.is-right h2', 'Yasuo');
+    await page.text('.cp-tips-empty', 'No written guide for this matchup.');
+    await key('Escape');
+    await key('Escape');
+
+    // Failed load with Retry recovers cleanly (fresh champion not cached by overview).
+    await stubInvoke({ champion_abilities: { reject: 'Preview abilities offline' } });
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'cd darius');
+    await page.visible('.cp-error-line .cp-retry');
+    await page.evaluate("window.__TAURI_INTERNALS__.invoke = window.__TAURI_INTERNALS__.__orig");
+    await page.click('.cp-retry');
+    await page.text('.cp-cdbig', 'The Darkin Blade');
+    await key('Escape');
+    await key('Escape');
+
+    // Slow response for previous champion (Ahri 103) must not replace newer champion (Zed 238).
+    await navigate(fullApp, '.match-row');
+    await page.evaluate(`(() => {
+      const t = window.__TAURI_INTERNALS__;
+      const orig = t.__orig || t.invoke;
+      t.__orig = orig;
+      window.__lateDone = false;
+      t.invoke = (cmd, args, options) => {
+        if (cmd === 'champion_abilities' && args?.championId === 103) {
+          return orig(cmd, args, options).then(res => new Promise(resolve => setTimeout(() => { window.__lateDone = true; resolve(res); }, 500)));
+        }
+        return orig(cmd, args, options);
+      };
+    })()`);
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'cd');
+    await key('Enter');
+    await page.visible('.cp-faces');
+    await page.type('.cp-typed input', 'ahri');
+    await page.evaluate("(() => { const el = document.querySelector('.cp-typed input'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    await page.type('.cp-typed input', 'zed');
+    await page.text('.cp-cdbig', 'Death Mark');
+    await page.wait("window.__lateDone === true", 'late Ahri response settled');
+    await page.text('.cp-sh h2', 'Zed');
+    await page.text('.cp-cdbig', 'Death Mark');
+    await page.evaluate("window.__TAURI_INTERNALS__.invoke = window.__TAURI_INTERNALS__.__orig");
+    await key('Escape');
+    await key('Escape');
+    await page.wait("!document.querySelector('.cp-dialog')");
+  });
+  await check('Palette League review fixes: invalid hides answer, raw # search, lane wait/retry, footer source, picker keys, unavailable, no decorative fetch, 900px size', async () => {
+    // 7. Opening League palette must not call champion_abilities for decoration.
+    await navigate(fullApp, '.match-row');
+    await page.evaluate(`(() => {
+      const t = window.__TAURI_INTERNALS__;
+      const orig = t.__orig || t.invoke;
+      t.__orig = orig;
+      window.__openCmds = [];
+      t.invoke = (cmd, args, options) => {
+        window.__openCmds.push(cmd);
+        return orig(cmd, args, options);
+      };
+    })()`);
+    await page.click('.location-search-button');
+    await page.visible('.cp-cols');
+    await page.wait("true");
+    assert.equal(await page.evaluate("window.__openCmds.includes('champion_abilities')"), false, 'overview must not call champion_abilities');
+    await key('Escape');
+
+    // 1. Invalid trailing token hides old answer (never keeps previous build/matchup).
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'build ahri');
+    await page.visible('.cp-build-items');
+    await page.type('.cp-typed input', ' x');
+    await page.visible('.cp-note[data-on="true"]');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.cp-build-items'))"), false, 'invalid build hides old answer');
+    await key('Escape');
+    await key('Escape');
+
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup ahri zed');
+    await page.visible('.cp-vs-side');
+    await page.type('.cp-typed input', ' x');
+    await page.visible('.cp-note[data-on="true"]');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.cp-vs-side'))"), false, 'invalid matchup hides old answer');
+    await key('Escape');
+    await key('Escape');
+
+    // 2. Keeping original case & spaces, and rebuilding after picking a piece.
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'Build Ahri');
+    await page.type('.cp-typed input', '#EUW');
+    await page.wait("document.querySelector('.cp-typed input').value === 'Build Ahri#EUW'", 'preserves case on # search');
+    await key('Escape');
+    await key('Escape');
+
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup');
+    await key('Enter');
+    await page.visible('.cp-faces');
+    await page.type('.cp-typed input', 'Ahri');
+    await key('Enter');
+    await page.visible('.cp-piece.is-arg');
+    await page.type('.cp-typed input', 'Vi#EUW');
+    await page.wait("document.querySelector('.cp-typed input').value === 'matchup Ahri Vi#EUW'", 'rebuilds from tool word + pieces + draft');
+    await key('Escape');
+    await key('Escape');
+
+    await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'shop');
+    await key('Enter');
+    await page.visible('.cp-shop');
+    await page.click('.cp-card[data-cost="4"]');
+    await key('Backspace');
+    await page.type('.cp-typed input', '#EUW');
+    await page.wait("document.querySelector('.cp-typed input').value === 'shop 4#EUW'", 'TFT rebuilds from tool word + piece + #');
+    await key('Escape');
+    await key('Escape');
+    await page.evaluate("localStorage.removeItem('full-app-last-game')");
+
+    // 3. Delayed tier list: Enter on matchup waits and opens Lee Sin's real lane (jungle), not Mid.
+    await navigate(fullApp, '.match-row');
+    await page.evaluate(`(() => {
+      const t = window.__TAURI_INTERNALS__;
+      const orig = t.__orig || t.invoke;
+      t.__orig = orig;
+      t.invoke = (cmd, args, options) => {
+        if (cmd === 'get_tier_list') {
+          return orig(cmd, args, options).then(res => new Promise(resolve => setTimeout(() => resolve(res), 450)));
+        }
+        return orig(cmd, args, options);
+      };
+    })()`);
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup lee sin zed');
+    await page.visible('.cp-vs-side');
+    await key('Enter');
+    await page.text('.mg-hero-meta', 'Jungle');
+    assert.equal(await page.evaluate("document.querySelector('.cp-dialog')"), null);
+
+    // 3b. When ALL tier lists fail, show retry line instead of guessing Mid.
+    await navigate(fullApp, '.match-row');
+    await stubInvoke({ get_tier_list: { reject: 'tier lists offline' } });
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup ahri zed');
+    await page.visible('.cp-error-line .cp-retry');
+    await key('Enter');
+    await page.visible('.cp-dialog');
+    await page.evaluate("window.__TAURI_INTERNALS__.invoke = window.__TAURI_INTERNALS__.__orig");
+    await page.click('.cp-retry');
+    await page.visible('.cp-tips li');
+    await key('Escape');
+    await key('Escape');
+
+    // 3c. The backend reports a missing source as empty, unavailable lists: still no guess.
+    await navigate(fullApp, '.match-row');
+    await page.evaluate(`(() => {
+      const t = window.__TAURI_INTERNALS__, orig = t.__orig || t.invoke;
+      t.__orig = orig;
+      t.invoke = (cmd, args, options) => cmd === 'get_tier_list'
+        ? Promise.resolve({ rows: [], unavailable: true, stale: false, updatedAt: null }) : orig(cmd, args, options);
+    })()`);
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup lee sin zed');
+    await page.visible('.cp-error-line .cp-retry');
+    await key('Enter');
+    await page.visible('.cp-dialog');
+    await key('Escape');
+    // 3d. A player name typed letter by letter behind a tool word keeps its spaces.
+    for (const letter of 'Build Star Player#EUW') await cdp.send('Input.insertText', { text: letter });
+    await page.wait("document.querySelector('.cp-typed input').value === 'Build Star Player#EUW'", 'the typed Riot ID survives');
+    await key('Escape');
+    await key('Escape');
+
+    // 4. Build footer uses build's own tier & games, omits narrower stats patch/games when fromTier set, and ignores mismatched itemStats.
+    await navigate(fullApp, '.match-row');
+    await page.evaluate(`(() => {
+      const t = window.__TAURI_INTERNALS__;
+      const orig = t.__orig || t.invoke;
+      t.__orig = orig;
+      t.invoke = (cmd, args, options) => {
+        if (cmd === 'get_champion_overview' && args?.championId === 103) {
+          return orig(cmd, args, options).then(res => ({
+            ...res,
+            stats: { ...res.stats, patch: '99.99', games: 999999 },
+            build: { ...res.build, fromTier: 'gold_plus', items: { ...res.build.items, coreGames: 1234, games: 5678, options: [{ id: 3135, name: 'Void Staff', slot: 4, games: 100, winPct: 52 }] } },
+            itemStats: { cores2: [], cores3: [], firstItems: [], boots: [], slots: [[], [], [{ id: 3089, name: "Rabadon's Deathcap", games: 100, winPct: 55 }], [], []], fromTier: null },
+          }));
+        }
+        return orig(cmd, args, options);
+      };
+    })()`);
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'build ahri');
+    await page.text('.cp-build-meta', 'Gold+');
+    await page.text('.cp-build-meta', '1,234 games');
+    assert.equal(await page.evaluate("document.querySelector('.cp-build-meta').textContent.includes('99.99')"), false, 'does not mix narrower patch into wider build');
+    assert.equal(await page.evaluate("document.querySelector('.cp-build-meta').textContent.includes('999,999')"), false, 'does not mix narrower stats games into wider build');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cp-item-block img')].some(i => i.src.includes('/3089.png'))"), false, 'ignores mismatched itemStats tier');
+    await key('Escape');
+    await key('Escape');
+
+    // 6. get_champion_overview returning { unavailable: true, build: null } shows retry line.
+    await navigate(fullApp, '.match-row');
+    await stubInvoke({ get_champion_overview: { value: { championId: 103, position: 'mid', stats: null, damage: null, build: null, unavailable: true } } });
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'build ahri');
+    await page.visible('.cp-error-line .cp-retry');
+    await key('Escape');
+    await key('Escape');
+
+    // 5. Picker keys & aria-controls & single active portrait.
+    await navigate(fullApp, '.match-row');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup');
+    await key('Enter');
+    await page.visible('.cp-faces');
+    const controlsId = await page.evaluate("document.querySelector('.cp-typed input').getAttribute('aria-controls')");
+    assert.equal(await page.evaluate(`Boolean(document.getElementById(${JSON.stringify(controlsId)})?.matches('.cp-faces[role="listbox"]'))`), true, 'aria-controls matches picker listbox id');
+    await page.type('.cp-typed input', 'vi');
+    await page.evaluate("document.querySelector('.cp-typed input').setSelectionRange(2, 2)");
+    await key('ArrowLeft');
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').selectionStart"), 1, 'ArrowLeft moves caret when field has text');
+    await key('ArrowDown');
+    assert.equal(await page.evaluate("document.querySelectorAll('.cp-face[data-on]').length"), 1, 'only one portrait selected');
+    await key('Escape');
+    await key('Escape');
+
+    // 8. Matchup cooldowns stay >= 14px at 900x700 without clipping.
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 700, deviceScaleFactor: 1, mobile: false });
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup ahri zed');
+    await page.visible('.cp-cd-btn');
+    const cdCheck = await page.evaluate(`(() => {
+      const btns = [...document.querySelectorAll('.cp-cd-btn')];
+      const bad = [];
+      for (const b of btns) {
+        const fs = parseFloat(getComputedStyle(b).fontSize);
+        if (fs < 14) bad.push('fontSize ' + fs);
+        if (b.scrollWidth > b.clientWidth + 1) bad.push('clipped ' + b.textContent);
+      }
+      return bad;
+    })()`);
+    assert.deepEqual(cdCheck, [], '900x700 cooldowns >= 14px and unclipped');
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    await key('Escape');
+    await key('Escape');
   });
   await check('Player missing record keeps tier and LP with five empty roles', async () => {
     await navigate(fullApp + '?profile-no-record&profile-no-roles', '.match-row');

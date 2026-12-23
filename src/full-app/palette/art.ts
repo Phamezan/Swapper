@@ -16,7 +16,7 @@ export const TIER_ICON: Record<AugmentTierName, string> = {
   Prismatic: `${HEXCORE}/prismaticdestiny_iii.png`,
 };
 
-const MARK: Record<ToolId, string> = {
+const MARK: Partial<Record<ToolId, string>> = {
   "augment-odds": TIER_ICON.Prismatic,
   shop: rollIcon,
   xp: buyXpIcon,
@@ -26,7 +26,7 @@ const MARK: Record<ToolId, string> = {
   "augment-loot": "https://assets.tftacademy.com/augments/DA_MagicRoll.webp",
 };
 
-export const toolArt = (id: ToolId) => MARK[id];
+export const toolArt = (id: ToolId) => MARK[id] ?? "";
 
 /** The Sets 19 table cards that open a Tools page from the palette overview. */
 export const SHEET_ART: Record<string, string> = {
