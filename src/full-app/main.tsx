@@ -618,7 +618,9 @@ function App() {
       trail={trail} onPickLocation={target => { setFocus({ champion: null }); go(target as Location); }}
       onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={palettePages} game={game} accountIcon={who.icon} snapshot={snapshot}
       onOpenTftTable={openTftTable}
-      onPickChampion={openChampion} onPickPage={page => openPalettePage(page)} onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={target => void restartClient(target)}
+      onPickChampion={openChampion}
+      onPickMatchup={(champion, enemy, lane) => { setFocus({ champion, matchup: { enemy, lane } }); go("Matchups"); }}
+      onPickPage={page => openPalettePage(page)} onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={target => void restartClient(target)}
       target={dockTarget} state={dockState} showHint={current !== "Accounts"}
       onSwitchAccount={() => switching ? go("Accounts") : setPickerOpen(true)} onOpenLive={openLive} />
     <div className="dashboard-shell">

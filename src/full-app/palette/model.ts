@@ -2,12 +2,19 @@ import { AUGMENT_OPENING, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type Aug
 import { MAX_SURVIVORS, POOL_ROWS, RECIPE_COMPONENTS, SHOP_LEVELS, TOOL_TABLES } from "../tft/toolsData";
 
 export type PaletteGame = "league" | "tft";
+export type ChampEntry = { id: number; name: string };
 
 /** Shared text normalisation for matching and ranking (apostrophes, dots, dashes, spaces). */
 export const norm = (text: string) =>
   text.toLowerCase().replace(/[’'.]/g, "").replace(/&/g, " ").replace(/[-/]/g, " ").replace(/\s+/g, " ").trim();
 
-export type ToolId = "augment-odds" | "shop" | "xp" | "pool" | "player-damage" | "recipes" | "augment-loot";
+export const compactName = (text: string) => norm(text).replace(/ /g, "");
+
+export const SPELL_KEYS = ["Q", "W", "E", "R"] as const;
+
+export type ToolId =
+  | "augment-odds" | "shop" | "xp" | "pool" | "player-damage" | "recipes" | "augment-loot"
+  | "matchup" | "build" | "cooldowns";
 export type ToolArg = number | AugmentTierName;
 
 export type ToolDef = { id: ToolId; name: string; hint: string; slots: number; names: string[] };
@@ -22,7 +29,55 @@ export const TFT_TOOLS: ToolDef[] = [
   { id: "augment-loot", name: "Augment loot", hint: "", slots: 0, names: ["augment loot", "loot tables"] },
 ];
 
-export const toolDef = (id: ToolId) => TFT_TOOLS.find(tool => tool.id === id);
+export const LEAGUE_TOOLS: ToolDef[] = [
+  { id: "matchup", name: "Matchup", hint: "two champions: ahri zed", slots: 2, names: ["matchup", "vs"] },
+  { id: "build", name: "Build", hint: "a champion", slots: 1, names: ["build"] },
+  { id: "cooldowns", name: "Cooldowns", hint: "a champion, then q w e r", slots: 2, names: ["cooldowns", "cooldown", "cds", "cd"] },
+];
+
+const ALL_TOOLS: ToolDef[] = [...TFT_TOOLS, ...LEAGUE_TOOLS];
+
+export const isLeagueTool = (id: ToolId) => id === "matchup" || id === "build" || id === "cooldowns";
+
+export const toolDef = (id: ToolId) => ALL_TOOLS.find(tool => tool.id === id);
+
+/** Champions whose name starts with `text`, ignoring case, spaces, apostrophes and dots. Exact match first. */
+export function matchChampions<T extends ChampEntry>(champions: T[], text: string): T[] {
+  const q = norm(text);
+  const cq = compactName(text);
+  if (!cq) return [];
+  return champions
+    .filter(champ => norm(champ.name).startsWith(q) || compactName(champ.name).startsWith(cq))
+    .sort((a, b) => {
+      const aExact = Number(!(norm(a.name) === q || compactName(a.name) === cq));
+      const bExact = Number(!(norm(b.name) === q || compactName(b.name) === cq));
+      return aExact - bExact || a.name.localeCompare(b.name);
+    });
+}
+
+const isExactChampion = (champ: ChampEntry, text: string) => {
+  const q = norm(text);
+  const cq = compactName(text);
+  return Boolean(cq) && (norm(champ.name) === q || compactName(champ.name) === cq);
+};
+
+const hasChampionContinuation = (champions: ChampEntry[], word: string) => {
+  const q = norm(word);
+  if (!q) return false;
+  return champions.some(champ => {
+    const n = norm(champ.name);
+    const noDots = champ.name.toLowerCase().replace(/\./g, "");
+    return n.startsWith(`${q} `) || noDots.startsWith(`${q}'`) || noDots.startsWith(`${q}’`);
+  });
+};
+
+const pickCommittedChampion = (champions: ChampEntry[], phrase: string): ChampEntry | null => {
+  const matches = matchChampions(champions, phrase);
+  if (!matches.length) return null;
+  const exact = matches.find(champ => isExactChampion(champ, phrase));
+  if (exact) return exact;
+  return matches.length === 1 ? matches[0] : null;
+};
 
 /** Shortest prefix that names one component: sword "s", bow "bo", belt "be". */
 export const COMPONENT_CODES: string[] = (() => {
@@ -74,13 +129,20 @@ export function parseComponentWord(word: string): number | null {
 }
 
 /** Accessible name for a removable value piece in the palette field. */
-export function pieceLabel(id: ToolId, value: ToolArg, index: number, all: ToolArg[]): string {
+export function pieceLabel(id: ToolId, value: ToolArg, index: number, all: ToolArg[], champions: ChampEntry[] = []): string {
   switch (id) {
     case "recipes": return RECIPE_COMPONENTS[value as number]?.name ?? String(value);
     case "shop": return index === 0 && all.length > 1 ? `${value}-cost` : `level ${value}`;
     case "xp": return `level ${value}`;
     case "pool": return `${value}-cost`;
     case "player-damage": return index === 0 ? `stage ${value}` : `${value} ${value === 1 ? "unit" : "units"}`;
+    case "matchup":
+    case "build":
+      return champions.find(champ => champ.id === Number(value))?.name ?? String(value);
+    case "cooldowns":
+      return index === 0
+        ? champions.find(champ => champ.id === Number(value))?.name ?? String(value)
+        : SPELL_KEYS[value as number] ?? String(value);
     default: return String(value);
   }
 }
@@ -98,6 +160,9 @@ export function refuseMessage(id: ToolId): string {
     case "pool": return "A cost: 1 to 5, or 7";
     case "player-damage": return `Stage 1 to 8, then 0 to ${MAX_SURVIVORS} surviving units`;
     case "recipes": return `Components: ${COMPONENT_NAMES.join(", ")}`;
+    case "matchup": return "Pick two different champions: ahri zed";
+    case "build": return "Type or pick a champion";
+    case "cooldowns": return "A champion, then q, w, e or r";
     default: return "";
   }
 }
@@ -114,8 +179,72 @@ export function tierChoices(args: ToolArg[]): AugmentTierName[] {
 
 export type ToolInput = { args: ToolArg[]; draft: string; error: string };
 
+function feedLeagueTool(id: ToolId, args: ToolArg[], text: string, champions: ChampEntry[]): ToolInput {
+  const slots = toolDef(id)?.slots ?? 0;
+  const normalized = text.toLowerCase().replace(/\s+/g, " ");
+  const parts = normalized.split(" ");
+  const next = [...args];
+  let i = 0;
+  while (i < parts.length) {
+    const word = parts[i];
+    if (!word) { i += 1; continue; }
+    if (next.length >= slots) return { args: next, draft: parts.slice(i).join(" "), error: tooManyMessage(id) };
+    if (id === "cooldowns" && next.length === 1) {
+      const spell = "qwer".indexOf(word);
+      if (word.length === 1 && spell >= 0) {
+        next.push(spell);
+        i += 1;
+        continue;
+      }
+      return { args: next, draft: parts.slice(i).join(" "), error: "Press q, w, e or r" };
+    }
+    if (id === "matchup" && next.length === 1 && word === "vs" && i < parts.length - 1) {
+      i += 1;
+      continue;
+    }
+    const isLast = i === parts.length - 1;
+    if (isLast) {
+      const matches = matchChampions(champions, word);
+      if (!matches.length) return { args: next, draft: word, error: "No champion starts like that" };
+      if (id === "matchup" && matches.length === 1 && next[0] === matches[0].id) {
+        return { args: next, draft: word, error: refuseMessage(id) };
+      }
+      return { args: next, draft: word, error: "" };
+    }
+    // Extend across spaces when later words can still form a multi-word or punctuated champion name.
+    let bestEnd = i + 1;
+    for (let j = i + 2; j <= parts.length; j += 1) {
+      if (!parts[j - 1]) break;
+      const span = parts.slice(i, j).join(" ");
+      if (matchChampions(champions, span).length > 0) bestEnd = j;
+      else break;
+    }
+    const phrase = parts.slice(i, bestEnd).join(" ");
+    const trailingOpen = bestEnd === parts.length;
+    const hasMoreNonEmpty = parts.slice(bestEnd).some(Boolean);
+    if (trailingOpen || (!hasMoreNonEmpty && hasChampionContinuation(champions, phrase))) {
+      return { args: next, draft: parts.slice(i).join(" "), error: "" };
+    }
+    const picked = pickCommittedChampion(champions, phrase);
+    if (!picked) {
+      return {
+        args: next,
+        draft: phrase,
+        error: matchChampions(champions, phrase).length > 1 ? "Pick a matching champion" : "No champion called " + phrase,
+      };
+    }
+    if (id === "matchup" && next[0] === picked.id) {
+      return { args: next, draft: phrase, error: refuseMessage(id) };
+    }
+    next.push(picked.id);
+    i = bestEnd;
+  }
+  return { args: next, draft: "", error: "" };
+}
+
 /** Feed field text to a tool: whole words become values, the last half-typed one stays a draft. */
-export function feedTool(id: ToolId, args: ToolArg[], text: string): ToolInput {
+export function feedTool(id: ToolId, args: ToolArg[], text: string, champions: ChampEntry[] = []): ToolInput {
+  if (isLeagueTool(id)) return feedLeagueTool(id, args, text, champions);
   const def = toolDef(id);
   const slots = def?.slots ?? 0;
   if (id === "augment-odds") {
@@ -153,21 +282,34 @@ export function feedTool(id: ToolId, args: ToolArg[], text: string): ToolInput {
 }
 
 /** What the tool is asked right now: values plus a complete half-typed one. */
-export function toolValues(id: ToolId, args: ToolArg[], draft: string): ToolArg[] {
-  if (!draft || id === "augment-odds") return args;
+export function toolValues(id: ToolId, args: ToolArg[], draft: string, champions: ChampEntry[] = []): ToolArg[] {
+  const trimmed = draft.trim();
+  if (!trimmed || id === "augment-odds") return args;
+  if (isLeagueTool(id)) {
+    const slots = toolDef(id)?.slots ?? 0;
+    if (args.length >= slots) return args;
+    if (id === "cooldowns" && args.length === 1) {
+      const spell = "qwer".indexOf(trimmed.toLowerCase());
+      return trimmed.length === 1 && spell >= 0 ? [...args, spell] : args;
+    }
+    const matches = matchChampions(champions, trimmed);
+    if (matches.length !== 1) return args;
+    if (id === "matchup" && args[0] === matches[0].id) return args;
+    return [...args, matches[0].id];
+  }
   const value = parseValue(id, draft, args);
   return value == null ? args : [...args, value];
 }
 
-/** True while the last word is a possible start of a value, but no value yet ("xp 5 1"). */
-export const isUnfinished = (id: ToolId, args: ToolArg[], draft: string): boolean =>
-  Boolean(draft.trim()) && id !== "augment-odds" && toolValues(id, args, draft).length === args.length;
+/** True while the last word is a possible start of a value, but no value yet ("xp 5 1", "vi"). */
+export const isUnfinished = (id: ToolId, args: ToolArg[], draft: string, champions: ChampEntry[] = []): boolean =>
+  Boolean(draft.trim()) && id !== "augment-odds" && toolValues(id, args, draft, champions).length === args.length;
 
 /** True when no further value is possible, so the typing hint goes away. */
-export function toolComplete(id: ToolId, args: ToolArg[], draft: string): boolean {
+export function toolComplete(id: ToolId, args: ToolArg[], draft: string, champions: ChampEntry[] = []): boolean {
   const def = toolDef(id);
   if (!def || def.slots === 0) return true;
-  if (toolValues(id, args, draft).length >= def.slots) return true;
+  if (toolValues(id, args, draft, champions).length >= def.slots) return true;
   if (id === "shop" && (args[0] as number) > 5) return true;
   if (id === "xp" && (args[0] as number) >= 10) return true;
   return false;
@@ -178,21 +320,21 @@ export function stepBack(args: ToolArg[]): ToolArg[] {
   return args.slice(0, -1);
 }
 
-export const toolByPhrase = (text: string): ToolId | null =>
-  TFT_TOOLS.find(tool => tool.names.includes(text.trim().toLowerCase()))?.id ?? null;
+export const toolByPhrase = (text: string, game: PaletteGame = "tft"): ToolId | null =>
+  (game === "league" ? LEAGUE_TOOLS : TFT_TOOLS).find(tool => tool.names.includes(text.trim().toLowerCase()))?.id ?? null;
 
-/** A tool name followed by usable input switches into the tool ("shop 4 8", "aug sg"); player lookups stay in search. */
-export function toolFromTyping(game: PaletteGame, text: string, names: string[]): { id: ToolId; rest: string } | null {
-  if (game !== "tft" || text.includes("#")) return null;
+/** A tool name followed by usable input switches into the tool ("shop 4 8", "matchup ahri zed"); player lookups stay in search. */
+export function toolFromTyping(game: PaletteGame, text: string, names: string[], champions: ChampEntry[] = []): { id: ToolId; rest: string } | null {
+  if (text.includes("#")) return null;
   const words = text.replace(/^ +/, "").split(" ");
   for (let count = words.length - 1; count > 0; count -= 1) {
     const phrase = words.slice(0, count).join(" ").toLowerCase();
-    const id = toolByPhrase(phrase);
+    const id = toolByPhrase(phrase, game);
     if (!id) continue;
     const rest = words.slice(count).join(" ");
     if (!rest.trim()) return null;
     if (names.some(name => name.startsWith(`${phrase} ${rest.toLowerCase()}`))) return null;
-    if (feedTool(id, [], rest).error) return null;
+    if (feedTool(id, [], rest, champions).error) return null;
     return { id, rest };
   }
   return null;
@@ -244,9 +386,16 @@ export function overviewGroups(game: PaletteGame, pages: string[]): OverviewGrou
       tableEntry("tech-vault", "Tech Vault"), tableEntry("encounters", "Opening encounters"),
     ] },
   ];
-  return LEAGUE_GROUPS.map(([title, entries]) => ({
-    title, entries: entries.filter(([id]) => keep(id)).map(([id, name]) => pageEntry(id, name)),
-  })).filter(group => group.entries.length > 0);
+  return [
+    { title: "Use here", entries: [
+      toolEntry("matchup", "two champions"),
+      toolEntry("build", "champion"),
+      toolEntry("cooldowns", "champion"),
+    ] },
+    ...LEAGUE_GROUPS.map(([title, entries]) => ({
+      title, entries: entries.filter(([id]) => keep(id)).map(([id, name]) => pageEntry(id, name)),
+    })).filter(group => group.entries.length > 0),
+  ];
 }
 
 /* ---------------- movement ---------------- */

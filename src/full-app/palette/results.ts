@@ -3,8 +3,9 @@ import type { Assets } from "../tft/model";
 import type { PlayerHit } from "../playerModel";
 import { RECIPE_GRID, TOOL_TABLES } from "../tft/toolsData";
 import {
-  COMPONENT_CODES, feedTool, norm, parseComponentWord, refuseMessage, TFT_TOOLS, toolByPhrase, toolFromTyping, toolValues,
-  type PaletteGame, type ToolArg, type ToolId,
+  COMPONENT_CODES, compactName, feedTool, LEAGUE_TOOLS, matchChampions, norm, parseComponentWord, refuseMessage,
+  TFT_TOOLS, toolByPhrase, toolDef, toolFromTyping, toolValues,
+  type ChampEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
 
 export type ChampionVariant = "3 star" | "2 star" | "with 3 items";
@@ -50,6 +51,7 @@ const pageTable = (game: PaletteGame) => game === "tft" ? TFT_PAGES : LEAGUE_PAG
 /** Every name a tool or page answers to, so a half-typed name keeps the text field. */
 export const knownNames = () => [
   ...TFT_TOOLS.flatMap(tool => tool.names),
+  ...LEAGUE_TOOLS.flatMap(tool => tool.names),
   ...[...TFT_PAGES, ...LEAGUE_PAGES].flatMap(([, , names]) => names),
 ];
 
@@ -58,9 +60,55 @@ const pageHits = (game: PaletteGame, text: string, pages: string[]): Result[] =>
     && (norm(label).startsWith(text) || names.some(name => name.startsWith(text)) || norm(label).includes(` ${text}`)))
   .map(([id, label]) => ({ key: `page:${id}`, kind: "page" as const, page: id, name: label, sub: "Page" }));
 
-/** "shop 4 8", "recipes bo v", "bow vest", "sgp", "7 cost" and "4 cost level 8" answered by the tool itself. */
-function shortcut(game: PaletteGame, text: string): Result | null {
-  if (game !== "tft") return null;
+function matchPair(champions: ChampEntry[], text: string): [ChampEntry, ChampEntry] | null {
+  const resolveOne = (phrase: string): ChampEntry | null => {
+    const matches = matchChampions(champions, phrase);
+    if (!matches.length) return null;
+    const q = norm(phrase);
+    const cq = compactName(phrase);
+    return matches.find(champ => norm(champ.name) === q || compactName(champ.name) === cq)
+      ?? (matches.length === 1 ? matches[0] : null);
+  };
+  const vsParts = text.split(/\s+vs\s+/);
+  if (vsParts.length === 2) {
+    const a = resolveOne(vsParts[0]);
+    const b = resolveOne(vsParts[1]);
+    return a && b && a.id !== b.id ? [a, b] : null;
+  }
+  const words = text.split(" ").filter(Boolean);
+  for (let split = 1; split < words.length; split += 1) {
+    const a = resolveOne(words.slice(0, split).join(" "));
+    const b = resolveOne(words.slice(split).join(" "));
+    if (a && b && a.id !== b.id) return [a, b];
+  }
+  return null;
+}
+
+/** "shop 4 8", "recipes bo v", "bow vest", "sgp", "7 cost", "matchup ahri zed", "build ahri", "cd zed r" answered by the tool itself. */
+function shortcut(game: PaletteGame, text: string, champions: ChampEntry[]): Result | null {
+  const phrase = text.replace(/\s+/g, " ").trim();
+  if (game === "league") {
+    const named = LEAGUE_TOOLS.find(tool => tool.names.includes(phrase));
+    if (named) return { key: `run:${named.id}`, kind: "run", tool: named.id, values: [], name: named.name, sub: "Use here" };
+    const words = phrase.split(" ");
+    const [first, ...rest] = words;
+    const id = toolByPhrase(first, "league");
+    if (id && rest.length) {
+      const fed = feedTool(id, [], rest.join(" "), champions);
+      if (!fed.error) {
+        const values = toolValues(id, fed.args, fed.draft, champions);
+        if (values.length) {
+          return { key: `run:${id}:${values.join(",")}`, kind: "run", tool: id, values, name: `${toolDefName(id)}: ${rest.join(" ")}`, sub: "Use here" };
+        }
+      }
+    }
+    const pair = matchPair(champions, phrase);
+    if (pair) {
+      const [a, b] = pair;
+      return { key: `run:matchup:${a.id},${b.id}`, kind: "run", tool: "matchup", values: [a.id, b.id], name: `${a.name} vs ${b.name}`, sub: "Matchup" };
+    }
+    return null;
+  }
   const costLevel = /^(\d{1,2})\s*cost(?:\s*(?:at\s*)?level\s*(\d{1,2}))?$/.exec(text);
   if (costLevel) {
     const cost = Number(costLevel[1]);
@@ -76,7 +124,6 @@ function shortcut(game: PaletteGame, text: string): Result | null {
       name: `${cost}-cost at level ${level}`, sub: def.name };
     return { key: "note:shop:range", kind: "note", name: refuseMessage("shop"), sub: def.name };
   }
-  const phrase = text.replace(/\s+/g, " ").trim();
   if (/^[sgp]{2,3}$/.test(phrase)) {
     const fed = feedTool("augment-odds", [], phrase);
     if (!fed.error && fed.args.length === phrase.length) {
@@ -122,7 +169,7 @@ const unitTraits = (assets: Assets, id: string): string | undefined => {
   const names = Object.keys(assets.champion_traits[id] ?? {}).map(trait => assets.traits[trait]?.name).filter(Boolean);
   return names.length ? names.join(", ") : undefined;
 };
-const toolDefName = (id: ToolId) => TFT_TOOLS.find(tool => tool.id === id)!.name;
+const toolDefName = (id: ToolId) => toolDef(id)!.name;
 
 export type ResolveInput = { game: PaletteGame; text: string; pages: string[]; assets: Assets | null; champions: ChampionOption[]; players: PlayerHit[]; launchLabel: string };
 
@@ -139,7 +186,7 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
   }));
   const out: Result[] = [];
   if (fullId) out.push(...playerResults);
-  const hit = fullId ? null : shortcut(game, lower);
+  const hit = fullId ? null : shortcut(game, lower, champions);
   if (hit && hit.kind !== "note") out.push(hit);
   const actionResults: Result[] = [];
   const actions: ["switch" | "restart" | "refresh", string, string[]][] = [
@@ -194,28 +241,34 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
     }
     if (hit?.kind === "note" && !out.length) out.push(hit);
   } else {
+    const compactQ = compactName(q);
     const found = champions
-      .filter(champion => norm(champion.name).includes(lower))
-      .sort((a, b) => Number(!norm(a.name).startsWith(lower)) - Number(!norm(b.name).startsWith(lower)) || a.name.localeCompare(b.name))
+      .filter(champion => norm(champion.name).includes(lower) || compactName(champion.name).includes(compactQ))
+      .sort((a, b) => Number(!(norm(a.name).startsWith(lower) || compactName(a.name).startsWith(compactQ))) - Number(!(norm(b.name).startsWith(lower) || compactName(b.name).startsWith(compactQ))) || a.name.localeCompare(b.name))
       .slice(0, 8);
-    const champStarts: Result[] = found.filter(champion => norm(champion.name).startsWith(lower))
+    const champStarts: Result[] = found.filter(champion => norm(champion.name).startsWith(lower) || compactName(champion.name).startsWith(compactQ))
       .map(champion => ({ key: `champion:${champion.id}`, kind: "champion", champion, name: champion.name, sub: "Build and counters" }));
-    const champContains: Result[] = found.filter(champion => !norm(champion.name).startsWith(lower))
+    const champContains: Result[] = found.filter(champion => !(norm(champion.name).startsWith(lower) || compactName(champion.name).startsWith(compactQ)))
       .map(champion => ({ key: `champion:${champion.id}`, kind: "champion", champion, name: champion.name, sub: "Build and counters" }));
+    const leagueToolRows: Result[] = !hit && !fullId
+      ? LEAGUE_TOOLS
+        .filter(tool => tool.names.some(name => norm(name).startsWith(lower) || norm(name).includes(` ${lower}`)))
+        .map(tool => ({ key: `run:${tool.id}:name`, kind: "run" as const, tool: tool.id, values: [], name: tool.name, sub: "Use here" }))
+      : [];
     out.push(...champStarts, ...actionResults);
     if (!fullId) out.push(...playerResults);
-    out.push(...pagesFound, ...champContains);
+    out.push(...pagesFound, ...leagueToolRows, ...champContains);
   }
   return out;
 }
 
 /** Ordinary rows offered when nothing matched, so arrows and Enter still reach an example. */
 export function tryRows(game: PaletteGame): Result[] {
-  const examples = game === "tft" ? [["jax", "3 star"], ["bow", "vest"], ["4 cost", "level 8"]] : [["ahri"], ["zed"], ["dashboard"]];
+  const examples = game === "tft" ? [["jax", "3 star"], ["bow", "vest"], ["4 cost", "level 8"]] : [["ahri", "zed"], ["build", "ahri"], ["cd", "zed"]];
   return examples.map(words => ({ key: `try:${words.join(":")}`, kind: "try" as const, words, name: words.join(" ") }));
 }
 
-/** The tool name and remaining text when typing has committed to a tool ("shop 4 8"). */
-export const committedTool = (game: PaletteGame, text: string) => toolFromTyping(game, text, knownNames());
+/** The tool name and remaining text when typing has committed to a tool ("shop 4 8", "matchup ahri zed"). */
+export const committedTool = (game: PaletteGame, text: string, champions: ChampEntry[] = []) => toolFromTyping(game, text, knownNames(), champions);
 
 export { COMPONENT_CODES };
