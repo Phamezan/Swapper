@@ -10,6 +10,7 @@ import { Picker } from "../Picker";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
+import { NearRow } from "../NearViewport";
 import { useRetryableSource } from "../../lib/retryReact";
 import { freshFor, tftAssetsOptions } from "./queries";
 import { EmblemTables } from "./TftEmblems";
@@ -790,6 +791,7 @@ function Encounters({ matches }: { matches: Matches }) {
   <p className="tool-note">MetaTFT lists 4% for every encounter. These odds are TFTAcademy, matched by LittleBuddyBot.</p></div>;
 }
 
+const SMEECH_ROW_HEIGHT = 126;
 type SmeechData = { rule: string | null; rows: SmeechRow[] };
 
 function SmeechBoards({ data, failed, pin, assets, anchor }: {
@@ -808,8 +810,8 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
     <SearchField aria-label="Find a Smeech board by unit or trait" placeholder="Find a unit or trait" value={query}
       onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
-    {rows.length ? <div className="smeech-ledger">{rows.map(row => <article className="smeech-row" key={row.id}
-      id={smeechId(row.id)} data-match={anchor === smeechId(row.id)}>
+    {rows.length ? <div className="smeech-ledger">{rows.map((row, index) => <NearRow className="smeech-row" key={row.id} estimate={SMEECH_ROW_HEIGHT} eager={index < 8}
+      id={smeechId(row.id)} data-match={anchor === smeechId(row.id)}>{() => <>
       <header className="smeech-comp"><h3>{row.title}</h3>
         {row.source === "Bamboo" ? <BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} /> : <span>{row.source}</span>}
         {row.comp_id === pin && <strong>Pinned</strong>}
@@ -831,7 +833,7 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
         </span>)}</div>}
         <p>{row.note && row.note.trim() ? row.note : row.emblems.length ? "Keep the emblem holders fielded for the unlock." : row.added.length ? "Field the additions when you reach level 9." : "This board already meets the trait requirement."}</p>
       </div>
-    </article>)}</div> : <p className="tool-note" role="status">{query.trim() ? "No boards match that unit or trait." : "No qualifying boards in the available guides."}</p>}
+    </>}</NearRow>)}</div> : <p className="tool-note" role="status">{query.trim() ? "No boards match that unit or trait." : "No qualifying boards in the available guides."}</p>}
   </section>;
 }
 
