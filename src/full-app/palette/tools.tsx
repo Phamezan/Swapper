@@ -1,25 +1,14 @@
+import type { CSSProperties } from "react";
 import type { Assets } from "../tft/model";
-import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "../tft/augmentOdds";
+import { AUGMENT_PATHS, AUGMENT_TIERS, type AugmentTierName } from "../tft/augmentOdds";
 import {
   POOL_ROWS, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_COSTS, SHOP_LEVELS, STAGE_DAMAGE, SURVIVOR_DAMAGE, XP_ROWS,
 } from "../tft/toolsData";
-import { lootTables, type ToolArg, type ToolId } from "./model";
+import { COMPONENT_CODES, lootTables, oddsAfter, type ToolArg, type ToolId } from "./model";
 import { TIER_ICON, componentArt } from "./art";
 import { COST_ICONS } from "../tft/toolIcons";
 
 const TIER_ACCENT: Record<AugmentTierName, string> = { Silver: "#c3d0da", Gold: "#eac06a", Prismatic: "#c8a8ff" };
-
-/** Whole percents of the next tier roll, mirroring the Tools page math. */
-function oddsAfter(picked: AugmentTierName[]): Record<AugmentTierName, number> {
-  const blank: Record<AugmentTierName, number> = { Silver: 0, Gold: 0, Prismatic: 0 };
-  if (!picked.length) {
-    for (const tier of AUGMENT_TIERS) blank[tier] = Number(AUGMENT_OPENING[tier].replace("%", ""));
-    return blank;
-  }
-  const odds = picked.length === 1 ? secondTierOdds(picked[0]) : picked.length === 2 ? thirdTierOdds(picked[0], picked[1]) : [];
-  for (const entry of odds) blank[entry.tier] = entry.percent;
-  return blank;
-}
 
 type Props = { tool: ToolId; args: ToolArg[]; assets: Assets | null; onArg: (args: ToolArg[]) => void; onOpenTable: (id: string) => void };
 
@@ -30,7 +19,7 @@ export function PaletteTool({ tool, args, assets, onArg, onOpenTable }: Props) {
     case "xp": return <XpToLevel args={args} onArg={onArg} />;
     case "pool": return <ChampionPool args={args} assets={assets} onArg={onArg} />;
     case "player-damage": return <PlayerDamage args={args} onArg={onArg} />;
-    case "recipes": return <Recipes args={args} onArg={onArg} />;
+    case "recipes": return <Recipes args={args} assets={assets} onArg={onArg} />;
     case "augment-loot": return <AugmentLoot onOpen={onOpenTable} />;
   }
 }
@@ -47,11 +36,11 @@ function AugmentOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]
     <div className="cp-aug-sections">
       {stages.map((stage, index) => {
         const state = index < picked.length ? "set" : index === next ? "now" : "wait";
-        const prior = index ? oddsAfter(picked.slice(0, index))[picked[index]] : 0;
+        const prior = oddsAfter(picked.slice(0, index))[picked[index]];
         return <section key={stage} data-state={state} data-tier={picked[index]}>
           <header>{stage}</header>
           {state === "set" && <div className="cp-aug-face">
-            <img src={TIER_ICON[picked[index]]} alt="" width={84} height={84} />
+            <img src={TIER_ICON[picked[index]]} alt="" width={112} height={112} />
             <b>{picked[index]}</b>
             <span className="cp-dim">was {prior}%</span>
           </div>}
@@ -60,7 +49,7 @@ function AugmentOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]
               const percent = odds[tier];
               return <button key={tier} type="button" disabled={!percent} data-tier={tier}
                 onMouseDown={event => event.preventDefault()} onClick={() => onArg([...picked, tier])}>
-                <img src={TIER_ICON[tier]} alt="" width={56} height={56} />
+                <img src={TIER_ICON[tier]} alt="" width={84} height={84} />
                 <strong>{percent}%</strong><span>{tier}</span><kbd>{"sgp"[choiceIndex]}</kbd>
               </button>;
             })}
@@ -98,12 +87,13 @@ function ShopOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) =
         <b>{row.odds[index] ?? 0}%</b><span>{value}-cost</span>
       </button>)}
     </div>
-    <div className="cp-ladder">
+    <div className="cp-label">{cost ?? 4}-cost chance per shop slot, by level</div>
+    <div className="cp-ladder" style={{ "--k": `var(--ui-tft-cost-${cost ?? 4})` } as CSSProperties}>
       {SHOP_LEVELS.filter(entry => entry.level > 1).map(entry => {
         const percent = entry.odds[(cost ?? 4) - 1] ?? 0;
         return <button key={entry.level} type="button" data-on={entry.level === level || undefined}
           onMouseDown={event => event.preventDefault()} onClick={() => onArg(cost != null ? [cost, entry.level] : [entry.level])}>
-          {percent}%<i style={{ height: `${percent}%`, background: `var(--ui-tft-cost-${cost ?? 4})` }} />Lv {entry.level}
+          {percent}%<i style={{ height: `${percent * 0.9}%` }} />Lv {entry.level}
         </button>;
       })}
     </div>
@@ -142,7 +132,7 @@ function ChampionPool({ args, assets, onArg }: { args: ToolArg[]; assets: Assets
     <div className="cp-pick">
       {[1, 2, 3, 4, 5, 7].map(value => <button key={value} type="button" data-on={value === cost || undefined}
         onMouseDown={event => event.preventDefault()} onClick={() => onArg([value])}>
-        <img src={COST_ICONS[(value <= 5 ? value : 5) - 1]} alt="" /><span>{value}-cost</span>
+        {value <= 5 ? <img src={COST_ICONS[value - 1]} alt="" /> : <span className="cp-lv">{value}</span>}<span>{value}-cost</span>
       </button>)}
     </div>
   </div>;
@@ -169,19 +159,45 @@ function PlayerDamage({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[
   </div>;
 }
 
-function Recipes({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) => void }) {
+function ComponentHead({ index }: { index: number }) {
+  const component = RECIPE_COMPONENTS[index];
+  const code = COMPONENT_CODES[index] ?? "";
+  const lower = component.name.toLowerCase();
+  return <>
+    <img src={component.icon} alt="" />
+    <span><b>{code}</b>{lower.slice(code.length)}</span>
+  </>;
+}
+
+function Recipes({ args, assets, onArg }: { args: ToolArg[]; assets: Assets | null; onArg: (args: ToolArg[]) => void }) {
   const row = args[0] as number | undefined;
   const col = args[1] as number | undefined;
   const made = row !== undefined && col !== undefined ? RECIPE_GRID[row]?.[col] : undefined;
+  const madeAsset = made && assets
+    ? Object.values(assets.items).find(item => item.name.toLowerCase() === made.name.toLowerCase())
+    : undefined;
   return <div className="cp-rec">
     <div className="cp-rec-grid" role="grid" aria-label="Item recipes">
-      <div className="cp-rec-head" aria-hidden><span />{RECIPE_COMPONENTS.map((component, index) => <span key={component.name} data-on={col === index || undefined}>{component.name}</span>)}</div>
-      {RECIPE_GRID.map((line, index) => <div key={index} className="cp-rec-line">
-        <span className="cp-rec-idx" data-on={row === index || undefined}>{RECIPE_COMPONENTS[index]?.name ?? ""}</span>
-        {line.map((cell, cellIndex) => <button key={cellIndex} type="button" data-on={made === cell || undefined}
-          aria-label={cell.name} onMouseDown={event => event.preventDefault()} onClick={() => onArg([index, cellIndex])}>
-          <img src={cell.icon} alt="" />
+      <div className="cp-rec-head" aria-hidden>
+        <span className="cp-rec-corner" />
+        {RECIPE_COMPONENTS.map((component, index) => <button key={component.name} type="button" data-on={col === index || undefined}
+          onMouseDown={event => event.preventDefault()} onClick={() => onArg(row === undefined ? [index] : [row, index])}>
+          <ComponentHead index={index} />
         </button>)}
+      </div>
+      {RECIPE_GRID.map((line, index) => <div key={index} className="cp-rec-line">
+        <button type="button" className="cp-rec-idx" data-on={row === index || undefined}
+          onMouseDown={event => event.preventDefault()} onClick={() => onArg([index])}>
+          <ComponentHead index={index} />
+        </button>
+        {line.map((cell, cellIndex) => {
+          const hit = row === index && col === cellIndex;
+          const inLine = !hit && ((row === index && col === undefined) || (col === cellIndex && row === undefined));
+          return <button key={cellIndex} type="button" data-on={hit || undefined} data-in-line={inLine || undefined}
+            aria-label={cell.name} onMouseDown={event => event.preventDefault()} onClick={() => onArg([index, cellIndex])}>
+            <img src={cell.icon} alt="" />
+          </button>;
+        })}
       </div>)}
     </div>
     <div className="cp-rec-made">
@@ -191,9 +207,10 @@ function Recipes({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) =>
         <div className="cp-rec-parts">
           <img src={componentArt(row as number)} alt="" /><span>+</span><img src={componentArt(col as number)} alt="" />
         </div>
+        {madeAsset?.description && <p className="cp-rec-desc">{madeAsset.description}</p>}
       </> : <>
         <h2>{row === undefined ? "Two components" : `${RECIPE_COMPONENTS[row]?.name} + ?`}</h2>
-        <p className="cp-dim">Type the component codes, or click the grid.</p>
+        <p className="cp-dim">Type the underlined letters, or click the grid.</p>
       </>}
     </div>
   </div>;

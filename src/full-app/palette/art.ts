@@ -6,7 +6,6 @@ import { COST_ICONS } from "../tft/toolIcons";
 import { GOLDEN_EGG_ICON, SMEECH_ICON, PRISMATIC_ICON, TRUE_DAMAGE_ICON, EIGHT_BIT_ICON } from "../tft/toolsData";
 import { SOURCE_ICONS } from "../tft/model";
 import { CHEAT_CODE_TIERS } from "../tft/TftReferenceTables";
-import { LOOT_ICONS } from "../tft/lootIcons";
 import type { ToolId } from "./model";
 
 /** Same hexcore art as the Tools page picks for its tier rows. */
@@ -34,8 +33,8 @@ export const SHEET_ART: Record<string, string> = {
   "TFT Tools:augment-list": TIER_ICON.Gold,
   "TFT Tools:golden-egg": GOLDEN_EGG_ICON,
   "TFT Tools:cheat-code": CHEAT_CODE_TIERS[0].icon,
-  "TFT Tools:orbs": LOOT_ICONS.chest,
-  "TFT Tools:pve": LOOT_ICONS.radiantChest,
+  "TFT Tools:orbs": "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-gold.png",
+  "TFT Tools:pve": "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-blue.png",
   "TFT Tools:solo-1-costs": COST_ICONS[0],
   "TFT Tools:smeech-unlock": SMEECH_ICON,
   "TFT Tools:prismatic": PRISMATIC_ICON,
@@ -47,5 +46,3 @@ export const SHEET_ART: Record<string, string> = {
 
 /** CommunityDragon item art for a component index in RECIPE_COMPONENTS. */
 export const componentArt = (index: number) => RECIPE_COMPONENTS[index]?.icon;
-
-export { LOOT_ICONS };

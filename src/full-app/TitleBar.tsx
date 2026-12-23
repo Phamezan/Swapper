@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { Copy, Minus, Square, X } from "@/components/icons/lucide";
@@ -33,6 +33,7 @@ type Props = {
   onOpenTftTable: (id: string) => void;
   /** The game the sidebar switch is on. */
   game: "league" | "tft";
+  accountIcon?: string | null;
   snapshot?: Snapshot | null;
   /** Launches the client when closed, restarts it otherwise. */
   onRestart: ClientDockProps["onLaunch"];
@@ -92,6 +93,7 @@ export function TitleBar(props: Props) {
         pages={props.pages}
         snapshot={props.snapshot ?? null}
         assets={assets.data ?? null}
+        accountIcon={props.accountIcon}
         launchLabel={closed ? launchLabel(props.target) : "Restart client"}
         onPickChampion={props.onPickChampion}
         onPickPage={props.onPickPage}
@@ -123,4 +125,3 @@ export function TitleBar(props: Props) {
     </div>}
   </header>;
 }
-void invoke;

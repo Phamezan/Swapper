@@ -4,12 +4,15 @@ import type { ChampionOption } from "../../runes/types";
 import type { Snapshot } from "../types";
 import { RECENT_KEY, readRecents, remember, type Recent } from "../playerModel";
 import type { Assets } from "../tft/model";
+import { AUGMENT_TIERS, type AugmentTierName } from "../tft/augmentOdds";
+import { COST_ICONS } from "../tft/toolIcons";
+import { componentArt, TIER_ICON, toolArt } from "./art";
 import { usePlayerSearch } from "./playerSearch";
 import { PaletteOverview, type FooterEntry } from "./Overview";
 import { PaletteResults } from "./ResultRows";
 import { PaletteTool } from "./tools";
 import {
-  feedTool, moveActive, overviewCells, overviewGroups, refuseMessage, stepBack, stepRow, toolByPhrase,
+  feedTool, moveActive, overviewCells, overviewGroups, pieceLabel, refuseMessage, stepBack, stepRow,
   toolComplete, toolDef, toolValues, type OverviewEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
 import { committedTool, resolve, tryRows, type Result } from "./results";
@@ -22,6 +25,7 @@ export type PaletteProps = {
   pages: string[];
   snapshot: Snapshot | null;
   assets: Assets | null;
+  accountIcon?: string | null;
   launchLabel: string;
   onPickChampion: (champion: ChampionOption) => void;
   onPickPage: (page: string) => void;
@@ -32,6 +36,27 @@ export type PaletteProps = {
   onSwitchAccount: () => void;
   onClose: (restoreFocus?: boolean) => void;
 };
+
+function PieceArt({ tool, value, index, all }: { tool: ToolId; value: ToolArg; index: number; all: ToolArg[] }) {
+  if (tool === "augment-odds" && AUGMENT_TIERS.includes(value as AugmentTierName)) {
+    return <img src={TIER_ICON[value as AugmentTierName]} alt="" />;
+  }
+  if (tool === "recipes") return <img src={componentArt(value as number)} alt="" />;
+  if (tool === "shop") {
+    return index === 0 && all.length > 1
+      ? <img src={COST_ICONS[Math.min(Math.max(Number(value), 1), 5) - 1]} alt="" />
+      : <span className="cp-piece-lv">{String(value)}</span>;
+  }
+  if (tool === "xp") return <span className="cp-piece-lv">{String(value)}</span>;
+  if (tool === "pool") {
+    const cost = Number(value);
+    return cost <= 5
+      ? <img src={COST_ICONS[Math.max(cost, 1) - 1]} alt="" />
+      : <span className="cp-piece-lv">{String(value)}</span>;
+  }
+  if (tool === "player-damage") return <><span className="cp-piece-lv">{String(value)}</span><small>{index ? "units" : "stage"}</small></>;
+  return <>{String(value)}</>;
+}
 
 /** One calm overview, a search list, and the six TFT tools that run inside the palette. */
 export function Palette(props: PaletteProps) {
@@ -171,7 +196,6 @@ export function Palette(props: PaletteProps) {
       if (event.key === "ArrowDown") { event.preventDefault(); setActive(current => stepRow(current, results.length, 1)); return; }
       if (event.key === "ArrowUp") { event.preventDefault(); setActive(current => stepRow(current, results.length, -1)); return; }
       if (event.key === "Enter") { event.preventDefault(); pick(results[active]); return; }
-      if (event.key === "Backspace" && !query && toolByPhrase(query)) setTool(null);
       return;
     }
     if (!tool) return;
@@ -191,18 +215,23 @@ export function Palette(props: PaletteProps) {
   };
 
   const activeFooter = mode === "over" && active >= entries.length ? active - entries.length : -1;
+  const currentValues = tool ? toolValues(tool, args, query) : [];
 
   return <div ref={dialog} className="cp-dialog" role="dialog" aria-modal="true" aria-label="Command palette" data-mode={mode}
+    onMouseDown={event => {
+      if (!(event.target as Element).closest("input, button, a, select, textarea, [tabindex]")) event.preventDefault();
+    }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onClose(); }}>
     <div className="cp-query">
       {game === "tft"
         ? <svg className="cp-lens" viewBox="0 0 24 24" aria-hidden><path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5zM15.5 15l5.5 6" /></svg>
         : <Search size={20} className="cp-lens" aria-hidden />}
       {tool && detail && <span className="cp-pieces">
-        <span className="cp-piece is-tool">{detail.name}</span>
+        <span className="cp-piece is-tool"><img src={toolArt(tool)} alt="" /><span>{detail.name}</span></span>
         {args.map((value, index) => <button key={`${String(value)}-${index}`} type="button" className="cp-piece is-arg"
-          aria-label={`Remove ${String(value)}`} onMouseDown={event => event.preventDefault()} onClick={() => setArgs(args.slice(0, index))}>
-          {String(value)}
+          aria-label={`Remove ${pieceLabel(tool, value, index, currentValues)}`}
+          onMouseDown={event => event.preventDefault()} onClick={() => setArgs(args.slice(0, index))}>
+          <PieceArt tool={tool} value={value} index={index} all={currentValues} />
         </button>)}
       </span>}
       <div className="cp-typed">
@@ -218,10 +247,11 @@ export function Palette(props: PaletteProps) {
         onClick={() => { setTool(null); setArgs([]); setQuery(""); input.current?.focus(); }}><X size={15} aria-hidden /></button>}
     </div>
     {mode === "over" && <PaletteOverview id={overId} groups={groups} active={active} footer={footer} activeFooter={activeFooter}
-      onHover={setActive} onOpen={openEntry} onAction={runAction} />}
+      accountIcon={props.accountIcon} onHover={setActive} onOpen={openEntry} onAction={runAction} />}
     {mode === "search" && <PaletteResults id={rowsId} results={results} active={active} onHover={setActive} onPick={pick} />}
     {mode === "search" && (search.pending || search.message) && <p className="cp-status" role="status">{search.message ?? "Searching players…"}</p>}
-    {mode === "tool" && tool && <PaletteTool tool={tool as ToolId} args={args} assets={props.assets} onArg={setArgs} onOpenTable={props.onOpenTftTable} />}
+    {mode === "tool" && tool && <PaletteTool tool={tool as ToolId} args={currentValues} assets={props.assets}
+      onArg={next => { setArgs(next); setQuery(""); }} onOpenTable={props.onOpenTftTable} />}
   </div>;
 }
 

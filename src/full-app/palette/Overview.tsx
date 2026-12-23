@@ -1,7 +1,8 @@
 import { useMemo } from "react";
-import { RefreshIcon, SwitchIcon } from "../ui/icons";
+import { RotateCcw, User } from "@/components/icons/lucide";
+import { RefreshIcon } from "../ui/icons";
 import { pageIcons } from "../gameNavigation";
-import { toolArt, SHEET_ART, LOOT_ICONS } from "./art";
+import { toolArt, SHEET_ART } from "./art";
 import type { OverviewEntry, OverviewGroup, ToolId } from "./model";
 
 export type FooterEntry = { id: string; name: string };
@@ -12,6 +13,7 @@ type Props = {
   active: number;
   footer: FooterEntry[];
   activeFooter: number;
+  accountIcon?: string | null;
   onHover: (index: number) => void;
   onOpen: (entry: OverviewEntry) => void;
   onAction: (id: string) => void;
@@ -20,15 +22,13 @@ type Props = {
 /** One icon per entry, so a glance names every door. */
 function EntryArt({ entry }: { entry: OverviewEntry }) {
   if (entry.kind === "tool") return <img src={toolArt(entry.id as ToolId)} alt="" />;
-  if (entry.kind === "loot") return <span className="cp-fan">
-    {[0, 3, 7].map(index => <img key={index} src={LOOT_ICONS.chest} alt="" />)}
-  </span>;
+  if (entry.kind === "loot") return <img src={toolArt("augment-loot")} alt="" />;
   if (entry.kind === "table") return <img src={SHEET_ART[`TFT Tools:${entry.id}`]} alt="" />;
   const Icon = pageIcons.get(entry.id);
   return Icon ? <Icon size={18} aria-hidden /> : null;
 }
 
-export function PaletteOverview({ id, groups, active, footer, activeFooter, onHover, onOpen, onAction }: Props) {
+export function PaletteOverview({ id, groups, active, footer, activeFooter, accountIcon, onHover, onOpen, onAction }: Props) {
   const offsets = useMemo(() => {
     const out: number[] = [];
     let running = 0;
@@ -57,7 +57,10 @@ export function PaletteOverview({ id, groups, active, footer, activeFooter, onHo
       {footer.map((entry, index) => <div key={entry.id} id={`palette-${activeFooterIndex(groups, index)}`} role="option"
         aria-selected={index === activeFooter} className="cp-act" onMouseDown={event => event.preventDefault()}
         onPointerEnter={() => onHover(entryCount(groups) + index)} onClick={() => onAction(entry.id)}>
-        <span className="cp-art">{entry.id === "switch" ? <img src={toolArt("pool")} alt="" /> : entry.id === "refresh" ? <RefreshIcon size={17} aria-hidden /> : <SwitchIcon size={17} aria-hidden />}</span>
+        <span className="cp-art">{entry.id === "switch"
+          ? (accountIcon ? <img src={accountIcon} alt="" /> : <User size={17} aria-hidden />)
+          : entry.id === "refresh" ? <RefreshIcon size={17} aria-hidden />
+            : <RotateCcw size={17} aria-hidden />}</span>
         <span>{entry.name}</span>
       </div>)}
     </div>

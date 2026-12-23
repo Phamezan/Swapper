@@ -440,7 +440,7 @@ function App() {
   // The command palette opens a Tools table or a Stats explorer question inside its page.
   const openTftTable = useCallback((id: string) => { requestToolsTable(id); go("TFT Tools"); }, [go]);
   const openPalettePage = useCallback((target: string) => {
-    const route = paletteRoute(target, null);
+    const route = paletteRoute(target);
     if (route.table) { requestToolsTable(route.table); go("TFT Tools"); return; }
     if (route.explorer) { requestExplorer(route.explorer.unitId, route.explorer.variant); go("TFT Stats explorer"); return; }
     go(route.page as Location);
@@ -608,7 +608,7 @@ function App() {
   return <TooltipProvider><AmbientArtContext.Provider value={publishAmbient}><div className="fa-frame" data-look="glass-context" style={frameAmbient ? { "--ambient-art": `url("${frameAmbient}")` } as CSSProperties : undefined}>
     <TitleBar canBack={history.index > 0} canForward={history.index < history.stack.length - 1} onBack={() => travel(-1)} onForward={() => travel(1)}
       trail={trail} onPickLocation={target => { setFocus({ champion: null }); go(target as Location); }}
-      onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={palettePages} game={game} snapshot={snapshot}
+      onRefresh={() => void refresh()} refreshing={loading} champions={champions} pages={palettePages} game={game} accountIcon={who.icon} snapshot={snapshot}
       onOpenTftTable={openTftTable}
       onPickChampion={openChampion} onPickPage={page => openPalettePage(page)} onPickPlayer={riotId => go(`Player:${riotId}`)} onRestart={target => void restartClient(target)}
       target={dockTarget} state={dockState} showHint={current !== "Accounts"}
