@@ -1712,6 +1712,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
     let mut recorder = None;
     let mut client_log = None;
     let mut cheat = cheat::Live::default();
+    let mut recap = shop::Recap::new();
     let mut shop_clear = false;
     let mut last = None;
     let mut renderer = None;
@@ -1753,13 +1754,18 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             &logged.stars,
         );
         dirty |= panel.apply_live_stars(&logged.live_stars);
+        if window.verified.is_some() {
+            recap.sync_match(panel.match_id.as_deref(), panel.match_started_at);
+        }
         if let Some((old_start, new_start, id)) = panel.augment_reconcile.take() {
             if let Some(account) = crate::tft::augment_picks::active_account() {
                 crate::tft::augment_picks::reconcile(&account, old_start, new_start, &id);
+                crate::tft::game_tracks::reconcile(&account, old_start, new_start, &id);
             }
         }
         // Keep the last published layers visible if the snipping UI takes focus.
         if game.is_none() && capture.seconds_left(Instant::now()).is_some() {
+            recap.pause();
             delay = Duration::from_millis(20);
             continue;
         }
@@ -1776,6 +1782,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             if cheat.end_game() {
                 crate::overlay::save_tft_cheat_banner(panel.settings);
             }
+            recap.end_game();
             recorder = None;
             input = Input::default();
             panel = Panel::default();
@@ -1783,6 +1790,7 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
         }
         if game.is_none() || Tab::enabled(settings).next().is_none() {
             shop = shop::Live::with_vision(vision.clone());
+            recap.pause();
             if cheat.pause() {
                 crate::overlay::save_tft_cheat_banner(panel.settings);
             }
@@ -1931,6 +1939,14 @@ fn run(mut settings: TftSettings, rx: mpsc::Receiver<TftSettings>) -> Result<(),
             for signal in shop.drain_cheat() {
                 cheat.observe(signal, Instant::now());
             }
+            for unit in shop.drain_recap_bought() {
+                recap.bought(unit);
+            }
+            for frame in shop.drain_recap() {
+                recap.observe(frame, panel.catalog.as_ref());
+            }
+        } else {
+            recap.pause();
         }
         if cheat.drain_sim(Instant::now()) {
             crate::overlay::save_tft_cheat_banner(panel.settings);

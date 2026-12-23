@@ -120,6 +120,8 @@ pub(crate) struct SavedGame {
     pub traits: Vec<Trait>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub augments: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<super::game_tracks::GameTrack>,
     pub lobby: Vec<LobbyPlayer>,
 }
 
@@ -544,6 +546,7 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
         units: me.units,
         traits: me.traits,
         augments: me.augments,
+        track: None,
         lobby,
     })
 }
@@ -624,15 +627,42 @@ fn tracked_game_start(game: &SavedGame) -> Option<i64> {
     }
 }
 
-fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
+fn tracked_entry_compatible(game: &SavedGame, match_id: Option<&str>, started_at: u64) -> bool {
     let id = game.id.to_string();
-    if entry.match_id.as_deref() == Some(id.as_str()) {
+    if match_id == Some(id.as_str()) {
         return true;
     }
-    let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(entry.started_at)) else {
+    let (Some(start), Ok(entry_start)) = (tracked_game_start(game), i64::try_from(started_at)) else {
         return false;
     };
     (entry_start - start).abs() <= TRACKED_SAME_GAME_MS
+}
+
+fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
+    tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at)
+}
+
+fn apply_tracked_game_tracks(games: &mut [SavedGame], store: &super::game_tracks::TrackStore, account: &str) {
+    let account = account.trim().to_ascii_lowercase();
+    let entries: Vec<_> = store
+        .values()
+        .filter(|entry| entry.account == account && !entry.track.rounds.is_empty())
+        .collect();
+    let mut game_candidates = vec![Vec::new(); games.len()];
+    let mut entry_candidates = vec![Vec::new(); entries.len()];
+    for (gi, game) in games.iter().enumerate() {
+        for (ei, entry) in entries.iter().enumerate() {
+            if tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at) {
+                game_candidates[gi].push(ei);
+                entry_candidates[ei].push(gi);
+            }
+        }
+    }
+    for (game, candidates) in games.iter_mut().zip(game_candidates) {
+        if game.track.is_none() && candidates.len() == 1 && entry_candidates[candidates[0]].len() == 1 {
+            game.track = Some(entries[candidates[0]].track.clone());
+        }
+    }
 }
 
 fn apply_tracked_augments(games: &mut [SavedGame], store: &super::augment_picks::PickStore, account: &str) {
@@ -1075,6 +1105,7 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
     let mut dashboard = load(&who, set, region, local, "").await;
     let account = format!("{}#{}", who.name, who.tag).to_ascii_lowercase();
     apply_tracked_augments(&mut dashboard.games, &super::augment_picks::load(), &account);
+    apply_tracked_game_tracks(&mut dashboard.games, &super::game_tracks::load(), &account);
     Ok(dashboard)
 }
 
@@ -1381,6 +1412,89 @@ mod tests {
         apply_tracked_augments(&mut games, &store, "ada#euw");
         assert_eq!(games[0].augments, ["~DA_ById19"]);
         let _ = fs::remove_dir_all(root.parent().unwrap());
+    }
+
+    #[test]
+    fn tracked_game_tracks_match_uniquely_for_account_and_keep_old_games_loadable() {
+        let local = client_game();
+        assert!(local.track.is_none());
+        let without_track = serde_json::to_value(&local).unwrap();
+        assert!(without_track.get("track").is_none());
+        let reloaded: SavedGame = serde_json::from_value(without_track).unwrap();
+        assert!(reloaded.track.is_none());
+
+        let round = super::super::game_tracks::TrackRound {
+            round: "4-2".into(),
+            level: Some(7),
+            start_gold: Some(70),
+            end_gold: Some(28),
+            rolls: 17,
+            xp_buys: 0,
+            buys: 2,
+            sells: 0,
+            bought: vec!["DA_Leona19".into(), "DA_Alune19".into()],
+            shops: Vec::new(),
+            partial: false,
+        };
+        let root = std::env::temp_dir().join(format!("swapper-dashboard-tracks-{}", uuid::Uuid::new_v4()));
+        let started = tracked_game_start(&local).unwrap();
+        super::super::game_tracks::record_round_at(
+            &root,
+            "Ada#EUW",
+            None,
+            (started + 4_000) as u64,
+            Some(round.clone()),
+            Some(true),
+        );
+        let store = super::super::game_tracks::load_at(&root);
+
+        // Double Up games match uniquely for the signed-in account.
+        let mut games = merge_games(vec![local.clone()], Vec::new());
+        apply_tracked_game_tracks(&mut games, &store, "ada#euw");
+        assert_eq!(games[0].queue, "double");
+        assert_eq!(games[0].track.as_ref().unwrap().rounds, [round.clone()]);
+
+        // Another account never receives the track.
+        let mut games = merge_games(vec![local.clone()], Vec::new());
+        apply_tracked_game_tracks(&mut games, &store, "other#euw");
+        assert!(games[0].track.is_none());
+
+        // Ambiguous two games near the same start match neither.
+        let mut second = client_game();
+        second.id += 1;
+        let mut games = merge_games(vec![local.clone(), second], Vec::new());
+        apply_tracked_game_tracks(&mut games, &store, "ada#euw");
+        assert!(games.iter().all(|game| game.track.is_none()));
+
+        // Two track entries near the same game match neither.
+        super::super::game_tracks::record_round_at(
+            &root,
+            "ada#euw",
+            None,
+            (started + 8_000) as u64,
+            Some(round.clone()),
+            Some(false),
+        );
+        let store = super::super::game_tracks::load_at(&root);
+        let mut games = merge_games(vec![local.clone()], Vec::new());
+        apply_tracked_game_tracks(&mut games, &store, "ada#euw");
+        assert!(games[0].track.is_none());
+
+        // Exact match id attaches unambiguously.
+        let id_root = root.join("id-keyed");
+        super::super::game_tracks::record_round_at(
+            &id_root,
+            "ada#euw",
+            Some(&local.id.to_string()),
+            1,
+            Some(round.clone()),
+            Some(true),
+        );
+        let store = super::super::game_tracks::load_at(&id_root);
+        let mut games = merge_games(vec![local], Vec::new());
+        apply_tracked_game_tracks(&mut games, &store, "ada#euw");
+        assert_eq!(games[0].track.as_ref().unwrap().rounds, [round]);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

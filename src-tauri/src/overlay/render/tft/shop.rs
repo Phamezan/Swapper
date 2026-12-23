@@ -8,6 +8,7 @@ mod corpus;
 mod diagnostic;
 mod icon;
 mod pick;
+mod recap;
 mod scout;
 mod swords;
 mod tooltip;
@@ -21,6 +22,7 @@ pub(super) use client_log::ClientLog;
 #[cfg(test)]
 pub(super) use client_log::{join, line, star_up};
 pub(super) use corpus::Recorder;
+pub(super) use recap::Live as Recap;
 
 // Changed offers can appear just after a scan.
 const SHOP_POLL: Duration = Duration::from_millis(60);
@@ -665,6 +667,7 @@ enum Update {
     Frame(Option<(Row, Reading)>),
     CapturePaused,
     Cheat { epoch: u64, signal: super::cheat::Signal },
+    Recap { epoch: u64, frame: recap::Frame },
     Augments(augment::Offer),
     AugmentPick { id: String, match_id: Option<String>, started_at: u64 },
     Armory(armory::Offer),
@@ -930,6 +933,8 @@ pub(super) struct Live {
     drawn: Option<Display>,
     layer: Option<Renderer>,
     cheat: Vec<super::cheat::Signal>,
+    recap: Vec<recap::Frame>,
+    recap_bought: Vec<Option<String>>,
     // Log findings waiting for the next job.
     bought: Vec<(Instant, Option<String>)>,
     observed: client_log::Observation,
@@ -1083,10 +1088,12 @@ fn watch(
     let mut scout_reader = scout::Reader::default();
     let mut last_scout: Option<Instant> = None;
     let mut last_epoch = 0;
+    let mut last_recap_paused = false;
     while let Ok(Job {
         epoch, marks, xp, record, mut log, scan, rescan, scouting, augment_names, pick_templates,
         match_id, match_started_at, item_names, roster, scout,
     }) = jobs.recv() {
+        let _ = (marks, xp);
         let Some(_read) = vision.read(epoch) else {
             if tx.send(Update::CapturePaused).is_err() { break; }
             continue;
@@ -1106,6 +1113,10 @@ fn watch(
             last_scene = None;
             last_reading = None;
             delays.clear();
+            if !last_recap_paused {
+                last_recap_paused = true;
+                if tx.send(Update::Recap { epoch, frame: recap::Frame::paused() }).is_err() { break; }
+            }
         }
         // Re-read every slot name after a buy, even if its pixels look unchanged.
         if rescan { scanner.cache[4..].fill(None); }
@@ -1120,6 +1131,10 @@ fn watch(
             augment_offer = augment::Offer::default();
             picker.pause();
             last_choices = None;
+            if !last_recap_paused {
+                last_recap_paused = true;
+                if tx.send(Update::Recap { epoch, frame: recap::Frame::paused() }).is_err() { break; }
+            }
         }
         let captured = (|| {
             if !active() { return None; }
@@ -1130,11 +1145,16 @@ fn watch(
         let Some(pixels) = captured else {
             scanner.last = None;
             picker.pause();
+            if !last_recap_paused {
+                last_recap_paused = true;
+                if tx.send(Update::Recap { epoch, frame: recap::Frame::paused() }).is_err() { break; }
+            }
             if tx.send(Update::Frame(None)).is_err() { break; }
             continue;
         };
         let shop_start = Instant::now();
-        let mut frame = read_frame(&mut scanner, &engine, strip, &pixels, marks || record.is_some(), xp || record.is_some());
+        // Recap records names and gold even when shop marks or the XP helper are off.
+        let mut frame = read_frame(&mut scanner, &engine, strip, &pixels, true, true);
         let shop_end = Instant::now();
         let focused = active();
         if !focused { frame = None; }
@@ -1183,10 +1203,15 @@ fn watch(
                 };
                 (recorder, sample)
             });
+        let shop_names = frame.as_ref().map(|(_, reading)| reading.names.clone());
         // The shop result is ready before the augment and round work starts.
         if tx.send(Update::Frame(frame)).is_err() { break; }
         if !focused {
             picker.pause();
+            if !last_recap_paused {
+                last_recap_paused = true;
+                if tx.send(Update::Recap { epoch, frame: recap::Frame::paused() }).is_err() { break; }
+            }
             continue;
         }
         // The scoreboard stays on screen while scouting, so this does not pause.
@@ -1245,8 +1270,46 @@ fn watch(
                         started_at: match_started_at,
                     }).is_err() { break; }
                 }
-                let Some(scene) = scene else { continue };
+                let Some(scene) = scene else {
+                    if !last_recap_paused {
+                        last_recap_paused = true;
+                        if tx.send(Update::Recap { epoch, frame: recap::Frame::paused() }).is_err() { break; }
+                    }
+                    continue;
+                };
                 let signal = detector.observe(&engine, game, &scene, strip, &pixels, &full, start, &log);
+                let tap = detector.recap_tap();
+                let recap_paused = !shop_readable && covered.is_none();
+                let recap_hud = tap.hud.and_then(|(level, xp, goal, gold)| {
+                    Some(recap::HudRead {
+                        level: u8::try_from(level).ok()?,
+                        xp,
+                        goal,
+                        gold: u16::try_from(gold).ok()?,
+                    })
+                });
+                let recap_shop = tap
+                    .slots
+                    .filter(|_| shop_readable)
+                    .map(|slots| recap::ShopRead {
+                        slots,
+                        names: shop_names.clone().unwrap_or_default(),
+                    });
+                let recap_frame = recap::Frame {
+                    at_ms: 0,
+                    round: tap.round,
+                    action_round: tap.action_round,
+                    round_split: tap.round_split,
+                    hud: recap_hud,
+                    shop: recap_shop,
+                    actions: signal.actions.clone(),
+                    uncertain: signal.uncertain,
+                    paused: recap_paused,
+                };
+                if !recap_paused || !last_recap_paused {
+                    last_recap_paused = recap_paused;
+                    if tx.send(Update::Recap { epoch, frame: recap_frame }).is_err() { break; }
+                }
                 if debug {
                     let ms = |duration: Duration| duration.as_secs_f64() * 1000.;
                     eprintln!("TFT vision timing: capture={:.2}ms shop={:.2}ms scene={:.2}ms stage={:?} presence={:?}",
@@ -1285,6 +1348,14 @@ impl Live {
 
     pub(super) fn drain_cheat(&mut self) -> Vec<super::cheat::Signal> {
         std::mem::take(&mut self.cheat)
+    }
+
+    pub(super) fn drain_recap(&mut self) -> Vec<recap::Frame> {
+        std::mem::take(&mut self.recap)
+    }
+
+    pub(super) fn drain_recap_bought(&mut self) -> Vec<Option<String>> {
+        std::mem::take(&mut self.recap_bought)
     }
 
     fn poll_inner(&mut self, target: Option<(Bounds, (HWND, u32))>, panel: &Panel, dirty: bool, show: bool, recorder: Option<&Recorder>, update: client_log::Update) {
@@ -1369,6 +1440,7 @@ impl Live {
                 .and_then(|raw| panel.catalog.as_ref().and_then(|c| canonical_unit_id(raw, c)))
                 .filter(|id| panel.catalog.as_ref().is_some_and(|c| c.shop_champion(id)));
             self.bought.push((purchase.when, unit_id.clone()));
+            self.recap_bought.push(unit_id.clone());
             self.rescan = true;
             self.stale |= self.pending;
             if let (Some((_, reading)), Some(unit)) = (&mut self.reading, unit_id.as_deref()) {
@@ -1387,6 +1459,7 @@ impl Live {
                 Err(mpsc::TryRecvError::Empty) => break false,
                 Err(mpsc::TryRecvError::Disconnected) => break true,
             };
+            let mut mark_changed = true;
             match update {
                 Update::Clear(slots) => {
                     if let Some((_, reading)) = &mut self.reading {
@@ -1406,6 +1479,10 @@ impl Live {
                 Update::Cheat { epoch, signal } => {
                     if epoch == self.vision.epoch() { self.cheat.push(signal); }
                 }
+                Update::Recap { epoch, frame } => {
+                    if epoch == self.vision.epoch() { self.recap.push(frame); }
+                    mark_changed = false;
+                }
                 Update::Augments(offer) => self.augment_marks.update(offer),
                 Update::AugmentPick { id, match_id, started_at } => {
                     if let Some(account) = crate::tft::augment_picks::active_account() {
@@ -1415,7 +1492,7 @@ impl Live {
                 Update::Armory(offer) => self.item_grades.update(offer),
                 Update::Scout(marks) => self.scout_marks.update(marks),
             }
-            changed = true;
+            changed |= mark_changed;
         };
         if disconnected {
             changed |= self.reading.take().is_some();
