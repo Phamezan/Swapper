@@ -6,6 +6,7 @@ import { assetName, unitSplashUrls, type Assets } from "./model";
 import { useRetryableSource } from "../../lib/retryReact";
 import { GOLD_ICON } from "./toolIcons";
 import rollIcon from "./cheatIcons/roll.png";
+import unknownIcon from "../../assets/champion-unknown.png";
 import { benchSlots, rollOnce, startSim, type RollSimConfig, type SimState, type SimUnit } from "./rollSim";
 
 type RollSimulatorProps = {
@@ -216,7 +217,7 @@ export function TftRollSimulator({
           </span>}
         </div>)
         : Array.from({ length: 5 }, (_, index) => <div key={`empty-${index}`} className="tool-sim-slot is-empty">
-          <div className="tool-sim-card is-empty" />
+          <div className="tool-sim-card is-empty"><img src={unknownIcon} alt="" /></div>
         </div>)}
     </div>
 

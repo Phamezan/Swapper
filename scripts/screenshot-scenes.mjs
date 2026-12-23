@@ -935,6 +935,18 @@ export const scenes = [
     if (await ctx.page.evaluate("document.querySelectorAll('.tool-nav-tools:not([hidden]) .tool-nav-tool').length !== document.querySelectorAll('.tool-nav-tools:not([hidden]) .tool-nav-mark').length")) throw new Error("A tool in the list has no icon");
   }),
   {
+    files: ["tft-tools-wide"],
+    async run(ctx) {
+      await ctx.viewport(1900, 1000);
+      try {
+        await ctx.go(FULL + "?page=TFT%20Tools", ".tool-sim-slot.is-empty img");
+        const gap = await ctx.page.evaluate("(() => { const shop = document.querySelector('.tool-sim-shop'); const box = shop.parentElement.getBoundingClientRect(); const cards = shop.querySelectorAll('.tool-sim-slot'); return Math.abs((box.right - cards[4].getBoundingClientRect().right) - (cards[0].getBoundingClientRect().left - box.left)); })()");
+        if (gap > 2) throw new Error(`Shop cards leave ${gap}px more room on one side`);
+        await ctx.shot("tft-tools-wide");
+      } finally { await ctx.viewport(1280, 820); }
+    },
+  },
+  {
     files: ["tft-tools-roll-sim"],
     async run(ctx) {
       await full(ctx);
