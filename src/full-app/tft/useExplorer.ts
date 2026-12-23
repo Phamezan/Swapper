@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { answerForKey, answersAgree, loadingAnswer, requestKey, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
+import { answerForKey, answersAgree, loadingAnswer, requestKey, suggestedUnitFilters, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
 import type { Places } from "./explorerStats";
 import { emptyExplorerMemory, rememberedExplorer, type ExplorerAnswer, type ExplorerFailureState } from "./explorerMemory";
 
@@ -76,4 +76,33 @@ export function useExplorer(question: Question, view: View, subject: string) {
     failure, busy, slow: busy && slowKey === key,
     retry: () => { setFailed(null); setSlowKey(""); setAttempt(n => n + 1); },
   };
+}
+
+/** Suggested filters for any view: the units on the asked boards against how often each is played overall.
+ *  Starts from the shown answer, so it never delays it; the usual shares are cached with the other answers. */
+export function useSuggestedUnits(answer: ExplorerAnswer | null) {
+  const question = answer?.question;
+  const key = question?.terms.length ? requestKey(totalRequest(question)) : "";
+  const [found, setFound] = useState<{ key: string; units: ReturnType<typeof suggestedUnitFilters> } | null>(null);
+  useEffect(() => {
+    if (!key || !question || !answer || found?.key === key) return;
+    const control = new AbortController();
+    const everything = { ...question, terms: [] };
+    Promise.all([
+      ask(viewRequest(question, "units", ""), control.signal),
+      ask(viewRequest(everything, "units", ""), control.signal),
+      ask(totalRequest(everything), control.signal),
+    ]).then(([units, usual, usualTotal]) => {
+      if (control.signal.aborted) return;
+      const comparable = answersAgree({ patch: answer.patch, ranks_used: answer.ranksUsed }, units) && usualTotal.rows[0];
+      setFound({ key, units: comparable
+        ? suggestedUnitFilters({ total: answer.total, rows: units.rows }, { total: usualTotal.rows[0].places, rows: usual.rows }, question) : [] });
+    }).catch(() => {
+      // Suggestions are extra: the page already reports when MetaTFT does not answer.
+      if (!control.signal.aborted) setFound({ key, units: [] });
+    });
+    return () => control.abort();
+    // `key` holds everything the requests depend on.
+  }, [key]);
+  return found?.key === key ? found.units : [];
 }

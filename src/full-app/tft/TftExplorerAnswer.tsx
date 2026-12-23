@@ -12,8 +12,8 @@ import {
 } from "./explorerQuery";
 import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, sortRows, splitRow, summarize, toggleSort, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
-import { TftExplorerFrequency } from "./TftExplorerFrequency";
-import { mostFrequentItems } from "./explorerFrequency";
+import { TftExplorerSpecials } from "./TftExplorerSpecials";
+import { pickSpecialItems } from "./explorerSpecials";
 import type { ExplorerAnswer } from "./useExplorer";
 
 const place = (value: number) => value.toFixed(2);
@@ -250,8 +250,9 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     && (!search || rowSearchText(row.subject, assets).toLowerCase().includes(search))
     && rowMatchesItemType(row.subject, itemType, assets)),
   [rows, search, itemType, assets, minGames]);
-  const frequent = useMemo(() => view === "items" ? mostFrequentItems(filtered) : [], [view, filtered]);
-  const activePreview = frequent.some(row => row.key === previewKey) ? previewKey : null;
+  // From all rows, not the searched ones, so typing or picking a family does not reshuffle the strip.
+  const specials = useMemo(() => view === "items" ? pickSpecialItems(rows.filter(row => row.stats.games >= minGames), assets) : [], [view, rows, minGames, assets]);
+  const activePreview = filtered.some(row => row.key === previewKey) ? previewKey : null;
   useLayoutEffect(() => {
     const scroller = ledger.current;
     const row = previewRow.current;
@@ -365,12 +366,12 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
   };
 
   return <>
-    {frequent.length > 0 && <TftExplorerFrequency assets={assets} onPreview={setPreviewKey} items={frequent.map(({ key, subject, stats }) => ({
-      key, id: subject.id, name: `${subject.copy > 1 ? `${ordinal(subject.copy)} ` : ""}${assetName(subject.id, assets.items[subject.id])}`,
+    {specials.length > 0 && <TftExplorerSpecials assets={assets} onPreview={setPreviewKey} items={specials.map(({ key, subject, stats }) => ({
+      key, id: subject.id, name: assetName(subject.id, assets.items[subject.id]),
       avg: stats.avg, onHold: itemAction(subject),
     }))} />}
     {!filtered.length ? <p className="xp-empty-rows">No {SUBJECT[view].toLowerCase()} rows match that filter.</p>
-      : <div className="xp-ledger" ref={ledger} data-frequency={frequent.length > 0 || undefined}>
+      : <div className="xp-ledger" ref={ledger} data-specials={specials.length > 0 || undefined}>
         <table className="xp-table" data-view={view} data-stale={disabled || undefined}>
           <thead><tr>
             <th scope="col" className="is-subject">{title}</th>

@@ -5,7 +5,7 @@ import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
   allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
   addItem, addRowFilter, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
-  RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, unitsAnswerFor, viewRequest, viewsFor,
+  RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor,
 } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -535,21 +535,24 @@ test("star pips go exact, or that star and above, then any", () => {
   assert.deepEqual(nextStep(twoPlus, 3), { at: 3, up: false });
 });
 
-test("suggested filters take the top three unit rows, skipping the subject, filters and exclusions", () => {
+test("suggested filters rank by how much more a unit is played here than usual", () => {
   const question = putTerm(putTerm(addUnit(emptyQuestion, KAYLE), unitTerm("DA_Vi19")), unitTerm("DA_Zac19", { not: true }));
-  const rows = [
-    { id: KAYLE, games: 900 },
-    { id: "DA_Vi19", games: 800 },
-    { id: "DA_Zac19", games: 700 },
-    { id: "DA_Galio19", games: 500 },
-    { id: "DA_Galio19", games: 100 },
-    { id: "DA_Lucian19", games: 600 },
-    { id: "DA_Smeech19", games: 300 },
-    { id: "DA_Zero19", games: 0 },
-  ];
-  assert.deepEqual(suggestedUnitFilters(rows, question), ["DA_Lucian19", "DA_Galio19", "DA_Smeech19"]);
-  assert.deepEqual(suggestedUnitFilters(rows, question, 1), ["DA_Lucian19"]);
-  assert.deepEqual(suggestedUnitFilters([], question), []);
+  const even = games => Array(8).fill(games / 8);
+  const row = (id, games, copy = 1) => ({ key: `${id}-${copy}`, places: even(games) });
+  const usual = { total: even(80_000), rows: [row(KAYLE, 8_000), row("DA_Vi19", 8_000), row("DA_Zac19", 8_000), row("DA_Leona19", 48_000),
+    row("DA_Gwen19", 4_000), row("DA_Jinx19", 8_000), row("DA_Rare19", 40), row("DA_Weak19", 4_000)] };
+  const asked = { total: even(8_000), rows: [
+    row(KAYLE, 8_000), row("DA_Vi19", 8_000), row("DA_Zac19", 4_000),
+    row("DA_Leona19", 4_800), // most played, but no more than everywhere else
+    row("DA_Gwen19", 3_200), row("DA_Jinx19", 3_200), row("DA_Gwen19", 3_200, 2),
+    row("DA_Rare19", 40), // far above usual, too few games
+    { key: "DA_Weak19-1", places: [0, 0, 0, 0, 800, 800, 800, 800] }, // common here, places worse
+    row("DA_New19", 3_200), // no usual share to compare with
+  ] };
+  assert.deepEqual(suggestedUnitFilters(asked, usual, question), [{ id: "DA_Gwen19", avg: 4.5 }, { id: "DA_Jinx19", avg: 4.5 }]);
+  assert.deepEqual(suggestedUnitFilters(asked, usual, question, 1).map(unit => unit.id), ["DA_Gwen19"]);
+  assert.deepEqual(suggestedUnitFilters({ total: Array(8).fill(0), rows: [] }, usual, question), []);
+  assert.deepEqual(suggestedUnitFilters(asked, { total: Array(8).fill(0), rows: [] }, question), []);
 });
 
 test("family chips stay all five when the result has only one group", () => {
@@ -587,18 +590,6 @@ test("item rows drop noise and count rows after row search, before group selecti
   assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "statikk", assets), assets), null);
   assert.deepEqual(itemRowIds(rows, question, KAYLE, "zzzz", assets), []);
   assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "zzzz", assets), assets), null);
-});
-
-test("suggested filters keep the last Units answer across tabs for the same question", () => {
-  const question = addUnit(emptyQuestion, KAYLE, 2);
-  const changed = addUnit(question, "DA_Vi19");
-  const answer = { key: "units", question, rows: [] };
-  assert.equal(unitsAnswerFor(question, null, answer), answer);
-  assert.equal(unitsAnswerFor(changed, null, answer), null);
-  const fresh = { key: "new", question: changed, rows: [] };
-  assert.equal(unitsAnswerFor(changed, fresh, answer), fresh);
-  assert.equal(unitsAnswerFor(question, answer, null), answer);
-  assert.equal(unitsAnswerFor(question, null, null), null);
 });
 
 test("holder rows keep item scope for Add filter and Exclude", () => {
