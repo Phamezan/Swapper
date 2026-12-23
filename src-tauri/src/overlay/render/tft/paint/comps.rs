@@ -230,7 +230,7 @@ struct CompRowFitLayout {
 }
 
 /// Holder label parts for an item-start fit line. Mirrors itemStartNote plus the separate
-/// Alt badge in src/full-app/tft/TftComps.tsx.
+/// Alt badge in src/full-app/tft/TftStripRow.tsx.
 fn item_start_holder(unit: &str, alt: bool) -> (String, Option<&'static str>) {
     (unit.to_owned(), alt.then_some("Alt"))
 }
