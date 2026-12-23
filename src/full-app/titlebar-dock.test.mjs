@@ -147,34 +147,6 @@ test("launch target picker offers TFT and keeps red picks readable", () => {
   assert.match(css, /@container \(max-width: 400px\)/, "narrow pickers show only the picked label");
 });
 
-// Minimal hooks: state and refs persist by call order; effects are skipped.
-function loadPalette(recents = [], pages = ["Dashboard", "Tier list & Builds", "Matchups", "Settings"]) {
-  globalThis.localStorage = { getItem: () => JSON.stringify(recents), setItem: noop };
-  const slots = [];
-  let cursor = 0;
-  const react = {
-    useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial; return [slots[i], value => { slots[i] = typeof value === "function" ? value(slots[i]) : value; }]; },
-    useRef(initial) { const i = cursor++; slots[i] ??= { current: initial }; return slots[i]; },
-    useMemo(make) { cursor++; return make(); },
-    useEffect() { cursor++; },
-  };
-  const stubs = {
-    react, "@tauri-apps/api/core": { invoke: () => new Promise(noop), isTauri: () => false }, "@tauri-apps/api/window": {}, "@tauri-apps/api/app": {},
-    "./ui/icons": icons, "@/components/icons/lucide": icons,
-    "@/components/ui/search-field": { SearchField: ({ leading, trailing, onClear, showClear, clearLabel, clearClassName, clearOnEscape, wrapperClassName, variant, size, inputType, ...rest }) => createElement("label", { className: wrapperClassName }, leading, createElement("input", rest), trailing) },
-    "../runes/ChampionIcon": { ChampionIcon: noop }, "./ProfileIcon": { ProfileIcon: noop }, "./playerModel": playerModel,
-    "../runes/types": { fmtAgo: () => "" }, "../settings/UpdateSection": { UpdatePill: noop }, "./ui/Tooltip": { Tooltip: ({ children }) => children },
-    "./ClientDock": { ClientDock: noop }, "./clientDockModel": dockModel, "./paletteModel": paletteModel, "./ui/pageNames": pageNames,
-    "./gameNavigation": gameNav,
-  };
-  const exports = {};
-  new Function("require", "exports", transpile("./TitleBar.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
-  const props = {
-    champions: [{ id: 103, name: "Ahri" }, { id: 266, name: "Aatrox" }], pages, snapshot: null,
-    target: "valorant", state: "closed", onPickChampion: noop, onPickPage: noop, onPickPlayer: noop, onRestart: noop, onRefresh: noop, onSwitchAccount: noop, onClose: noop,
-  };
-  return () => { cursor = 0; return exports.Palette(props); };
-}
 const walk = (node, found = []) => {
   if (Array.isArray(node)) node.forEach(child => walk(child, found));
   else if (node && typeof node === "object" && node.props) { found.push(node); walk(node.props.children, found); }
@@ -272,83 +244,6 @@ test("the restart guard preserves shortcut targets and only forces confirmed gam
   assert.equal(ask, null);
 });
 
-test("empty palette is a wide sheet of Recent, Pages and Actions with column keys", () => {
-  const render = loadPalette();
-  const nodes = walk(render());
-  assert.ok(nodes.some(n => n.props.className === "palette is-wide"));
-  assert.ok(nodes.some(n => n.props.id === "palette-results" && n.props.className === "palette-columns"));
-  assert.deepEqual(nodes.filter(n => n.type === "h3").map(text), ["Recent", "Pages", "Actions"]);
-  assert.match(text(nodes.find(n => n.props.className === "palette-column-hint")), /show up here/);
-  assert.ok(nodes.some(n => n.props.className === "palette-page-grid"), "pages sit in a two-column grid");
-  assert.equal(nodes.filter(n => n.props.className === "palette-page-col").length, 2, "League and TFT pages use separate columns");
-  const actions = nodes.find(n => n.props.role === "group" && n.props["aria-label"] === "Actions");
-  assert.deepEqual(walk(actions).filter(n => n.props.role === "option").map(text), ["Launch VALORANT", "Switch account", "Refresh stats"]);
-  assert.match(text(nodes.find(n => n.props.className === "palette-keys")), /Column.*Move.*Open.*Close/);
-});
-
-test("left and right move between populated columns, up and down within one", () => {
-  const render = loadPalette();
-  const input = () => walk(render()).find(n => n.props.role === "combobox");
-  const press = key => input().props.onKeyDown({ key, preventDefault: noop });
-  assert.equal(input().props["aria-activedescendant"], "palette-0", "first page");
-  press("ArrowDown");
-  assert.equal(input().props["aria-activedescendant"], "palette-1");
-  press("ArrowRight");
-  assert.equal(input().props["aria-activedescendant"], "palette-3", "same visible row in the next page column");
-  press("ArrowRight");
-  assert.equal(input().props["aria-activedescendant"], "palette-4", "same row in Actions");
-  press("ArrowRight");
-  assert.equal(input().props["aria-activedescendant"], "palette-4", "stays on the last column");
-  press("ArrowLeft");
-  assert.equal(input().props["aria-activedescendant"], "palette-3");
-  assert.deepEqual(paletteModel.paletteColumns(["Pages", "Pages", "Actions"], ["Recent", "Pages", "Actions"]), [[0, 1], [2]]);
-});
-
-test("wide palette pages break at the game boundary and keyboard columns follow that grouping", () => {
-  const render = loadPalette([], ["Dashboard", "Tier list & Builds", "TFT Dashboard", "TFT Comps", "Settings"]);
-  const nodes = walk(render());
-  const cols = nodes.filter(n => n.props.className === "palette-page-col");
-  assert.equal(cols.length, 2);
-  assert.deepEqual(walk(cols[0]).filter(n => n.props.role === "option").map(text), ["Dashboard", "Tier list"]);
-  assert.deepEqual(walk(cols[1]).filter(n => n.props.role === "option").map(text), ["TFT Dashboard", "TFT Comps", "Settings"]);
-  const input = () => walk(render()).find(n => n.props.role === "combobox");
-  const press = key => input().props.onKeyDown({ key, preventDefault: noop });
-  press("ArrowDown");
-  press("ArrowRight");
-  assert.equal(input().props["aria-activedescendant"], "palette-3", "row 1 of the TFT column is TFT Comps");
-  press("ArrowRight");
-  assert.equal(input().props["aria-activedescendant"], "palette-6", "row 1 of Actions is Switch account");
-});
-
-test("typing switches to the focused single list with champions first", () => {
-  const render = loadPalette();
-  walk(render()).find(n => n.props.role === "combobox").props.onChange({ target: { value: "a" } });
-  const nodes = walk(render());
-  assert.ok(nodes.some(n => n.props.className === "palette"), "no longer wide");
-  assert.ok(!nodes.some(n => n.props.className === "palette-columns"));
-  assert.deepEqual(nodes.filter(n => n.type === "h3").map(text), ["Champions", "Pages", "Actions"]);
-  const input = nodes.find(n => n.props.role === "combobox");
-  assert.equal(input.props["aria-controls"], "palette-results");
-  assert.equal(input.props["aria-activedescendant"], "palette-0");
-  assert.equal(text(nodes.find(n => n.props.id === "palette-0")), "AhriBuild and counters");
-});
-
-test("recent rows in the wide sheet give the name the whole row", () => {
-  const render = loadPalette([{ kind: "player", riotId: "A Very Long Invented Name#DEMO" }, { kind: "champion", champion: { id: 103, name: "Ahri" } }]);
-  const recent = walk(render()).find(n => n.props.role === "group" && n.props["aria-label"] === "Recent");
-  const [player, champion] = walk(recent).filter(n => n.props.role === "option");
-  assert.equal(text(player), "A Very Long Invented Name#DEMORecent search");
-  assert.equal(walk(player).filter(n => n.type === "small").length, 1, "only the subline: no right-hand detail beside the name");
-  const tooltip = walk(recent).find(n => n.props.label === "A Very Long Invented Name#DEMO");
-  assert.equal(tooltip.props.children, player, "the full Riot ID shows on hover");
-  assert.equal(text(champion), "AhriBuild and counters");
-  assert.ok(walk(champion).some(n => n.props.className === "palette-player-copy"), "champion name and subline stack like players");
-  const css = readFileSync(new URL("./search.css", import.meta.url), "utf8");
-  assert.match(css, /\.palette-columns \.palette-player-copy > :is\(span, small\) \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  assert.match(css, /minmax\(150px, \.72fr\) minmax\(0, 2\.05fr\) minmax\(160px, \.83fr\)/);
-  assert.match(css, /\.palette-page-col \+ \.palette-page-col/);
-});
-
 test("empty states use open artwork, neutral icon tiles and one shared frame-free treatment", () => {
   const ui = readFileSync(new URL("./ui/ui.css", import.meta.url), "utf8");
   const empty = ui.match(/\.ui-empty \{[^}]*\}/)[0];
@@ -367,8 +262,6 @@ test("empty states use open artwork, neutral icon tiles and one shared frame-fre
   assert.match(offline, /color: var\(--ui-text-1\)/);
   assert.match(offline, /var\(--ui-surface-2\)/);
   assert.doesNotMatch(offline, /--line-subtle|--danger|--text-primary|--surface-panel/);
-  const titlebar = readFileSync(new URL("./TitleBar.tsx", import.meta.url), "utf8");
-  assert.match(titlebar, /actionIcon = \(action: ActionId\) => action === 'switch' \? SwitchIcon : action === 'launch' \? PlayIcon : RefreshIcon/);
 });
 
 test("flyout target labels follow each client's own running state", () => {
@@ -550,3 +443,59 @@ test("account cards open in reorder mode once when asked and report it to the pa
   assert.match(views, /className="fa-secondary fa-reorder-toggle"[^>]*>.*?Reorder<\/button>/);
   assert.match(views, /editing=\{reordering\} onEditingChange=\{setReordering\}/);
 });
+const paletteFiles = () => {
+  const read = file => readFileSync(new URL(file, import.meta.url), "utf8");
+  return {
+    css: read("./palette/palette.css"),
+    model: read("./palette/model.ts"),
+    overview: read("./palette/Overview.tsx"),
+    palette: read("./palette/Palette.tsx"),
+    titlebar: read("./TitleBar.tsx"),
+  };
+};
+
+test("the palette opens on a calm overview of four columns with plain hints", () => {
+  const files = paletteFiles();
+  // Four columns of icon plus name; hints sit at the right in muted text.
+  assert.match(files.css, /\.cp-cols \{ display: grid; grid-template-columns: [^}]*minmax\(0, 1\.26fr\)/);
+  assert.match(files.css, /\.cp-item \.cp-hint \{ margin-left: auto; flex: none; font-size: 14px; font-weight: 400; color: var\(--ui-text-3\)/);
+  // No hero cards, chips, borders around rows, buttons or icons.
+  const item = files.css.match(/\.cp-item \{[^}]*\}/)[0];
+  assert.doesNotMatch(item, /border:(?! *0)|box-shadow|background/);
+  assert.match(files.css, /\.cp-item\[aria-selected="true"\] \{ background: var\(--ui-surface-3\); \}/, "the selected row is a lighter fill only");
+  assert.match(files.css, /\.cp-act\[aria-selected="true"\] \{ background: var\(--ui-surface-3\)/, "the footer selects the same way");
+});
+
+test("the overview groups every TFT tool and Set 19 table by job", () => {
+  const { model } = paletteFiles();
+  assert.match(model, /title: "Use here", entries: \[[^\]]*augment-odds/);
+  assert.match(model, /title: "Go to"/);
+  assert.match(model, /title: "Augments and loot"/);
+  assert.match(model, /title: "Set 19"/);
+  assert.match(model, /\["Champions", /);
+  assert.match(model, /\["Your game", /);
+  assert.match(model, /\["App", /);
+  // Augment loot is a folder that opens its tables inside the palette.
+  assert.match(model, /kind: "loot", id: "augment-loot"/);
+});
+
+test("the palette shows the sidebar's game and hosts the search field it replaces", () => {
+  const { titlebar, palette } = paletteFiles();
+  assert.match(titlebar, /game=\{game\}/);
+  assert.match(titlebar, /from "\.\/palette\/Palette"/);
+  assert.match(titlebar, /<Palette[\s\S]*onClose=\{closeSearch\}/);
+  assert.match(palette, /role="combobox"/);
+  assert.match(palette, /aria-activedescendant=/);
+  assert.match(palette, /aria-modal="true"/);
+});
+
+test("search results are plain rows: no dashed frames, no chips", () => {
+  const files = paletteFiles();
+  const row = files.css.match(/\.cp-row \{[^}]*\}/)[0];
+  assert.doesNotMatch(row, /dashed/);
+  assert.match(files.css, /\.cp-row\[aria-selected="true"\] \{ background: var\(--ui-surface-3\); \}/);
+  assert.match(files.overview, /role="option"/);
+  const resultRows = readFileSync(new URL("./palette/ResultRows.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(resultRows, /runs|cp-chip|kbd/);
+});
+
