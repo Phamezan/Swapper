@@ -42,6 +42,7 @@ export type TrackRound = {
   rolls: number;
   xp_buys: number;
   buys: number;
+  /** Gold rises of unknown source (loot, streak gold or a sale), never proof of a sale. */
   sells: number;
   bought: string[];
   shops: TrackShop[];

@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import {
-  SHOP_UNREAD_MAX_SHARE,
   findLevelReached,
   goldFinding,
   groupRoundsByStage,
@@ -334,6 +333,14 @@ test("findLevelReached and usualStats require the immediately preceding round at
   ]);
   assert.equal(findLevelReached(adjacentTrack, 8)?.round, "4-2");
 
+  // The level-up could have happened in the unread end of 4-1.
+  const unreadTail = track([
+    round("4-1", { level: 7, end_gold: 50, partial: true }),
+    round("4-2", { level: 8, end_gold: 10 }),
+  ]);
+  assert.equal(findLevelReached(unreadTail, 8), null);
+  assert.equal(goldFinding(game(1, { placement: 5, track: unreadTail }), [], assets)?.label, "At least 50 gold banked");
+
   const target = game(10, { track: adjacentTrack });
   const gapOthers = [11, 12, 13, 14, 15].map(id => game(id, { track: gapTrack }));
   assert.equal(usualStats(target, [target, ...gapOthers]).level8Round, null);
@@ -471,7 +478,7 @@ test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock
   assert.equal(shopLuckFinding(unlockGame, assets), null);
 });
 
-test("shopLuckFinding gates Normal and Lucky on empty partial rounds and unread slot tolerance", () => {
+test("shopLuckFinding gates Normal and Lucky on empty partial rounds and on what unread slots could change", () => {
   // Partial round with NO shops must still withhold Normal and Lucky, while keeping Unlucky.
   const emptyPartial = copies => shopLuckFinding(game(1, {
     track: track([
@@ -484,7 +491,7 @@ test("shopLuckFinding gates Normal and Lucky on empty partial rounds and unread 
   assert.equal(emptyPartial(0)?.kind, "unlucky");
   assert.equal(emptyPartial(0)?.partial, true);
 
-  // Unread slots above SHOP_UNREAD_MAX_SHARE (e.g. 10/110 = 9.1% > 5%) withhold Normal.
+  // Shops at an unknown level could have held enough copies to be lucky.
   const tooManyNullLevels = game(1, {
     track: track([round("4-2", {
       level: 8,
@@ -495,23 +502,20 @@ test("shopLuckFinding gates Normal and Lucky on empty partial rounds and unread 
       ],
     })]),
   });
-  assert.equal(SHOP_UNREAD_MAX_SHARE, 0.05);
   assert.equal(shopLuckFinding(tooManyNullLevels, assets)?.kind, "partial");
 
-  // 5 unread slots out of 100 (5% <= 5%) still permits Normal.
-  const withinTolShops = fillShops(20, 8, "DA_Lux19", 1);
-  withinTolShops[19] = shop(8, [null, null, null, null, null]);
-  assert.equal(shopLuckFinding(game(1, {
-    track: track([round("4-2", { level: 8, shops: withinTolShops })]),
-  }), assets)?.kind, "normal");
-
-  // 6 unread slots out of 100 (6% > 5%) withholds Normal.
-  const overTolShops = fillShops(20, 8, "DA_Lux19", 1);
-  overTolShops[19] = shop(8, [null, null, null, null, null]);
-  overTolShops[18] = shop(8, [null, "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"]);
-  assert.equal(shopLuckFinding(game(1, {
-    track: track([round("4-2", { level: 8, shops: overTolShops })]),
-  }), assets)?.kind, "partial");
+  // Some unread slots of 100 (about 2.3 copies expected): the label stays only when no reading changes it.
+  const unread = (copies, slots) => {
+    const shops = fillShops(20, 8, "DA_Lux19", copies);
+    for (let i = 0; i < slots; i += 1) shops[19 - Math.floor(i / 5)].units[i % 5] = null;
+    return shopLuckFinding(game(1, { track: track([round("4-2", { level: 8, shops })]) }), assets)?.kind;
+  };
+  assert.equal(unread(2, 0), "normal");
+  assert.equal(unread(2, 1), "normal");
+  assert.equal(unread(3, 1), "normal");
+  assert.equal(unread(4, 1), "partial");
+  assert.equal(unread(2, 5), "partial");
+  assert.equal(unread(7, 1), "lucky");
 });
 
 // ---------- Round breakdown ----------
@@ -541,12 +545,13 @@ test("roundBreakdown hides income when actions occurred before end read and pref
   assert.equal(save.income, 7);
   assert.match(save.sentence, /Started with 30 gold, earned 7, leaving 37 gold\./);
 
-  // Unknown sell hides income and unit gold.
+  // A gold rise of unknown source hides income, is never called a sale, and leaves named buys exact.
   const bSell = roundBreakdown(round("4-2", {
     start_gold: 50, end_gold: 40, buys: 1, sells: 1, bought: ["DA_Leona19"],
   }), 7, assets);
-  assert.equal(bSell.unitSpend, null);
+  assert.equal(bSell.unitSpend, assets.champion_costs.DA_Leona19);
   assert.equal(bSell.income, null);
+  assert.doesNotMatch(bSell.sentence, /sold/);
 
   // Partial round says "at least" for both rolls and known unit spend, and hides income.
   const bPart = roundBreakdown(round("4-2", {

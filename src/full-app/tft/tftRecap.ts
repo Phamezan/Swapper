@@ -16,8 +16,6 @@ export const GOLD_LOW_ODDS_ROLL_MIN = 20;
 export const LOW_ODDS_MAX_PCT = 10;
 export const SHOP_EXPECTED_MIN = 2;
 export const SHOP_TAIL_MAX = 0.15;
-// Allow up to 5% unread slots so a single card glitch does not hide Lucky/Normal on a full track.
-export const SHOP_UNREAD_MAX_SHARE = 0.05;
 export const RANK_MIN_BOARDS = 200;
 
 /**
@@ -187,14 +185,14 @@ function previousRoundLabel(label: string): string | null {
   return ordinalToRound(ord - 1);
 }
 
-/** First round where level >= targetLevel, only when the round right before it was read at a lower level. */
+/** First round where level >= targetLevel, only when the round right before it was fully read at a lower level. */
 export function findLevelReached(track: GameTrack, targetLevel: number): TrackRound | null {
   for (let i = 0; i < track.rounds.length; i += 1) {
     const round = track.rounds[i];
     if (round.level == null || round.level < targetLevel) continue;
     const prevLabel = previousRoundLabel(round.round);
     const prev = i > 0 ? track.rounds[i - 1] : null;
-    if (prev && prevLabel != null && prev.round === prevLabel && prev.level != null && prev.level < targetLevel) {
+    if (prev && prevLabel != null && prev.round === prevLabel && !prev.partial && prev.level != null && prev.level < targetLevel) {
       return round;
     }
     return null;
@@ -428,19 +426,21 @@ export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets
     };
   }
 
-  let peak: { gold: number; round: string; partial: boolean } | null = null;
+  // Any unread stretch could hide a higher bank.
+  const peakPartial = !track.complete || rounds.some(round => round.partial);
+  let peak: { gold: number; round: string } | null = null;
   for (const round of rounds) {
     for (const value of [round.start_gold, round.end_gold]) {
       if (value == null || !Number.isFinite(value)) continue;
-      if (!peak || value > peak.gold) peak = { gold: value, round: round.round, partial: round.partial };
+      if (!peak || value > peak.gold) peak = { gold: value, round: round.round };
     }
   }
   if (peak) {
     return {
       kind: "peak",
-      label: peak.partial ? `At least ${peak.gold} gold banked` : `${peak.gold} gold peak bank`,
+      label: peakPartial ? `At least ${peak.gold} gold banked` : `${peak.gold} gold peak bank`,
       strength: 15,
-      partial: peak.partial || !track.complete,
+      partial: peakPartial,
       focusRound: peak.round,
       numbers: { gold: peak.gold, round: peak.round },
     };
@@ -537,21 +537,23 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   // Check every round in the track so an entirely unread partial round still blocks Lucky and Normal.
   const hasPartialRound = !game.track.complete || game.track.rounds.some(round => round.partial);
   const slotPs: number[] = [];
+  // Lowest and highest chance that each unread slot held the carry.
+  const unreadMinPs: number[] = [];
+  const unreadMaxPs: number[] = [];
+  const maxP = Math.max(...Array.from({ length: 11 }, (_, i) => shopOddsPct(i + 1, cost) ?? 0)) / 100 / poolUnits;
   let seen = 0;
   let expected = 0;
-  let unreadSlots = 0;
   let shops = 0;
   const levelMap = new Map<number, ShopLevelRow>();
 
   for (const round of roundsWithShops) {
     for (const shop of round.shops) {
-      if (shop.level == null) {
-        unreadSlots += shop.units.length;
-        continue;
-      }
       const oddsPct = shopOddsPct(shop.level, cost);
-      if (oddsPct == null) {
-        unreadSlots += shop.units.length;
+      if (shop.level == null || oddsPct == null) {
+        for (const _ of shop.units) {
+          unreadMinPs.push(0);
+          unreadMaxPs.push(maxP);
+        }
         continue;
       }
       shops += 1;
@@ -560,7 +562,8 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
       row.shops += 1;
       for (const slot of shop.units) {
         if (slot == null) {
-          unreadSlots += 1;
+          unreadMinPs.push(p);
+          unreadMaxPs.push(p);
           continue;
         }
         slotPs.push(p);
@@ -578,10 +581,14 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
 
   if (!slotPs.length) return null;
 
-  const totalSlots = slotPs.length + unreadSlots;
-  const hasPartial = hasPartialRound || unreadSlots / totalSlots > SHOP_UNREAD_MAX_SHARE;
-
+  const unreadSlots = unreadMinPs.length;
   const { lowChance, highChance } = poissonBinomialTails(slotPs, seen);
+  // Lucky and Normal must hold whatever the unread slots showed: none of them the carry, or all of them.
+  const none = poissonBinomialTails([...slotPs, ...unreadMaxPs], seen);
+  const all = poissonBinomialTails([...slotPs, ...unreadMinPs], seen + unreadSlots);
+  const settled = unreadSlots === 0 || (expected >= SHOP_EXPECTED_MIN
+    && (none.highChance <= SHOP_TAIL_MAX || (none.lowChance > SHOP_TAIL_MAX && all.highChance > SHOP_TAIL_MAX)));
+  const hasPartial = hasPartialRound || !settled;
   const levels = [...levelMap.values()].sort((a, b) => a.level - b.level);
   const numbers = {
     seen,
@@ -748,7 +755,6 @@ export type RoundBreakdown = {
   rolls: number;
   xpBuys: number;
   buys: number;
-  sells: number;
   bought: string[];
   kind: "roll" | "xp" | "save";
   sentence: string;
@@ -768,11 +774,11 @@ export function roundBreakdown(
   const startGold = round.start_gold != null && Number.isFinite(round.start_gold) ? round.start_gold : null;
   const endGold = round.end_gold != null && Number.isFinite(round.end_gold) ? round.end_gold : null;
 
-  // Unit gold is exact only when every bought champion is named with a known cost and nothing was sold.
+  // Unit gold is exact only when every bought champion is named with a known cost.
   let unitSpend: number | null = null;
-  if (buys === 0 && sells === 0) {
+  if (buys === 0) {
     unitSpend = 0;
-  } else if (sells === 0 && round.bought.length === buys) {
+  } else if (round.bought.length === buys) {
     let sum = 0;
     let allKnown = true;
     for (const id of round.bought) {
@@ -786,7 +792,7 @@ export function roundBreakdown(
     if (allKnown) unitSpend = sum;
   }
 
-  // start_gold is only the first settled read, so income is bounded only when no spending or selling occurred.
+  // start_gold is only the first settled read, so income is bounded only without spending or gold of unknown source.
   let income: number | null = null;
   if (
     !round.partial
@@ -814,7 +820,6 @@ export function roundBreakdown(
   if (income != null && income > 0) parts.push(`earned ${income}`);
   if (unitSpend != null && unitSpend > 0) parts.push(`spent ${min}${unitSpend} on units`);
   else if (buys > 0) parts.push(`bought ${min}${buys} ${buys === 1 ? "unit" : "units"}`);
-  if (sells > 0) parts.push(`sold ${min}${sells} ${sells === 1 ? "unit" : "units"}`);
   if (rolls > 0) parts.push(`${min}${rollSpend} on ${rolls === 1 ? "1 roll" : `${rolls} rolls`}`);
   if (xpBuys > 0) parts.push(`${min}${xpSpend} on XP`);
   const sentence = parts.length
@@ -836,7 +841,6 @@ export function roundBreakdown(
     rolls,
     xpBuys,
     buys,
-    sells,
     bought: round.bought,
     kind,
     sentence,

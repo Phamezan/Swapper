@@ -426,12 +426,9 @@ export function RankDetail({
   const unitCount = unitQuery.answer ? (unitStats?.games ?? 0) : null;
   const loading = unitQuery.busy || levelQuery.busy || itemsQuery.busy;
   const offline = unitQuery.failure === "offline" && levelQuery.failure === "offline";
-  const usedPatch = unitValid
-    ? (unitQuery.answer?.patch ?? null)
-    : (levelQuery.answer?.patch ?? unitQuery.answer?.patch ?? itemsQuery.answer?.patch ?? null);
-  const usedRanks = rankLabel((unitValid
-    ? unitQuery.answer?.ranksUsed
-    : levelQuery.answer?.ranksUsed ?? unitQuery.answer?.ranksUsed) ?? rankInfo.preset);
+  // Each row can come from another rank bracket or patch, so each names its own.
+  const sampleOf = ({ answer }: typeof levelQuery) =>
+    [rankLabel(answer?.ranksUsed ?? rankInfo.preset), answer?.patch ? `Patch ${answer.patch}` : null].filter(Boolean).join(" · ");
 
   return <div className="tft-recap-board-inspector">
     <div className="tft-recap-board-pane">
@@ -491,26 +488,26 @@ export function RankDetail({
       </div>}
 
       <div className="tft-recap-inspector-stats">
-        <h4>Average place in {usedRanks}</h4>
+        <h4>Average place</h4>
         {offline ? (
           <p className="tft-recap-note">Rank stats are offline right now. Your other recap chapters are still available.</p>
         ) : (
           <>
             {level != null && levelStats && <div className="tft-recap-stat-row">
-              <div><b>Level {level}</b><small>All boards ({levelStats.games.toLocaleString("en-US")})</small></div>
+              <div><b>Level {level}</b><small>{sampleOf(levelQuery)} · All boards ({levelStats.games.toLocaleString("en-US")})</small></div>
               <strong>{levelStats.avg.toFixed(2)}</strong>
             </div>}
             {unitValid && <div className="tft-recap-stat-row">
               <div>
                 <b>{unit.stars ? `${unit.stars}-star ` : ""}{unitName}{level != null ? ` at level ${level}` : ""}</b>
-                <small>{heldItems.length >= 3 ? "Any three items" : "Any items"} ({unitValid.games.toLocaleString("en-US")})</small>
+                <small>{sampleOf(unitQuery)} · {heldItems.length >= 3 ? "Any three items" : "Any items"} ({unitValid.games.toLocaleString("en-US")})</small>
               </div>
               <strong>{unitValid.avg.toFixed(2)}</strong>
             </div>}
             {itemsStats && itemsStats.games >= RANK_MIN_BOARDS && <div className="tft-recap-stat-row">
               <div>
                 <b>Same {heldItems.length === 1 ? "item" : `${heldItems.length} items`} on {unitName}</b>
-                <small>All stars and levels ({itemsStats.games.toLocaleString("en-US")})</small>
+                <small>{sampleOf(itemsQuery)} · All stars and levels ({itemsStats.games.toLocaleString("en-US")})</small>
               </div>
               <strong>{itemsStats.avg.toFixed(2)}</strong>
             </div>}
@@ -528,8 +525,7 @@ export function RankDetail({
               </p>
             )}
             <p className="tft-recap-note">
-              You placed {ordinal(game.placement)}.
-              {usedPatch ? ` MetaTFT · ${usedRanks} · Patch ${usedPatch}` : ` MetaTFT · ${usedRanks}`}
+              You placed {ordinal(game.placement)}. Source: MetaTFT.
             </p>
           </>
         )}

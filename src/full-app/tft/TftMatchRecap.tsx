@@ -115,12 +115,9 @@ export function TftRecapView({
   const rankUsedFallback = rankSample.kind === "level_fallback";
   const rankStats = rankSample.stats;
   const rankCarryCount = carryQuery.answer ? (carryStats?.games ?? 0) : null;
-  const rankPatch = rankSample.kind === "carry"
-    ? (carryQuery.answer?.patch ?? null)
-    : (levelQuery.answer?.patch ?? carryQuery.answer?.patch ?? null);
-  const rankUsedLabel = rankLabel((rankSample.kind === "carry"
-    ? carryQuery.answer?.ranksUsed
-    : levelQuery.answer?.ranksUsed ?? carryQuery.answer?.ranksUsed) ?? rankInfo?.preset ?? "");
+  const rankAnswer = (rankSample.kind === "carry" ? carryQuery : levelQuery).answer;
+  const rankPatch = rankAnswer?.patch ?? null;
+  const rankUsedLabel = rankLabel(rankAnswer?.ranksUsed ?? rankInfo?.preset ?? "");
 
   const chapters = useMemo(() => {
     const list: { id: ChapterId; label: string; strength: number }[] = [];
@@ -149,13 +146,15 @@ export function TftRecapView({
   useEffect(() => {
     if (current.gameId !== selected.gameId || current.chapter !== selected.chapter) {
       setSelected(current);
+      if (current.chapter !== selected.chapter) setDetail(false);
     }
   }, [current, selected]);
 
   useEffect(() => {
     if (detail) {
       const wrap = detailWrapRef.current;
-      if (!wrap) return;
+      // A refresh can remove the focused round, which drops focus to the page. Never take it from another control.
+      if (!wrap || document.activeElement instanceof HTMLButtonElement) return;
       const target = wrap.querySelector<HTMLElement>(
         '[role="option"][aria-selected="true"], .tft-recap-hex-stop[aria-selected="true"], .tft-recap-detail-empty button',
       ) ?? wrap;
@@ -164,9 +163,9 @@ export function TftRecapView({
     }
     if (restoreDetailFocusRef.current) {
       restoreDetailFocusRef.current = false;
-      detailOpenerRef.current?.focus({ preventScroll: true });
+      (detailOpenerRef.current ?? tabRefs.current.get(chapter))?.focus({ preventScroll: true });
     }
-  }, [detail]);
+  }, [detail, chapter, game.track]);
 
   const openDetail = () => {
     setCutShort(true);
