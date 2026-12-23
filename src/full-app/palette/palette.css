@@ -84,10 +84,11 @@
 .cp-row.is-follow .cp-name { font-weight: 500; }
 .cp-sub { font-size: 14px; font-weight: 400; color: var(--ui-text-2); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cp-cost { margin-left: auto; flex: none; font-size: 14px; color: var(--ui-text-2); }
-.cp-go { display: none; margin-left: auto; flex: none; font-size: 14px; color: var(--ui-text-1); min-width: 100px; text-align: right; }
-.cp-here { margin-left: 16px; padding: 6px 0; cursor: pointer; }
+.cp-go { display: none; margin-left: auto; flex: none; font-size: 14px; color: var(--ui-text-1); min-width: 100px; justify-content: flex-end; gap: 20px; }
+.cp-key { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
+.cp-here:hover kbd { background: var(--ui-surface-hover); }
 .cp-cost + .cp-go { margin-left: 0; }
-.cp-row[aria-selected="true"] .cp-go { display: inline; }
+.cp-row[aria-selected="true"] .cp-go { display: flex; }
 .cp-stars { color: var(--ui-gold); letter-spacing: 1px; font-size: 14px; white-space: nowrap; }
 .cp-three { display: flex; flex-direction: row; gap: 2px; }
 .cp-three i { width: 12px; height: 12px; border: 1px solid var(--ui-text-2); border-radius: 3px; }
@@ -134,7 +135,7 @@
 .cp-aug-choices button:disabled img { opacity: .25; }
 .cp-aug-choices button:disabled strong, .cp-aug-choices button:disabled span, .cp-aug-choices button:disabled kbd { color: var(--ui-text-3); }
 .cp-aug-choices strong { font-size: 40px; font-weight: 700; line-height: 1.1; }
-.cp-aug-choices kbd { font: 700 12px/16px "Outfit", sans-serif; min-width: 20px; padding: 0 4px; text-align: center;
+.cp-aug-choices kbd, .cp-key kbd { font: 700 12px/16px "Outfit", sans-serif; min-width: 20px; padding: 0 4px; text-align: center;
   border: 1px solid var(--ui-line-3); border-bottom-width: 2px; border-radius: 4px; background: var(--ui-surface-0); }
 .cp-aug-sections section[data-state="wait"]::after { content: ""; width: 96px; height: 110px; margin: auto; background: var(--ui-surface-2);
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
