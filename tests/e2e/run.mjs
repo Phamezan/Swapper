@@ -2226,6 +2226,11 @@ async function main() {
     await page.text('.cp-note', 'level (1 to 11)');
     assert.equal(await page.evaluate("document.querySelector('.cp-sh h2').textContent.includes('Level 9')"), false);
     await key('Escape');
+    await page.type(searchInput, 'damage 4 3');
+    await page.text('.pd-answer', '7 from stage 4 plus 3 from 3 units');
+    await page.click('.pd-row button[aria-label="5 units, 5 damage"]');
+    await page.text('.pd-answer', '7 from stage 4 plus 5 from 5 units');
+    await key('Escape');
     await page.type(searchInput, 'recipes bo v');
     await page.text('.cp-rec-made h2', "Titan's Resolve");
     assert.ok(await page.evaluate("Boolean(document.querySelector('.cp-piece.is-arg[aria-label=\"Remove Bow\"] img'))"), 'recipe piece shows Bow icon');

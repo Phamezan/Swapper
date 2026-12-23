@@ -110,7 +110,6 @@
 .cp-answer strong { font-size: 56px; line-height: 1; letter-spacing: -.02em; }
 .cp-answer strong + span { margin-right: 22px; }
 .cp-gold { color: var(--ui-tier-splus); }
-.cp-loss { color: var(--ui-loss); }
 
 /* augment tier odds */
 .cp-aug { display: flex; flex-direction: column; overflow-y: auto; max-height: min(560px, calc(100vh - 120px)); scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }
@@ -193,10 +192,6 @@
 .cp-pick button:disabled { color: var(--ui-text-3); cursor: default; }
 .cp-pick button b { font-size: 18px; }
 
-/* player damage */
-.cp-hp { height: 12px; flex: none; background: var(--ui-loss); border-radius: 3px; }
-.cp-hp i { display: block; height: 100%; background: var(--ui-line-2); border-radius: 3px 0 0 3px; transition: width 200ms var(--ui-ease); }
-@media (prefers-reduced-motion: reduce) { .cp-hp i { transition: none; } }
 
 /* recipes */
 .cp-rec { display: flex; gap: 18px; padding: 16px 20px; min-height: 0; overflow: auto; max-height: min(560px, calc(100vh - 120px)); }
