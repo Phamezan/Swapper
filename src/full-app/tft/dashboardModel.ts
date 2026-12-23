@@ -331,7 +331,28 @@ export function traitTone(style?: number | null) {
   return TONES[style ?? 0] ?? "inactive";
 }
 
-export function filterQueue(games: SavedGame[], queue: "all" | "ranked" | "double") {
+export type QueueFilter = "all" | "ranked" | "double";
+
+const queueMemory = new Map<string, QueueFilter>();
+
+function queueMemoryKey(accountId?: string | null, player?: string): string {
+  return player ? `player:${player.toLowerCase()}` : `account:${accountId ?? ""}`;
+}
+
+/** Session-only queue filter keyed per account, with opponent profiles kept under their Riot ID. */
+export function readQueueFilter(accountId?: string | null, player?: string): QueueFilter {
+  return queueMemory.get(queueMemoryKey(accountId, player)) ?? "all";
+}
+
+export function rememberQueueFilter(accountId: string | null | undefined, player: string | undefined, queue: QueueFilter): void {
+  queueMemory.set(queueMemoryKey(accountId, player), queue);
+}
+
+export function resetQueueFilterMemory(): void {
+  queueMemory.clear();
+}
+
+export function filterQueue(games: SavedGame[], queue: QueueFilter) {
   return queue === "all" ? games : games.filter(game => game.queue === queue);
 }
 

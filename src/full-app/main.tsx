@@ -16,6 +16,7 @@ import { queryClient } from "../lib/queryClient";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TitleBar } from "./TitleBar";
 import { locationTrail } from './locationTrail';
+import { replaceCurrentPage } from './shellHistory';
 import { useInGame } from "./LiveGameData";
 import { DRAFT_PAGE, draftRoute, draftStage, enterLive, leaveLive } from "./LiveGameModel";
 import FlyoutApp from "../App";
@@ -138,7 +139,10 @@ function App() {
   const tftVisible = game === "tft" && page !== "app";
   if (tftVisible) tftVisited.current = true;
   const tftPage = tftVisible ? page : lastPages.current.tft ?? gameEntry("tft").home;
-  if (tftVisible && tftPage === "TFT Comps") tftCompsVisited.current = true;
+  const tftCompId = tftPage.startsWith("TftComp:") ? tftPage.slice("TftComp:".length) : null;
+  const tftRecapId = tftPage.startsWith("TftRecap:") ? Number(tftPage.slice("TftRecap:".length)) : null;
+  const [tftCompName, setTftCompName] = useState<string | null>(null);
+  if (tftVisible && (tftPage === "TFT Comps" || tftCompId != null)) tftCompsVisited.current = true;
   useEffect(() => {
     const idle = requestIdleCallback(() => {
       void preloadChampions().catch(() => {});
@@ -242,20 +246,33 @@ function App() {
   // Back/forward over visited pages, browser style.
   const [history, setHistory] = useState<{ stack: { page: Location; game: GameId }[]; index: number }>(() =>
     ({ stack: [{ page: current, game }], index: 0 }));
+  const historyRef = useRef(history);
+  historyRef.current = history;
   const travelling = useRef(false);
   useEffect(() => {
     if (travelling.current) { travelling.current = false; return; }
     setHistory(h => h.stack[h.index].page === current && h.stack[h.index].game === game ? h
       : { stack: [...h.stack.slice(0, h.index + 1), { page: current, game }].slice(-50), index: Math.min(h.index + 1, 49) });
   }, [current, game]);
-  const travel = (step: number) => {
-    const index = history.index + step;
-    if (index < 0 || index >= history.stack.length) return;
+  const travel = useCallback((step: number) => {
+    const currentHistory = historyRef.current;
+    const index = currentHistory.index + step;
+    if (index < 0 || index >= currentHistory.stack.length) return;
     travelling.current = true;
-    setHistory({ ...history, index });
-    const target = history.stack[index];
+    const nextHistory = { ...currentHistory, index };
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
+    const target = currentHistory.stack[index];
     go(target.page, target.game);
-  };
+  }, [go]);
+  const backTo = useCallback((fallback: Location) => {
+    const currentHistory = historyRef.current;
+    if (currentHistory.index > 0 && currentHistory.stack[currentHistory.index - 1].page === fallback) {
+      travel(-1);
+      return;
+    }
+    go(fallback);
+  }, [go, travel]);
 
   const appQueryClient = useQueryClient();
   const tauri = isTauri();
@@ -541,11 +558,34 @@ function App() {
     reduced.addEventListener("change", cancel);
     return () => { reduced.removeEventListener("change", cancel); cancel(); };
   }, [hostedView, showingDashboard]);
+  const replaceHistoryPage = useCallback((nextPage: Location) => {
+    const nextHistory = replaceCurrentPage(historyRef.current, nextPage);
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
+    go(nextPage);
+  }, [go]);
+  const openTftRecap = useCallback((gameId: number) => go(`TftRecap:${gameId}`), [go]);
+  const closeTftRecap = useCallback(() => backTo("TFT Dashboard"), [backTo]);
+  const openTftComp = useCallback((id: string) => go(`TftComp:${id}`), [go]);
+  const replaceTftComp = useCallback((id: string) => replaceHistoryPage(`TftComp:${id}`), [replaceHistoryPage]);
+  const closeTftComp = useCallback(() => backTo("TFT Comps"), [backTo]);
+  const dropMissingTftComp = useCallback(() => replaceHistoryPage("TFT Comps"), [replaceHistoryPage]);
   const globalPage = appPage(current) ? current as AppPage : undefined;
+  const navActive = current.startsWith("TftComp:") ? "TFT Comps"
+    : current.startsWith("TftRecap:") ? "TFT Dashboard"
+    : current;
   const gameInfo = gameEntry(game);
-  const trail = locationTrail(current, leagueVisible ? { champion: locationChampion?.name, matchPlayer, match: selectedMatch ? {
-    champion: snapshot?.championNames[selectedMatch.championId] ?? championNames.get(selectedMatch.championId) ?? 'Match', win: selectedMatch.win,
-  } : null } : undefined);
+  const liveGame = draftStage(phase, inGame) === "live";
+  const draftLabel = pageLabel(liveGame ? "Live Game" : DRAFT_PAGE);
+  const trail = locationTrail(current, {
+    champion: leagueVisible ? locationChampion?.name : undefined,
+    matchPlayer: leagueVisible ? matchPlayer : undefined,
+    match: leagueVisible && selectedMatch ? {
+      champion: snapshot?.championNames[selectedMatch.championId] ?? championNames.get(selectedMatch.championId) ?? 'Match', win: selectedMatch.win,
+    } : null,
+    tftComp: tftVisible ? tftCompName : undefined,
+    live: liveGame,
+  });
   const pageName = gamePages(game).find(item => item.id === current)?.label;
   if (pageName) trail[0].label = pageName;
   if (!globalPage) trail.unshift({ label: gameInfo.label });
@@ -579,10 +619,10 @@ function App() {
           {gameGroups(game).map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
             {group.pages.every(item => item.later) && <span className="nav-later-label" aria-hidden>{group.label}</span>}
             {group.pages.filter(item => item.requires === "draft" ? inChampSelect || inGame : item.requires !== "mods" || accounts?.customMods)
-              .map(({ id, label = pageLabel(id), icon: Icon, later }) => {
+              .map(({ id, label = id === DRAFT_PAGE ? draftLabel : pageLabel(id), icon: Icon, later }) => {
                 const isTftNotes = id === "TFT Patch notes";
                 const button = <button key={id} type="button" aria-label={label} disabled={later}
-                  aria-current={current === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
+                  aria-current={navActive === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
                   <Icon size={19} aria-hidden /><span className="nav-item-label">{label}</span>
                   {id === "Patch notes" && leagueNotesPatch && <Tooltip label={`Patch ${displayPatch(leagueNotesPatch)} notes are out`}><span className="nav-badge new">New</span></Tooltip>}
                   {isTftNotes && tftNotesPatch && <span className="nav-badge new">New</span>}
@@ -642,8 +682,9 @@ function App() {
       {tftVisited.current && <Activity mode={tftVisible ? "visible" : "hidden"}>
         <main ref={tftRef} className="dashboard-main dash-scope" aria-label="TFT">
           {launchError && error && <Notice tone="error">{error}</Notice>}
-          {tftCompsVisited.current && <Activity mode={tftPage === "TFT Comps" ? "visible" : "hidden"}>
-            <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps /></Suspense>
+          {tftCompsVisited.current && <Activity mode={tftPage === "TFT Comps" || tftCompId != null ? "visible" : "hidden"}>
+            <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps selectedId={tftCompId}
+              onOpenComp={openTftComp} onReplaceComp={replaceTftComp} onCloseComp={closeTftComp} onMissingComp={dropMissingTftComp} onSelectedName={setTftCompName} /></Suspense>
           </Activity>}
           {tftPage === "TFT Overlay"
             ? <Suspense fallback={<Skeleton label="Loading overlay settings" rows={4} height={72} />}><TftOverlaySettings /></Suspense>
@@ -653,9 +694,10 @@ function App() {
             ? <Suspense fallback={<Skeleton label="Loading TFT tools" rows={4} height={120} />}><TftTools /></Suspense>
             : tftPage === "TFT Patch notes"
               ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><TftPatchNotes /></Suspense>
-            : tftPage === "TFT Dashboard" || tftPlayer != null
+            : tftPage === "TFT Dashboard" || tftPlayer != null || tftRecapId != null
               ? <Suspense fallback={<Skeleton label="Loading TFT dashboard" rows={4} height={120} />}><TftDashboard key={tftPlayer ?? ""} gameFound={gameFound} accountId={accounts ? accounts.activeId : undefined}
-                  player={tftPlayer ?? undefined} onOpenPlayer={openTftPlayer} onBack={tftPlayer != null ? () => travel(-1) : undefined} /></Suspense>
+                  player={tftPlayer ?? undefined} onOpenPlayer={openTftPlayer} onBack={tftPlayer != null ? () => travel(-1) : undefined}
+                  recapGameId={tftVisible ? tftRecapId : null} onOpenRecap={openTftRecap} onCloseRecap={closeTftRecap} /></Suspense>
               : null}
         </main>
       </Activity>}

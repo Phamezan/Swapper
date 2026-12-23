@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import {
   findLevelReached,
+  formatResultAverage,
   goldFinding,
   groupRoundsByStage,
   isShopChampion,
@@ -10,6 +11,7 @@ import {
   pickStableChapter,
   poissonBinomialTails,
   recapCarry,
+  resultBasisLabel,
   resultFinding,
   roundBreakdown,
   selectRankSample,
@@ -649,4 +651,11 @@ test("pickStableChapter does not jump when rank data arrives late, and picks ran
   // Opening fresh when rank data is already there picks "rank".
   const freshWithRank = pickStableChapter(null, 2, [{ id: "result", strength: 20 }, { id: "rank", strength: 40 }]);
   assert.deepEqual(freshWithRank, { gameId: 2, chapter: "rank" });
+});
+
+test("recap result average uses two decimals and names the other games explicitly", () => {
+  assert.equal(formatResultAverage(3.25), "3.25");
+  assert.equal(formatResultAverage(4), "4.00");
+  assert.equal(resultBasisLabel(20, "ranked"), "20 other recent Ranked games");
+  assert.equal(resultBasisLabel(12, "double"), "12 other recent Double Up games");
 });

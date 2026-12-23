@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, lpWindow, meta, moreGamesLabel, nextStep, percentileMark, placementSpread, serverRank, placeTone, summarize } from "./dashboardModel.ts";
+import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, lpWindow, meta, moreGamesLabel, nextStep, percentileMark, placementSpread, readQueueFilter, rememberQueueFilter, resetQueueFilterMemory, serverRank, placeTone, summarize } from "./dashboardModel.ts";
 
 const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
 
@@ -147,4 +147,23 @@ test("LP hover card picks its side from the node and folds extra games into a la
   assert.equal(moreGamesLabel(-1), null);
   assert.equal(moreGamesLabel(1), "+1 more game");
   assert.equal(moreGamesLabel(2), "+2 more games");
+});
+
+test("dashboard queue filter persists per account and per opponent Riot ID independently", () => {
+  resetQueueFilterMemory();
+  assert.equal(readQueueFilter("acct-1"), "all");
+  rememberQueueFilter("acct-1", undefined, "double");
+  assert.equal(readQueueFilter("acct-1"), "double");
+  assert.equal(readQueueFilter("acct-2"), "all");
+
+  assert.equal(readQueueFilter("acct-1", "Enemy#EUW"), "all");
+  rememberQueueFilter("acct-1", "Enemy#EUW", "ranked");
+  assert.equal(readQueueFilter("acct-1", "Enemy#EUW"), "ranked");
+  assert.equal(readQueueFilter("acct-1", "enemy#euw"), "ranked");
+  assert.equal(readQueueFilter("acct-1", "Other#NA1"), "all");
+  assert.equal(readQueueFilter("acct-1"), "double");
+
+  rememberQueueFilter("acct-1", "acct-1", "ranked");
+  assert.equal(readQueueFilter("acct-1"), "double");
+  resetQueueFilterMemory();
 });

@@ -22,7 +22,7 @@ import { TftCompList, type CompListRow } from "./TftCompList";
 import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isTieredSource, itemStartNote, listColumns, mainVersion, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCE_ICONS, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, mainVersion, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCE_ICONS, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -168,7 +168,21 @@ function CompSkeleton({ view }: { view: OverviewView }) {
   </div>;
 }
 
-export default function TftComps() {
+export default function TftComps({
+  selectedId,
+  onOpenComp,
+  onReplaceComp,
+  onCloseComp,
+  onMissingComp,
+  onSelectedName,
+}: {
+  selectedId?: string | null;
+  onOpenComp?: (id: string) => void;
+  onReplaceComp?: (id: string) => void;
+  onCloseComp?: () => void;
+  onMissingComp?: () => void;
+  onSelectedName?: (name: string | null) => void;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   const returnBoardId = useRef<string | null>(null);
@@ -184,7 +198,12 @@ export default function TftComps() {
   const { pinned, busy: pinBusy, error, setError, togglePin } = useTftPin();
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
-  const [selected, setSelected] = useState<Comp | null>(null);
+  const [localSelected, setLocalSelected] = useState<Comp | null>(null);
+  const rememberedComps = useRef(new Map<string, Comp>());
+  const controlled = selectedId !== undefined;
+  const activeSelectedId = controlled ? selectedId : (localSelected?.id ?? null);
+  const prevSelectedId = useRef<string | null>(activeSelectedId);
+  const handlingTransition = useRef(false);
   const casitaList = queryClient.getQueryData<CompList>(["tft_comp_list", "La Casita"]);
   const casitaVersion = casitaList ? `${casitaList.set ?? ""}:${casitaList.fetched_at}` : undefined;
   const detailCache = useMemo(() => new Map<string, Promise<Comp | null>>(), [casitaVersion]);
@@ -208,7 +227,12 @@ export default function TftComps() {
 
   const switchGuideVersion = (next: Comp) => {
     transition.current?.skipTransition();
-    setSelected(next);
+    rememberedComps.current.set(next.id, next);
+    if (controlled) {
+      onReplaceComp?.(next.id);
+    } else {
+      setLocalSelected(next);
+    }
   };
 
   function showComp(next: Comp | null) {
@@ -250,9 +274,16 @@ export default function TftComps() {
     const toBoardId = next ? next.id : view === "strip" ? syncedPreviewId ?? comp.id : returnGroup ?? comp.id;
     const update = () => {
       returnBoardId.current = next ? null : returnGroup ?? comp.id;
+      handlingTransition.current = true;
       flushSync(() => {
         if (!next && view === "strip" && syncedPreviewId !== previewId) setPreviewId(syncedPreviewId);
-        setSelected(next);
+        if (next) rememberedComps.current.set(next.id, next);
+        if (controlled) {
+          if (next) onOpenComp?.(next.id);
+          else onCloseComp?.();
+        } else {
+          setLocalSelected(next);
+        }
       });
       if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
       const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
@@ -331,6 +362,67 @@ export default function TftComps() {
     const resolved = details[comp.id] ?? comp;
     return resolved.source === "MetaTFT" ? applyBoardPositions(resolved, metaPositions[resolved.id]) : resolved;
   }), [result?.data, details, metaPositions]);
+  useEffect(() => {
+    for (const comp of placed) rememberedComps.current.set(comp.id, comp);
+  }, [placed]);
+  const remembered = activeSelectedId != null ? rememberedComps.current.get(activeSelectedId) ?? null : null;
+  const listReady = isCompListReady({
+    result,
+    isPending: listQuery.isPending,
+    isFetching: listQuery.isFetching,
+    hasError: Boolean(listQuery.error),
+  });
+  const inCurrentList = activeSelectedId != null && placed.some(comp => comp.id === activeSelectedId);
+  const keepRemembered = Boolean(remembered && (!listReady || remembered.source !== source));
+  const selected = activeSelectedId == null
+    ? null
+    : placed.find(comp => comp.id === activeSelectedId)
+      ?? (localSelected?.id === activeSelectedId ? localSelected : null)
+      ?? (keepRemembered ? remembered : null);
+  const missingFromLoadedList = Boolean(
+    controlled
+    && activeSelectedId != null
+    && listReady
+    && !inCurrentList
+    && (!remembered || remembered.source === source),
+  );
+  useEffect(() => {
+    onSelectedName?.(selected?.name ?? null);
+  }, [selected?.name, onSelectedName]);
+  useEffect(() => {
+    if (missingFromLoadedList) (onMissingComp ?? onCloseComp)?.();
+  }, [missingFromLoadedList, onMissingComp, onCloseComp]);
+  useEffect(() => {
+    const scroller = root.current?.closest("main");
+    if (!scroller || activeSelectedId != null) return;
+    const onScroll = () => { listScroll.current = scroller.scrollTop; };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [activeSelectedId]);
+  useEffect(() => {
+    const previous = prevSelectedId.current;
+    prevSelectedId.current = activeSelectedId;
+    if (previous === activeSelectedId) return;
+    if (handlingTransition.current) {
+      handlingTransition.current = false;
+      return;
+    }
+    const scroller = root.current?.closest("main");
+    if (activeSelectedId != null && previous == null) {
+      if (scroller) scroller.scrollTop = 0;
+      root.current?.querySelector<HTMLElement>("[data-tft-back]")?.focus({ preventScroll: true });
+    } else if (activeSelectedId == null && previous != null) {
+      if (scroller) scroller.scrollTop = listScroll.current;
+      const groupId = returnFocus.current?.groupId ?? previous;
+      const node = root.current;
+      const group = node?.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`);
+      const pick = (selector: string) => group ? (group.matches(selector) ? group : group.querySelector<HTMLElement>(selector)) : null;
+      const control = pickCompControl(returnFocus.current?.control, pick)
+        ?? node?.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
+      control?.focus({ preventScroll: true });
+      returnFocus.current = null;
+    }
+  }, [activeSelectedId]);
   // Filter before grouping so a search still hits every variant name, then collapse the matches.
   const groups = useMemo(() => compGroups(placed.filter(comp => {
     if (!matchesPlayStyle(comp, playStyle)) return false;

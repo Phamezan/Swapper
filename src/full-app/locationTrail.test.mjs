@@ -37,3 +37,20 @@ test('player and player-match ancestors link to the actual profile, independent 
 test('a TFT player sits under the TFT dashboard', () => {
   assert.deepEqual(locationTrail('TftPlayer:Player 1#DEMO'), [{ label: 'Dashboard', page: 'TFT Dashboard' }, { label: 'Player 1#DEMO' }]);
 });
+
+test('TFT comp detail and match recap sit under their parent TFT pages', () => {
+  assert.deepEqual(locationTrail('TftComp:vayne-graves', { tftComp: 'Vayne Graves' }), [
+    { label: 'Comps', page: 'TFT Comps' }, { label: 'Vayne Graves' },
+  ]);
+  assert.deepEqual(locationTrail('TftComp:vayne-graves'), [
+    { label: 'Comps', page: 'TFT Comps' },
+  ]);
+  assert.deepEqual(locationTrail('TftRecap:42'), [
+    { label: 'Dashboard', page: 'TFT Dashboard' }, { label: 'Match recap' },
+  ]);
+});
+
+test('champion select trail switches to Live game once in game', () => {
+  assert.deepEqual(locationTrail('Champion select', { live: false }), [{ label: 'Draft' }]);
+  assert.deepEqual(locationTrail('Champion select', { live: true }), [{ label: 'Live game' }]);
+});

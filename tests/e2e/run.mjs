@@ -143,10 +143,10 @@ async function navigate(url, selector) {
 
 async function shell() {
   await page.visible('nav[aria-label="League pages"]');
-  // Draft only shows while champion select or a game is live.
+  // Draft only shows while champion select or a game is live; Live game only replaces it when live.
   for (const label of ["Dashboard", "Tier list", "Matchups"]) await page.text('nav[aria-label="League pages"] button', label);
   for (const label of ["Accounts", "Settings"]) await page.text(".sidebar-foot button", label);
-  assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].filter(b => b.textContent.includes('Live game')).length"), 0);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('nav[aria-label=\"League pages\"] button')].filter(b => b.textContent.includes('Live game') && !b.querySelector('.nav-badge.live')).length"), 0);
   if (!await page.evaluate("document.querySelector('nav[aria-label=\"League pages\"] [aria-current=\"page\"]')?.textContent.includes('Draft')")) await page.visible(".ui-page-header h1, .ui-dash-empty h2");
 }
 
@@ -433,7 +433,7 @@ async function main() {
         </script></body></html>`;
         return cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: Buffer.from(html).toString('base64') });
       }
-      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com"].includes(url.hostname)) {
+      if (!["ddragon.leagueoflegends.com", "raw.communitydragon.org", "cdn.communitydragon.org", "i.ytimg.com", "assets.tftacademy.com", "www.metatft.com", "cmsassets.rgpub.io"].includes(url.hostname)) {
         record({ kind: "network", text: `Unexpected external request: ${url.href}` });
         return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
       }
@@ -907,7 +907,7 @@ async function main() {
     await page.visible('button[aria-label="Opponent: Any opponent"]');
     await page.text('.mv-match-count', '125 VODs');
     assert.equal(await page.evaluate("!!document.querySelector('.mv-banner-art')"), false, 'no champion uses a neutral banner');
-    await page.text('.mv-champion-picker', 'Choose champion');
+    await page.text('.mv-champion-picker', 'All champions');
     await page.text('.mv-player-tabs', 'Pros');
     assert.equal(await page.evaluate("document.querySelector('.mv-player-tabs button:last-child').dataset.tooltip"), 'Pros and well-known streamers');
     await page.wait("document.querySelectorAll('.mv-vod-row').length===60", 'all-champion library starts with sixty rows');
@@ -1245,7 +1245,7 @@ async function main() {
     assert.ok(await page.evaluate("window.__vodFrame.isConnected"), 'entering draft must not stop the VOD');
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {event:'champ_select',payload:{phase:'None'}})");
     await page.evaluate("window.previewGamePhase('InProgress')");
-    await page.wait("Array.from(document.querySelectorAll('nav button')).some(button => button.getAttribute('aria-label') === 'Draft' && button.querySelector('.nav-badge.live'))", 'combined draft route stays available during playback');
+    await page.wait("Array.from(document.querySelectorAll('nav button')).some(button => button.getAttribute('aria-label') === 'Live game' && button.querySelector('.nav-badge.live'))", 'combined draft route stays available during playback');
     assert.ok(await page.evaluate("window.__vodFrame.isConnected"), 'starting a game must not stop the VOD');
     await page.evaluate("window.previewGamePhase('None')");
     await screenshot('vod-mini-player');
@@ -1281,7 +1281,7 @@ async function main() {
     await page.click('.mv-back');
     await page.visible('.mv-vod-row');
     await page.evaluate("window.previewGamePhase('InProgress')");
-    await page.text('nav button[aria-current="page"]', 'Draft');
+    await page.text('nav button[aria-current="page"]', 'Live game');
     // The lazy Live Game page must commit before the game ends; otherwise the matchup page never unmounts and the next check inherits it.
     await page.visible(':is(.lg, .lg-empty, .ui-notice)');
     await page.evaluate("window.previewGamePhase('None')");
@@ -2134,7 +2134,7 @@ async function main() {
         await page.text(".ui-page-actions", "Saved 2h ago");
       }
       if (query === "live=1") {
-        await nav("Draft", ".lg-team");
+        await nav("Live game", ".lg-team");
         assert.equal(await page.evaluate("document.querySelectorAll('.lg-row').length"), 10);
       }
     });
@@ -2402,13 +2402,13 @@ async function main() {
       await page.evaluate(`window.previewGamePhase('${phase}')`);
       await page.visible(".lg-team");
       await page.text('.ui-page-header h1', 'Live game');
-      await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Draft");
+      await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Live game");
       assert.equal(await page.evaluate("document.querySelectorAll('.lg-row').length"), 10);
     }
     await nav("Dashboard", ".match-row");
     await page.evaluate("window.previewNavigate('live')");
     await page.visible(".lg-team");
-    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Draft");
+    await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Live game");
     await page.evaluate("window.previewGamePhase('EndOfGame')");
     await page.text('nav[aria-label="League pages"] [aria-current="page"]', "Dashboard");
     await shell();
@@ -3052,6 +3052,136 @@ async function main() {
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'client_health', payload: 'closed' })");
     await page.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'running_clients', payload: { riotClient: false, league: false, valorant: false, tft: false } })");
     await page.visible('.account-card.is-active .account-launch-btn[aria-label="Launch League"]');
+  });
+  await check("TFT comp detail and recap keep sidebar highlights and restore on Back", async () => {
+    await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
+    await page.click('.tft-list-open, .tft-card');
+    await page.visible('[data-tft-back]');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'highlighted Comps returns to the list');
+    await page.click('.tft-list-open, .tft-card');
+    await page.visible('[data-tft-back]');
+    const versionText = await page.evaluate("Array.from(document.querySelectorAll('.tft-version-tab')).find(el => el.textContent.includes('AD Juggs'))?.textContent.trim()");
+    assert.ok(versionText, 'AD Juggs version tab present');
+    await page.click('.tft-version-tab', versionText);
+    await page.text('nav[aria-label="Location"]', 'AD Juggs (Vayne)');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'Back leaves comp version in one step');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
+    await page.click('button[aria-label="Forward"]');
+    await page.visible('[data-tft-back]');
+    await page.text('nav[aria-label="Location"]', 'AD Juggs (Vayne)');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'Back leaves comp detail');
+
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Dashboard"]');
+    await page.visible('.tft-match-entry .tft-match');
+    const gameId = await page.evaluate("document.querySelector('.tft-match-entry')?.dataset.gameId");
+    await page.click('.tft-match-entry .tft-match');
+    await page.visible('.tft-recap-open');
+    await page.click('.tft-recap-open');
+    await page.visible('.tft-recap-shell');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
+    await page.text('nav[aria-label="Location"]', 'Match recap');
+    assert.equal(await page.evaluate("document.querySelector('.tft-dash')?.hasAttribute('inert')"), true, 'dashboard is inert under recap');
+
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Comps leaves recap');
+    await page.click('button[aria-label="Back"]');
+    await page.visible('.tft-recap-shell');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
+    await page.text('nav[aria-label="Location"]', 'Match recap');
+    assert.equal(await page.evaluate("document.querySelector('.tft-dash')?.hasAttribute('inert')"), true, 'dashboard stays inert after Back to recap');
+
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes recap');
+    assert.equal(await page.evaluate("document.querySelector('.tft-dash')?.hasAttribute('inert')"), false, 'inert clears after recap closes');
+    await page.wait(`document.querySelector('.tft-match-entry[data-game-id="${gameId}"] .tft-match')?.getAttribute('aria-expanded') === 'true'`, 'match stays expanded after Back twice');
+    await page.wait(`document.activeElement?.matches('.tft-match-entry[data-game-id="${gameId}"] .tft-recap-open')`, 'focus returns to Match recap button');
+
+    await page.click('button[aria-label="Forward"]');
+    await page.visible('.tft-recap-shell');
+    await page.click('button[aria-label="League of Legends"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'League switch hides recap');
+    await page.click('button[aria-label="Back"]');
+    await page.visible('.tft-recap-shell');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
+
+    // Tab and Shift+Tab must be able to leave the nonmodal recap dialog.
+    const sendTab = async (shift = false) => {
+      const modifiers = shift ? 8 : 0;
+      await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers });
+      await page.cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers });
+    };
+    await page.evaluate("document.querySelector('.tft-recap-dialog button')?.focus()");
+    await sendTab(true);
+    await page.wait("!document.activeElement?.closest('.tft-recap-dialog')", 'Shift+Tab leaves recap dialog');
+    await page.evaluate("const btns = [...document.querySelectorAll('.tft-recap-dialog button')]; btns[btns.length - 1]?.focus();");
+    await sendTab(false);
+    await page.wait("!document.activeElement?.closest('.tft-recap-dialog')", 'Tab leaves recap dialog');
+
+    // Item 1: older match past row 10 stays visible, expanded and focused after Comps -> Back twice.
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes recap');
+    await page.click('button', 'Load more');
+    await page.wait("document.querySelectorAll('.tft-match-entry').length > 10", 'older matches loaded');
+    const olderId = await page.evaluate("const entries = document.querySelectorAll('.tft-match-entry'); entries[entries.length - 1].dataset.gameId");
+    await page.click(`.tft-match-entry[data-game-id="${olderId}"] .tft-match`);
+    await page.visible(`.tft-match-entry[data-game-id="${olderId}"] .tft-recap-open`);
+    await page.click(`.tft-match-entry[data-game-id="${olderId}"] .tft-recap-open`);
+    await page.visible('.tft-recap-shell');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Comps leaves older recap');
+    await page.click('button[aria-label="Back"]');
+    await page.visible('.tft-recap-shell');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes older recap');
+    await page.wait(`document.querySelector('.tft-match-entry[data-game-id="${olderId}"] .tft-match')?.getAttribute('aria-expanded') === 'true'`, 'older match restored and expanded');
+    await page.wait(`document.activeElement?.matches('.tft-match-entry[data-game-id="${olderId}"] .tft-recap-open')`, 'focus returns to older Match recap button');
+    await page.wait("(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()", 'older Match recap button is on screen');
+
+    // Item 4: removed comp replaces the dead entry so Back hits League and Forward stays valid.
+    await page.evaluate(`(() => {
+      const orig = window.__TAURI_INTERNALS__.invoke;
+      window.__metaMode = 'stale';
+      window.__TAURI_INTERNALS__.invoke = (cmd, args, opts) => {
+        if (cmd === 'tft_comp_list' && args?.source === 'MetaTFT') {
+          if (window.__metaMode === 'stale') return orig(cmd, args, opts).then(res => ({ ...res, stale: true, failure: 'offline' }));
+          if (window.__metaMode === 'drop') return orig(cmd, args, opts).then(res => ({ ...res, stale: false, failure: null, data: res.data.slice(1) }));
+        }
+        return orig(cmd, args, opts);
+      };
+    })()`);
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.click('.tft-source-chip', 'MetaTFT');
+    await page.visible('.ui-notice button');
+    await page.click('.tft-list-open, .tft-card');
+    await page.visible('[data-tft-back]');
+    await page.click('button[aria-label="League of Legends"]');
+    await page.visible('main[aria-label="League"]');
+    await page.click('button[aria-label="Teamfight Tactics"]');
+    await page.visible('[data-tft-back]');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'Comps leaves resumed comp');
+    await page.evaluate("window.__metaMode = 'drop'");
+    await page.click('.ui-notice button', 'Retry');
+    await page.wait("!document.querySelector('.ui-notice button')", 'fresh list drops comp');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'dead comp replaced with Comps');
+    await page.text('nav[aria-label="Location"]', 'Comps');
+    await page.click('button[aria-label="Back"]');
+    await page.text('nav[aria-label="Location"]', 'League');
+    await page.click('button[aria-label="Forward"]');
+    await page.text('nav[aria-label="Location"]', 'Comps');
+    assert.equal(await page.evaluate(`document.querySelector('button[aria-label="Forward"]').disabled`), true, 'no second Comps entry after the dropped comp');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Dashboard"]');
+    await page.text('nav[aria-label="Location"]', 'Dashboard');
+    await page.click('button[aria-label="Back"]');
+    await page.text('nav[aria-label="Location"]', 'Comps');
+    await page.click('button[aria-label="Forward"]');
+    await page.text('nav[aria-label="Location"]', 'Dashboard');
   });
   await swapEvents();
   if (existsSync(path.join(root, setup))) {

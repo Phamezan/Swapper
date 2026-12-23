@@ -137,7 +137,7 @@ export function Dashboard(props: Props) {
         <div className="panel-head"><h2 id="matches-title">Recent games</h2><small>{count}</small></div>
         {!games.length ? <NoMatches queue={queue} hasOthers={snapshot.games.length > 0} onShowAll={() => setQueue("all")} />
           : <ol className="match-list">{listed.map((game, i) => <Fragment key={game.id}>
-            {(i === 0 || dayOf(listed[i - 1].createdAt) !== dayOf(game.createdAt)) && <DayHeader games={listed.filter(g => dayOf(g.createdAt) === dayOf(game.createdAt))} />}
+            {(i === 0 || dayOf(listed[i - 1].createdAt) !== dayOf(game.createdAt)) && <DayHeader games={listed.filter(g => dayOf(g.createdAt) === dayOf(game.createdAt))} queue={queue} />}
             <MatchRow game={game} name={name} isLast={game.id === lastOpenedMatch} onOpen={() => openMatch(game)} />
           </Fragment>)}</ol>}
       </section>
@@ -156,12 +156,13 @@ export function Dashboard(props: Props) {
 const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 /** Heads each day's games in the list: the day and its record. LP stays on the Today card, which reads the recorded history. */
-function DayHeader({ games }: { games: Game[] }) {
+function DayHeader({ games, queue }: { games: Game[]; queue: string }) {
   const days = Math.round((dayOf(Date.now()) - dayOf(games[0].createdAt)) / 864e5);
   const wins = games.filter(g => g.win).length;
+  const label = queue === "all" ? "" : `${queueLabels[queue]} `;
   return <li className="match-day">
     <strong>{days === 0 ? "Today" : days === 1 ? "Yesterday" : new Date(games[0].createdAt).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</strong>
-    <small>{wins}W {games.length - wins}L</small>
+    <small>{label}{wins}W {games.length - wins}L</small>
   </li>;
 }
 

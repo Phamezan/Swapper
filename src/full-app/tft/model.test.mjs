@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compCarry, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, listColumns, matchesPlayStyle, mergeDetailMap, orderedVersions, playStyleKeys, rankGroups, restOfBoard, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, previewSelection, returnPreviewId, sortExperimentalGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compCarry, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, isCompListReady, listColumns, matchesPlayStyle, mergeDetailMap, orderedVersions, playStyleKeys, rankGroups, restOfBoard, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, previewSelection, returnPreviewId, sortExperimentalGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -768,4 +768,15 @@ test("failure copy, failure kind parsing and comp list age labels are honest", (
   assert.equal(rechecked.old_set, true);
   assert.equal(rechecked.set, 18);
   assert.equal(recheckCompListSet(oldList, 18).old_set, undefined);
+});
+
+test("isCompListReady rejects missing, loading, errored, stale and failed responses", () => {
+  const fresh = { stale: false, failure: null };
+  assert.equal(isCompListReady({ result: fresh, isPending: false, isFetching: false, hasError: false }), true);
+  assert.equal(isCompListReady({ result: undefined, isPending: false, isFetching: false, hasError: false }), false);
+  assert.equal(isCompListReady({ result: fresh, isPending: true, isFetching: false, hasError: false }), false);
+  assert.equal(isCompListReady({ result: fresh, isPending: false, isFetching: true, hasError: false }), false);
+  assert.equal(isCompListReady({ result: fresh, isPending: false, isFetching: false, hasError: true }), false);
+  assert.equal(isCompListReady({ result: { stale: true, failure: null }, isPending: false, isFetching: false, hasError: false }), false);
+  assert.equal(isCompListReady({ result: { stale: false, failure: "offline" }, isPending: false, isFetching: false, hasError: false }), false);
 });

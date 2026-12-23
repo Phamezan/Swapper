@@ -13,11 +13,13 @@ import {
   RANK_MIN_BOARDS,
   buildCarryRankQuestion,
   buildLevelRankQuestion,
+  formatResultAverage,
   goldFinding,
   isTrackedGame,
   pickStableChapter,
   rankPresetForTier,
   recapBoardUnits,
+  resultBasisLabel,
   resultFinding,
   selectRankSample,
   shopLuckFinding,
@@ -238,7 +240,7 @@ export function TftRecapView({
       return [rankUsedLabel, rankPatch ? `Patch ${rankPatch}` : null, "MetaTFT"].filter(Boolean).join(" · ");
     }
     if (!tracked) return "Final board only";
-    return res ? `Compared with your last ${res.numbers.games} ${queueLabel(game.queue)} games.` : "";
+    return res ? `Compared with ${resultBasisLabel(res.numbers.games, game.queue)}.` : "";
   }, [chapter, usual.needed, rankInfo, rankUsedLabel, rankPatch, tracked, res, game.queue]);
 
   const untrackedNote = !tracked
@@ -282,7 +284,7 @@ export function TftRecapView({
         {gold.kind === "peak" && gold.numbers.round && (
           <p className="tft-recap-lead">Highest recorded bank was at <b className="is-gold">{gold.numbers.round}</b>.</p>
         )}
-        {res && <p className="tft-recap-sub">You placed <b>{ordinal(game.placement)}</b>, {res.kind === "below" ? "below" : res.kind === "above" ? "above" : "near"} your <b>{res.numbers.avgPlace.toFixed(1)}</b> average over the last {res.numbers.games} games.</p>}
+        {res && <p className="tft-recap-sub">You placed <b>{ordinal(game.placement)}</b>, {res.kind === "below" ? "below" : res.kind === "above" ? "above" : "near"} your <b>{formatResultAverage(res.numbers.avgPlace)}</b> average over {resultBasisLabel(res.numbers.games, game.queue)}.</p>}
         {tracked ? <div className="tft-recap-cta">
           <Button ref={detailOpenerRef} type="button" className="tft-recap-primary" onClick={openDetail}>
             {gold.kind === "low_odds_roll" ? `See the ${gold.focusRound} rolldown` : `See ${gold.focusRound} and round track`}
@@ -359,7 +361,7 @@ export function TftRecapView({
       <h2>{res ? res.label : finishPlaceTitle(game.placement)}</h2>
       {res ? (
         <p className="tft-recap-lead">
-          You placed <b className="is-gold">{ordinal(game.placement)}</b>, averaging <b className="is-gold">{res.numbers.avgPlace.toFixed(1)}</b> over your last {res.numbers.games} {queueLabel(game.queue)} games.
+          You placed <b className="is-gold">{ordinal(game.placement)}</b>, averaging <b className="is-gold">{formatResultAverage(res.numbers.avgPlace)}</b> over {resultBasisLabel(res.numbers.games, game.queue)}.
         </p>
       ) : (
         <p className="tft-recap-lead">
@@ -545,7 +547,7 @@ export function TftRecap({
     };
   }, []);
 
-  const content = <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
+  const content = <Dialog.Root open modal={false} onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Portal>
       <Dialog.Content
         className="tft-finish tft-recap-dialog"
@@ -557,14 +559,30 @@ export function TftRecap({
           if (escRef.current) escRef.current();
           else onClose();
         }}
+        onInteractOutside={event => {
+          // Keep the title bar and sidebar clickable without double-closing before their handlers run.
+          event.preventDefault();
+        }}
         onCloseAutoFocus={event => {
           event.preventDefault();
+          // Skip focus restore if another recap already reopened or dashboard is still inert.
+          if (document.querySelector(".tft-recap-dialog")) return;
           const target = returnFocusTo?.isConnected
             ? returnFocusTo
-            : document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-recap-open, .tft-match-entry[data-game-id="${game.id}"] .tft-match`);
-          target?.focus({ preventScroll: true });
+            : document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-recap-open`)
+              ?? document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-match`);
+          if (!target || target.closest("[inert]")) return;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "nearest" });
         }}
       >
+        <div
+          style={{ display: "contents" }}
+          onKeyDown={event => {
+            // Keep Radix FocusScope from looping Tab/Shift+Tab so keyboard users can reach TitleBar and Sidebar.
+            if (event.key === "Tab") event.stopPropagation();
+          }}
+        >
         <Dialog.Title className="tft-finish-sr">Match recap, {finishPlaceTitle(game.placement)}</Dialog.Title>
         <div className="tft-finish-backdrop" aria-hidden>
           {art && <div className="tft-finish-art" style={{ backgroundImage: `url("${art}")` }} />}
@@ -581,6 +599,7 @@ export function TftRecap({
           onClose={onClose}
           escRef={escRef}
         />
+        </div>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;
