@@ -96,8 +96,17 @@
 .tft-pn .tft-pn-note-btn:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
 .tft-pn .tft-pn-note-btn[aria-expanded="true"] { background: var(--ui-brand-tint); color: var(--ui-text-1); }
 .tft-pn-note-btn[aria-expanded="true"] .tft-pn-note-chevron { transform: rotate(180deg); }
-.tft-pn-shelf { padding: 13px 17px 15px; border: 0; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); }
-.tft-pn-flow > .tft-pn-shelf { margin-top: -3px; }
+.tft-pn-voice {
+  --tft-pn-bubble: color-mix(in srgb, var(--ui-surface-3) 50%, var(--ui-surface-hover));
+  display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 18px; align-items: start; margin: 0;
+}
+.tft-pn-voice[hidden] { display: none; }
+.tft-pn-voice-mark { width: 40px; height: 40px; border-radius: 50%; }
+.tft-pn-bubble { position: relative; justify-self: start; min-width: 0; max-width: 100%; padding: 13px 20px 16px; border-radius: 0 14px 14px; background: var(--tft-pn-bubble); }
+.tft-pn-bubble::before { content: ""; position: absolute; top: 0; left: -10px; width: 11px; height: 17px; background: inherit; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.tft-pn .tft-pn-bubble > p { max-width: 78ch; margin: 0; color: var(--ui-text-1); font-size: 16px; font-weight: 500; line-height: 1.5; }
+.tft-pn .tft-pn-bubble > p + p { margin-top: 8px; }
+.tft-pn-flow > .tft-pn-shelf { margin-block: 8px 6px; }
 .tft-pn-shelf header { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; font-size: 16px; line-height: 1.2; }
 .tft-pn-shelf header strong { font-weight: 600; }
 .tft-pn-shelf header > span:not(.tft-pn-face, .tft-pn-hex) { color: var(--ui-text-2); font-size: 13px; font-weight: 500; }
@@ -105,14 +114,10 @@
 .tft-pn .tft-pn-shelf header .tft-pn-hex { width: 24px; height: 26px; }
 .tft-pn-shelf header .tft-pn-hex img { width: 14px; height: 14px; }
 .tft-pn .tft-pn-shelf-close { margin: -4px -6px -4px auto; color: var(--ui-text-2); }
-.tft-pn .tft-pn-shelf p { max-width: 97ch; margin: 0; color: var(--ui-text-2); font-size: 14.5px; line-height: 1.5; }
-.tft-pn-shelf p + p { margin-top: 8px; }
 .tft-pn-shelf cite { display: block; font-size: 12px; font-style: normal; font-weight: 600; }
 
-/* Riot designer commentary: quiet inset quote, never mistaken for a change line. */
-.tft-pn-dev { display: grid; gap: 8px; margin: 0; padding: 12px 16px; border-left: 2px solid var(--ui-line-2); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; background: var(--ui-well); }
-.tft-pn .tft-pn-dev p { max-width: 68ch; margin: 0; color: var(--ui-text-2); font-size: 14px; line-height: 1.55; }
-.tft-pn .tft-pn-dev .tft-pn-dev-label { display: flex; flex-wrap: wrap; gap: 10px; color: var(--ui-text-3); font-size: 12px; font-weight: 650; }
+.tft-pn .tft-pn-bubble > .tft-pn-dev-label { display: flex; flex-wrap: wrap; gap: 10px; color: var(--ui-text-2); font-size: 13px; font-weight: 650; }
+.tft-pn .tft-pn-bubble > .tft-pn-dev-label + p { margin-top: 3px; }
 .tft-pn-dev-label span { font-weight: 450; }
 .tft-pn .pn-entry-body > .tft-pn-dev { margin-bottom: 16px; }
 .tft-pn .pn-entry-body > .tft-pn-dev:last-child { margin-bottom: 0; }

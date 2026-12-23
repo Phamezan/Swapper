@@ -567,6 +567,18 @@ export const scenes = [
     },
   },
   {
+    files: ["tft-comps-wide"],
+    async run(ctx) {
+      await ctx.viewport(1900, 1000);
+      try {
+        await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
+        const wrapped = await ctx.page.evaluate("[...document.querySelectorAll('.tft-list-rest-cell')].filter(cell => new Set([...cell.querySelectorAll('.tft-list-hex')].map(el => Math.round(el.getBoundingClientRect().top))).size > 1).length");
+        if (wrapped) throw new Error(`${wrapped} boards wrap in a wide window`);
+        await ctx.shot("tft-comps-wide");
+      } finally { await ctx.viewport(1280, 820); }
+    },
+  },
+  {
     files: ["tft-comps-narrow"],
     async run(ctx) {
       await ctx.viewport(1100, 700);
@@ -962,6 +974,21 @@ export const scenes = [
     await ctx.page.text(".tool-aug-rating strong", "B tier");
   }),
   fullPage("tft-patch-notes", "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card"),
+  {
+    files: ["tft-patch-dev-note", "tft-patch-unit-dev-note"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card");
+      await ctx.page.evaluate("document.querySelector('.tft-pn-dev')?.scrollIntoView({ block: 'center' })");
+      await ctx.page.visible(".tft-pn-dev .tft-pn-bubble");
+      await ctx.shot("tft-patch-dev-note");
+      await ctx.page.click(".tft-pn-card .tft-pn-note-btn");
+      await ctx.page.visible(".tft-pn-shelf:not([hidden]) .tft-pn-bubble");
+      await ctx.page.evaluate("document.querySelector('.tft-pn-shelf:not([hidden])').scrollIntoView({ block: 'center' })");
+      await ctx.page.settle();
+      await ctx.shot("tft-patch-unit-dev-note");
+    },
+  },
   overlayScene("tft-overlay-settings"),
   overlayScene("tft-overlay-settings-right-scale", {
     steps: async ctx => {
