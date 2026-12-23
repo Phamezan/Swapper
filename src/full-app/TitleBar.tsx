@@ -89,6 +89,7 @@ export function TitleBar(props: Props) {
     <div className="title-spacer" data-tauri-drag-region />
     <nav className={`title-location${open ? " is-searching" : ""}`} aria-label="Location">
       {open ? <Palette
+        key={game}
         game={game}
         champions={props.champions}
         pages={props.pages}

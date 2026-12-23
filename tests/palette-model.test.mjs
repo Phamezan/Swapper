@@ -283,6 +283,22 @@ test("Palette passes toolValues to PaletteTool and keeps explorer history and vi
   assert.doesNotMatch(toolsSrc, /cp-rec-head" aria-hidden/);
 });
 
+test("editRaw keeps typed spaces and case through a tidied field", () => {
+  assert.equal(model.editRaw("Build Star ", "Star", "StarP"), "Build Star P");
+  assert.equal(model.editRaw("Build Lee  Sin", "Lee Sin", "Lee Sin#EUW"), "Build Lee  Sin#EUW");
+  assert.equal(model.editRaw("Build Zed", "Zed", "Ze"), "Build Ze");
+  assert.equal(model.editRaw("Build Star ", "Star", "Sta"), null);
+  assert.equal(model.editRaw(null, "a", "ab"), null);
+});
+
+test("a spell key may follow the champion without a space", () => {
+  const champs = [{ id: 238, name: "Zed" }, { id: 64, name: "Lee Sin" }, { id: 254, name: "Vi" }, { id: 112, name: "Viktor" }, { id: 234, name: "Viego" }];
+  assert.deepEqual(model.feedTool("cooldowns", [], "zedq", champs), { args: [238, 0], draft: "", error: "" });
+  assert.deepEqual(model.feedTool("cooldowns", [], "Lee SinR", champs), { args: [64, 3], draft: "", error: "" });
+  assert.deepEqual(model.feedTool("cooldowns", [], "vie", champs).args, [], "still typing Viego");
+  assert.ok(model.feedTool("cooldowns", [], "xq", champs).error);
+});
+
 test("a half-typed last value counts as unfinished, a finished or empty one does not", () => {
   assert.equal(model.isUnfinished("xp", [5], "1"), true);
   assert.equal(model.isUnfinished("xp", [5], "8"), false);

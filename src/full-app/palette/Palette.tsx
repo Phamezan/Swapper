@@ -15,7 +15,7 @@ import { PaletteResults } from "./ResultRows";
 import { PaletteTool } from "./tools";
 import {
   feedTool, isLeagueTool, isUnfinished, lootTables, matchChampions, moveActive, overviewCells, overviewGroups,
-  pieceLabel, rawToolQuery, refuseMessage, stepBack, stepRow, toolComplete, toolDef, toolValues,
+  editRaw, pieceLabel, rawToolQuery, refuseMessage, stepBack, stepRow, toolComplete, toolDef, toolValues,
   type OverviewEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
 import { committedTool, resolve, tryRows, type Result } from "./results";
@@ -184,7 +184,12 @@ export function Palette(props: PaletteProps) {
     if (!result || result.kind === "note") return;
     switch (result.kind) {
       case "page": return openPage(result.page);
-      case "run": return enterTool(result.tool, result.values);
+      case "run": {
+        const word = query.trim();
+        enterTool(result.tool, result.values);
+        if (toolDef(result.tool)?.names.includes(word.toLowerCase())) toolWord.current = word;
+        return;
+      }
       case "unit": return openPage(`TFT Stats explorer:${result.id}`);
       case "ask": return openPage(`TFT Stats explorer:${result.id}:${result.variant}`);
       case "champion": props.onPickChampion(result.champion); save(remember(recents, { kind: "champion", champion: result.champion })); return onClose(true);
@@ -201,21 +206,16 @@ export function Palette(props: PaletteProps) {
     pendingOpen.current = null;
     if (tool) {
       if (tool === "augment-loot") return;
+      const kept = editRaw(typed.current, query, text);
       if (text.includes("#")) {
-        const raw = typed.current != null
-          ? typed.current.slice(0, Math.max(0, typed.current.length - query.length)) + text
-          : rawToolQuery(tool, args, text, props.champions, toolWord.current ?? undefined);
+        const raw = kept ?? rawToolQuery(tool, args, text, props.champions, toolWord.current ?? undefined);
         typed.current = null;
         toolWord.current = null;
         setTool(null); setArgs([]); setToolError(""); setNote(""); setQuery(raw);
         return;
       }
-      if (typed.current != null) {
-        const nextRaw = typed.current.slice(0, Math.max(0, typed.current.length - query.length)) + text;
-        typed.current = nextRaw;
-      }
+      typed.current = kept;
       const fed = feedTool(tool, args, text, props.champions);
-      if (fed.args.length !== args.length && fed.draft.length > text.length) typed.current = null;
       setArgs(fed.args);
       setToolError(fed.error);
       setNote("");
@@ -322,7 +322,9 @@ export function Palette(props: PaletteProps) {
         const cols = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length) : 1;
         const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : event.key === "ArrowDown" ? cols : -cols;
         setPickerMoved(true);
-        setPickerIndex(current => Math.min(Math.max(0, current + delta), faceList.length - 1));
+        const next = Math.min(Math.max(0, pickerIndex + delta), faceList.length - 1);
+        setPickerIndex(next);
+        document.getElementById(`palette-${next}`)?.scrollIntoView({ block: "nearest" });
         return;
       }
     }

@@ -2315,6 +2315,26 @@ async function main() {
     await key('Escape');
     await key('Escape');
 
+    // 3c. The backend reports a missing source as empty, unavailable lists: still no guess.
+    await navigate(fullApp, '.match-row');
+    await page.evaluate(`(() => {
+      const t = window.__TAURI_INTERNALS__, orig = t.__orig || t.invoke;
+      t.__orig = orig;
+      t.invoke = (cmd, args, options) => cmd === 'get_tier_list'
+        ? Promise.resolve({ rows: [], unavailable: true, stale: false, updatedAt: null }) : orig(cmd, args, options);
+    })()`);
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'matchup lee sin zed');
+    await page.visible('.cp-error-line .cp-retry');
+    await key('Enter');
+    await page.visible('.cp-dialog');
+    await key('Escape');
+    // 3d. A player name typed letter by letter behind a tool word keeps its spaces.
+    for (const letter of 'Build Star Player#EUW') await cdp.send('Input.insertText', { text: letter });
+    await page.wait("document.querySelector('.cp-typed input').value === 'Build Star Player#EUW'", 'the typed Riot ID survives');
+    await key('Escape');
+    await key('Escape');
+
     // 4. Build footer uses build's own tier & games, omits narrower stats patch/games when fromTier set, and ignores mismatched itemStats.
     await navigate(fullApp, '.match-row');
     await page.evaluate(`(() => {

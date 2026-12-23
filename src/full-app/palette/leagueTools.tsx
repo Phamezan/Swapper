@@ -30,32 +30,33 @@ export type ChampionRoleState = {
   retry: () => void;
 };
 
-/** Throws only when every role request fails, so one missing role still works and total failure is retryable. */
-async function fetchRoleLists(tier: string): Promise<Record<string, TierRow[]>> {
-  let ok = 0;
-  const entries = await Promise.all(ROLES.map(role =>
-    invoke<TierListView>("get_tier_list", { position: role, tier })
-      .then(view => { ok += 1; return [role, view.rows] as [string, TierRow[]]; })
-      .catch(() => [role, []] as [string, TierRow[]])));
-  if (ok === 0) throw new Error("Could not load roles.");
-  return Object.fromEntries(entries) as Record<string, TierRow[]>;
+type RoleLists = { lists: Record<string, TierRow[]>; complete: boolean };
+
+/** Remembers whether a list was missing: the backend answers `unavailable` with empty rows instead of failing. */
+async function fetchRoleLists(tier: string): Promise<RoleLists> {
+  const views = await Promise.all(ROLES.map(role =>
+    invoke<TierListView>("get_tier_list", { position: role, tier }).catch(() => null)));
+  return {
+    lists: Object.fromEntries(ROLES.map((role, index) => [role, views[index]?.rows ?? []])),
+    complete: views.every(view => view != null && !view.unavailable),
+  };
 }
 
 export function useChampionRole(championId: number): ChampionRoleState {
   const query = useQuery({
-    queryKey: ["get_tier_list", "roles", TIER],
+    // Own key: the tier list page caches the same lists without the missing ones marked.
+    queryKey: ["get_tier_list", "palette-roles", TIER],
     queryFn: () => fetchRoleLists(TIER),
     enabled: championId > 0,
     retry: false,
   });
-  if (championId <= 0) return { role: null, status: "idle", retry: () => {} };
-  if (query.isError) return { role: null, status: "error", retry: () => void query.refetch() };
-  if (query.isPending || !query.data) return { role: null, status: "loading", retry: () => void query.refetch() };
-  return {
-    role: mainRoles(query.data).get(championId) ?? DEFAULT_ROLE,
-    status: "ready",
-    retry: () => void query.refetch(),
-  };
+  const retry = () => void query.refetch();
+  if (championId <= 0) return { role: null, status: "idle", retry };
+  const known = query.data ? mainRoles(query.data.lists).get(championId) : undefined;
+  if (known) return { role: known, status: "ready", retry };
+  if (query.isFetching || !query.data) return { role: null, status: query.isError ? "error" : "loading", retry };
+  // Mid is only a fallback once every list loaded without this champion.
+  return query.data.complete ? { role: DEFAULT_ROLE, status: "ready", retry } : { role: null, status: "error", retry };
 }
 
 function useAbilities(championId: number) {

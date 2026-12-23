@@ -60,16 +60,15 @@ export function CooldownSheet({ championId, spells, compact }: { championId: num
 export function AbilityIcon({ path, letter }: { path: string | null; letter: string }) {
   const key = `ability:${path}`;
   const retry = useRetry();
-  const [src, setSrc] = useState<string | null>(() => (path ? cachedIcon(key) ?? null : null));
+  const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null);
+  // Never the previous ability's icon while the new one loads.
+  const src = !path ? null : loaded?.key === key ? loaded.src : cachedIcon(key) ?? null;
   const img = useRetryableSource([src]);
   useEffect(() => {
-    if (!path || !isTauri()) { setSrc(null); return; }
-    const cached = cachedIcon(key);
-    setSrc(cached ?? null);
-    if (cached) return;
+    if (!path || !isTauri() || cachedIcon(key)) return;
     let live = true;
     void loadIcon(key, () => invoke<string>("ability_icon", { path }))
-      .then(data => { retry.settled(); if (live) setSrc(data); })
+      .then(data => { retry.settled(); if (live) setLoaded({ key, src: data }); })
       .catch(() => { retry.retry(key); });
     return () => { live = false; };
   }, [key, path, retry.tick]);

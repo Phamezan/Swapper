@@ -202,6 +202,13 @@ export function rawPieceText(id: ToolId, value: ToolArg, index: number, champion
 const defaultToolWord = (id: ToolId) =>
   id === "player-damage" ? "damage" : id === "augment-odds" ? "aug" : id === "cooldowns" ? "cd" : id;
 
+/** Carries a field edit over to the text as typed; null when the tidied field no longer matches its end. */
+export function editRaw(raw: string | null, before: string, after: string): string | null {
+  if (raw == null) return null;
+  if (after.startsWith(before)) return raw + after.slice(before.length);
+  return raw.endsWith(before) ? raw.slice(0, raw.length - before.length) + after : null;
+}
+
 /** Rebuilds the raw search line from the tool word, committed pieces and current field text. */
 export function rawToolQuery(id: ToolId, args: ToolArg[], text: string, champions: ChampEntry[] = [], toolWord?: string): string {
   const word = toolWord?.trim() || defaultToolWord(id);
@@ -216,6 +223,12 @@ function feedLeagueTool(id: ToolId, args: ToolArg[], text: string, champions: Ch
   const normalized = text.replace(/\s+/g, " ");
   const parts = normalized.split(" ");
   const next = [...args];
+  // "cd zed" already shows the answer and asks for a spell key, so the key may follow without a space.
+  if (id === "cooldowns" && !next.length && !matchChampions(champions, text).length) {
+    const spell = "qwer".indexOf(text.slice(-1).toLowerCase());
+    const champion = spell >= 0 ? pickCommittedChampion(champions, text.slice(0, -1)) : null;
+    if (champion) return { args: [champion.id, spell], draft: "", error: "" };
+  }
   let i = 0;
   while (i < parts.length) {
     const word = parts[i];
