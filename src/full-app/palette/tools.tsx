@@ -6,7 +6,8 @@ import {
   STAGE_DAMAGE, SURVIVOR_DAMAGE, XP_BUY_AMOUNT, XP_BUY_GOLD, XP_ROWS,
 } from "../tft/toolsData";
 import { COMPONENT_CODES, lootTables, oddsAfter, type ToolArg, type ToolId } from "./model";
-import { TIER_ICON, componentArt } from "./art";
+import { TIER_ICON } from "../tft/TftToolMark";
+import { componentArt } from "./art";
 import { COST_ICONS } from "../tft/toolIcons";
 
 const TIER_ACCENT: Record<AugmentTierName, string> = { Silver: "#c3d0da", Gold: "#eac06a", Prismatic: "#c8a8ff" };

@@ -134,7 +134,7 @@ function shortcut(game: PaletteGame, text: string, champions: ChampEntry[]): Res
     }
   }
   const named = TFT_TOOLS.find(tool => tool.names.includes(phrase));
-  if (named) return { key: `run:${named.id}`, kind: "run", tool: named.id, values: [], name: named.name, sub: "Use here" };
+  if (named) return { key: `run:${named.id}`, kind: "run", tool: named.id, values: [], name: named.name, sub: "Tools" };
   const words = phrase.split(" ");
   if (words.length === 2) {
     const firstPart = parseComponentWord(words[0]);
@@ -203,7 +203,8 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
   }
   const tableResults: Result[] = [];
   if (game === "tft") for (const table of TOOL_TABLES) {
-    if (table.tab === "odds" && TFT_TOOLS.some(tool => tool.name === table.title)) continue;
+    // A tool that runs here has one row for both: Enter opens the table, Tab uses it here.
+    if (TFT_TOOLS.some(tool => tool.id === table.id)) continue;
     if (norm(table.title).includes(lower)) tableResults.push({ key: `table:${table.id}`, kind: "table", id: table.id, name: table.title, sub: "Tools" });
   }
   const pagesFound = pageHits(game, lower, pages);
@@ -238,7 +239,7 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
     if (!hit && !fullId) for (const tool of TFT_TOOLS) {
       const words = lower.split(" ");
       if (tool.names.some(name => norm(name).includes(lower) || norm(name).includes(` ${words[0]}`))) {
-        out.push({ key: `run:${tool.id}:name`, kind: "run", tool: tool.id, values: [], name: tool.name, sub: "Use here" });
+        out.push({ key: `run:${tool.id}:name`, kind: "run", tool: tool.id, values: [], name: tool.name, sub: "Tools" });
       }
     }
     if (hit?.kind === "note" && !out.length) out.push(hit);
@@ -264,6 +265,9 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
   }
   return out;
 }
+
+/** A bare tool that also has a Tools table: Enter opens that table, Tab uses the tool here. */
+export const opensTable = (result: Result) => result.kind === "run" && !result.values.length && TOOL_TABLES.some(table => table.id === result.tool);
 
 /** Ordinary rows offered when nothing matched, so arrows and Enter still reach an example. */
 export function tryRows(game: PaletteGame): Result[] {

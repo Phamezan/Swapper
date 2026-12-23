@@ -426,7 +426,7 @@ export const scenes = [
   },
   {
     files: [
-      "palette-tft-search-jax", "palette-tft-augment-sg", "palette-tft-augment-sgp",
+      "palette-tft-search-jax", "palette-tft-search-augment", "palette-tft-augment-sg", "palette-tft-augment-sgp",
       "palette-tft-shop", "palette-tft-xp", "palette-tft-pool", "palette-tft-damage",
       "palette-tft-recipes", "palette-tft-augment-loot",
     ],
@@ -439,8 +439,12 @@ export const scenes = [
       };
       await tft("jax", ".cp-row .cp-hex");
       await ctx.shot("palette-tft-search-jax");
+      await tft("augment", ".cp-row");
+      await ctx.page.text(".cp-row .cp-name", "Augment tier odds");
+      await ctx.page.evaluate("[...document.querySelectorAll('.cp-row')].find(row => row.textContent.includes('Augment tier odds')).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))");
+      await ctx.shot("palette-tft-search-augment");
       await tft("aug", ".cp-row");
-      await ctx.key("Enter", 13);
+      await ctx.key("Tab", 9);
       await ctx.page.visible(".cp-aug");
       await ctx.page.type(".cp-typed input", "sg");
       await ctx.page.text(".cp-say", "4-2");
@@ -488,7 +492,7 @@ export const scenes = [
       await ctx.go(`${FULL}?page=TFT%20Comps`, ".tft-list-open, .tft-card");
       await openSearch(ctx, "aug");
       await ctx.page.visible(".cp-row");
-      await ctx.key("Enter", 13);
+      await ctx.key("Tab", 9);
       await ctx.page.type(".cp-typed input", "sg");
       await ctx.page.text(".cp-say", "4-2");
       await ctx.viewport(900, 700);

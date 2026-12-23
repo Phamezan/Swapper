@@ -7,7 +7,8 @@ import { RECENT_KEY, readRecents, remember, type Recent } from "../playerModel";
 import type { Assets } from "../tft/model";
 import { AUGMENT_TIERS, type AugmentTierName } from "../tft/augmentOdds";
 import { COST_ICONS } from "../tft/toolIcons";
-import { componentArt, TIER_ICON, toolArt } from "./art";
+import { markFor, TIER_ICON } from "../tft/TftToolMark";
+import { componentArt } from "./art";
 import { LeaguePaletteTool, LeagueSpellPiece, LeagueToolArt, useChampionRole } from "./leagueTools";
 import { usePlayerSearch } from "./playerSearch";
 import { PaletteOverview, type FooterEntry } from "./Overview";
@@ -18,7 +19,7 @@ import {
   editRaw, pieceLabel, rawToolQuery, refuseMessage, stepBack, stepRow, toolComplete, toolDef, toolValues,
   type OverviewEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
-import { committedTool, resolve, tryRows, type Result } from "./results";
+import { committedTool, opensTable, resolve, tryRows, type Result } from "./results";
 import "./palette.css";
 
 export type PaletteProps = {
@@ -180,16 +181,17 @@ export function Palette(props: PaletteProps) {
     runAction(entry.id);
   };
 
+  const runHere = (result: Result) => {
+    if (result.kind !== "run") return;
+    const word = query.trim();
+    enterTool(result.tool, result.values);
+    if (toolDef(result.tool)?.names.includes(word.toLowerCase())) toolWord.current = word;
+  };
   const pick = (result: Result | undefined) => {
     if (!result || result.kind === "note") return;
     switch (result.kind) {
       case "page": return openPage(result.page);
-      case "run": {
-        const word = query.trim();
-        enterTool(result.tool, result.values);
-        if (toolDef(result.tool)?.names.includes(word.toLowerCase())) toolWord.current = word;
-        return;
-      }
+      case "run": return opensTable(result) ? openPage(`TFT Tools:${result.tool}`) : runHere(result);
       case "unit": return openPage(`TFT Stats explorer:${result.id}`);
       case "ask": return openPage(`TFT Stats explorer:${result.id}:${result.variant}`);
       case "champion": props.onPickChampion(result.champion); save(remember(recents, { kind: "champion", champion: result.champion })); return onClose(true);
@@ -306,6 +308,7 @@ export function Palette(props: PaletteProps) {
       if (event.key === "ArrowDown") { event.preventDefault(); setActive(current => stepRow(current, results.length, 1)); return; }
       if (event.key === "ArrowUp") { event.preventDefault(); setActive(current => stepRow(current, results.length, -1)); return; }
       if (event.key === "Enter") { event.preventDefault(); pick(results[active]); return; }
+      if (event.key === "Tab" && !event.shiftKey && results[active]?.kind === "run") { event.preventDefault(); runHere(results[active]); return; }
       return;
     }
     if (!tool) return;
@@ -390,8 +393,7 @@ export function Palette(props: PaletteProps) {
       : search.pending ? "Searching players…"
         : emptySearch ? "Try a champion, page or a full Riot ID: Name#TAG."
           : results[0]?.kind === "note" ? null
-            : search.players.length ? "Player suggestions via OP.GG · Search by name, or use Name#TAG for an exact League Client lookup."
-              : "Search by name, or use Name#TAG for an exact League Client lookup.";
+            : "Type Name#TAG for an exact player";
 
   return <div ref={dialog} className="cp-dialog" role="dialog" aria-modal="true" aria-label="Command palette" data-mode={mode}
     onKeyDown={onDialogKeyDown}
@@ -406,7 +408,7 @@ export function Palette(props: PaletteProps) {
       {tool && detail && <span className="cp-pieces">
         <span className="cp-piece is-tool">{leagueTool
           ? <LeagueToolArt tool={tool} championId={tool === "build" || tool === "cooldowns" ? (typeof currentValues[0] === "number" ? currentValues[0] : undefined) : undefined} />
-          : <img src={toolArt(tool)} alt="" />}<span>{detail.name}</span></span>
+          : markFor(tool)}<span>{detail.name}</span></span>
         {args.map((value, index) => <button key={`${String(value)}-${index}`} type="button" className="cp-piece is-arg"
           aria-label={`Remove ${pieceLabel(tool, value, index, currentValues, props.champions)}`}
           onMouseDown={event => event.preventDefault()} onClick={() => { typed.current = null; setArgs(args.slice(0, index)); setQuery(""); setToolError(""); }}>
@@ -427,9 +429,10 @@ export function Palette(props: PaletteProps) {
     </div>
     {mode === "over" && <PaletteOverview id={overId} groups={groups} active={active} footer={footer} activeFooter={activeFooter}
       accountIcon={props.accountIcon} onHover={setActive} onOpen={openEntry} onAction={runAction} />}
-    {mode === "search" && <PaletteResults id={rowsId} results={results} active={active} onHover={setActive} onPick={pick} />}
+    {mode === "search" && <PaletteResults id={rowsId} results={results} active={active} onHover={setActive} onPick={pick} onUseHere={runHere} />}
     {emptySearch && <p className="cp-sr" role="status" aria-live="polite">No matches for {query.trim()}. Showing examples.</p>}
-    {statusText && <p className="cp-status" role="status">{statusText}</p>}
+    {statusText && <p className="cp-status" role="status"><span>{statusText}</span>
+      {search.players.length > 0 && !search.message && !search.pending && <span>Players from OP.GG</span>}</p>}
     {mode === "tool" && tool && (leagueTool
       ? <LeaguePaletteTool tool={tool} args={currentValues} draft={query} invalid={invalid || undefined}
         listboxId={facesId} champions={props.champions} pickerIndex={pickerIndex} pickerMoved={pickerMoved} roleState={roleState}

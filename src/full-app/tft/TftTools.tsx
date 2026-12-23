@@ -20,6 +20,7 @@ import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { Art, TraitChip } from "./TftBoard";
 import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ScrollRail } from "./TftScrollRail";
+import { markFor, TIER_ICON } from "./TftToolMark";
 import { ToolSearch } from "./ToolSearch";
 import { SmeechUnlock } from "./SmeechBuilder";
 import { TftRollSimulator } from "./TftRollSimulator";
@@ -30,15 +31,13 @@ import { encounterTip, searchTechVault, techVaultSections, TECH_VAULT_CATEGORIES
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, matchesAugment, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
 import {
-  bundleQty, EIGHT_BIT, EIGHT_BIT_ICON, ENCOUNTERS,
+  bundleQty, EIGHT_BIT, ENCOUNTERS,
   FACT_SOURCE_ICONS, GOLDEN_EGG, GOLDEN_EGG_ICON, ORB_GROUPS, POOL_ROWS, PRISMATIC, PRISMATIC_ICON,
   PVE_GROUPS, RATING_ICONS, RATING_SOURCES, RECIPE_COMPONENTS, RECIPE_GRID, SHOP_BAG, SHOP_COSTS, SHOP_LEVELS,
-  SMEECH_ICON, TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
+  TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
 import { COST_ICONS, GOLD_ICON } from "./toolIcons";
-import buyXpIcon from "./cheatIcons/buy-xp.png";
-import rollIcon from "./cheatIcons/roll.png";
 import "./tft-comps.css";
 import "./tft-tools.css";
 
@@ -87,12 +86,6 @@ function Sources({ ids, tableId }: { ids: FactSource[]; tableId?: string }) {
   </Tooltip>)}{openFailed && <small className="tool-source-error" role="status">Couldn’t open the source.</small>}</span>;
 }
 
-const HEXCORE = "https://raw.communitydragon.org/16.23/game/assets/maps/tft/icons/augments/hexcore";
-const TIER_ICON: Record<AugmentTierName, string> = {
-  Silver: `${HEXCORE}/silverdestiny_i.png`,
-  Gold: `${HEXCORE}/goldendestiny_ii.png`,
-  Prismatic: `${HEXCORE}/prismaticdestiny_iii.png`,
-};
 const LADDER_TONES = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 7, 7];
 function badgesFor(label: string, icons: string[]) {
   const badges = icons.map(() => "");
@@ -121,32 +114,6 @@ function Icons({ icons, label = "" }: { icons: string[]; label?: string }) {
     <RetryImg className={/champion_icons/.test(src) ? "is-hex" : ""} src={src} alt="" />
     {badges[index] && <i>{badges[index]}</i>}
   </span>)}</span>;
-}
-
-function SheetMark({ className, academy, fallback }: { className?: string; academy: string; fallback: string }) {
-  const img = useRetryableSource([academy, fallback]);
-  return img.src ? <img key={img.key} className={className} src={img.src} alt="" onError={img.onError} onLoad={img.onLoad} /> : null;
-}
-
-function markFor(id: string, className?: string) {
-  const sheet = AUGMENT_LOOT.find(entry => entry.id === id);
-  if (sheet) return <SheetMark className={className} academy={`https://assets.tftacademy.com/augments/${sheet.apiName}.webp`} fallback={TIER_ICON[AUGMENT_TIERS[sheet.tier - 1]]} />;
-  const marks: Record<string, string> = {
-    // Same art as the overlay's sheet list (tools.json).
-    shop: rollIcon, pool: COST_ICONS[2], xp: buyXpIcon,
-    "player-damage": "https://assets.tftacademy.com/items/DA_SteadfastHeart.webp",
-    recipes: "https://assets.tftacademy.com/items/DA_InfinityEdge.webp",
-    "augment-odds": TIER_ICON.Prismatic, "augment-list": TIER_ICON.Gold, "golden-egg": GOLDEN_EGG_ICON,
-    "cheat-code": CHEAT_CODE_TIERS[0].icon,
-    orbs: "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-gold.png",
-    pve: "https://tftflow.com/wp-content/uploads/tftImages/items/icon/loot-orb-unreal-blue.png",
-    "solo-1-costs": COST_ICONS[0],
-    prismatic: PRISMATIC_ICON, "true-damage": TRUE_DAMAGE_ICON, "eight-bit": EIGHT_BIT_ICON,
-    "smeech-unlock": SMEECH_ICON,
-    "tech-vault": SOURCE_ICONS.Bamboo,
-    encounters: "https://assets.tftacademy.com/champions/champion_icons/DA_Sona19.webp",
-  };
-  return <RetryImg className={className} src={marks[id]} alt="" />;
 }
 
 function AugmentIcon({ art, fallback }: { art: string; fallback: string }) {

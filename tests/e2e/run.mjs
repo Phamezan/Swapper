@@ -1828,7 +1828,7 @@ async function main() {
       await waitImages();
       assert.deepEqual(await fits(width === 1280), [], `${width}px TFT overview`);
       await page.type(searchInput, 'aug');
-      await key('Enter');
+      await key('Tab');
       await page.visible('.cp-aug');
       await page.type('.cp-typed input', 'sgp');
       await waitImages();
@@ -2163,10 +2163,29 @@ async function main() {
     await page.visible('.cp-dialog');
     await page.text('.cp-cols h3', 'Use here');
     await page.text('.cp-item', 'Shop odds');
-    // The six TFT tools run inside the palette.
+    // Every Tools table in the results has its art, augment loot tables included.
+    for (const text of ['augment', 'expedition', 'the', 'ladder']) {
+      await page.type(searchInput, text);
+      await page.wait("document.querySelectorAll('.cp-row').length > 0", `results for ${text}`);
+      assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.cp-row')].filter(row => ['Tools', 'Use here'].includes(row.querySelector('.cp-sub')?.textContent) && !row.querySelector('.cp-art img')?.getAttribute('src')).map(row => row.textContent)"), [], `tool rows without art for ${text}`);
+      await key('Escape');
+    }
+    // One row per tool: Enter opens its Tools table, Tab uses it inside the palette.
     await page.type(searchInput, 'aug');
     await page.text('.cp-row', 'Augment tier odds');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cp-name')].filter(name => name.textContent === 'Augment tier odds').length"), 1);
     await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'Enter opens the odds page');
+    await page.text('.tft-tools .tool-head h2', 'Augment tier odds');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'aug');
+    await page.text('.cp-row[aria-selected="true"]', 'Augment tier odds');
+    await page.click('.cp-row[aria-selected="true"] .cp-here');
+    await page.visible('.cp-aug');
+    await key('Escape');
+    await page.type(searchInput, 'aug');
+    await page.text('.cp-row[aria-selected="true"]', 'Augment tier odds');
+    await key('Tab');
     await page.visible('.cp-aug');
     assert.equal(await page.evaluate("document.querySelectorAll('.cp-aug-sections section').length"), 3);
     // `sgp` walks the path; the first picked tier shows its opening chance, 4-2 odds and path chance appear.
@@ -2430,7 +2449,7 @@ async function main() {
     await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
     await page.click('.location-search-button');
     await page.type(searchInput, 'shop');
-    await key('Enter');
+    await key('Tab');
     await page.visible('.cp-shop');
     await page.click('.cp-card[data-cost="4"]');
     await key('Backspace');
