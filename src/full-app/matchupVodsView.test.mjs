@@ -959,7 +959,7 @@ test("all-champion banner stays neutral and keeps filters available for a small 
   h.render({ ...props, champion: null, enemy: undefined, lane: undefined });
   const tree = await h.flush();
   assert.equal(nodes(tree).some(node => node.props.className === 'mv-banner-art'), false);
-  assert.equal(labelled(tree, 'Champion').props.trigger, 'Choose champion');
+  assert.equal(labelled(tree, 'Champion').props.trigger, 'All champions');
   for (const label of ['Rank', 'Patch', 'Region', 'Players']) assert.ok(labelled(tree, label));
 });
 
