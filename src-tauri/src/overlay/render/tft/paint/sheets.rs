@@ -249,7 +249,7 @@ impl Canvas<'_> {
                     Some(set) => format!("Saved Set {set} tips"),
                     None => "Saved old-set tips".into(),
                 }
-            } else if let Some(kind) = guide.failure.filter(|&k| k != crate::tft::FailureKind::BadData) {
+            } else if let Some(kind) = guide.failure {
                 super::comps::failure_copy("Bamboo", Some(kind))
             } else {
                 "Bamboo's reply had no tips".into()

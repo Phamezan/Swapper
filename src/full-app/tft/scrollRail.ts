@@ -64,4 +64,6 @@ export function scrollToStop(target: HTMLElement, offset: number) {
   if (!scroller) return;
   const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop - scroller.clientHeight * offset;
   scroller.scrollTo({ top: Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, top)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  // A page too short to move sends no scroll event, and the clicked stop would never light.
+  scroller.dispatchEvent(new Event("scroll"));
 }

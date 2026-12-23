@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bambooTipSubject, encounterTip, searchTechVault, techVaultRows } from "./bambooModel.ts";
+import { bambooTipSubject, encounterTip, searchTechVault, techVaultRows, techVaultSections } from "./bambooModel.ts";
 import { ENCOUNTERS } from "./toolsData.ts";
 import { searchTools } from "./toolsSearch.ts";
 
@@ -107,4 +107,19 @@ test("unresolved tip subjects use Bamboo's label before the bare id", async () =
   const tip = { category: "Items", text: "x", subject: "DA_SilvermereDawn", kind: "item", date: "2026-12-07", subject_label: "Silvermere Dawn" };
   assert.equal(bambooTipSubject(tip, { champions: {}, items: {}, augments: {}, traits: {} })?.name, "Silvermere Dawn");
   assert.equal(bambooTipSubject({ ...tip, subject_label: null }, { champions: {}, items: {}, augments: {}, traits: {} })?.name, "SilvermereDawn");
+});
+
+test("Tech Vault sections follow tab order, keep every tip and give each subject one stop", () => {
+  const sections = techVaultSections(techVaultRows([
+    tip({ category: "Gameplay", text: "general", subject: null, kind: null }),
+    tip({ category: "Portals", text: "new category", subject: null, kind: null }),
+    tip({ category: " units ", text: "newer", date: "2026-12-19T00:00:00Z" }),
+    tip({ text: "older" }),
+    tip({ category: "Traits", text: "trait", subject: "DA_Bodyguard19", kind: "trait" }),
+  ]), assets);
+  assert.deepEqual(sections.map(section => section.title), ["Units", "Traits", "Gameplay", "Portals"]);
+  assert.deepEqual(sections.map(section => section.tips.length), [2, 1, 1, 1]);
+  assert.deepEqual(sections[0].stops.map(stop => [stop.id, stop.label]), [["vault-units-0", "Janna"]]);
+  assert.equal(sections[1].stops[0].trait, true);
+  assert.deepEqual(sections[2].stops, []);
 });

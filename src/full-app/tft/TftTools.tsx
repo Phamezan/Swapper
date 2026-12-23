@@ -19,13 +19,14 @@ import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables,
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
 import { Art, TraitChip } from "./TftBoard";
 import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
+import { ScrollRail } from "./TftScrollRail";
 import { ToolSearch } from "./ToolSearch";
 import { SmeechUnlock } from "./SmeechBuilder";
 import { TftRollSimulator } from "./TftRollSimulator";
 import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "./augmentOdds";
 import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type FailureKind, type Source, type Tier } from "./model";
 import { augmentIdentity } from "./compAugments";
-import { encounterTip, searchTechVault, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
+import { encounterTip, searchTechVault, techVaultSections, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
 import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, matchesAugment, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
 import {
@@ -727,6 +728,14 @@ function TechVault({ assets }: { assets: Assets | null }) {
     () => guide.status === "ready" ? searchTechVault(techVaultRows(guide.tips), query, category, assets) : [],
     [guide.status, guide.tips, query, category, assets],
   );
+  const sections = useMemo(() => techVaultSections(rows, assets), [rows, assets]);
+  const rail = useMemo(() => sections.map(({ id, title, stops }) => {
+    const lead = stops.find(stop => stop.icon.url);
+    return { id, label: title, icon: lead?.icon ?? null, trait: lead?.trait ?? false, children: stops };
+  }), [sections]);
+  // Mirrors tech_vault in src-tauri/src/overlay/render/tft/paint/sheets.rs: an unreadable reply is not an empty one.
+  const staleLead = guide.failure && !(guide.failure === "bad_data" && guide.tips.length === 0)
+    ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips";
   const filters = ["All", ...TECH_VAULT_CATEGORIES];
   return <section className="tool-vault" aria-label="Tech Vault">
     <div className="tool-vault-bar">
@@ -740,12 +749,11 @@ function TechVault({ assets }: { assets: Assets | null }) {
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
     {guide.status === "ready" && guide.stale && <Notice tone="warn" action={<Button type="button" variant="outline" className="tft-button"
       aria-disabled={guide.retrying || undefined} onClick={() => { if (!guide.retrying) guide.reload(); }}>{guide.retrying ? "Retrying…" : "Retry"}</Button>}>
-      {/* Mirrors tech_vault banner in src-tauri/src/overlay/render/tft/paint/sheets.rs. */}
       {guide.oldSet && guide.set != null
         ? `Showing saved Set ${guide.set} tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`
         : guide.tips.length === 0
-          ? `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}.`
-          : `${guide.failure && guide.failure !== "bad_data" ? failureCopy("Bamboo", guide.failure) : "Bamboo's reply had no tips"}. Showing saved tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`}
+          ? `${staleLead}.`
+          : `${staleLead}. Showing saved tips${guide.fetchedAt ? ` from ${dataAge(guide.fetchedAt)}` : ""}.`}
     </Notice>}
     {guide.status === "error"
       ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button"
@@ -753,9 +761,15 @@ function TechVault({ assets }: { assets: Assets | null }) {
       : guide.status === "loading"
         ? <p className="tft-bamboo-empty" role="status">Loading Tech Vault tips…</p>
         : rows.length > 0
-          ? <div className="tool-vault-list">
-            {rows.map((tip, index) => <BambooTipRow key={`${tip.subject ?? "none"}-${tip.date}-${index}`} tip={tip} assets={assets ?? undefined} textFallback />)}
-          </div>
+          ? <div className="pn-page tft-pn"><div className="pn-layout tool-vault-layout">
+            <div className="pn-content">{sections.map(section => <section key={section.id} id={section.id} className="pn-section" aria-labelledby={`${section.id}-title`} tabIndex={-1}>
+              <h3 id={`${section.id}-title`} className="pn-section-title">{section.title}<span>{section.tips.length}</span></h3>
+              <div className="tool-vault-list">{section.tips.map(({ id, tip }) => <div key={id} id={id} tabIndex={-1}>
+                <BambooTipRow tip={tip} assets={assets ?? undefined} textFallback />
+              </div>)}</div>
+            </section>)}</div>
+            <ScrollRail key={rail.map(stop => stop.id).join()} sections={rail} heading="In the vault" what="tips" />
+          </div></div>
           : guide.tips.length > 0
             ? <p className="tft-bamboo-empty" role="status">No Tech Vault tips match that search.</p>
             : guide.stale ? null : <p className="tft-bamboo-empty" role="status">No Tech Vault tips yet.</p>}
@@ -804,22 +818,31 @@ function SmeechBoards({ data, failed, onRetry, pin, assets, anchor }: {
   data: SmeechData | null; failed: boolean; onRetry: () => void; pin: string | null; assets: Assets | null; anchor: string;
 }) {
   const [query, setQuery] = useState("");
+  const [source, setSource] = useState<Source | null>(null);
   const [sourceError, setSourceError] = useState("");
   if (failed) return <Notice tone="error" action={<Button type="button" variant="outline" onClick={onRetry}>Retry</Button>}>Couldn’t load the Smeech boards.</Notice>;
   if (!data || !assets) return <Skeleton label="Loading Smeech boards" rows={3} height={100} />;
-  const rows = filterSmeech(data.rows, query, assets).sort((a, b) => Number(b.comp_id === pin) - Number(a.comp_id === pin));
+  const sources = [...new Set(data.rows.map(row => row.source))];
+  const rows = filterSmeech(data.rows, query, assets).filter(row => !source || row.source === source).sort((a, b) => Number(b.comp_id === pin) - Number(a.comp_id === pin));
   const champion = (id: string) => assetName(id, assets.champions[id]);
   const unitChip = (id: string) => <span className="tft-var-chip smeech-chip" key={id}>
     <Art id={id} asset={assets.champions[id]} />{champion(id)}
   </span>;
   return <section className="smeech-boards" aria-label="Smeech boards">
-    <SearchField aria-label="Find a Smeech board by unit or trait" placeholder="Find a unit or trait" value={query}
-      onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
+    <div className="smeech-filter">
+      <div className="tool-switch" role="group" aria-label="Guide source">{[null, ...sources].map(value => <Button variant="ghost" key={value ?? "All"} aria-pressed={value === source} onClick={() => setSource(value)}>
+        {value && <RetryImg src={SOURCE_ICONS[value]} alt="" />}{value ?? "All"}
+      </Button>)}</div>
+      <SearchField aria-label="Find a Smeech board by unit or trait" placeholder="Find a unit or trait" value={query}
+        onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
+    </div>
     {sourceError && <p className="tool-note" role="status">{sourceError}</p>}
     {rows.length ? <div className="smeech-ledger">{rows.map((row, index) => <NearRow className="smeech-row" key={row.id} estimate={SMEECH_ROW_HEIGHT} eager={index < 8 || anchor === smeechId(row.id)}
       id={smeechId(row.id)} data-match={anchor === smeechId(row.id)}>{() => <>
-      <header className="smeech-comp"><h3>{row.title}</h3>
-        {row.source === "Bamboo" ? <BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} /> : <span>{row.source}</span>}
+      <header className="smeech-comp">
+        {row.source === "Bamboo" ? <BambooCredit compact onAttempt={() => setSourceError("")} onError={setSourceError} />
+          : <Tooltip label={row.source}><span className="tool-source" tabIndex={0} role="img" aria-label={row.source}><RetryImg src={SOURCE_ICONS[row.source]} alt="" /></span></Tooltip>}
+        <h3>{row.title}</h3>
         {row.comp_id === pin && <strong>Pinned</strong>}
       </header>
       <div className="smeech-board">
@@ -839,7 +862,7 @@ function SmeechBoards({ data, failed, onRetry, pin, assets, anchor }: {
         </span>)}</div>}
         <p>{row.note && row.note.trim() ? row.note : row.emblems.length ? "Keep the emblem holders fielded for the unlock." : row.added.length ? "Field the additions when you reach level 9." : "This board already meets the trait requirement."}</p>
       </div>
-    </>}</NearRow>)}</div> : <p className="tool-note" role="status">{query.trim() ? "No boards match that unit or trait." : "No qualifying boards in the available guides."}</p>}
+    </>}</NearRow>)}</div> : <p className="tool-note" role="status">{query.trim() ? "No boards match that search." : "No qualifying boards in the available guides."}</p>}
   </section>;
 }
 

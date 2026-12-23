@@ -144,6 +144,33 @@ export function bambooTipSubject(tip: BambooTip, assets?: Assets | null): { kind
   return { kind: tip.kind, id, name: asset ? assetName(id, asset) : tip.subject_label?.trim() || assetName(id), asset };
 }
 
+export type VaultSection = { id: string; title: string; tips: { id: string; tip: BambooTip }[]; stops: { id: string; label: string; icon: { url: string | null; cost: number | null }; trait: boolean }[] };
+
+/** Tips grouped by category in tab order. A category Bamboo adds later goes last. Each subject gets one stop, at its first tip. */
+export function techVaultSections(rows: readonly BambooTip[], assets?: Assets | null): VaultSection[] {
+  const order: string[] = [...TECH_VAULT_CATEGORIES];
+  const groups = new Map<string, BambooTip[]>();
+  for (const tip of rows) {
+    const raw = tip.category.trim();
+    const title = order.find(name => name.toLowerCase() === raw.toLowerCase()) ?? raw;
+    if (!order.includes(title)) order.push(title);
+    groups.set(title, [...groups.get(title) ?? [], tip]);
+  }
+  return order.filter(title => groups.has(title)).map(title => {
+    const id = `vault-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    const tips = groups.get(title)!.map((tip, index) => ({ id: `${id}-${index}`, tip }));
+    const seen = new Set<string>();
+    const stops = tips.flatMap(({ id, tip }) => {
+      const subject = bambooTipSubject(tip, assets);
+      if (!subject || seen.has(subject.id)) return [];
+      seen.add(subject.id);
+      const cost = subject.kind === "unit" ? assets?.champion_costs?.[subject.id] ?? null : null;
+      return [{ id, label: subject.name, icon: { url: subject.asset?.icon_url ?? null, cost }, trait: subject.kind === "trait" }];
+    });
+    return { id, title, tips, stops };
+  });
+}
+
 // Mirrored by search_tech_vault in src-tauri/src/overlay/render/tft/bamboo.rs and src-tauri/src/overlay/render/tft/tools.rs.
 export function searchTechVault(
   tips: readonly BambooTip[],

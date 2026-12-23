@@ -43,7 +43,8 @@ const CASITA_COMPS: &str = "https://lacasitadeltft.com/en/tierlist/comps";
 const BAMBOO_COMPS: &str = "https://bambootft.com/";
 const EXPERIMENTAL_COMPS: &str = "https://raw.githubusercontent.com/Phamezan/Swapper/main/src-tauri/resources/tft/experimental-comps.json";
 const BUNDLED_EXPERIMENTAL_COMPS: &str = include_str!("../../resources/tft/experimental-comps.json");
-const MAX_BODY: usize = 2 * 1024 * 1024;
+// Bamboo's page alone passed 2 MB on 2026-12-23.
+const MAX_BODY: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_RETRY_AFTER_SECS: u64 = 60;
 const MAX_POSITION_BATCH: usize = 24;
 const POSITION_CONCURRENCY: usize = 6;
