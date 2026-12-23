@@ -249,6 +249,8 @@ struct OpenRound {
     shop_after_rise: bool,
     /// True once `park_closing` captured a recent pre-boundary rise to revert on `finish`.
     revert_pre_boundary: bool,
+    /// Last shop of the previous round, until this round's first shop is known to be new or locked.
+    carry_from: Option<([Slot; 5], Option<[Option<String>; 5]>)>,
 }
 
 impl OpenRound {
@@ -277,6 +279,7 @@ impl OpenRound {
             paid_shop_started: false,
             shop_after_rise: false,
             revert_pre_boundary: false,
+            carry_from: None,
         }
     }
 
@@ -1312,18 +1315,15 @@ impl Recorder {
                         && !current.paid_shop_started
                         && !current.shop_after_rise
                     {
-                        if let Some(prev_sigs) = self.last_shop_sigs.as_ref() {
-                            if matches_locked_carry(
-                                prev_sigs,
-                                self.last_shop_units.as_ref(),
-                                &pending.slots,
-                                &pending.units,
-                            ) {
-                                pending.locked_carry = true;
-                            } else if pending.units.iter().any(Option::is_some) {
-                                self.last_shop_sigs = Some(pending.slots);
-                                self.last_shop_units = Some(pending.units.clone());
-                            }
+                        let locked = current.carry_from.as_ref().is_some_and(|(sigs, units)| {
+                            matches_locked_carry(sigs, units.as_ref(), &pending.slots, &pending.units)
+                        });
+                        if locked {
+                            pending.locked_carry = true;
+                        } else if pending.units.iter().any(Option::is_some) {
+                            current.carry_from = None;
+                            self.last_shop_sigs = Some(pending.slots);
+                            self.last_shop_units = Some(pending.units.clone());
                         }
                     } else if !pending.locked_carry {
                         self.last_shop_sigs = Some(pending.slots);
@@ -1346,6 +1346,11 @@ impl Recorder {
                     });
                 let mut shop = PendingShop::from_read(level, slots, units.clone());
                 shop.locked_carry = locked;
+                // The re-check on later frames must not compare this shop with itself.
+                current.carry_from = self
+                    .last_shop_sigs
+                    .filter(|_| !locked && !roll_forced)
+                    .map(|sigs| (sigs, self.last_shop_units.clone()));
                 current.pending_shop = Some(shop);
                 if roll_forced {
                     current.unmatched_rolls -= 1;
