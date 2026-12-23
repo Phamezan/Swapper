@@ -517,7 +517,10 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   const [queue, setQueue] = useState<QueueFilter>(() => readQueueFilter(accountId, player));
   const [perfQueue, setPerfQueue] = useState<"ranked" | "double">("ranked");
   const [shown, setShown] = useState(PAGE);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(() => recapGameId ?? null);
+  useEffect(() => {
+    if (recapGameId != null) setOpen(recapGameId);
+  }, [recapGameId]);
   const [finishing, setFinishing] = useState<{ game: SavedGame; key: number; lp: Dashboard["lp"]; games: SavedGame[] } | null>(null);
   const [localRecap, setLocalRecap] = useState<{ gameId: number; returnFocusTo: HTMLElement | null } | null>(null);
   const recapFocusRef = useRef<HTMLElement | null>(null);
@@ -684,6 +687,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
   const games = filterQueue(data.games, queue);
   const finishingGame = finishing ? (data.games.find(game => game.id === finishing.game.id) ?? finishing.game) : null;
   const recapGame = activeRecapId != null ? (data.games.find(game => game.id === activeRecapId) ?? null) : null;
+  const recapShown = Boolean(recapGame && finishPlayable(recapGame));
   const points = chartPoints(data.lp, data.games, limit);
   const net = lpDelta(points);
   const rows = meta(data.games);
@@ -697,7 +701,8 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
     <Button type="button" variant="outline" size="icon-sm" className="tft-button tft-dash-refresh"
       aria-label={player ? "Refresh player" : "Refresh TFT dashboard"} disabled={pending} onClick={reload}><RefreshCw size={14} /></Button>
   </Tooltip>;
-  return <div className="tft-dash">
+  return <>
+    <div className="tft-dash" inert={recapShown}>
     {error && <Notice tone="error">{error}</Notice>}
     <TftDaylight />
     {back}
@@ -814,6 +819,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
       </div>
     </div>
     {finishing && finishingGame && <TftMatchFinish key={finishing.key} game={finishingGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
-    {recapGame && finishPlayable(recapGame) && <TftRecap game={recapGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={controlledRecap ? recapFocusRef.current : (localRecap?.returnFocusTo ?? null)} onClose={closeRecap} />}
-  </div>;
+  </div>
+    {recapShown && recapGame && <TftRecap game={recapGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={controlledRecap ? recapFocusRef.current : (localRecap?.returnFocusTo ?? null)} onClose={closeRecap} />}
+  </>;
 }

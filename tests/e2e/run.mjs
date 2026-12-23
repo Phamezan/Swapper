@@ -3063,18 +3063,29 @@ async function main() {
     await page.wait("!document.querySelector('[data-tft-back]')", 'highlighted Comps returns to the list');
     await page.click('.tft-list-open, .tft-card');
     await page.visible('[data-tft-back]');
+    const versionText = await page.evaluate("Array.from(document.querySelectorAll('.tft-version-tab')).find(el => el.textContent.includes('AD Juggs'))?.textContent.trim()");
+    assert.ok(versionText, 'AD Juggs version tab present');
+    await page.click('.tft-version-tab', versionText);
+    await page.text('nav[aria-label="Location"]', 'AD Juggs (Vayne)');
+    await page.click('button[aria-label="Back"]');
+    await page.wait("!document.querySelector('[data-tft-back]')", 'Back leaves comp version in one step');
+    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
+    await page.click('button[aria-label="Forward"]');
+    await page.visible('[data-tft-back]');
+    await page.text('nav[aria-label="Location"]', 'AD Juggs (Vayne)');
     await page.click('button[aria-label="Back"]');
     await page.wait("!document.querySelector('[data-tft-back]')", 'Back leaves comp detail');
-    await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Comps');
 
     await page.click('nav[aria-label="TFT pages"] button[aria-label="Dashboard"]');
     await page.visible('.tft-match-entry .tft-match');
+    const gameId = await page.evaluate("document.querySelector('.tft-match-entry')?.dataset.gameId");
     await page.click('.tft-match-entry .tft-match');
     await page.visible('.tft-recap-open');
     await page.click('.tft-recap-open');
     await page.visible('.tft-recap-shell');
     await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
     await page.text('nav[aria-label="Location"]', 'Match recap');
+    assert.equal(await page.evaluate("document.querySelector('.tft-dash')?.hasAttribute('inert')"), true, 'dashboard is inert under recap');
 
     await page.click('nav[aria-label="TFT pages"] button[aria-label="Comps"]');
     await page.wait("!document.querySelector('.tft-recap-shell')", 'Comps leaves recap');
@@ -3082,12 +3093,16 @@ async function main() {
     await page.visible('.tft-recap-shell');
     await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Dashboard');
     await page.text('nav[aria-label="Location"]', 'Match recap');
+    assert.equal(await page.evaluate("document.querySelector('.tft-dash')?.hasAttribute('inert')"), true, 'dashboard stays inert after Back to recap');
 
     await page.click('button[aria-label="Back"]');
     await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes recap');
+    assert.equal(await page.evaluate("document.querySelector('.tft-dash')?.hasAttribute('inert')"), false, 'inert clears after recap closes');
+    await page.wait(`document.querySelector('.tft-match-entry[data-game-id="${gameId}"] .tft-match')?.getAttribute('aria-expanded') === 'true'`, 'match stays expanded after Back twice');
+    await page.wait(`document.activeElement?.matches('.tft-match-entry[data-game-id="${gameId}"] .tft-recap-open')`, 'focus returns to Match recap button');
+
     await page.click('button[aria-label="Forward"]');
     await page.visible('.tft-recap-shell');
-
     await page.click('button[aria-label="League of Legends"]');
     await page.wait("!document.querySelector('.tft-recap-shell')", 'League switch hides recap');
     await page.click('button[aria-label="Back"]');

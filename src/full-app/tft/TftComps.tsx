@@ -171,11 +171,13 @@ function CompSkeleton({ view }: { view: OverviewView }) {
 export default function TftComps({
   selectedId,
   onOpenComp,
+  onReplaceComp,
   onCloseComp,
   onSelectedName,
 }: {
   selectedId?: string | null;
   onOpenComp?: (id: string) => void;
+  onReplaceComp?: (id: string) => void;
   onCloseComp?: () => void;
   onSelectedName?: (name: string | null) => void;
 }) {
@@ -195,7 +197,6 @@ export default function TftComps({
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held>({});
   const [localSelected, setLocalSelected] = useState<Comp | null>(null);
-  const [variant, setVariant] = useState<Comp | null>(null);
   const rememberedComps = useRef(new Map<string, Comp>());
   const controlled = selectedId !== undefined;
   const activeSelectedId = controlled ? selectedId : (localSelected?.id ?? null);
@@ -225,8 +226,12 @@ export default function TftComps({
   const switchGuideVersion = (next: Comp) => {
     transition.current?.skipTransition();
     rememberedComps.current.set(next.id, next);
-    if (controlled) setVariant(next);
-    else setLocalSelected(next);
+    if (controlled) {
+      handlingTransition.current = true;
+      onReplaceComp?.(next.id);
+    } else {
+      setLocalSelected(next);
+    }
   };
 
   function showComp(next: Comp | null) {
@@ -271,7 +276,6 @@ export default function TftComps({
       handlingTransition.current = true;
       flushSync(() => {
         if (!next && view === "strip" && syncedPreviewId !== previewId) setPreviewId(syncedPreviewId);
-        setVariant(null);
         if (next) rememberedComps.current.set(next.id, next);
         if (controlled) {
           if (next) onOpenComp?.(next.id);
@@ -360,17 +364,35 @@ export default function TftComps({
   useEffect(() => {
     for (const comp of placed) rememberedComps.current.set(comp.id, comp);
   }, [placed]);
+  const remembered = activeSelectedId != null ? rememberedComps.current.get(activeSelectedId) ?? null : null;
+  const listReady = Boolean(result) && !listQuery.isFetching && !listQuery.error;
+  const inCurrentList = activeSelectedId != null && placed.some(comp => comp.id === activeSelectedId);
+  const keepRemembered = Boolean(
+    remembered && (
+      listQuery.isPending
+      || listQuery.isFetching
+      || Boolean(listQuery.error)
+      || remembered.source !== source
+    ),
+  );
   const selected = activeSelectedId == null
     ? null
-    : variant && (controlled || variant.id === activeSelectedId)
-      ? variant
-      : placed.find(comp => comp.id === activeSelectedId)
-        ?? (localSelected?.id === activeSelectedId ? localSelected : null)
-        ?? rememberedComps.current.get(activeSelectedId)
-        ?? null;
+    : placed.find(comp => comp.id === activeSelectedId)
+      ?? (localSelected?.id === activeSelectedId ? localSelected : null)
+      ?? (keepRemembered ? remembered : null);
+  const missingFromLoadedList = Boolean(
+    controlled
+    && activeSelectedId != null
+    && listReady
+    && !inCurrentList
+    && (!remembered || remembered.source === source),
+  );
   useEffect(() => {
     onSelectedName?.(selected?.name ?? null);
   }, [selected?.name, onSelectedName]);
+  useEffect(() => {
+    if (missingFromLoadedList) onCloseComp?.();
+  }, [missingFromLoadedList, onCloseComp]);
   useEffect(() => {
     const scroller = root.current?.closest("main");
     if (!scroller || activeSelectedId != null) return;
@@ -382,7 +404,6 @@ export default function TftComps({
     const previous = prevSelectedId.current;
     prevSelectedId.current = activeSelectedId;
     if (previous === activeSelectedId) return;
-    setVariant(null);
     if (handlingTransition.current) {
       handlingTransition.current = false;
       return;

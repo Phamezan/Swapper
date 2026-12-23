@@ -149,14 +149,21 @@ test("LP hover card picks its side from the node and folds extra games into a la
   assert.equal(moreGamesLabel(2), "+2 more games");
 });
 
-test("dashboard queue filter persists per account and stays isolated from opponent profiles", () => {
+test("dashboard queue filter persists per account and per opponent Riot ID independently", () => {
   resetQueueFilterMemory();
   assert.equal(readQueueFilter("acct-1"), "all");
   rememberQueueFilter("acct-1", undefined, "double");
   assert.equal(readQueueFilter("acct-1"), "double");
   assert.equal(readQueueFilter("acct-2"), "all");
+
   assert.equal(readQueueFilter("acct-1", "Enemy#EUW"), "all");
   rememberQueueFilter("acct-1", "Enemy#EUW", "ranked");
+  assert.equal(readQueueFilter("acct-1", "Enemy#EUW"), "ranked");
+  assert.equal(readQueueFilter("acct-1", "enemy#euw"), "ranked");
+  assert.equal(readQueueFilter("acct-1", "Other#NA1"), "all");
+  assert.equal(readQueueFilter("acct-1"), "double");
+
+  rememberQueueFilter("acct-1", "acct-1", "ranked");
   assert.equal(readQueueFilter("acct-1"), "double");
   resetQueueFilterMemory();
 });

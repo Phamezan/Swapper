@@ -567,8 +567,12 @@ export function TftRecap({
           event.preventDefault();
           const target = returnFocusTo?.isConnected
             ? returnFocusTo
-            : document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-recap-open, .tft-match-entry[data-game-id="${game.id}"] .tft-match`);
-          target?.focus({ preventScroll: true });
+            : document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-recap-open`)
+              ?? document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-match`);
+          if (target) {
+            target.closest<HTMLElement>("[inert]")?.removeAttribute("inert");
+            target.focus({ preventScroll: true });
+          }
         }}
       >
         <Dialog.Title className="tft-finish-sr">Match recap, {finishPlaceTitle(game.placement)}</Dialog.Title>

@@ -335,13 +335,17 @@ export type QueueFilter = "all" | "ranked" | "double";
 
 const queueMemory = new Map<string, QueueFilter>();
 
-/** Session-only queue filter for the player's own dashboard; opponent profiles stay independent. */
+function queueMemoryKey(accountId?: string | null, player?: string): string {
+  return player ? `player:${player.toLowerCase()}` : `account:${accountId ?? ""}`;
+}
+
+/** Session-only queue filter keyed per account, with opponent profiles kept under their Riot ID. */
 export function readQueueFilter(accountId?: string | null, player?: string): QueueFilter {
-  return player ? "all" : (queueMemory.get(accountId ?? "") ?? "all");
+  return queueMemory.get(queueMemoryKey(accountId, player)) ?? "all";
 }
 
 export function rememberQueueFilter(accountId: string | null | undefined, player: string | undefined, queue: QueueFilter): void {
-  if (!player) queueMemory.set(accountId ?? "", queue);
+  queueMemory.set(queueMemoryKey(accountId, player), queue);
 }
 
 export function resetQueueFilterMemory(): void {
