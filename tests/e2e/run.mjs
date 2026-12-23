@@ -333,6 +333,11 @@ async function swapEvents() {
     await page.text(".ui-notice.is-error button", "Open Riot Client");
     await pause(5600);
     assert.equal(await page.evaluate("!!document.querySelector('.ui-notice.is-error button')"), true, "full-app launch notice keeps its action");
+    // The TFT pages show the same notice, so it needs the same way out.
+    await navigate(`${fullApp}?page=TFT%20Comps`, ".nav-group");
+    await emitEvent("launch_failed", { id: "b", error: "League didn't start. Open Riot Client to finish any update or sign-in." });
+    await page.text('main[aria-label="TFT"] .ui-notice.is-error button', "Open Riot Client");
+    await navigate(`${fullApp}?page=Dashboard`, ".nav-group"); // the app remembers the last game
   });
   await check("Swap events: full app overlay survives a started event for another account and clears on done", async () => {
     await navigate(fullApp, ".nav-group");

@@ -681,7 +681,7 @@ function App() {
       </main>
       {tftVisited.current && <Activity mode={tftVisible ? "visible" : "hidden"}>
         <main ref={tftRef} className="dashboard-main dash-scope" aria-label="TFT">
-          {launchError && error && <Notice tone="error">{error}</Notice>}
+          {launchError && error && <Notice tone="error" action={<button type="button" className="fa-secondary" onClick={openRiotClient}>Open Riot Client</button>}>{error}</Notice>}
           {tftCompsVisited.current && <Activity mode={tftPage === "TFT Comps" || tftCompId != null ? "visible" : "hidden"}>
             <Suspense fallback={<Skeleton label="Loading TFT comps" rows={3} height={190} />}><TftComps selectedId={tftCompId}
               onOpenComp={openTftComp} onReplaceComp={replaceTftComp} onCloseComp={closeTftComp} onMissingComp={dropMissingTftComp} onSelectedName={setTftCompName} /></Suspense>
