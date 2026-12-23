@@ -890,12 +890,16 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
       void clear.then(unlisten => unlisten()).catch(() => {});
     };
   }, [queryClient]);
+  // The location this page already shows. A pick made here sets it first, so it keeps its highlighted entry.
+  const shownRoute = useRef(selectedTableId ?? null);
   useEffect(() => {
-    if (!selectedTableId) return;
-    const next = TOOL_TABLES.find(item => item.id === selectedTableId);
-    if (!next) return;
-    setTab(next.tab);
-    setTableId(selectedTableId);
+    const route = selectedTableId ?? null;
+    if (shownRoute.current === route) return;
+    shownRoute.current = route;
+    // Plain "TFT Tools" is the page as it first opens.
+    const id = route ?? (readParam("tft-table") || null);
+    setTab(TOOL_TABLES.find(item => item.id === id)?.tab ?? tabFromParam(readParam("tft-tab")));
+    setTableId(id);
     setPicked(current => ({ anchor: "", n: current.n + 1 }));
     page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
   }, [selectedTableId]);
@@ -909,7 +913,10 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
     setTab(next);
     setTableId(id);
     setPicked(current => ({ anchor, n: current.n + 1 }));
-    if (id) onSelectTable?.(id);
+    if (id && onSelectTable) {
+      shownRoute.current = id;
+      onSelectTable(id);
+    }
     page.current?.closest(".dashboard-main")?.scrollTo({ top: 0 });
   }
 

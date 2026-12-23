@@ -25,7 +25,7 @@ type Props = {
 
 export function PaletteTool({ tool, args, invalid, assets, lootId, active, onHover, onArg, onOpenTable }: Props) {
   switch (tool) {
-    case "augment-odds": return <AugmentOdds args={args} onArg={onArg} />;
+    case "augment-odds": return <AugmentOdds args={args} invalid={invalid} onArg={onArg} />;
     case "shop": return <ShopOdds args={args} invalid={invalid} onArg={onArg} />;
     case "xp": return <XpToLevel args={args} invalid={invalid} onArg={onArg} />;
     case "pool": return <ChampionPool args={args} invalid={invalid} assets={assets} onArg={onArg} />;
@@ -37,7 +37,7 @@ export function PaletteTool({ tool, args, invalid, assets, lootId, active, onHov
 
 const stages = ["2-1", "3-2", "4-2"];
 
-function AugmentOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]) => void }) {
+function AugmentOdds({ args, invalid, onArg }: { args: ToolArg[]; invalid?: string; onArg: (args: ToolArg[]) => void }) {
   const picked = args.filter((arg): arg is AugmentTierName => AUGMENT_TIERS.includes(arg as AugmentTierName));
   const next = picked.length;
   const odds = oddsAfter(picked);
@@ -69,7 +69,7 @@ function AugmentOdds({ args, onArg }: { args: ToolArg[]; onArg: (args: ToolArg[]
       })}
     </div>
     <div className="cp-aug-bar" aria-hidden>{AUGMENT_TIERS.map(tier => <i key={tier} data-tier={tier} style={{ flexGrow: done ? Number(tier === picked[2]) * 100 || 0.0001 : odds[tier] || 0.0001, background: TIER_ACCENT[tier] }} />)}</div>
-    <p className="cp-say" aria-live="polite">{done
+    <p className="cp-say" aria-live="polite">{invalid ? <>{invalid}.</> : done
       ? <><b>{picked.join(", ")}</b> happens in <b>{path}</b> of games. Backspace takes one back.</>
       : picked.length ? <>{stages[picked.length]} odds after {picked.join(", then ")}.</>
         : <>First augment, at 2-1. Type or click the tier you were offered.</>}</p>

@@ -1963,6 +1963,40 @@ async function main() {
     await key('Escape');
     await navigate(fullApp, '.match-row');
   });
+  await check('Palette on TFT keeps player names, half-typed values and the Tools location right', async () => {
+    await navigate(`${fullApp}?page=TFT%20Tools`, '.tft-tools');
+    const field = '.cp-typed input';
+    const first = await page.evaluate("document.querySelector('.tft-tools .tool-head h2').textContent");
+    await page.click('.location-search-button');
+    // Typed letter by letter, "shop 4" is a tool until the # shows it is a player.
+    await page.type(searchInput, 'shop 4');
+    await page.text('.cp-sh h2', 'Level 4 shop');
+    await page.type(field, '#ZZZ');
+    await page.wait("document.querySelector('.cp-typed input').value === 'shop 4#ZZZ' && !document.querySelector('.cp-piece')", 'the full Riot ID is back in the search field');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cp-row .cp-name')].some(row => row.textContent === 'jax 3 star')"), false, 'no example to replace a Riot ID with');
+    await key('Escape');
+    await page.type(searchInput, 'xp 5 1');
+    await page.text('.cp-sh h2', 'XP to level');
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.cp-answer'))"), false, 'a half-typed level has no answer');
+    await key('Escape');
+    await page.type(searchInput, 'aug sgp');
+    await page.text('.cp-say', 'of games');
+    await page.type(field, 's');
+    await page.text('.cp-say', 'Three augments already picked');
+    await key('Escape');
+    await page.type(searchInput, 'golden egg');
+    await page.text('.cp-row', 'The Golden Egg');
+    await key('Enter');
+    await page.text('.tft-tools .tool-head h2', 'The Golden Egg');
+    await key('ArrowLeft', 1);
+    await page.text('.tft-tools .tool-head h2', first);
+    // The page's own search still marks the entry it opened.
+    await page.type('.tool-page-search input', 'True Damage 60');
+    await page.visible('.tool-page-search [role=option]');
+    await key('Enter');
+    await page.text('.tft-tools .tool-head h2', 'True Damage');
+    await page.wait("document.querySelectorAll('.tft-tools [data-match=\"true\"]').length > 0", 'the searched entry is highlighted');
+  });
   await check('Palette on TFT runs augment odds inside and opens a Tools table', async () => {
     await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.game-switch [role=radio]')].some(b => b.getAttribute('aria-checked') === 'true' && b.getAttribute('aria-label') === 'Teamfight Tactics')"), true, "the sidebar switch is on TFT");

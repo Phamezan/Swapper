@@ -265,7 +265,7 @@ test("every tryRows example resolves to a real result in both games", () => {
 test("Palette passes toolValues to PaletteTool and keeps explorer history and visibility shared", () => {
   const paletteSrc = readFileSync(new URL("../src/full-app/palette/Palette.tsx", import.meta.url), "utf8");
   assert.match(paletteSrc, /toolValues\(tool, args, query\)/);
-  assert.match(paletteSrc, /<PaletteTool tool=\{tool\} args=\{currentValues\} invalid=\{toolError \|\| undefined\}/);
+  assert.match(paletteSrc, /<PaletteTool tool=\{tool\} args=\{currentValues\} invalid=\{invalid \|\| undefined\}/);
   const routeSrc = readFileSync(new URL("../src/full-app/toolsRoute.ts", import.meta.url), "utf8");
   assert.match(routeSrc, /return addUnit\(base, unitId\);/);
   assert.doesNotMatch(routeSrc, /requireThreeItems\(addUnit/);
@@ -280,6 +280,12 @@ test("Palette passes toolValues to PaletteTool and keeps explorer history and vi
   assert.match(toolsSrc, /XP_BUY_GOLD/);
   assert.match(toolsSrc, /MAX_SURVIVORS/);
   assert.doesNotMatch(toolsSrc, /cp-rec-head" aria-hidden/);
+});
+
+test("a half-typed last value counts as unfinished, a finished or empty one does not", () => {
+  assert.equal(model.isUnfinished("xp", [5], "1"), true);
+  assert.equal(model.isUnfinished("xp", [5], "8"), false);
+  assert.equal(model.isUnfinished("xp", [5], ""), false);
 });
 
 test("bad, extra, two-digit, and pasted tool input stays editable without slicing or answering wrong", () => {

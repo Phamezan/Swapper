@@ -159,6 +159,10 @@ export function toolValues(id: ToolId, args: ToolArg[], draft: string): ToolArg[
   return value == null ? args : [...args, value];
 }
 
+/** True while the last word is a possible start of a value, but no value yet ("xp 5 1"). */
+export const isUnfinished = (id: ToolId, args: ToolArg[], draft: string): boolean =>
+  Boolean(draft.trim()) && id !== "augment-odds" && toolValues(id, args, draft).length === args.length;
+
 /** True when no further value is possible, so the typing hint goes away. */
 export function toolComplete(id: ToolId, args: ToolArg[], draft: string): boolean {
   const def = toolDef(id);

@@ -27,6 +27,7 @@ const TFT_PAGES: [string, string, string[]][] = [
   ["TFT Dashboard", "Dashboard", ["dashboard", "tft dashboard"]],
   ["TFT Comps", "Comps", ["comps", "tft comps"]],
   ["TFT Stats explorer", "Stats explorer", ["stats explorer", "explorer", "stats"]],
+  ["TFT Tools", "Tools", ["tools", "tft tools"]],
   ["TFT Overlay", "Overlay", ["overlay"]],
   ["TFT Patch notes", "Patch notes", ["patch notes", "patches"]],
   ["Settings", "Settings", ["settings"]],

@@ -12,7 +12,7 @@ import { PaletteOverview, type FooterEntry } from "./Overview";
 import { PaletteResults } from "./ResultRows";
 import { PaletteTool } from "./tools";
 import {
-  feedTool, lootTables, moveActive, overviewCells, overviewGroups, pieceLabel, refuseMessage, stepBack, stepRow,
+  feedTool, isUnfinished, lootTables, moveActive, overviewCells, overviewGroups, pieceLabel, refuseMessage, stepBack, stepRow,
   toolComplete, toolDef, toolValues, type OverviewEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
 import { committedTool, resolve, tryRows, type Result } from "./results";
@@ -70,6 +70,8 @@ export function Palette(props: PaletteProps) {
   const input = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const noteTimer = useRef(0);
+  /** What was typed before the field switched to a tool, so a "#" can turn it back into a player search. */
+  const typed = useRef<string | null>(null);
   const rowsId = "palette-results";
   const overId = "palette-overview";
   const lootId = "palette-loot";
@@ -100,6 +102,7 @@ export function Palette(props: PaletteProps) {
   };
 
   const enterTool = (id: ToolId, values: ToolArg[] = []) => {
+    typed.current = null;
     setTool(id); setArgs(values); setQuery(""); setToolError(""); setNote("");
     window.requestAnimationFrame(() => input.current?.focus());
   };
@@ -111,8 +114,8 @@ export function Palette(props: PaletteProps) {
   };
 
   const results = useMemo<Result[]>(() => mode === "search"
-    ? resolveWithExamples(game, query, props.pages, props.assets, props.champions, search.players, props.launchLabel)
-    : [], [mode, query, game, props.pages, props.assets, props.champions, search.players, props.launchLabel]);
+    ? resolveWithExamples(game, query, props.pages, props.assets, props.champions, search.players, props.launchLabel, search.pending)
+    : [], [mode, query, game, props.pages, props.assets, props.champions, search.players, search.pending, props.launchLabel]);
   const emptySearch = mode === "search" && results.length > 0 && results[0].kind === "try";
 
   const groups = useMemo(() => mode === "over" ? overviewGroups(game, props.pages) : [], [mode, game, props.pages]);
@@ -174,6 +177,13 @@ export function Palette(props: PaletteProps) {
   const onFieldChange = (text: string) => {
     if (tool) {
       if (tool === "augment-loot") return;
+      if (typed.current != null) {
+        typed.current = typed.current.slice(0, typed.current.length - query.length) + text;
+        if (text.includes("#")) {
+          setTool(null); setArgs([]); setToolError(""); setNote(""); setQuery(typed.current);
+          return;
+        }
+      }
       const fed = feedTool(tool, args, text);
       setArgs(fed.args);
       setToolError(fed.error);
@@ -189,6 +199,7 @@ export function Palette(props: PaletteProps) {
         setArgs(fed.args);
         setToolError(fed.error);
         setQuery(fed.draft);
+        typed.current = text;
       }
       return;
     }
@@ -201,6 +212,9 @@ export function Palette(props: PaletteProps) {
       if (!toOverview()) onClose(true);
     }
   };
+
+  /** No answer while the last value is wrong or only half typed. */
+  const invalid = toolError || (tool && isUnfinished(tool, args, query) ? refuseMessage(tool) : "");
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (mode === "over") {
@@ -227,6 +241,7 @@ export function Palette(props: PaletteProps) {
     if (event.key === "Backspace" && !query) {
       if (!args.length) { event.preventDefault(); setTool(null); setArgs([]); setToolError(""); setNote(""); return; }
       event.preventDefault();
+      typed.current = null;
       setArgs(stepBack(args));
       setToolError("");
       return;
@@ -234,7 +249,7 @@ export function Palette(props: PaletteProps) {
     if (event.key !== "Enter") return;
     event.preventDefault();
     if (tool === "augment-loot") return;
-    if (toolError) { flash(toolError); return; }
+    if (invalid) { flash(invalid); return; }
     const values = toolValues(tool, args, query);
     if (!values.length) { flash(refuseMessage(tool) || detail?.hint || "Pick a value first"); return; }
     props.onOpenTftTable(tool);
@@ -271,7 +286,7 @@ export function Palette(props: PaletteProps) {
         <span className="cp-piece is-tool"><img src={toolArt(tool)} alt="" /><span>{detail.name}</span></span>
         {args.map((value, index) => <button key={`${String(value)}-${index}`} type="button" className="cp-piece is-arg"
           aria-label={`Remove ${pieceLabel(tool, value, index, currentValues)}`}
-          onMouseDown={event => event.preventDefault()} onClick={() => { setArgs(args.slice(0, index)); setQuery(""); setToolError(""); }}>
+          onMouseDown={event => event.preventDefault()} onClick={() => { typed.current = null; setArgs(args.slice(0, index)); setQuery(""); setToolError(""); }}>
           <PieceArt tool={tool} value={value} index={index} all={currentValues} />
         </button>)}
       </span>}
@@ -292,9 +307,9 @@ export function Palette(props: PaletteProps) {
     {mode === "search" && <PaletteResults id={rowsId} results={results} active={active} onHover={setActive} onPick={pick} />}
     {emptySearch && <p className="cp-sr" role="status" aria-live="polite">No matches for {query.trim()}. Showing examples.</p>}
     {statusText && <p className="cp-status" role="status">{statusText}</p>}
-    {mode === "tool" && tool && <PaletteTool tool={tool} args={currentValues} invalid={toolError || undefined}
+    {mode === "tool" && tool && <PaletteTool tool={tool} args={currentValues} invalid={invalid || undefined}
       assets={props.assets} lootId={lootId} active={active} onHover={setActive}
-      onArg={next => { setArgs(next); setQuery(""); setToolError(""); }} onOpenTable={id => openPage(`TFT Tools:${id}`)} />}
+      onArg={next => { typed.current = null; setArgs(next); setQuery(""); setToolError(""); }} onOpenTable={id => openPage(`TFT Tools:${id}`)} />}
   </div>;
 }
 
@@ -302,7 +317,8 @@ const placeholderFor = (game: PaletteGame) => game === "tft"
   ? "Search, or ask: jax 3 star, 4 cost level 8"
   : "Search, or ask: ahri, Name#TAG";
 
-function resolveWithExamples(game: PaletteGame, query: string, pages: string[], assets: Assets | null, champions: ChampionOption[], players: import("../playerModel").PlayerHit[], launchLabel: string): Result[] {
+function resolveWithExamples(game: PaletteGame, query: string, pages: string[], assets: Assets | null, champions: ChampionOption[], players: import("../playerModel").PlayerHit[], launchLabel: string, pending: boolean): Result[] {
   const found = resolve({ game, text: query, pages, assets, champions, players, launchLabel });
-  return found.length ? found : tryRows(game);
+  // Examples only when nothing matched for sure: Enter must not swap a player name for an example.
+  return found.length || pending || query.includes("#") ? found : tryRows(game);
 }
