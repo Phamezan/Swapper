@@ -21,6 +21,7 @@ import {
 } from "./explorerQuery";
 import { MIN_GAMES, placeTone, summarize } from "./explorerStats";
 import { assetName, dataAge, SOURCE_ICONS, unitSplashUrls, type Assets } from "./model";
+import { takeExplorer } from "../toolsRoute";
 import { useExplorer, useSuggestedUnits, type ExplorerFailure } from "./useExplorer";
 import { useExplorerPatches } from "./useExplorerPatches";
 import { useRankCounts } from "./useRankCounts";
@@ -115,8 +116,7 @@ function UnitBackdrop({ id, name }: { id: string; name: string }) {
 }
 
 export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; assetsFailed: boolean }) {
-  const [state, setState] = useState(memory);
-  const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
+  const [state, setState] = useState(memory);  const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
   const [rowFilter, setRowFilter] = useState("");
   const [itemType, setItemType] = useState<ItemType>("All");
   const [minGames, setMinGames] = useState(10);
@@ -203,6 +203,14 @@ export function TftExplorer({ assets, assetsFailed }: { assets: Assets | null; a
   const site = siteUrl(activeQuestion, view);
 
   useEffect(() => { memory = state; }, [state]);
+  // The command palette opened the page for one champion question; it is read once.
+  useEffect(() => {
+    const asked = takeExplorer();
+    if (!asked) return;
+    const units = asked.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
+    const focus = units.length ? { kind: "unit" as const, id: units[0].id } : null;
+    setState(last => ({ ...last, question: asked, focus, target: null, view: "items", history: [] }));
+  }, []);
   // Without the list the first unit starts at two stars, so a failed load needs no message.
   useEffect(() => { void invoke<Record<string, number>>("tft_explorer_common_stars").then(setCommonStars).catch(() => {}); }, []);
   useEffect(() => { setRowFilter(""); setItemType("All"); }, [view, subject?.id]);

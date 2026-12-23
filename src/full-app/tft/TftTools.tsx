@@ -34,6 +34,7 @@ import {
   SMEECH_ICON, TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, TRUE_DAMAGE_ICON, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
+import { takeToolsTable } from "../toolsRoute";
 import { COST_ICONS, GOLD_ICON } from "./toolIcons";
 import buyXpIcon from "./cheatIcons/buy-xp.png";
 import rollIcon from "./cheatIcons/roll.png";
@@ -845,8 +846,10 @@ function SmeechBoards({ data, failed, pin, assets, anchor }: {
 export default function TftTools() {
   const page = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<ToolTab>(() => tabFromParam(readParam("tft-tab")));
-  const [tableId, setTableId] = useState<string | null>(() => readParam("tft-table") || null);
+  // The command palette opens a table directly; it is read once and cleared.
+  const asked = useRef(takeToolsTable());
+  const [tab, setTab] = useState<ToolTab>(() => asked.current ? (TOOL_TABLES.find(item => item.id === asked.current)?.tab ?? tabFromParam(readParam("tft-tab"))) : tabFromParam(readParam("tft-tab")));
+  const [tableId, setTableId] = useState<string | null>(() => asked.current ?? (readParam("tft-table") || null));
   // The searched entry to highlight; `n` re-runs the scroll when the same entry is picked again.
   const [picked, setPicked] = useState(() => ({ anchor: readParam("tft-anchor"), n: 0 }));
   const [first, setFirst] = useState<AugmentTierName | null>(() => tierFromParam(readParam("tft-first")) ?? "Silver");
