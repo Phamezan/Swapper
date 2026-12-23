@@ -1198,6 +1198,22 @@ export const scenes = [
   fullPage("tft-tools-cheat-code", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat"),
   fullPage("tft-tools-tech-vault", "?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault", ".tool-vault"),
   fullPage("tft-tools-encounters", "?page=TFT%20Tools&tft-tab=set19&tft-table=encounters", ".tft-tools .enc-grid"),
+  fullPage("tft-tools-pve", "?page=TFT%20Tools&tft-tab=loot&tft-table=pve", ".tool-groups", async ctx => {
+    await ctx.page.evaluate(`(() => {
+      document.querySelector('#stage-5-dragon .tool-group-toggle')?.click();
+      document.querySelector('#stages-6-elder-dragon .tool-group-toggle')?.click();
+      document.querySelector('#stage-5-dragon')?.scrollIntoView({ block: 'center' });
+    })()`);
+  }),
+  fullPage("tft-tools-orbs", "?page=TFT%20Tools&tft-tab=loot&tft-table=orbs", ".tool-groups", async ctx => {
+    await ctx.page.evaluate(`(() => {
+      document.querySelector('#gold-orb-stages-2-3 .tool-group-toggle')?.click();
+      document.querySelector('#gold-orb-stages-2-3')?.scrollIntoView({ block: 'start' });
+    })()`);
+  }),
+  fullPage("tft-tools-prismatic", "?page=TFT%20Tools&tft-tab=set19&tft-table=prismatic", ".quest", async ctx => {
+    await ctx.page.evaluate(`document.querySelector('#pentakill')?.scrollIntoView({ block: 'center' })`);
+  }),
   fullPage("tft-augment-sources", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug", async ctx => {
     const point = await ctx.page.evaluate(`(async () => {
       const el = document.querySelector('#augment-DA_19_PyramidScheme');

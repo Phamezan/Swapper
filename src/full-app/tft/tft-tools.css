@@ -441,6 +441,8 @@
 .tool-group-toggle[aria-expanded="true"] svg { rotate: 180deg; }
 .tool-group .tool-option, .tool-loot-labels { border-top: 1px solid var(--ui-line-1); }
 .tool-loot-labels { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 7px 12px; color: var(--ui-text-1); background: var(--ui-well); font-size: 13px; }
+.tool-group[data-threshold] .tool-loot-labels { grid-template-columns: 100px 1fr; }
+.tool-group[data-threshold] .tool-option { grid-template-columns: 100px auto minmax(0, 1fr); }
 .quest { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 12px; padding: 12px; border: 1px solid var(--ui-line-2); border-radius: 10px; background: var(--ui-surface-1); scroll-margin-top: 12px; }
 .quest-copy { display: grid; grid-template-columns: 40px 1fr; align-items: center; align-content: start; gap: 8px 12px; }
 .quest h3 { font-size: 16px; }

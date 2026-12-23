@@ -102,6 +102,7 @@ function prizeRewards(label, icons) {
         return { icon: id, qty, name: /unconfirmed/i.test(part) ? "Gold (amount unconfirmed)" : "Gold" };
       }
       if (/^tactician's item$/i.test(text)) return { icon: id, qty, name: "Tactician's item" };
+      if (/^2-star \d-cost$/i.test(text)) return { icon: id, qty: null, name: text };
       if (/^True Damage (\d)-costs?$/i.test(text)) {
         return { icon: id, qty, name: text.replace(/costs$/i, "cost") };
       }
@@ -193,7 +194,7 @@ const encounters = {
   "Star Attraction": "Gain a 5-cost with a recommended item. Field it from 4-6.",
   "Lucky Treasure": "Get a Radiant Lucky Item Chest at 3-5.",
   "Prismatic Tour": "All augments are Prismatic. Start with three different 1-cost Tour members.",
-  "Superstar": "Get another copy of your starter every 3 combats.",
+  "Superstar": "Get another copy of your starter every 3 combats, including PvE.",
 };
 
 const GOAL_ICONS = new Set([
@@ -217,11 +218,11 @@ const PRISMATIC_QUESTS = {
     },
   },
   "Ionic Spark": {
-    label: "With 7 Ionic Spark, collect 10 unique album signatures from 2-star champions in the fansign hex, then field 10 Ionic Spark.",
+    label: "With 7 Ionic Spark, collect 10 unique album signatures (a 2-star Ionic Spark member starts combat in the fansign hex), then field 10 Ionic Spark.",
     quest: {
       title: "Field 7 Ionic Spark",
       goals: [
-        { qty: "10", icon: "signature", text: "unique album signatures from 2-star champions in fansign hex" },
+        { qty: "10", icon: "signature", text: "unique album signatures (2-star Ionic Spark starts combat in fansign hex)" },
         { qty: "10", icon: "units", text: "Ionic Spark fielded after" },
       ],
       reward: "Fans rush the stage every 1.5s dealing 700 ramping magic damage (ignores 50% MR); band gains massive bonus HP",
@@ -250,9 +251,9 @@ const PRISMATIC_QUESTS = {
     },
   },
   "True Damage": {
-    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. Min 40 HP to appear. No plus version.",
+    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 at 40+ Tactician HP. No plus version.",
     quest: {
-      title: "Field 5 True Damage (40+ HP to appear)",
+      title: "Field 5 True Damage (offered at 4-2 at 40+ Tactician HP)",
       goals: [
         { qty: "7", icon: "combat", text: "player combats in your assigned W/L order" },
       ],

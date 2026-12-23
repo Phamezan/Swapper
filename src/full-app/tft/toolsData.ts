@@ -368,7 +368,7 @@ export const ORB_GROUPS: LootGroup[] = [
       },
       {
         "chance": "3%",
-        "label": "5× Gold Coin, 3× Random 3-cost",
+        "label": "5× Gold Coin, 2-star 3-cost",
         "icons": [
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/assistgivegold.png",
           "https://tftflow.com/wp-content/uploads/tftImages/items/icon/doubleup_assistarmory_champ_3c.png"
@@ -1102,7 +1102,7 @@ export const PVE_GROUPS: LootGroup[] = [
         ]
       },
       {
-        "chance": "0%",
+        "chance": "On kill",
         "label": "Completed Item Anvil",
         "icons": [
           "https://tftflow.com/wp-content/uploads/tftImages/loot/icon/t_armorykeycompleted.png"
@@ -1129,7 +1129,7 @@ export const PVE_GROUPS: LootGroup[] = [
         ]
       },
       {
-        "chance": "0%",
+        "chance": "On kill",
         "label": "Completed Item Anvil",
         "icons": [
           "https://tftflow.com/wp-content/uploads/tftImages/loot/icon/t_armorykeycompleted.png"
@@ -1714,7 +1714,7 @@ export function bundleQty(name: string, when: string) {
     "K/DA|2-1 Base": "2 Tiny Duplicators, 10 gold",
     "K/DA|Plus 3-2": "8 free rerolls",
     "Pentakill|2-1 Base": "7 gold",
-    "Pentakill|Plus 3-2, 4-2": "10 gold",
+    "Pentakill|Plus 3-2, 4-2": "6 gold",
     "True Damage|4-2 Base": "2 gold",
   };
   return known[`${name}|${when}`] ?? "";
@@ -1771,7 +1771,7 @@ export const PRISMATIC: Quest[] = [
       "3-2",
       "4-2"
     ],
-    "blurb": "With 7 Ionic Spark, collect 10 unique album signatures from 2-star champions in the fansign hex, then field 10 Ionic Spark.",
+    "blurb": "With 7 Ionic Spark, collect 10 unique album signatures (a 2-star Ionic Spark member starts combat in the fansign hex), then field 10 Ionic Spark.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1873,7 +1873,7 @@ export const PRISMATIC: Quest[] = [
     "stages": [
       "4-2"
     ],
-    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Min 40 HP to appear. No plus version.",
+    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Offered at 4-2 at 40+ Tactician HP. No plus version.",
     "bundles": [
       {
         "when": "4-2 Base",

@@ -1584,7 +1584,7 @@ impl Canvas<'_> {
             _ => {}
         }
 
-        let (head_l, head_r) = ("Reward", "Chance");
+        let (head_l, head_r) = ("Reward", if s.id == "pve" && group.title.contains("Dragon") { "Monster health" } else { "Chance" });
         self.pane([2, y, 422, 28], 0, RAIL, None)?;
         self.fill([2, y + 27, 422, 1], LINE)?;
         self.text([12, y, 260, 28], head_l, 12, false, TEXT_3, false)?;
