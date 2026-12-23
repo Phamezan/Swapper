@@ -1773,7 +1773,10 @@ async function main() {
     await navigate(fullApp, '.match-row');
   });
   await check('Palette fits the window at 1280 and 900 for both games and its tools', async () => {
-    const fits = (checkNames = false) => page.evaluate(`(() => {
+    const fits = async (checkNames = false) => {
+      // Loading is not broken: judge images only once every one has finished or failed.
+      await waitImages();
+      return page.evaluate(`(() => {
       const d = document.querySelector('.cp-dialog'); if (!d) return ['no dialog'];
       const r = d.getBoundingClientRect(); const out = [];
       if (r.left < 0 || r.right > innerWidth + 1) out.push('dialog wider than window ' + Math.round(r.width));
@@ -1803,6 +1806,7 @@ async function main() {
       const body = d.querySelector('.cp-cols, .cp-rows, .cp-tool, .cp-aug'); if (body && body.getBoundingClientRect().width > r.width + 1) out.push('body overflows dialog');
       return out;
     })()`);
+    };
     const waitImages = () => page.evaluate(`Promise.race([Promise.all([...document.querySelectorAll('.cp-dialog img')].map(i => { if (!i.complete) i.loading = 'eager'; return i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }); })), new Promise(r => setTimeout(r, 6000))])`);
     for (const [width, height] of [[1280, 820], [900, 700]]) {
       await page.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });

@@ -353,9 +353,9 @@ export function Palette(props: PaletteProps) {
     if (leagueTool) {
       const champA = props.champions.find(champ => champ.id === Number(values[0]));
       if (!champA) { flash(refuseMessage(tool)); return; }
-      if (tool === "matchup" || tool === "build") {
-        const enemyId = tool === "matchup" ? Number(values[1]) : undefined;
-        if (tool === "matchup" && values.length < 2) { flash("Pick an enemy champion"); return; }
+      if (tool === "matchup") {
+        const enemyId = Number(values[1]);
+        if (values.length < 2) { flash("Pick an enemy champion"); return; }
         if (roleState.status === "loading") {
           pendingOpen.current = { tool, champA, enemyId };
           flash("Finding the lane…");

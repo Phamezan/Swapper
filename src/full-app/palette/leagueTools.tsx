@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronRight, Clock3, Swords, Wrench } from "@/components/icons/lucide";
+import { ChevronRight } from "@/components/icons/lucide";
 import { displayPatch } from "../../patchDisplay";
 import { ChampionIcon } from "../../runes/ChampionIcon";
+import { ItemIcon } from "../../runes/ItemIcon";
+import { SpellIcon } from "../../runes/SpellIcon";
 import { TIER_OPTIONS, type ChampionOption, type ChampionOverviewView, type TierListView, type TierRow } from "../../runes/types";
 import { abilityDetails, perRank, type Abilities, type Ability } from "../cooldownModel";
 import { maxOrder } from "../champ-select-model";
@@ -93,15 +95,15 @@ function shortCooldown(row: CooldownRow): string {
   return `${values.map(num).join(" / ")} s`;
 }
 
-/** Static icons for overview and search rows; live champion art only after a champion is chosen. */
+/** Fixed game art (Zed, an item, Flash) from the shared icon cache; ability art only after a champion is chosen. */
 export function LeagueToolArt({ tool, championId }: { tool: ToolId; championId?: number }) {
   const cdChamp = tool === "cooldowns" && championId ? championId : 0;
   const rIcon = useSpellIcon(cdChamp, "R");
-  if (tool === "matchup") return <Swords size={17} aria-hidden />;
-  if (tool === "build") return championId ? <ChampionIcon id={championId} mode="desktop" /> : <Wrench size={17} aria-hidden />;
+  if (tool === "matchup") return <ChampionIcon id={238} mode="desktop" />;
+  if (tool === "build") return championId ? <ChampionIcon id={championId} mode="desktop" /> : <ItemIcon id={3118} mode="desktop" noTooltip />;
   return rIcon
     ? <span className="cp-ab-art"><img src={rIcon} alt="" /><kbd>R</kbd></span>
-    : <Clock3 size={17} aria-hidden />;
+    : <SpellIcon id={4} mode="desktop" />;
 }
 
 /** Icon for a committed spell piece (`Q`, `W`, `E`, `R`) in the palette field. */
