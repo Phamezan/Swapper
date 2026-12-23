@@ -1064,6 +1064,8 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 
 /* ---------- R24-B3 chrome, filters and strip ---------- */
 .tft-comps .ui-page-header { margin-bottom: 14px; }
+.tft-comps .ui-page-header:has(.tft-sources) { flex-wrap: wrap; gap: 10px 16px; }
+.tft-comps .ui-page-header .ui-page-actions:has(.tft-sources) { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .tft-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tft-source-chip {
   height: 34px; padding: 0 12px; gap: 7px;
