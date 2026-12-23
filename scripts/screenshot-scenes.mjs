@@ -319,11 +319,7 @@ export const scenes = [
   },
 
   // ---- Draft: champion select and live game inside the full app ----
-  fullPage("draft-empty", "", ".match-row", async ctx => {
-    await openSearch(ctx, "Draft");
-    await ctx.page.click(".cp-row", "Champion select");
-    await ctx.page.visible(".fa-draft-empty");
-  }),
+  fullPage("draft-empty", "?page=Champion%20select", ".fa-draft-empty"),
   fullPage("draft-champ-select-in-app", "?draft-guide", NAV, async ctx => { await ctx.nav("Draft"); await ctx.page.visible(".cs-matchup-guide"); }),
   fullPage("live-game", "?live=1", ".lg-team", ctx => ctx.page.wait("document.querySelectorAll('.lg-row').length === 10")),
   fullPage("live-game-scrolled", "?live=1", ".lg-team", async ctx => { await ctx.page.wait("document.querySelectorAll('.lg-row').length === 10"); await scrollMain(ctx, 99999); }),

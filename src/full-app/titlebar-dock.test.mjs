@@ -497,4 +497,3 @@ test("search results are plain rows: no dashed frames, no chips", () => {
   const resultRows = readFileSync(new URL("./palette/ResultRows.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(resultRows, /runs|cp-chip|kbd/);
 });
-

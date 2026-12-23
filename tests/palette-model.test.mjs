@@ -12,6 +12,9 @@ const transpile = file => ts.transpileModule(readFileSync(new URL(file, import.m
 // Model imports only data modules; toolsData pulls in image URLs (import.meta), so it is stubbed
 // with just the shapes the parser reads. augmentOdds stays real: its path maths is the point.
 const toolsData = {
+  MAX_SURVIVORS: 10,
+  XP_BUY_GOLD: 4,
+  XP_BUY_AMOUNT: 4,
   RECIPE_COMPONENTS: ["Sword", "Bow", "Rod", "Tear", "Vest", "Cloak", "Belt", "Gloves"].map(name => ({ name, icon: "" })),
   RECIPE_GRID: Array.from({ length: 8 }, (_, r) => Array.from({ length: 8 }, (_, c) => ({
     name: r === 1 && c === 4 || r === 4 && c === 1 ? "Titan's Resolve" : `Item ${r}-${c}`, icon: "",
@@ -35,6 +38,16 @@ const compile = fileUrl => {
 const resolveFrom = fileUrl => name => {
   if (name.endsWith(".png") || name.endsWith(".webp")) return {};
   if (name.endsWith("tft/toolsData")) return toolsData;
+  if (name.endsWith("runes/types")) return {
+    fmtAgo(updatedAt) {
+      if (!updatedAt) return "unknown";
+      const seconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
+      if (seconds < 60) return "just now";
+      if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+      if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
+      return `${Math.floor(seconds / 86_400)}d ago`;
+    },
+  };
   if (name.startsWith(".")) {
     const target = new URL(name, fileUrl);
     return compile(target.pathname.endsWith(".ts") ? target : new URL(`${name}.ts`, fileUrl));
@@ -249,13 +262,128 @@ test("every tryRows example resolves to a real result in both games", () => {
   }
 });
 
-test("Palette passes toolValues to PaletteTool and toolsRoute notifies open pages", () => {
+test("Palette passes toolValues to PaletteTool and keeps explorer history and visibility shared", () => {
   const paletteSrc = readFileSync(new URL("../src/full-app/palette/Palette.tsx", import.meta.url), "utf8");
-  assert.match(paletteSrc, /const currentValues = tool \? toolValues\(tool, args, query\) : \[\];/);
-  assert.match(paletteSrc, /<PaletteTool tool=\{tool as ToolId\} args=\{currentValues\}/);
+  assert.match(paletteSrc, /toolValues\(tool, args, query\)/);
+  assert.match(paletteSrc, /<PaletteTool tool=\{tool\} args=\{currentValues\} invalid=\{toolError \|\| undefined\}/);
   const routeSrc = readFileSync(new URL("../src/full-app/toolsRoute.ts", import.meta.url), "utf8");
-  assert.match(routeSrc, /else pendingQuestion = addUnit\(base, unitId\);/);
+  assert.match(routeSrc, /return addUnit\(base, unitId\);/);
   assert.doesNotMatch(routeSrc, /requireThreeItems\(addUnit/);
-  assert.match(routeSrc, /export const subscribeToolsTable/);
-  assert.match(routeSrc, /export const subscribeExplorer/);
+  assert.doesNotMatch(routeSrc, /pendingTable|pendingQuestion/, "no module-level mutable routing state");
+  const explorerSrc = readFileSync(new URL("../src/full-app/tft/TftExplorer.tsx", import.meta.url), "utf8");
+  const requestEffect = explorerSrc.slice(explorerSrc.indexOf("appliedRequest.current === request.id"), explorerSrc.indexOf("onConsumeRequest?.(request.id);"));
+  assert.doesNotMatch(requestEffect, /history: \[\]/, "palette request keeps Undo history");
+  assert.match(requestEffect, /change\(next, \{ kind: "unit", id: request\.unitId \}, null\)/);
+  const mainSrc = readFileSync(new URL("../src/full-app/main.tsx", import.meta.url), "utf8");
+  assert.equal((mainSrc.match(/isPageVisible\(item, visibility\)/g) ?? []).length, 2, "sidebar and palette share isPageVisible");
+  const toolsSrc = readFileSync(new URL("../src/full-app/palette/tools.tsx", import.meta.url), "utf8");
+  assert.match(toolsSrc, /XP_BUY_GOLD/);
+  assert.match(toolsSrc, /MAX_SURVIVORS/);
+  assert.doesNotMatch(toolsSrc, /cp-rec-head" aria-hidden/);
+});
+
+test("bad, extra, two-digit, and pasted tool input stays editable without slicing or answering wrong", () => {
+  const shop99 = model.feedTool("shop", [4], "99");
+  assert.deepEqual(shop99.args, [4]);
+  assert.equal(shop99.draft, "99", "never cuts characters off");
+  assert.match(shop99.error, /level \(1 to 11\)/);
+
+  const shopExtra = model.feedTool("shop", [4], "8 9");
+  assert.deepEqual(shopExtra.args, [4, 8]);
+  assert.equal(shopExtra.draft, "9");
+  assert.match(shopExtra.error, /Too many values/);
+
+  const shop10 = model.feedTool("shop", [4], "10");
+  assert.equal(shop10.error, "");
+  assert.deepEqual(model.toolValues("shop", shop10.args, shop10.draft), [4, 10]);
+
+  const shop11 = model.feedTool("shop", [4], "11");
+  assert.equal(shop11.error, "");
+  assert.deepEqual(model.toolValues("shop", shop11.args, shop11.draft), [4, 11]);
+
+  const poolExtra = model.feedTool("pool", [], "4 7 ");
+  assert.deepEqual(poolExtra.args, [4]);
+  assert.equal(poolExtra.draft, "7 ");
+  assert.match(poolExtra.error, /Too many values/);
+
+  const recipeExtra = model.feedTool("recipes", [], "bo v s ");
+  assert.deepEqual(recipeExtra.args, [1, 4]);
+  assert.equal(recipeExtra.draft, "s ");
+  assert.match(recipeExtra.error, /Too many values/);
+
+  const dmgOver = model.feedTool("player-damage", [4], "12");
+  assert.deepEqual(dmgOver.args, [4]);
+  assert.equal(dmgOver.draft, "12");
+  assert.match(dmgOver.error, /0 to 10/);
+
+  const augInvalid = model.feedTool("augment-odds", [], "q");
+  assert.equal(augInvalid.draft, "q");
+  assert.equal(augInvalid.error, "Only s, g or p");
+
+  const augExtra = model.feedTool("augment-odds", ["Silver", "Gold", "Prismatic"], "g");
+  assert.equal(augExtra.draft, "g");
+  assert.match(augExtra.error, /Three augments/);
+});
+
+test("tool words do not swallow player names or invalid text, and full Name#TAG wins", () => {
+  const names = model.TFT_TOOLS.flatMap(tool => tool.names);
+  assert.equal(model.toolFromTyping("tft", "shop Example#ZZZ", names), null);
+  assert.equal(model.toolFromTyping("tft", "shop Example", names), null);
+  assert.equal(model.toolFromTyping("tft", "shop ", names), null);
+  assert.deepEqual(model.toolFromTyping("tft", "aug sg", names), { id: "augment-odds", rest: "sg" });
+  const hits = results.resolve({
+    game: "tft", text: "shop Example#ZZZ", pages: ["TFT Tools"], assets: tftAssets, champions: [],
+    players: [{ riotId: "Example#ZZZ", icon: null, level: 40, ally: null, lastPlayed: null }],
+    launchLabel: "Restart client",
+  });
+  assert.equal(hits[0].kind, "player");
+  assert.equal(hits[0].name, "Example#ZZZ");
+});
+
+test("K'Sante matches with or without apostrophe and ranks before other hits", () => {
+  const champs = [{ id: 897, name: "K'Sante" }, { id: 103, name: "Ahri" }];
+  for (const query of ["ksante", "K'Sante", "ks"]) {
+    const hits = results.resolve({
+      game: "league", text: query, pages: ["Settings", "Accounts"], assets: null, champions: champs, players: [], launchLabel: "Restart client",
+    });
+    assert.equal(hits[0].kind, "champion", query);
+    assert.equal(hits[0].name, "K'Sante", query);
+  }
+});
+
+test("shortcuts: sgp offers augment odds, 7 cost offers pool, 4 cost level 12 shows range message, days use fmtAgo", () => {
+  const sgp = results.resolve({
+    game: "tft", text: "sgp", pages: [], assets: tftAssets, champions: [], players: [], launchLabel: "Restart client",
+  });
+  assert.equal(sgp[0].kind, "run");
+  assert.equal(sgp[0].tool, "augment-odds");
+  assert.deepEqual(sgp[0].values, ["Silver", "Gold", "Prismatic"]);
+
+  const cost7 = results.resolve({
+    game: "tft", text: "7 cost", pages: [], assets: tftAssets, champions: [], players: [], launchLabel: "Restart client",
+  });
+  assert.equal(cost7[0].kind, "run");
+  assert.equal(cost7[0].tool, "pool");
+  assert.deepEqual(cost7[0].values, [7]);
+
+  const badShop = results.resolve({
+    game: "tft", text: "4 cost level 12", pages: [], assets: tftAssets, champions: [], players: [], launchLabel: "Restart client",
+  });
+  assert.equal(badShop[0].kind, "note");
+  assert.match(badShop[0].name, /level \(1 to 11\)/);
+
+  const threeDaysAgo = Date.now() - 3 * 86_400_000;
+  const playerHit = results.resolve({
+    game: "league", text: "OldMate", pages: [], assets: null, champions: [],
+    players: [{ riotId: "OldMate#EUW", icon: null, level: 99, ally: true, lastPlayed: threeDaysAgo }],
+    launchLabel: "Restart client",
+  })[0];
+  assert.match(playerHit.sub, /3d ago/);
+});
+
+test("isPageVisible hides draft and mods unless active", () => {
+  const navSrc = readFileSync(new URL("../src/full-app/gameNavigation.ts", import.meta.url), "utf8");
+  assert.match(navSrc, /export function isPageVisible/);
+  assert.match(navSrc, /if \(item\.requires === "draft"\) return state\.inDraft;/);
+  assert.match(navSrc, /if \(item\.requires === "mods"\) return state\.customMods;/);
 });

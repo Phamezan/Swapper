@@ -1681,9 +1681,15 @@ async function main() {
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...emptySpot, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...emptySpot, button: 'left', clickCount: 1 });
     await page.visible('.cp-dialog');
+    // Hidden sidebar page (Draft / Champion select) stays hidden in the League overview and search.
+    assert.equal(await page.evaluate("document.querySelector('.cp-cols').textContent.includes('Champion select')"), false);
+    await page.type(searchInput, 'draft');
+    assert.equal(await page.evaluate("document.querySelector('.cp-rows').textContent.includes('Champion select')"), false);
+    await key('Escape');
     await page.type(searchInput, 'nothing-will-match');
-    // Nothing found shows ordinary example rows, so arrows and Enter still reach them.
+    // Nothing found shows ordinary example rows and the Name#TAG hint.
     await page.text('.cp-row', 'ahri');
+    await page.text('.cp-status', 'Name#TAG');
     assert.equal(await page.evaluate("document.querySelector('.title-location input').getAttribute('aria-activedescendant')"), 'palette-0');
     await key('ArrowDown');
     // One Escape returns to the overview, the next closes and restores focus.
@@ -1725,12 +1731,13 @@ async function main() {
     await page.cdp.send('Input.insertText', { text: 'Player 2' });
     await page.text('.cp-row .cp-name', 'Player 2#DEMO');
     await page.wait("window.searchCalls.some(c => c.online && c.query === 'Player 2')", 'new query requested');
-    await page.wait("!document.querySelector('.cp-status').textContent.includes('Searching')", 'new query settled');
+    await page.wait("!document.querySelector('.cp-status')?.textContent.includes('Searching')", 'new query settled');
     await page.wait("window.searchCalls.some(c => c.query === 'exam' && c.online && c.done)", 'stale response finished');
-    assert.equal(await page.evaluate("document.querySelector('.cp-row .cp-name').textContent.includes('Example')"), false);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.cp-row .cp-name')].some(el => el.textContent.includes('Example'))"), false);
     await page.evaluate("document.querySelector('.title-location input').select()");
     await page.cdp.send('Input.insertText', { text: 'Example' });
     await page.text('.cp-row .cp-name', 'Example#TAG');
+    await page.text('.cp-status', 'OP.GG');
     assert.equal(await page.evaluate('window.liveChecks.length'), 0);
     await key('Enter');
     await page.text('.player-identity h2', 'Example#TAG');
@@ -1930,7 +1937,7 @@ async function main() {
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.location-trail')).animationName"), 'none');
     await key('k', 2);
     await page.visible(searchInput);
-    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.location-search')).animationName"), 'none');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cp-dialog')).animationName"), 'none');
     await key('Escape');
     await cdp.send('Emulation.setEmulatedMedia', { features: [] });
     await navigate(fullApp, '.match-row');
@@ -1990,10 +1997,38 @@ async function main() {
     await page.click('.location-search-button');
     await page.type(searchInput, 'shop 4 8');
     await page.text('.cp-sh h2', '4-cost at level 8');
+    // Inside a tool, the input must not claim an expanded listbox that does not exist.
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').getAttribute('aria-expanded')"), 'false');
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').getAttribute('aria-controls')"), null);
+    // Removing the cost piece also clears the draft so it does not jump to Level 8 shop.
+    await page.click('.cp-piece.is-arg[aria-label="Remove 4-cost"]');
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').value"), '');
+    // Tab to a shop button and press Escape: dialog handles Escape back to overview.
+    await page.evaluate("document.querySelector('.cp-shop .cp-card').focus()");
+    await key('Escape');
+    await page.visible('.cp-cols');
+    // Bad input stays editable in the field with no wrong answer.
+    await page.type(searchInput, 'shop 4 ');
+    await page.type('.cp-typed input', '99');
+    assert.equal(await page.evaluate("document.querySelector('.cp-typed input').value"), '99');
+    await page.text('.cp-note', 'level (1 to 11)');
+    assert.equal(await page.evaluate("document.querySelector('.cp-sh h2').textContent.includes('Level 9')"), false);
     await key('Escape');
     await page.type(searchInput, 'recipes bo v');
     await page.text('.cp-rec-made h2', "Titan's Resolve");
     assert.ok(await page.evaluate("Boolean(document.querySelector('.cp-piece.is-arg[aria-label=\"Remove Bow\"] img'))"), 'recipe piece shows Bow icon');
+    await key('Escape');
+    // Down 18 times in a long search list scrolls the selected row into view.
+    await page.type(searchInput, 'a');
+    await page.visible('.cp-rows .cp-row');
+    for (let i = 0; i < 18; i += 1) await key('ArrowDown');
+    const inView = await page.evaluate(`(() => {
+      const list = document.querySelector('.cp-rows'), row = list.querySelector('.cp-row[aria-selected="true"]');
+      if (!row) return false;
+      const lr = list.getBoundingClientRect(), rr = row.getBoundingClientRect();
+      return rr.top >= lr.top - 1 && rr.bottom <= lr.bottom + 1;
+    })()`);
+    assert.equal(inView, true, 'selected row stays scrolled into view');
     await key('Escape');
     await page.type(searchInput, '4 cost');
     await page.text('.cp-row .cp-name', '4-cost at level 8');
@@ -2004,32 +2039,53 @@ async function main() {
     await page.type(searchInput, 'bow vest');
     await page.text('.cp-row .cp-name', "Titan's Resolve");
     await key('Escape');
-    // A Tools table opens its page from the palette.
+    // Augment loot rows are reachable with arrows + Enter and close the palette.
+    await page.type(searchInput, 'augment loot');
+    await page.text('.cp-row', 'Augment loot');
+    await key('Enter');
+    await page.visible('.cp-loot');
+    await key('ArrowDown');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')", 'augment loot table closes the palette');
+    await page.visible('.tft-tools');
+    // A Tools table opens its page from the palette, and Back/Forward remembers tables.
+    await page.click('.location-search-button');
     await page.type(searchInput, 'golden egg');
     await page.text('.cp-row', 'The Golden Egg');
     await key('Enter');
     await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the Tools page');
-    await page.visible('.tft-tools');
+    await page.text('.tft-tools .tool-head h2', 'The Golden Egg');
     await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Tools');
-    // While already on Tools, picking another table switches to it, and the same table twice works too.
     await page.click('.location-search-button');
     await page.type(searchInput, 'cheat code');
     await page.text('.cp-row', 'Cheat Code');
     await key('Enter');
-    await page.text('.tft-tools h2, .tft-tools', 'Cheat Code');
+    await page.text('.tft-tools .tool-head h2', 'Cheat Code');
+    await key('ArrowLeft', 1);
+    await page.text('.tft-tools .tool-head h2', 'The Golden Egg');
+    await key('ArrowRight', 1);
+    await page.text('.tft-tools .tool-head h2', 'Cheat Code');
+    // Same table twice in a row still works.
     await page.click('.location-search-button');
     await page.type(searchInput, 'cheat code');
     await page.text('.cp-row', 'Cheat Code');
     await key('Enter');
-    await page.text('.tft-tools h2, .tft-tools', 'Cheat Code');
-    // Enter on a TFT champion in search opens the Stats explorer for that champion.
+    await page.text('.tft-tools .tool-head h2', 'Cheat Code');
+    // Enter on a TFT champion in search opens the Stats explorer, and a second pick keeps Undo history.
     await page.click('.location-search-button');
-    await page.type(searchInput, 'jax');
-    await page.visible('.cp-row .cp-hex');
+    await page.type(searchInput, 'jax 3 star');
+    await page.visible('.cp-row .cp-stars');
     await key('Enter');
     await page.wait("!document.querySelector('.cp-dialog')", 'the palette closes onto the explorer');
-    await page.visible('.xp-tool-main, .tft-explorer, [aria-label="TFT"], .dashboard-main');
     await page.text('nav[aria-label="TFT pages"] [aria-current="page"]', 'Stats explorer');
+    await page.text('.xp-unit-name, .tft-explorer, .xp-tool-main, [aria-label="TFT"]', 'Jax');
+    await page.click('.location-search-button');
+    await page.type(searchInput, 'jax 2 star');
+    await key('Enter');
+    await page.wait("!document.querySelector('.cp-dialog')");
+    await page.wait("!![...document.querySelectorAll('.xp-head-button')].find(b => b.textContent.includes('Undo') && !b.disabled)", 'Undo enabled after second palette question');
+    await page.click('.xp-head-button', 'Undo');
+    await page.text('.xp-unit-name, .tft-explorer, .xp-tool-main, [aria-label="TFT"]', 'Jax');
     await page.evaluate("localStorage.removeItem('full-app-last-game')");
     await navigate(fullApp, '.match-row');
   });
