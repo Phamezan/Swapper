@@ -2,7 +2,7 @@ import { SOURCE_ICONS } from "./model.ts";
 import { COST_ICONS, LOOT_ICONS } from "./lootIcons.ts";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData.ts";
 
-export const TOOLS_PATCH = "19.1";
+export const TOOLS_PATCH = "19.2";
 
 export type FactSource = "TFTAcademy" | "MetaTFT" | "Riot" | "LittleBuddyBot" | "TFT Flow" | "PivotTFT" | "Bamboo";
 export const FACT_SOURCE_ICONS: Record<FactSource, string> = {
@@ -1712,7 +1712,7 @@ export function bundleQty(name: string, when: string) {
     "Ionic Spark|2-1 Base": "7 gold",
     "Ionic Spark|Plus 3-2, 4-2": "10 gold",
     "K/DA|2-1 Base": "2 Tiny Duplicators, 10 gold",
-    "K/DA|Plus 3-2": "6 free rerolls",
+    "K/DA|Plus 3-2": "8 free rerolls",
     "Pentakill|2-1 Base": "7 gold",
     "Pentakill|Plus 3-2, 4-2": "10 gold",
     "True Damage|4-2 Base": "2 gold",
@@ -1771,7 +1771,7 @@ export const PRISMATIC: Quest[] = [
       "3-2",
       "4-2"
     ],
-    "blurb": "With 7 Ionic Spark, collect 10 unique album signatures in the fansign hex, then field 10 Ionic Spark.",
+    "blurb": "With 7 Ionic Spark, collect 10 unique album signatures from 2-star champions in the fansign hex, then field 10 Ionic Spark.",
     "bundles": [
       {
         "when": "2-1 Base",
@@ -1826,7 +1826,6 @@ export const PRISMATIC: Quest[] = [
           "https://assets.tftacademy.com/champions/champion_icons/DA_Lillia19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Neeko19.webp",
           "https://assets.tftacademy.com/champions/champion_icons/DA_Gragas19.webp",
-          LOOT_ICONS.tinyDuplicator,
           LOOT_ICONS.lesserDuplicator,
           LOOT_ICONS.reroll
         ]
@@ -1874,7 +1873,7 @@ export const PRISMATIC: Quest[] = [
     "stages": [
       "4-2"
     ],
-    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. No plus version.",
+    "blurb": "With 5 True Damage, match the assigned 7-combat win/loss sequence. Min 40 HP to appear. No plus version.",
     "bundles": [
       {
         "when": "4-2 Base",

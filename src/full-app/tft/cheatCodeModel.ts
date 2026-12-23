@@ -23,6 +23,10 @@ export function cheatCodeBeats(steps: readonly string[]) {
   });
 }
 
+export function cheatCodePatchNote(dataPatch: string, toolsPatch: string): string | null {
+  return dataPatch !== toolsPatch ? `${dataPatch} numbers` : null;
+}
+
 export function cheatTierRewards(
   stage: (typeof CHEAT_CODE_STAGES)[number],
   tier: CheatCodeTier,

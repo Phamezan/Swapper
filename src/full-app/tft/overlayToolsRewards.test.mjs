@@ -138,10 +138,20 @@ test("spot-checks structured reward quantities, ranges, text-only and gap-filled
   const kdaPlus = tools.sheets.find(s => s.id === "prismatic")
     .groups.find(g => g.title === "K/DA").rows.find(r => r.kind === "plus");
   assert.deepEqual(kdaPlus.rewards.slice(3), [
-    { icon: "t_consumable_tinychampionduplicator", qty: null, name: "Tiny Champion Duplicator" },
     { icon: "DA_Consumable_LesserChampionDuplicator", qty: null, name: "Lesser Champion Duplicator" },
-    { icon: "reroll_default", qty: "6", name: "Shop reroll" },
+    { icon: "reroll_default", qty: "8", name: "Shop reroll" },
   ]);
+
+  const ionic = tools.sheets.find(s => s.id === "prismatic").groups.find(g => g.title === "Ionic Spark").rows[0];
+  assert.match(ionic.label, /2-star champions in the fansign hex/);
+  assert.match(ionic.quest.reward, /\b700\b/);
+
+  const td = tools.sheets.find(s => s.id === "prismatic").groups.find(g => g.title === "True Damage").rows[0];
+  assert.match(td.label, /Min 40 HP/);
+  assert.match(td.quest.title, /40\+ HP/);
+
+  const superstar = rows("encounters").find(r => r.label === "Superstar");
+  assert.equal(superstar.value, "Get another copy of your starter every 3 combats.");
 
   // R14 data fixes: rounded cheat-code odds, radiant chest icon, Pan+Spatula tokens, consistent titles, en dash.
   const cheatStage3 = tools.sheets.find(s => s.id === "cheat-code").groups.find(g => g.title === "Stage 3");

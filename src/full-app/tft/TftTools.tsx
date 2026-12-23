@@ -103,6 +103,7 @@ function badgesFor(label: string, icons: string[]) {
   stamp(/(\d+)\s*(?:champion )?duplicators/i, /duplicator/i);
   stamp(/(\d+)\s*reforgers/i, /reforger/i);
   stamp(/(\d+)\s*components/i, /component/i);
+  stamp(/(\d+)\s*(?:free )?rerolls/i, /reroll/i);
   stamp(/(\d+)\s*random\s+\d-costs/i, /cost\.png|Cost\.png|champ_/i);
   if (icons.length === 1 && !badges[0]) {
     const lead = label.match(/^(\d+)\s/);

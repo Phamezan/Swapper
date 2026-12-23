@@ -899,7 +899,7 @@ mod tests {
         assert_eq!(all[2].codes.len(), 2);
         assert_eq!(all[3].codes.len(), 2);
         assert_eq!(all[4].codes.len(), 2);
-        assert_eq!(all[3].codes[0].steps, [Action::Lvl, Action::Lvl, Action::Roll, Action::Roll, Action::Buy, Action::Sell, Action::Buy, Action::Sell, Action::Lvl, Action::Roll]);
+        assert_eq!(all[3].codes[0].steps, [Action::Lvl, Action::Lvl, Action::Roll, Action::Roll, Action::Buy, Action::Sell, Action::Buy, Action::Sell]);
         let gold = &all[3].rewards[1];
         assert_eq!(gold[0].icon.as_deref(), Some("assistgivegold"));
         assert_eq!(gold[0].text, "10 gold");
@@ -1120,7 +1120,7 @@ mod tests {
         t.observe(s, now);
         let view = t.view(now).unwrap();
         assert!(matches!(view.mode, Mode::Candidates { possible: 2, .. }));
-        t.observe(act(signal(6, 2), &[Action::Roll, Action::Sell, Action::Sell, Action::Sell, Action::Sell, Action::Buy, Action::Buy, Action::Buy, Action::Buy]), now);
+        t.observe(act(signal(6, 2), &[Action::Roll, Action::Sell, Action::Sell, Action::Sell, Action::Buy, Action::Buy, Action::Buy]), now);
         let view = t.view(now).unwrap();
         assert!(matches!(view.mode, Mode::Complete { code: 0 }));
     }

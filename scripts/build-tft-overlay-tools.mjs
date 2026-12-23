@@ -193,14 +193,14 @@ const encounters = {
   "Star Attraction": "Gain a 5-cost with a recommended item. Field it from 4-6.",
   "Lucky Treasure": "Get a Radiant Lucky Item Chest at 3-5.",
   "Prismatic Tour": "All augments are Prismatic. Start with three different 1-cost Tour members.",
-  "Superstar": "Get another copy of your starter every two combats.",
+  "Superstar": "Get another copy of your starter every 3 combats.",
 };
 
 const GOAL_ICONS = new Set([
   "combat", "damage-physical", "damage-magic", "mitigated", "heal",
   "gold", "star", "signature", "units",
 ]);
-// Verified against Riot Patch 19.1 (Dec 8 hotfix), LittleBuddyBot (Patch 19.1c, Dec 9 2026),
+// Verified against Riot Patch 19.2 (Dec 15 2026), LittleBuddyBot (Patch 19.1c, Dec 9 2026),
 // MetaTFT Set 19 lookups (TFTSet19_latest_en_us.json), and TFTAcademy Set 19 API.
 const PRISMATIC_QUESTS = {
   Heartsteel: {
@@ -217,14 +217,14 @@ const PRISMATIC_QUESTS = {
     },
   },
   "Ionic Spark": {
-    label: "With 7 Ionic Spark, collect 10 unique album signatures in the fansign hex, then field 10 Ionic Spark.",
+    label: "With 7 Ionic Spark, collect 10 unique album signatures from 2-star champions in the fansign hex, then field 10 Ionic Spark.",
     quest: {
       title: "Field 7 Ionic Spark",
       goals: [
-        { qty: "10", icon: "signature", text: "unique album signatures in fansign hex" },
+        { qty: "10", icon: "signature", text: "unique album signatures from 2-star champions in fansign hex" },
         { qty: "10", icon: "units", text: "Ionic Spark fielded after" },
       ],
-      reward: "Fans rush the stage every 1.5s dealing magic damage; band gains massive bonus HP",
+      reward: "Fans rush the stage every 1.5s dealing 700 ramping magic damage (ignores 50% MR); band gains massive bonus HP",
     },
   },
   "K/DA": {
@@ -250,9 +250,9 @@ const PRISMATIC_QUESTS = {
     },
   },
   "True Damage": {
-    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. No plus version.",
+    label: "With 5 True Damage, match the assigned 7-combat win/loss sequence. Min 40 HP to appear. No plus version.",
     quest: {
-      title: "Field 5 True Damage",
+      title: "Field 5 True Damage (40+ HP to appear)",
       goals: [
         { qty: "7", icon: "combat", text: "player combats in your assigned W/L order" },
       ],
