@@ -22,7 +22,7 @@ export const RANK_MIN_BOARDS = 200;
 
 /**
  * Opening chapter priority order (highest `strength` wins; ties break gold -> shop -> result -> rank):
- * 1. gold.unspent (90-100): eliminated with >= 20 gold on a complete, non-partial final round.
+ * 1. gold.unspent (90-100): eliminated with >= 20 gold, by Riot's figure or a fully recorded last round.
  * 2. shop.unlucky / shop.lucky (80-95): exact tail chance <= 15% with >= 2 expected copies; lucky needs every round read.
  * 3. gold.low_odds_roll (75-90): >= 20 gold rolled at levels where carry cost odds are <= 10%.
  * 4. result.below / result.above (56-70): >= 1 place off the player's last 20 games in that queue.
@@ -141,6 +141,13 @@ export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFindin
 
 // ---------- Usual baselines (last 20 other tracked games of that queue) ----------
 
+/** Gold left at the end: Riot's figure, else the last read of a fully recorded game. */
+function finalGold(game: SavedGame & { track: GameTrack }): number | null {
+  if (game.gold_left != null) return game.gold_left;
+  const last = game.track.rounds[game.track.rounds.length - 1];
+  return game.track.complete && !last.partial ? last.end_gold : null;
+}
+
 export type UsualStats = {
   trackedGames: number;
   needed: number;
@@ -208,10 +215,8 @@ export function usualStats(game: SavedGame, games: SavedGame[]): UsualStats {
   const finishGolds: number[] = [];
   const level8Ordinals: number[] = [];
   for (const other of others) {
-    const last = other.track.rounds[other.track.rounds.length - 1];
-    if (other.track.complete && last && !last.partial && last.end_gold != null && Number.isFinite(last.end_gold)) {
-      finishGolds.push(last.end_gold);
-    }
+    const left = finalGold(other);
+    if (left != null) finishGolds.push(left);
     const lvl8 = findLevelReached(other.track, 8);
     if (lvl8) {
       const ord = roundToOrdinal(lvl8.round);
@@ -359,25 +364,19 @@ export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets
   const carry = recapCarry(game, assets);
   const carryCost = carry ? assets?.champion_costs[carry.api_name] ?? null : null;
 
-  // 1. Eliminated (not 1st) with >= 20 gold on a complete, non-partial final round.
-  if (
-    game.placement !== 1
-    && last.end_gold != null
-    && Number.isFinite(last.end_gold)
-    && last.end_gold >= GOLD_UNSPENT_MIN
-    && track.complete
-    && !last.partial
-  ) {
+  // 1. Eliminated (not 1st) with >= 20 gold.
+  const left = finalGold(game);
+  if (game.placement !== 1 && left != null && left >= GOLD_UNSPENT_MIN) {
     const usualFinish = usual.finishGold;
-    const delta = usualFinish ? last.end_gold - usualFinish.avg : null;
+    const delta = usualFinish ? left - usualFinish.avg : null;
     return {
       kind: "unspent",
-      label: `${last.end_gold} gold left unspent`,
-      strength: 90 + Math.min(10, (last.end_gold - GOLD_UNSPENT_MIN) / 4),
+      label: `${left} gold left unspent`,
+      strength: 90 + Math.min(10, (left - GOLD_UNSPENT_MIN) / 4),
       partial: false,
       focusRound: defaultFocusRound(rounds),
       numbers: {
-        gold: last.end_gold,
+        gold: left,
         round: last.round,
         usual: usualFinish?.avg ?? null,
         usualGames: usualFinish?.games ?? null,

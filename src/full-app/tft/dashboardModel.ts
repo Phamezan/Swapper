@@ -63,6 +63,8 @@ export type SavedGame = {
   queue: string;
   placement: number;
   level?: number | null;
+  /** Riot's own figure for the gold left when eliminated; LoLCHESS lists it minutes after the game. */
+  gold_left?: number | null;
   lp_delta?: number | null;
   duration?: number | null;
   set?: number | null;

@@ -199,6 +199,16 @@ test("goldFinding withholds unspent label on partial final round or incomplete t
   assert.notEqual(goldFinding(incomplete, [], assets)?.kind, "unspent");
 });
 
+test("goldFinding trusts Riot's leftover gold over the overlay's last read", () => {
+  const gapped = track([round("4-2", { end_gold: 4, partial: true })], false);
+  const left = goldFinding(game(1, { placement: 6, gold_left: 26, track: gapped }), [], assets);
+  assert.equal(left?.kind, "unspent");
+  assert.equal(left?.numbers.gold, 26);
+
+  const read = track([round("4-2", { end_gold: 40 })], true);
+  assert.notEqual(goldFinding(game(1, { placement: 6, gold_left: 0, track: read }), [], assets)?.kind, "unspent");
+});
+
 test("goldFinding detects low-odds rolling (>= 20 gold at <= 10% odds) and marks partial minimums", () => {
   // Ahri is 4-cost: level 7 has 10% odds (counts), level 8 has 30% odds (does not count).
   // Include 4-1 at level 7 so level 7 did not change mid-round during 4-2.
