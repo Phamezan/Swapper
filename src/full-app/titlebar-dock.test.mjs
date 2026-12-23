@@ -495,5 +495,5 @@ test("search results are plain rows: no dashed frames, no chips", () => {
   assert.match(files.css, /\.cp-row\[aria-selected="true"\] \{ background: var\(--ui-surface-3\); \}/);
   assert.match(files.overview, /role="option"/);
   const resultRows = readFileSync(new URL("./palette/ResultRows.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(resultRows, /runs|cp-chip|kbd/);
+  assert.doesNotMatch(resultRows, /runs|cp-chip/);
 });

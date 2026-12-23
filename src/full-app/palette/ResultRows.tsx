@@ -23,8 +23,8 @@ export function PaletteResults({ id, results, active, onHover, onPick, onUseHere
       {result.kind === "player" && result.player.live && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
       {sub(result) && <span className="cp-sub">{sub(result)}</span>}
       {result.kind === "unit" && result.cost != null && <span className="cp-cost">{result.cost}-cost</span>}
-      {result.kind !== "note" && <span className="cp-go">{goLabel(result)}
-        {opensTable(result) && <span className="cp-here" onClick={event => { event.stopPropagation(); onUseHere(result); }}>Tab to use here</span>}</span>}
+      {result.kind !== "note" && <span className="cp-go"><span className="cp-key"><kbd>Enter</kbd>{goLabel(result)}</span>
+        {opensTable(result) && <span className="cp-key cp-here" onClick={event => { event.stopPropagation(); onUseHere(result); }}><kbd>Tab</kbd>Use here</span>}</span>}
     </div>)}
   </div>;
 }
@@ -32,10 +32,10 @@ export function PaletteResults({ id, results, active, onHover, onPick, onUseHere
 const sub = (result: Result) => "sub" in result ? result.sub : undefined;
 const label = (result: Result) => result.kind === "try" ? `Try ${result.name}` : result.name;
 const goLabel = (result: Result) => {
-  if (result.kind === "run") return opensTable(result) ? "Enter to open" : "use here";
-  if (result.kind === "try") return "try";
+  if (result.kind === "run") return opensTable(result) ? "Open" : "Use here";
+  if (result.kind === "try") return "Try";
   if (result.kind === "unit" || result.kind === "ask") return "Stats explorer";
-  return "open";
+  return "Open";
 };
 
 function RowLead({ result }: { result: Result }) {
