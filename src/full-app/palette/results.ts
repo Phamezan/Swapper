@@ -1,9 +1,9 @@
-import type { ChampionOption } from "../../runes/types";
+import { fmtAgo, type ChampionOption } from "../../runes/types";
 import type { Assets } from "../tft/model";
 import type { PlayerHit } from "../playerModel";
 import { RECIPE_GRID, TOOL_TABLES } from "../tft/toolsData";
 import {
-  COMPONENT_CODES, feedTool, parseComponentWord, TFT_TOOLS, toolByPhrase, toolFromTyping, toolValues,
+  COMPONENT_CODES, feedTool, norm, parseComponentWord, refuseMessage, TFT_TOOLS, toolByPhrase, toolFromTyping, toolValues,
   type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
 
@@ -18,14 +18,10 @@ export type Result =
   | { key: string; kind: "player"; player: PlayerHit; name: string; sub?: string }
   | { key: string; kind: "action"; action: "switch" | "restart" | "refresh"; name: string; sub?: string }
   | { key: string; kind: "table"; id: string; name: string; sub?: string }
+  | { key: string; kind: "note"; name: string; sub?: string }
   | { key: string; kind: "try"; words: string[]; name: string };
 
-const norm = (text: string) => text.toLowerCase().replace(/[’'.]/g, "").replace(/&/g, " ").replace(/[-/]/g, " ").replace(/\s+/g, " ").trim();
-
-const relative = (at: number) => {
-  const minutes = Math.floor((Date.now() - at) / 60000);
-  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`;
-};
+const isFullRiotId = (text: string) => /^[^#]+\s*#\s*\S+/.test(text.trim());
 
 const TFT_PAGES: [string, string, string[]][] = [
   ["TFT Dashboard", "Dashboard", ["dashboard", "tft dashboard"]],
@@ -61,20 +57,32 @@ const pageHits = (game: PaletteGame, text: string, pages: string[]): Result[] =>
     && (norm(label).startsWith(text) || names.some(name => name.startsWith(text)) || norm(label).includes(` ${text}`)))
   .map(([id, label]) => ({ key: `page:${id}`, kind: "page" as const, page: id, name: label, sub: "Page" }));
 
-/** "shop 4 8", "recipes bo v", "bow vest", "sgp" and "4 cost level 8" answered by the tool itself. */
+/** "shop 4 8", "recipes bo v", "bow vest", "sgp", "7 cost" and "4 cost level 8" answered by the tool itself. */
 function shortcut(game: PaletteGame, text: string): Result | null {
   if (game !== "tft") return null;
-  const costLevel = /^(\d)\s*cost(?:\s*(?:at\s*)?level\s*(\d{1,2}))?$/.exec(text);
+  const costLevel = /^(\d{1,2})\s*cost(?:\s*(?:at\s*)?level\s*(\d{1,2}))?$/.exec(text);
   if (costLevel) {
     const cost = Number(costLevel[1]);
-    const level = costLevel[2] ? Number(costLevel[2]) : 8;
+    const hasLevel = Boolean(costLevel[2]);
+    const level = hasLevel ? Number(costLevel[2]) : 8;
+    if (cost === 7 && !hasLevel) {
+      return { key: "run:pool:7", kind: "run", tool: "pool", values: [7], name: "7-cost champion pool", sub: toolDefName("pool") };
+    }
     const def = TFT_TOOLS.find(tool => tool.id === "shop")!;
     const values: ToolArg[] = [cost, level];
     const fed = feedTool("shop", [], values.join(" "));
     if (!fed.error && toolValues("shop", fed.args, fed.draft).length === values.length) return { key: "run:shop:costlevel", kind: "run", tool: "shop", values,
       name: `${cost}-cost at level ${level}`, sub: def.name };
+    return { key: "note:shop:range", kind: "note", name: refuseMessage("shop"), sub: def.name };
   }
   const phrase = text.replace(/\s+/g, " ").trim();
+  if (/^[sgp]{2,3}$/.test(phrase)) {
+    const fed = feedTool("augment-odds", [], phrase);
+    if (!fed.error && fed.args.length === phrase.length) {
+      return { key: `run:augment-odds:${fed.args.join(",")}`, kind: "run", tool: "augment-odds", values: fed.args,
+        name: `Augment odds: ${fed.args.join(", ")}`, sub: toolDefName("augment-odds") };
+    }
+  }
   const named = TFT_TOOLS.find(tool => tool.names.includes(phrase));
   if (named) return { key: `run:${named.id}`, kind: "run", tool: named.id, values: [], name: named.name, sub: "Use here" };
   const words = phrase.split(" ");
@@ -97,6 +105,7 @@ function shortcut(game: PaletteGame, text: string): Result | null {
       const values = toolValues(id, fed.args, fed.draft);
       return { key: `run:${id}:${values.join(",")}`, kind: "run", tool: id, values, name: `${toolDefName(id)}: ${rest.join(" ")}`, sub: "Use here" };
     }
+    if (fed.error && !text.includes("#")) return { key: `note:${id}:range`, kind: "note", name: fed.error, sub: toolDefName(id) };
   }
   return null;
 }
@@ -116,31 +125,42 @@ const toolDefName = (id: ToolId) => TFT_TOOLS.find(tool => tool.id === id)!.name
 
 export type ResolveInput = { game: PaletteGame; text: string; pages: string[]; assets: Assets | null; champions: ChampionOption[]; players: PlayerHit[]; launchLabel: string };
 
-/** Ordered results: tools and shortcuts first, then players, pages and units. */
+/** Ordered results: full Name#TAG first, then tools/shortcuts, champions starting with query, players, pages and units. */
 export function resolve({ game, text, pages, assets, champions, players, launchLabel }: ResolveInput): Result[] {
   const q = text.trim();
   if (!q) return [];
   const lower = norm(q);
+  const fullId = isFullRiotId(q);
+  const playerResults: Result[] = players.map(player => ({
+    key: `player:${player.riotId}`, kind: "player" as const, player, name: player.riotId,
+    sub: player.lastPlayed && player.ally != null ? `${player.ally ? "Played with you" : "Played against you"} ${fmtAgo(player.lastPlayed)}`
+      : player.level != null ? `Level ${player.level}` : "Player profile",
+  }));
   const out: Result[] = [];
-  const hit = shortcut(game, lower);
-  if (hit) out.push(hit);
+  if (fullId) out.push(...playerResults);
+  const hit = fullId ? null : shortcut(game, lower);
+  if (hit && hit.kind !== "note") out.push(hit);
+  const actionResults: Result[] = [];
   const actions: ["switch" | "restart" | "refresh", string, string[]][] = [
     ["switch", "Switch account", ["switch account", "account", "accounts", "switch"]],
     ["restart", launchLabel, ["restart client", "restart riot client", "restart", "launch", "open client"]],
     ["refresh", "Refresh stats", ["refresh stats", "refresh", "reload"]],
   ];
   for (const [action, name, words] of actions) {
-    if ([name.toLowerCase(), ...words].some(word => word.startsWith(lower) || word.includes(lower))) out.push({ key: `action:${action}`, kind: "action", action, name });
+    if ([name, ...words].some(word => { const n = norm(word); return n.startsWith(lower) || n.includes(lower); })) {
+      actionResults.push({ key: `action:${action}`, kind: "action", action, name });
+    }
   }
-  for (const player of players) out.push({ key: `player:${player.riotId}`, kind: "player", player, name: player.riotId,
-    sub: player.lastPlayed && player.ally != null ? `${player.ally ? "Played with you" : "Played against you"} ${relative(player.lastPlayed)}`
-      : player.level != null ? `Level ${player.level}` : "Player profile" });
+  const tableResults: Result[] = [];
   if (game === "tft") for (const table of TOOL_TABLES) {
     if (table.tab === "odds" && TFT_TOOLS.some(tool => tool.name === table.title)) continue;
-    if (norm(table.title).includes(lower)) out.push({ key: `table:${table.id}`, kind: "table", id: table.id, name: table.title, sub: "Tools" });
+    if (norm(table.title).includes(lower)) tableResults.push({ key: `table:${table.id}`, kind: "table", id: table.id, name: table.title, sub: "Tools" });
   }
-  out.push(...pageHits(game, lower, pages));
+  const pagesFound = pageHits(game, lower, pages);
   if (game === "tft") {
+    out.push(...actionResults);
+    if (!fullId) out.push(...playerResults);
+    out.push(...tableResults, ...pagesFound);
     const { name: unitQuery, variant } = parseUnitQuery(lower);
     const units = assets ? Object.entries(assets.champions)
       .filter(([id, asset]) => (assets.champion_costs[id] ?? 0) > 0 && norm(asset.name).includes(unitQuery))
@@ -165,15 +185,25 @@ export function resolve({ game, text, pages, assets, champions, players, launchL
         out.push(base, ...variants);
       }
     }
-    if (!hit) for (const tool of TFT_TOOLS) {
-      if (tool.names.some(name => name.includes(` ${lower}`))) out.push({ key: `run:${tool.id}:name`, kind: "run", tool: tool.id, values: [], name: tool.name, sub: "Use here" });
+    if (!hit && !fullId) for (const tool of TFT_TOOLS) {
+      const words = lower.split(" ");
+      if (tool.names.some(name => norm(name).includes(lower) || norm(name).includes(` ${words[0]}`))) {
+        out.push({ key: `run:${tool.id}:name`, kind: "run", tool: tool.id, values: [], name: tool.name, sub: "Use here" });
+      }
     }
+    if (hit?.kind === "note" && !out.length) out.push(hit);
   } else {
     const found = champions
-      .filter(champion => champion.name.toLowerCase().includes(lower))
-      .sort((a, b) => Number(!a.name.toLowerCase().startsWith(lower)) - Number(!b.name.toLowerCase().startsWith(lower)))
+      .filter(champion => norm(champion.name).includes(lower))
+      .sort((a, b) => Number(!norm(a.name).startsWith(lower)) - Number(!norm(b.name).startsWith(lower)) || a.name.localeCompare(b.name))
       .slice(0, 8);
-    for (const champion of found) out.push({ key: `champion:${champion.id}`, kind: "champion", champion, name: champion.name, sub: "Build and counters" });
+    const champStarts: Result[] = found.filter(champion => norm(champion.name).startsWith(lower))
+      .map(champion => ({ key: `champion:${champion.id}`, kind: "champion", champion, name: champion.name, sub: "Build and counters" }));
+    const champContains: Result[] = found.filter(champion => !norm(champion.name).startsWith(lower))
+      .map(champion => ({ key: `champion:${champion.id}`, kind: "champion", champion, name: champion.name, sub: "Build and counters" }));
+    out.push(...champStarts, ...actionResults);
+    if (!fullId) out.push(...playerResults);
+    out.push(...pagesFound, ...champContains);
   }
   return out;
 }

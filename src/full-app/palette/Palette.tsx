@@ -12,7 +12,7 @@ import { PaletteOverview, type FooterEntry } from "./Overview";
 import { PaletteResults } from "./ResultRows";
 import { PaletteTool } from "./tools";
 import {
-  feedTool, moveActive, overviewCells, overviewGroups, pieceLabel, refuseMessage, stepBack, stepRow,
+  feedTool, lootTables, moveActive, overviewCells, overviewGroups, pieceLabel, refuseMessage, stepBack, stepRow,
   toolComplete, toolDef, toolValues, type OverviewEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
 import { committedTool, resolve, tryRows, type Result } from "./results";
@@ -64,6 +64,7 @@ export function Palette(props: PaletteProps) {
   const [query, setQuery] = useState("");
   const [tool, setTool] = useState<ToolId | null>(null);
   const [args, setArgs] = useState<ToolArg[]>([]);
+  const [toolError, setToolError] = useState("");
   const [note, setNote] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -71,14 +72,20 @@ export function Palette(props: PaletteProps) {
   const noteTimer = useRef(0);
   const rowsId = "palette-results";
   const overId = "palette-overview";
-  const search = usePlayerSearch(query, props.snapshot);
+  const lootId = "palette-loot";
+  const mode = tool ? "tool" : query.trim() ? "search" : "over";
+  const search = usePlayerSearch(query, props.snapshot, mode === "search");
   const [recents, setRecents] = useState<Recent[]>(() => { try { return readRecents(localStorage.getItem(RECENT_KEY)); } catch { return []; } });
+  const lootList = useMemo(() => mode === "tool" && tool === "augment-loot" ? lootTables() : [], [mode, tool]);
 
   useEffect(() => {
     input.current?.focus();
     const outside = (event: PointerEvent) => { if (!dialog.current?.contains(event.target as Node)) onClose(); };
     document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    return () => {
+      window.clearTimeout(noteTimer.current);
+      document.removeEventListener("pointerdown", outside);
+    };
   }, [onClose]);
   useEffect(() => setActive(0), [query, tool]);
 
@@ -93,20 +100,20 @@ export function Palette(props: PaletteProps) {
   };
 
   const enterTool = (id: ToolId, values: ToolArg[] = []) => {
-    setTool(id); setArgs(values); setQuery(""); setNote("");
+    setTool(id); setArgs(values); setQuery(""); setToolError(""); setNote("");
     window.requestAnimationFrame(() => input.current?.focus());
   };
   const toOverview = () => {
     if (!tool && !query) return false;
-    setTool(null); setArgs([]); setQuery(""); setNote("");
+    setTool(null); setArgs([]); setQuery(""); setToolError(""); setNote("");
+    window.requestAnimationFrame(() => input.current?.focus());
     return true;
   };
 
-  const mode = tool ? "tool" : query.trim() ? "search" : "over";
-
   const results = useMemo<Result[]>(() => mode === "search"
     ? resolveWithExamples(game, query, props.pages, props.assets, props.champions, search.players, props.launchLabel)
-    : [], [mode, query, game, props.pages, props.assets, props.champions, search.players]);
+    : [], [mode, query, game, props.pages, props.assets, props.champions, search.players, props.launchLabel]);
+  const emptySearch = mode === "search" && results.length > 0 && results[0].kind === "try";
 
   const groups = useMemo(() => mode === "over" ? overviewGroups(game, props.pages) : [], [mode, game, props.pages]);
   const entries = useMemo(() => groups.flatMap(group => group.entries), [groups]);
@@ -117,9 +124,20 @@ export function Palette(props: PaletteProps) {
     { id: "refresh", name: "Refresh stats" },
   ], [props.launchLabel]);
 
+  // Clamp selection when async results shrink.
+  useEffect(() => {
+    if (mode !== "search") return;
+    setActive(current => Math.min(current, Math.max(0, results.length - 1)));
+  }, [mode, results.length]);
+
+  // Keep the selected row visible when moving with arrows.
+  useEffect(() => {
+    if (mode === "tool" && tool !== "augment-loot") return;
+    document.getElementById(`palette-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, mode, tool]);
+
   const openPage = (id: string) => {
     if (id.startsWith("TFT Tools:")) props.onOpenTftTable(id.slice("TFT Tools:".length));
-    else if (id.startsWith("TFT Stats explorer:")) props.onPickPage(id);
     else props.onPickPage(id);
     onClose(true);
   };
@@ -137,7 +155,7 @@ export function Palette(props: PaletteProps) {
   };
 
   const pick = (result: Result | undefined) => {
-    if (!result) return;
+    if (!result || result.kind === "note") return;
     switch (result.kind) {
       case "page": return openPage(result.page);
       case "run": return enterTool(result.tool, result.values);
@@ -158,7 +176,8 @@ export function Palette(props: PaletteProps) {
       if (tool === "augment-loot") return;
       const fed = feedTool(tool, args, text);
       setArgs(fed.args);
-      if (fed.error) flash(fed.error);
+      setToolError(fed.error);
+      setNote("");
       setQuery(fed.draft);
       return;
     }
@@ -166,23 +185,24 @@ export function Palette(props: PaletteProps) {
     if (committed) {
       enterTool(committed.id);
       if (committed.rest) {
-        const id = committed.id;
-        const fed = feedTool(id, [], committed.rest);
+        const fed = feedTool(committed.id, [], committed.rest);
         setArgs(fed.args);
+        setToolError(fed.error);
         setQuery(fed.draft);
-        if (fed.error) flash(fed.error);
       }
       return;
     }
     setQuery(text);
   };
 
-  const onKeyDown = (event: React.KeyboardEvent) => {
+  const onDialogKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") {
       event.preventDefault(); event.stopPropagation();
       if (!toOverview()) onClose(true);
-      return;
     }
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
     if (mode === "over") {
       if (event.key.startsWith("Arrow")) { event.preventDefault(); setActive(current => moveActive(cells, current, event.key)); }
       else if (event.key === "Enter") {
@@ -199,15 +219,22 @@ export function Palette(props: PaletteProps) {
       return;
     }
     if (!tool) return;
+    if (tool === "augment-loot") {
+      if (event.key === "ArrowDown") { event.preventDefault(); setActive(current => stepRow(current, lootList.length, 1)); return; }
+      if (event.key === "ArrowUp") { event.preventDefault(); setActive(current => stepRow(current, lootList.length, -1)); return; }
+      if (event.key === "Enter" && lootList[active]) { event.preventDefault(); openPage(`TFT Tools:${lootList[active].id}`); return; }
+    }
     if (event.key === "Backspace" && !query) {
-      if (!args.length) { event.preventDefault(); setTool(null); setArgs([]); setNote(""); return; }
+      if (!args.length) { event.preventDefault(); setTool(null); setArgs([]); setToolError(""); setNote(""); return; }
       event.preventDefault();
       setArgs(stepBack(args));
+      setToolError("");
       return;
     }
     if (event.key !== "Enter") return;
     event.preventDefault();
     if (tool === "augment-loot") return;
+    if (toolError) { flash(toolError); return; }
     const values = toolValues(tool, args, query);
     if (!values.length) { flash(refuseMessage(tool) || detail?.hint || "Pick a value first"); return; }
     props.onOpenTftTable(tool);
@@ -215,9 +242,23 @@ export function Palette(props: PaletteProps) {
   };
 
   const activeFooter = mode === "over" && active >= entries.length ? active - entries.length : -1;
-  const currentValues = tool ? toolValues(tool, args, query) : [];
+  const currentValues = tool ? (toolError ? args : toolValues(tool, args, query)) : [];
+  const shownNote = toolError || note;
+  const hasListbox = mode === "over" || mode === "search" || tool === "augment-loot";
+  const listboxId = mode === "over" ? overId : tool === "augment-loot" ? lootId : rowsId;
+  const activeOption = mode === "over" ? (entries.length ? `palette-${active}` : undefined)
+    : tool === "augment-loot" ? (lootList[active] ? `palette-${active}` : undefined)
+      : results[active] ? `palette-${active}` : undefined;
+  const statusText = mode !== "search" ? null
+    : search.message ? search.message
+      : search.pending ? "Searching players…"
+        : emptySearch ? "Try a champion, page or a full Riot ID: Name#TAG."
+          : results[0]?.kind === "note" ? null
+            : search.players.length ? "Player suggestions via OP.GG · Search by name, or use Name#TAG for an exact League Client lookup."
+              : "Search by name, or use Name#TAG for an exact League Client lookup.";
 
   return <div ref={dialog} className="cp-dialog" role="dialog" aria-modal="true" aria-label="Command palette" data-mode={mode}
+    onKeyDown={onDialogKeyDown}
     onMouseDown={event => {
       if (!(event.target as Element).closest("input, button, a, select, textarea, [tabindex]")) event.preventDefault();
     }}
@@ -230,28 +271,30 @@ export function Palette(props: PaletteProps) {
         <span className="cp-piece is-tool"><img src={toolArt(tool)} alt="" /><span>{detail.name}</span></span>
         {args.map((value, index) => <button key={`${String(value)}-${index}`} type="button" className="cp-piece is-arg"
           aria-label={`Remove ${pieceLabel(tool, value, index, currentValues)}`}
-          onMouseDown={event => event.preventDefault()} onClick={() => setArgs(args.slice(0, index))}>
+          onMouseDown={event => event.preventDefault()} onClick={() => { setArgs(args.slice(0, index)); setQuery(""); setToolError(""); }}>
           <PieceArt tool={tool} value={value} index={index} all={currentValues} />
         </button>)}
       </span>}
       <div className="cp-typed">
-        <input ref={input} role="combobox" aria-expanded aria-autocomplete="list" aria-label="Search"
-          aria-controls={mode === "over" ? overId : rowsId}
-          aria-activedescendant={mode === "over" ? (entries.length ? `palette-${active}` : undefined) : results[active] ? `palette-${active}` : undefined}
+        <input ref={input} role="combobox" aria-expanded={hasListbox} aria-autocomplete="list" aria-label="Search"
+          aria-controls={hasListbox ? listboxId : undefined}
+          aria-activedescendant={hasListbox ? activeOption : undefined}
           autoComplete="off" spellCheck={false} maxLength={128} value={query}
           placeholder={tool ? (toolComplete(tool, args, query) ? "" : detail?.hint) : placeholderFor(game)}
           onChange={event => onFieldChange(event.target.value)} onKeyDown={onKeyDown} />
       </div>
-      <span className="cp-note" role="status" data-on={note ? "true" : undefined}>{note}</span>
+      <span className="cp-note" role="status" aria-live="polite" data-on={shownNote ? "true" : undefined}>{shownNote}</span>
       {(tool || query) && <button type="button" className="cp-clear" aria-label="Clear" onMouseDown={event => event.preventDefault()}
-        onClick={() => { setTool(null); setArgs([]); setQuery(""); input.current?.focus(); }}><X size={15} aria-hidden /></button>}
+        onClick={() => { setTool(null); setArgs([]); setQuery(""); setToolError(""); setNote(""); input.current?.focus(); }}><X size={15} aria-hidden /></button>}
     </div>
     {mode === "over" && <PaletteOverview id={overId} groups={groups} active={active} footer={footer} activeFooter={activeFooter}
       accountIcon={props.accountIcon} onHover={setActive} onOpen={openEntry} onAction={runAction} />}
     {mode === "search" && <PaletteResults id={rowsId} results={results} active={active} onHover={setActive} onPick={pick} />}
-    {mode === "search" && (search.pending || search.message) && <p className="cp-status" role="status">{search.message ?? "Searching players…"}</p>}
-    {mode === "tool" && tool && <PaletteTool tool={tool as ToolId} args={currentValues} assets={props.assets}
-      onArg={next => { setArgs(next); setQuery(""); }} onOpenTable={props.onOpenTftTable} />}
+    {emptySearch && <p className="cp-sr" role="status" aria-live="polite">No matches for {query.trim()}. Showing examples.</p>}
+    {statusText && <p className="cp-status" role="status">{statusText}</p>}
+    {mode === "tool" && tool && <PaletteTool tool={tool} args={currentValues} invalid={toolError || undefined}
+      assets={props.assets} lootId={lootId} active={active} onHover={setActive}
+      onArg={next => { setArgs(next); setQuery(""); setToolError(""); }} onOpenTable={id => openPage(`TFT Tools:${id}`)} />}
   </div>;
 }
 

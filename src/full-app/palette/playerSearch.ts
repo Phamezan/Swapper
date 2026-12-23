@@ -3,17 +3,25 @@ import { invoke } from "@tauri-apps/api/core";
 import { RECENT_KEY, readRecents, rankPlayers, savedPlayers, type PlayerHit, type PlayerSearch, type Recent } from "../playerModel";
 import type { Snapshot } from "../types";
 
-/** Local hits at once, OP.GG after 250 ms, saved players and stored recents ranked together. */
-export function usePlayerSearch(query: string, snapshot: Snapshot | null) {
-  const q = query.trim();
+/** Local hits at once, OP.GG after 250 ms, saved players and stored recents ranked together.
+ *  Runs only while `enabled` (search mode) and cancels pending searches when disabled. */
+export function usePlayerSearch(query: string, snapshot: Snapshot | null, enabled: boolean) {
+  const q = enabled ? query.trim() : "";
   const [lookup, setLookup] = useState<(PlayerSearch & { query: string }) | null>(null);
   const [local, setLocal] = useState<(PlayerSearch & { query: string }) | null>(null);
   const [pending, setPending] = useState(false);
   const [recents] = useState<Recent[]>(() => { try { return readRecents(localStorage.getItem(RECENT_KEY)); } catch { return []; } });
 
   useEffect(() => {
+    if (!q) {
+      setPending(false);
+      setLookup(null);
+      setLocal(null);
+      void invoke("full_app_search_players", { query: "", online: false }).catch(() => {});
+      return;
+    }
     let live = true;
-    setPending(Boolean(q));
+    setPending(true);
     invoke<PlayerSearch>("full_app_search_players", { query: q, online: false })
       .then(result => { if (live) setLocal({ ...result, query: q }); }).catch(() => {});
     if (q.length < 2) { setPending(false); return () => { live = false; }; }
@@ -36,5 +44,5 @@ export function usePlayerSearch(query: string, snapshot: Snapshot | null) {
     return rankPlayers([...remote, ...near, ...saved, ...recent], q);
   }, [snapshot, q, lookup, local, recents]);
 
-  return { players, pending, message: lookup?.query === q ? lookup.message : null };
+  return { players, pending: enabled && pending, message: lookup?.query === q ? lookup.message : null };
 }

@@ -1,7 +1,11 @@
 import { AUGMENT_OPENING, AUGMENT_TIERS, secondTierOdds, thirdTierOdds, type AugmentTierName } from "../tft/augmentOdds";
-import { POOL_ROWS, RECIPE_COMPONENTS, SHOP_LEVELS, TOOL_TABLES } from "../tft/toolsData";
+import { MAX_SURVIVORS, POOL_ROWS, RECIPE_COMPONENTS, SHOP_LEVELS, TOOL_TABLES } from "../tft/toolsData";
 
 export type PaletteGame = "league" | "tft";
+
+/** Shared text normalisation for matching and ranking (apostrophes, dots, dashes, spaces). */
+export const norm = (text: string) =>
+  text.toLowerCase().replace(/[’'.]/g, "").replace(/&/g, " ").replace(/[-/]/g, " ").replace(/\s+/g, " ").trim();
 
 export type ToolId = "augment-odds" | "shop" | "xp" | "pool" | "player-damage" | "recipes" | "augment-loot";
 export type ToolArg = number | AugmentTierName;
@@ -39,11 +43,13 @@ const digits = (text: string) => /^\d{1,2}$/.test(text) ? Number(text) : null;
 
 /** Values the next slot can take, used to judge a half-typed number at once. */
 function allowed(id: ToolId, args: ToolArg[]): number[] {
+  const def = toolDef(id);
+  if (!def || args.length >= def.slots) return [];
   switch (id) {
     case "shop": return args.length === 0 || (args[0] as number) <= 5 ? [...SHOP_LEVEL_SET] : [];
     case "xp": return args.length === 0 ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : Array.from({ length: 10 }, (_, i) => i + 1).filter(level => level > (args[0] as number));
     case "pool": return [...POOL_COST_SET];
-    case "player-damage": return args.length === 0 ? [1, 2, 3, 4, 5, 6, 7, 8] : Array.from({ length: 13 }, (_, i) => i);
+    case "player-damage": return args.length === 0 ? [1, 2, 3, 4, 5, 6, 7, 8] : Array.from({ length: MAX_SURVIVORS + 1 }, (_, i) => i);
     case "recipes": return RECIPE_COMPONENTS.map((_, index) => index);
     default: return [];
   }
@@ -90,11 +96,13 @@ export function refuseMessage(id: ToolId): string {
     case "shop": return "A level (1 to 11), or a cost then a level: 4 8";
     case "xp": return "A level (2 to 10), or from and to: 5 8";
     case "pool": return "A cost: 1 to 5, or 7";
-    case "player-damage": return "Stage 1 to 8, then surviving units";
+    case "player-damage": return `Stage 1 to 8, then 0 to ${MAX_SURVIVORS} surviving units`;
     case "recipes": return `Components: ${COMPONENT_NAMES.join(", ")}`;
     default: return "";
   }
 }
+
+export const tooManyMessage = (id: ToolId): string => `Too many values. ${refuseMessage(id)}`;
 
 /** Tiers that can still come next after the tiers already picked. */
 export function tierChoices(args: ToolArg[]): AugmentTierName[] {
@@ -108,30 +116,40 @@ export type ToolInput = { args: ToolArg[]; draft: string; error: string };
 
 /** Feed field text to a tool: whole words become values, the last half-typed one stays a draft. */
 export function feedTool(id: ToolId, args: ToolArg[], text: string): ToolInput {
+  const def = toolDef(id);
+  const slots = def?.slots ?? 0;
   if (id === "augment-odds") {
     const picked = [...args];
-    for (const letter of text.toLowerCase().replace(/\s/g, "")) {
+    const compact = text.toLowerCase().replace(/\s+/g, "");
+    for (let i = 0; i < compact.length; i += 1) {
+      const letter = compact[i];
       const tier = AUGMENT_LETTERS[letter];
-      if (!tier) return { args: picked, draft: "", error: "Only s, g or p" };
-      if (picked.length >= 3) break;
-      if (!tierChoices(picked).includes(tier)) return { args: picked, draft: "", error: `${picked.join(" then ")} is never followed by ${tier}` };
+      if (!tier) return { args: picked, draft: compact.slice(i), error: "Only s, g or p" };
+      if (picked.length >= slots) return { args: picked, draft: compact.slice(i), error: "Three augments already picked" };
+      if (!tierChoices(picked).includes(tier)) return { args: picked, draft: compact.slice(i), error: `${picked.join(" then ")} is never followed by ${tier}` };
       picked.push(tier);
     }
     return { args: picked, draft: "", error: "" };
   }
-  const words = text.toLowerCase().split(" ");
-  const draft = words.pop() ?? "";
+  const normalized = text.toLowerCase().replace(/\s+/g, " ");
+  const words = normalized.split(" ");
   const next = [...args];
-  for (const word of words) {
+  for (let i = 0; i < words.length - 1; i += 1) {
+    const word = words[i];
     if (!word) continue;
+    if (next.length >= slots) return { args: next, draft: words.slice(i).join(" "), error: tooManyMessage(id) };
     const value = parseValue(id, word, next);
-    if (value == null) return { args: next, draft, error: refuseMessage(id) };
+    if (value == null) return { args: next, draft: words.slice(i).join(" "), error: refuseMessage(id) };
     next.push(value);
   }
+  const draft = words[words.length - 1] ?? "";
   if (!draft) return { args: next, draft: "", error: "" };
+  if (next.length >= slots) return { args: next, draft, error: tooManyMessage(id) };
   if (parseValue(id, draft, next) != null) return { args: next, draft, error: "" };
-  const viable = allowed(id, next).some(value => String(value).startsWith(draft));
-  return { args: next, draft: viable ? draft : draft.slice(0, -1), error: viable ? "" : refuseMessage(id) };
+  const viable = id === "recipes"
+    ? COMPONENT_NAMES.some((name, at) => name.startsWith(draft) || COMPONENT_CODES[at].startsWith(draft))
+    : allowed(id, next).some(value => String(value).startsWith(draft));
+  return { args: next, draft, error: viable ? "" : refuseMessage(id) };
 }
 
 /** What the tool is asked right now: values plus a complete half-typed one. */
@@ -159,16 +177,18 @@ export function stepBack(args: ToolArg[]): ToolArg[] {
 export const toolByPhrase = (text: string): ToolId | null =>
   TFT_TOOLS.find(tool => tool.names.includes(text.trim().toLowerCase()))?.id ?? null;
 
-/** A tool name followed by something that no longer spells a longer name opens the tool ("shop 4 8"). */
+/** A tool name followed by usable input switches into the tool ("shop 4 8", "aug sg"); player lookups stay in search. */
 export function toolFromTyping(game: PaletteGame, text: string, names: string[]): { id: ToolId; rest: string } | null {
-  if (game !== "tft") return null;
+  if (game !== "tft" || text.includes("#")) return null;
   const words = text.replace(/^ +/, "").split(" ");
   for (let count = words.length - 1; count > 0; count -= 1) {
     const phrase = words.slice(0, count).join(" ").toLowerCase();
     const id = toolByPhrase(phrase);
     if (!id) continue;
     const rest = words.slice(count).join(" ");
+    if (!rest.trim()) return null;
     if (names.some(name => name.startsWith(`${phrase} ${rest.toLowerCase()}`))) return null;
+    if (feedTool(id, [], rest).error) return null;
     return { id, rest };
   }
   return null;

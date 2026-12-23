@@ -13,14 +13,14 @@ type Props = { id: string; results: Result[]; active: number; onHover: (index: n
 export function PaletteResults({ id, results, active, onHover, onPick }: Props) {
   return <div id={id} role="listbox" aria-label="Results" className="cp-rows">
     {results.map((result, index) => <div key={result.key} id={`palette-${index}`} role="option" aria-selected={index === active}
-      aria-label={label(result)} className={`cp-row${result.kind === "ask" ? " is-follow" : ""}`} onMouseDown={event => event.preventDefault()}
-      onPointerEnter={() => onHover(index)} onClick={() => onPick(result)}>
+      aria-label={label(result)} className={`cp-row${result.kind === "ask" ? " is-follow" : ""}${result.kind === "note" ? " is-note" : ""}`}
+      onMouseDown={event => event.preventDefault()} onPointerEnter={() => onHover(index)} onClick={() => onPick(result)}>
       <RowLead result={result} />
       <span className="cp-name">{result.name}</span>
       {result.kind === "player" && result.player.live && <span className="nav-badge live"><i aria-hidden />LIVE</span>}
       {sub(result) && <span className="cp-sub">{sub(result)}</span>}
       {result.kind === "unit" && result.cost != null && <span className="cp-cost">{result.cost}-cost</span>}
-      <span className="cp-go">{goLabel(result)}</span>
+      {result.kind !== "note" && <span className="cp-go">{goLabel(result)}</span>}
     </div>)}
   </div>;
 }
@@ -56,6 +56,7 @@ function RowLead({ result }: { result: Result }) {
       return <span className="cp-art"><Icon size={18} aria-hidden /></span>;
     }
     case "try": return <span className="cp-art"><i className="cp-try-dot" aria-hidden /></span>;
+    case "note": return <span className="cp-art"><i className="cp-try-dot" aria-hidden /></span>;
     case "table": return <span className="cp-art"><img src={SHEET_ART[`TFT Tools:${result.id}`]} alt="" /></span>;
   }
 }
