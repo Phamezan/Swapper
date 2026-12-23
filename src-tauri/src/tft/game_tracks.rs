@@ -251,7 +251,7 @@ fn clamp_bought(round: &mut TrackRound) {
 }
 
 fn merge_round(dst: &mut TrackRound, mut src: TrackRound) {
-    dst.level = src.level.or(dst.level);
+    dst.level = src.level;
     dst.start_gold = dst.start_gold.or(src.start_gold);
     // A later reconnect fragment's unknown end_gold must replace an earlier exact one.
     dst.end_gold = src.end_gold;
@@ -264,12 +264,7 @@ fn merge_round(dst: &mut TrackRound, mut src: TrackRound) {
     // Drop the overlapping first shop of a reconnect fragment when it repeats the last visible shop.
     let drop_first = matches!((dst.shops.last(), src.shops.first()), (Some(last), Some(first)) if same_shop(last, first));
     if drop_first {
-        let first = src.shops.remove(0);
-        if let Some(last) = dst.shops.last_mut() {
-            if last.level.is_none() {
-                last.level = first.level;
-            }
-        }
+        src.shops.remove(0);
     }
     dst.shops.extend(src.shops);
     // Two separate fragments for one round label mean a restart or reconnect split it.
@@ -340,9 +335,16 @@ fn save(root: &Path, store: &TrackStore) -> bool {
     }
 }
 
+/// Takes a fallback entry out of the store. One from an older version keeps its known errors,
+/// so it is never merged into a current track.
+fn take_pending(store: &mut TrackStore, pending_key: &str) -> Option<TrackEntry> {
+    if store.get(pending_key)?.track.version != TRACK_VERSION { return None; }
+    store.remove(pending_key)
+}
+
 fn absorb_pending(store: &mut TrackStore, account: &str, match_id: &str, started_at: u64) -> bool {
     let pending_key = key(account, None, started_at);
-    let Some(pending) = store.remove(&pending_key) else {
+    let Some(pending) = take_pending(store, &pending_key) else {
         return false;
     };
     let target = key(account, Some(match_id), started_at);
@@ -452,7 +454,7 @@ pub(crate) fn reconcile_at(
     let _guard = TRACKS_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let Some(mut store) = writable(root) else { return false };
     let old_key = key(&account, None, old_started_at);
-    let pending = store.remove(&old_key);
+    let pending = take_pending(&mut store, &old_key);
     let started_at = if new_started_at != 0 {
         new_started_at
     } else {
@@ -795,6 +797,25 @@ mod tests {
         let store = load_at(&root);
         assert_eq!(store.get("ada#euw|old-v1").unwrap().track.version, 1);
         assert_eq!(store.get("ada#euw|old-v1").unwrap().track.rounds.len(), 1);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn v1_fallback_entry_is_never_promoted_into_a_v2_game() {
+        let root = std::env::temp_dir().join(format!("swapper-game-tracks-promote-{}", uuid::Uuid::new_v4()));
+        let id = "00000000-0000-0000-0000-0000000000bb";
+        record_round_at(&root, "ada#euw", None, 10_000, Some(sample_round("1-2", 6, 4, 0)), None);
+        let mut store = load_at(&root);
+        store.values_mut().for_each(|entry| entry.track.version = 1);
+        assert!(save(&root, &store));
+
+        reconcile_at(&root, "ada#euw", 10_000, 12_000, id);
+        record_round_at(&root, "ada#euw", Some(id), 10_000, Some(sample_round("2-1", 10, 6, 1)), None);
+
+        let store = load_at(&root);
+        let rounds = |entry: &TrackEntry| entry.track.rounds.iter().map(|r| r.round.clone()).collect::<Vec<_>>();
+        assert_eq!(rounds(&store[&format!("ada#euw|{id}")]), ["2-1"]);
+        assert_eq!(store[&key("ada#euw", None, 10_000)].track.version, 1);
         let _ = fs::remove_dir_all(root);
     }
 

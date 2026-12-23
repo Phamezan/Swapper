@@ -356,7 +356,10 @@ impl Timeline {
         for (idx, (at, seen)) in self.queue.iter().enumerate() {
             let at = *at;
             if at >= cutoff {
-                had_dropped = true;
+                // The stage change itself queues a gap, and quiet reads carry no action: neither loses anything.
+                had_dropped |= previous.as_ref().is_some_and(|prev| self.queue.iter().skip(idx)
+                    .filter_map(|(_, seen)| seen.as_ref())
+                    .any(|(next, grace)| !matches!(cheat::infer(prev, next, *grace, 0), cheat::Infer::Quiet)));
                 break;
             }
             let bought = buys.iter().filter(|&&buy| buy <= at).count();
@@ -384,7 +387,10 @@ impl Timeline {
             match result {
                 cheat::Infer::Actions(more) => {
                     let names = self.queue_names.get(idx).cloned().flatten();
-                    rescued.extend(attach_roll_shop(more, at, seen, names));
+                    let found = attach_roll_shop(more, at, seen, names);
+                    // A buy here can repeat one already counted from the client log, so leave it unknown.
+                    had_dropped |= found.iter().any(|(_, action, _)| *action == cheat::Action::Buy);
+                    rescued.extend(found.into_iter().filter(|(_, action, _)| *action != cheat::Action::Buy));
                 }
                 cheat::Infer::Quiet => (),
                 cheat::Infer::Uncertain => {
@@ -1582,6 +1588,14 @@ mod tests {
         assert!(dropped);
         assert_eq!(rescued.len(), 1);
         assert_eq!((rescued[0].0, rescued[0].1), (at(100), Roll));
+
+        // A quiet stage change loses nothing, although it queues a gap.
+        let mut line = Timeline::default();
+        line.see(at(0), shop(20, 1, [1, 2, 3, 4, 5]), false);
+        line.see(at(100), shop(20, 1, [1, 2, 3, 4, 5]), false);
+        line.see(at(200), shop(20, 1, [1, 2, 3, 4, 5]), false);
+        line.gap(at(300));
+        assert_eq!(line.rescue_before(at(150)), (vec![], false));
 
         let mut detector = Detector::default();
         detector.round = Some((2, 2));

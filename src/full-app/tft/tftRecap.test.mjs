@@ -178,19 +178,22 @@ test("recapCarry breaks ties by items, then stars, then cost", () => {
 // ---------- Gold finding ----------
 
 test("goldFinding unspent threshold edge (19 vs 20) and 1st place exemption", () => {
-  const g19 = game(1, { placement: 6, track: track([round("4-2", { end_gold: 19 })]) });
+  const g19 = game(1, { placement: 6, gold_left: 19, track: track([round("4-2", { end_gold: 19 })]) });
   assert.notEqual(goldFinding(g19, [], assets)?.kind, "unspent");
 
-  const g20 = game(1, { placement: 6, track: track([round("4-2", { end_gold: 20 })]) });
+  const g20 = game(1, { placement: 6, gold_left: 20, track: track([round("4-2", { end_gold: 20 })]) });
   const f20 = goldFinding(g20, [], assets);
   assert.equal(f20?.kind, "unspent");
   assert.equal(f20?.label, "20 gold left unspent");
 
-  const first = game(1, { placement: 1, track: track([round("6-1", { end_gold: 40 })]) });
+  const first = game(1, { placement: 1, gold_left: 40, track: track([round("6-1", { end_gold: 40 })]) });
   assert.notEqual(goldFinding(first, [], assets)?.kind, "unspent");
 });
 
-test("goldFinding withholds unspent label on partial final round or incomplete track", () => {
+test("goldFinding withholds unspent label without Riot's leftover gold", () => {
+  const complete = game(1, { placement: 6, track: track([round("4-2", { end_gold: 26 })]) });
+  assert.notEqual(goldFinding(complete, [], assets)?.kind, "unspent");
+
   const partialLast = game(1, { placement: 6, track: track([round("4-2", { end_gold: 26, partial: true })], true) });
   assert.notEqual(goldFinding(partialLast, [], assets)?.kind, "unspent");
 
@@ -383,6 +386,7 @@ test("usualStats needs 5 tracked games of the same queue and reports how many ar
   assert.equal(u3.finishGold, null);
 
   const tracked5 = [2, 3, 4, 5, 6].map(id => game(id, {
+    gold_left: 10,
     track: track([round("4-2", { end_gold: 10 })]),
   }));
   const u5 = usualStats(target, [target, ...tracked5]);

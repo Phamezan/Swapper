@@ -317,9 +317,9 @@ fn check_transition(old: HudRead, next: HudRead) -> Transition {
         (Some(prev_xp), Some(next_xp)) => {
             let dgold = i64::from(next.gold) - i64::from(old.gold);
             let dxp = next_xp as i64 - prev_xp as i64;
-            if dxp == 2 && dgold >= 0 { Transition::Agreed }
-            else if dgold != 0 && dxp == 0 { Transition::Disagreed }
-            else if dxp > 0 && dgold >= 0 { Transition::Agreed }
+            if dxp > 0 && dgold > 0 { Transition::Agreed }
+            // XP moved first: every round pays gold, so the opening balance is still to come.
+            else if dxp > 0 && dgold == 0 { Transition::Waiting }
             else { Transition::Disagreed }
         }
         // Level 10 has no XP text; accept only when gold or level moved.
@@ -377,6 +377,8 @@ impl Recorder {
     pub(super) fn eliminate(&mut self) -> Vec<Output> {
         if self.eliminated { return Vec::new(); }
         let (account, match_id, started_at) = (self.account.clone(), self.match_id.clone(), self.started_at);
+        // Reads may still be queued, so the last balance comes from Riot's `gold_left` only.
+        if let Some(current) = self.current.as_mut() { current.data.end_gold = None; }
         let out = self.end_game();
         self.account = account;
         self.match_id = match_id;
@@ -392,6 +394,8 @@ impl Recorder {
         self.blind_pause = true;
         if let Some(current) = self.current.as_mut() {
             current.data.partial = true;
+            // Gold can change unseen, so the balance is unknown until it is read again.
+            current.data.end_gold = None;
         }
         if self.paused_since.is_none() {
             self.paused_since = Some(at_ms);
@@ -456,6 +460,7 @@ impl Recorder {
                 if frame.round_split { self.flush_split_closing(&mut out); }
                 if let Some(current) = self.current.as_mut() {
                     current.data.partial = true;
+                    current.data.end_gold = None;
                 }
             } else {
                 self.pause(frame.at_ms);
@@ -570,7 +575,6 @@ impl Recorder {
         } else if let Some(label) = frame.uncertain_round {
             if let Some(target) = self.round_mut(Some(label)) { target.data.partial = true; }
         }
-        let mut rolls_per_round: Vec<((u8, u8), u32)> = Vec::new();
         for entry in &frame.timed_actions {
             // Ambiguous action round: count in NEITHER round and mark both neighbours partial.
             let Some(label) = entry.round else {
@@ -580,24 +584,20 @@ impl Recorder {
             if !self.has_round(label) { continue; }
             match entry.action {
                 Action::Roll => {
-                    let count = if let Some((_, c)) = rolls_per_round.iter_mut().find(|(r, _)| *r == label) {
-                        *c += 1; *c
-                    } else {
-                        rolls_per_round.push((label, 1)); 1
-                    };
                     let roll_shop = entry.roll_shop.clone();
                     let mut next_last_shop = None;
                     if let Some(target) = self.round_mut(Some(label)) {
-                        target.data.rolls = target.data.rolls.saturating_add(1);
-                        if count >= 2 { target.data.partial = true; }
                         match roll_shop {
                             Some(shop) => {
+                                target.data.rolls = target.data.rolls.saturating_add(1);
                                 target.commit_shop();
                                 target.pending_shop = Some(PendingShop::from_read(shop.level, shop.slots, shop.units.clone()));
                                 target.saw_roll_shop = true;
                                 target.carry_from = None;
                                 next_last_shop = Some((shop.slots, shop.units));
                             }
+                            // One capture that looks like several rolls can also be a buy and a roll,
+                            // so only the roll whose shop was seen counts.
                             None => target.data.partial = true,
                         }
                     }
@@ -690,12 +690,13 @@ impl Recorder {
                             Some(xp) => (dgold > 0 && xp == 0) || (dgold >= 0 && xp == 2),
                             None => dgold > 0,
                         };
-                        // Keep the first of a close pair (gold, then XP). An older rise is no longer near
-                        // the boundary. Spending does not clear it: next round's income can be spent early.
-                        if unexplained_rise && current.unexplained_rise
-                            .is_none_or(|(at, _)| frame.at_ms.saturating_sub(at) > PRE_BOUNDARY_MS)
-                        {
-                            current.unexplained_rise = Some((frame.at_ms, prev));
+                        // Time of the latest rise, and the HUD before the first of a close run (gold, then XP).
+                        // Spending does not clear it: next round's income can be spent early.
+                        if unexplained_rise {
+                            let before = current.unexplained_rise
+                                .filter(|(at, _)| frame.at_ms.saturating_sub(*at) <= PRE_BOUNDARY_MS)
+                                .map_or(prev, |(_, before)| before);
+                            current.unexplained_rise = Some((frame.at_ms, before));
                         }
                     }
                     if current.data.start_gold.is_none() && !current.start_gold_null {
@@ -882,8 +883,11 @@ impl Recorder {
             }
             Some(pending) => {
                 // Never backfill `pending.level`: a shop first seen without a readable HUD keeps level null forever.
+                // A covered slot is only filled while the rest still shows the same shop.
+                let same = (0..5).filter(|&i| slots[i].occupied && pending.slots[i] == slots[i]).count();
+                let same_shop = same >= 2 && shop_diff(&pending.slots, &slots).2 == 0;
                 for i in 0..5 {
-                    if slots[i].occupied && !pending.seen_occupied[i] {
+                    if same_shop && slots[i].occupied && !pending.seen_occupied[i] {
                         pending.seen_occupied[i] = true;
                         pending.slots[i] = slots[i];
                     }
@@ -962,6 +966,56 @@ mod tests {
         let round = out[0].round.as_ref().unwrap();
         assert_eq!((round.rolls, round.shops.len()), (1, 2));
         assert_eq!(round.shops[1].units[4].as_deref(), Some("DA_Ahri19"));
+    }
+
+    #[test]
+    fn opening_gold_waits_for_income_and_a_later_rise_near_the_boundary_counts() {
+        let shop = ([1, 2, 3, 4, 5], ["DA_Ekko19"; 5]);
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
+        settle_pair(&mut rec, 0, (2, 1), hud(4, 2, 10, 20), shop);
+        settle_pair(&mut rec, 9_000, (2, 2), hud(4, 4, 10, 20), shop); // XP first
+        settle_pair(&mut rec, 9_400, (2, 2), hud(4, 4, 10, 27), shop); // then income
+        assert_eq!(rec.end_game().last().unwrap().round.as_ref().unwrap().start_gold, Some(27));
+
+        // Streak gold 2.6 s and income 0.5 s before the label change.
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
+        settle_pair(&mut rec, 0, (2, 1), hud(4, 2, 10, 20), shop);
+        settle_pair(&mut rec, 7_280, (2, 1), hud(4, 2, 10, 23), shop);
+        settle_pair(&mut rec, 9_380, (2, 1), hud(4, 4, 10, 30), shop);
+        settle_pair(&mut rec, 10_000, (2, 2), hud(4, 4, 10, 30), shop);
+        assert_eq!(rec.end_game()[0].round.as_ref().unwrap().end_gold, None);
+    }
+
+    #[test]
+    fn uncertain_rolls_covered_slots_and_unseen_gold_stay_a_minimum() {
+        let start = || {
+            let mut rec = Recorder::default();
+            rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
+            settle_pair(&mut rec, 0, (2, 1), hud(4, 2, 10, 20), ([1, 2, 3, 4, 0], ["DA_Ekko19", "DA_Ekko19", "DA_Ekko19", "DA_Ekko19", ""]));
+            rec
+        };
+        // A 4 gold drop in one capture: two rolls, or a 2-cost and one roll.
+        let mut rec = start();
+        let new = ([6, 7, 8, 9, 10], ["DA_Lux19"; 5]);
+        let (f, u) = frame(300, (2, 1), Some(hud(4, 2, 10, 16)), Some(new), vec![]);
+        rec.observe(f, u); // seen before its roll is released
+        let (f, u) = frame(600, (2, 1), Some(hud(4, 2, 10, 16)), Some(new), vec![
+            simple_action((2, 1), Action::Roll), roll_action((2, 1), Some(4), new.0, new.1)]);
+        rec.observe(f, u);
+        let out = rec.end_game();
+        let round = out[0].round.as_ref().unwrap();
+        assert_eq!((round.rolls, round.shops.len(), round.partial), (1, 2, true));
+        assert_eq!(round.shops[0].units[4], None, "the free shop must not take a card from the rolled one");
+
+        let mut rec = start();
+        rec.pause(5_000);
+        let out = settle_pair(&mut rec, 9_000, (2, 2), hud(4, 4, 10, 9), new);
+        let ended: Vec<_> = out.into_iter().chain(rec.end_game()).filter_map(|o| o.round).collect();
+        assert_eq!(ended[0].end_gold, None);
+
+        assert_eq!(start().eliminate()[0].round.as_ref().unwrap().end_gold, None);
     }
 
     use super::*;

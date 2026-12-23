@@ -154,7 +154,7 @@ export function TftRecapView({
     if (detail) {
       const wrap = detailWrapRef.current;
       // A refresh can remove the focused round, which drops focus to the page. Never take it from another control.
-      if (!wrap || document.activeElement instanceof HTMLButtonElement) return;
+      if (!wrap || wrap.contains(document.activeElement) || document.activeElement instanceof HTMLButtonElement) return;
       const target = wrap.querySelector<HTMLElement>(
         '[role="option"][aria-selected="true"], .tft-recap-hex-stop[aria-selected="true"], .tft-recap-detail-empty button',
       ) ?? wrap;
@@ -231,7 +231,7 @@ export function TftRecapView({
     if (chapter === "gold") {
       if (!tracked) return "Final gold comes from the match record.";
       if (usual.needed > 0) return `${usual.needed} more tracked ${usual.needed === 1 ? "game" : "games"} needed for your usual.`;
-      return "Gold compared with your last 20 tracked games.";
+      return "Gold compared with your last 20 games.";
     }
     if (chapter === "shop") return "Estimate only. Other players’ copies are unknown.";
     if (chapter === "rank" && rankInfo) {
@@ -298,11 +298,11 @@ export function TftRecapView({
       return <div className="tft-recap-finding" key="shop">
         <h2>{shop.label}</h2>
         <p className="tft-recap-lead">
-          {shop.partial ? `The ${shop.numbers.shops} shops the overlay read offered` : "Your shops offered"} {shop.carryName} <b className="is-gold">{shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b>.
+          {shop.partial || shop.numbers.unreadSlots > 0 ? `The ${shop.numbers.shops} shops the overlay read offered` : "Your shops offered"} {shop.carryName} <b className="is-gold">{shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b>.
           {" "}The odds predicted <b className="is-gold">{shop.numbers.expected.toFixed(1)} copies</b>.
         </p>
         {shop.kind === "unlucky" && (
-          <p className="tft-recap-sub">About {chancePct}% of comparable games would show {shop.numbers.seen} {shop.numbers.seen === 1 ? "copy" : "copies"} or fewer.</p>
+          <p className="tft-recap-sub">About {chancePct}% of {shop.partial ? "samples this size" : "comparable games"} would show {shop.numbers.seen} {shop.numbers.seen === 1 ? "copy" : "copies"} or fewer.</p>
         )}
         {shop.kind === "lucky" && (
           <p className="tft-recap-sub">About {chancePct}% of comparable games would show {shop.numbers.seen} {shop.numbers.seen === 1 ? "copy" : "copies"} or more.</p>

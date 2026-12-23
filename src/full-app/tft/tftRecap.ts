@@ -20,7 +20,7 @@ export const RANK_MIN_BOARDS = 200;
 
 /**
  * Opening chapter priority order (highest `strength` wins; ties break gold -> shop -> result -> rank):
- * 1. gold.unspent (90-100): eliminated with >= 20 gold, by Riot's figure or a fully recorded last round.
+ * 1. gold.unspent (90-100): eliminated with >= 20 gold, by Riot's figure.
  * 2. shop.unlucky / shop.lucky (80-95): exact tail chance <= 15% with >= 2 expected copies; lucky needs every round read.
  * 3. gold.low_odds_roll (75-90): >= 20 gold rolled at levels where carry cost odds are <= 10%.
  * 4. result.below / result.above (56-70): >= 1 place off the player's last 20 games in that queue.
@@ -139,13 +139,8 @@ export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFindin
 
 // ---------- Usual baselines (last 20 other tracked games of that queue) ----------
 
-/** Gold left at the end: Riot's figure, else the last read of a fully recorded game. */
-function finalGold(game: SavedGame): number | null {
-  if (game.gold_left != null) return game.gold_left;
-  if (!isTrackedGame(game)) return null;
-  const last = game.track.rounds[game.track.rounds.length - 1];
-  return game.track.complete && !last.partial ? last.end_gold : null;
-}
+/** Gold left at the end, from Riot only: the overlay can miss the last spend before elimination. */
+const finalGold = (game: SavedGame): number | null => game.gold_left ?? null;
 
 export type UsualStats = {
   trackedGames: number;
@@ -427,8 +422,7 @@ export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets
     };
   }
 
-  // Any unread stretch could hide a higher bank.
-  const peakPartial = !track.complete || rounds.some(round => round.partial);
+  // Only opening and closing balances are kept, so the bank could have been higher in between.
   let peak: { gold: number; round: string } | null = null;
   for (const round of rounds) {
     for (const value of [round.start_gold, round.end_gold]) {
@@ -439,9 +433,9 @@ export function goldFinding(game: SavedGame, games: SavedGame[], assets?: Assets
   if (peak) {
     return {
       kind: "peak",
-      label: peakPartial ? `At least ${peak.gold} gold banked` : `${peak.gold} gold peak bank`,
+      label: `At least ${peak.gold} gold banked`,
       strength: 15,
-      partial: peakPartial,
+      partial: true,
       focusRound: peak.round,
       numbers: { gold: peak.gold, round: peak.round },
     };
@@ -636,7 +630,7 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   if (unlucky) {
     return {
       kind: "unlucky",
-      label: "Unlucky shops",
+      label: hasPartial ? "Unlucky in the shops read" : "Unlucky shops",
       strength: 80 + Math.round((SHOP_TAIL_MAX - lowChance) * 100),
       partial: hasPartial,
       carryId: carry.api_name,

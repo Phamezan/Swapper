@@ -671,6 +671,19 @@ fn tracked_entry_compatible(game: &SavedGame, match_id: Option<&str>, started_at
     tracked_time_compatible(game, match_id, started_at)
 }
 
+/// A close start time alone is not proof. Levels never drop, so a recorded level above the final one
+/// means the recording is from another game.
+fn track_level_fits(game: &SavedGame, track: &super::game_tracks::GameTrack) -> bool {
+    let Some(final_level) = game.level else { return true };
+    track.rounds.iter()
+        // Rounds after elimination were seen while spectating.
+        .filter(|round| game.last_round.is_none_or(|last| {
+            super::game_tracks::round_ordinal(&round.round).is_some_and(|ord| ord <= last)
+        }))
+        .filter_map(|round| round.level)
+        .all(|level| level <= final_level)
+}
+
 fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
     tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at)
 }
@@ -764,7 +777,9 @@ fn apply_tracked_game_tracks(games: &mut [SavedGame], store: &super::game_tracks
             if entry_claimed[ei] {
                 continue;
             }
-            if tracked_time_compatible(game, entry.match_id.as_deref(), entry.started_at) {
+            if tracked_time_compatible(game, entry.match_id.as_deref(), entry.started_at)
+                && track_level_fits(game, &entry.track)
+            {
                 time_game_candidates[gi].push(ei);
                 time_entry_candidates[ei].push(gi);
             }
@@ -1637,6 +1652,13 @@ mod tests {
         apply_tracked_game_tracks(&mut games, &store, "ada#euw");
         assert_eq!(games[0].queue, "double");
         assert_eq!(games[0].track.as_ref().unwrap().rounds, [round.clone()]);
+
+        // A recorded level above the game's final level belongs to another game.
+        let mut lower = local.clone();
+        lower.level = Some(6);
+        let mut games = vec![lower];
+        apply_tracked_game_tracks(&mut games, &store, "ada#euw");
+        assert!(games[0].track.is_none());
 
         // Another account never receives the track.
         let mut games = merge_games(vec![local.clone()], Vec::new());

@@ -202,7 +202,8 @@ export function GoldDetail({
         <div className="tft-recap-shops-scroll" role="list" aria-label={`Shops in round ${selectedRound.round}`}>
           {shops.map((shop, shopIndex) => {
             const freeLocked = !selectedRound.partial && selectedRound.rolls > 0 && selectedRound.shops.length === selectedRound.rolls;
-            const label = freeLocked ? `Roll ${shopIndex + 1}` : shopIndex === 0 ? "Free" : `Roll ${shopIndex}`;
+            const allSeen = !selectedRound.partial && selectedRound.shops.length === selectedRound.rolls + 1;
+            const label = freeLocked ? `Roll ${shopIndex + 1}` : !allSeen ? `Shop ${shopIndex + 1}` : shopIndex === 0 ? "Free" : `Roll ${shopIndex}`;
             return <div className="tft-recap-shop-row" role="listitem" key={shopIndex}>
               <span className="tft-recap-shop-tag">
                 <b>{label}</b>
@@ -270,7 +271,7 @@ export function ShopLuckDetail({
           <span>{poolUnits} champions in {finding.carryCost}-cost pool</span>
         </p>
         <h3>
-          {finding.partial ? `At least ${seen}` : seen} offered
+          {finding.partial || unreadSlots > 0 ? `At least ${seen}` : seen} offered
           <span className="tft-recap-expected-inline">vs {expected.toFixed(1)} expected</span>
         </h3>
         <p className="tft-recap-sentence">

@@ -1799,6 +1799,8 @@ fn run_inner(
         match logged.view_scouting {
             Some(true) => recap.enter_scouting(),
             Some(false) => recap.confirm_own_view(),
+            // The client may never log the return, so the pause ends with the log's own lease.
+            None if !logged.scouting => recap.confirm_own_view(),
             None => (),
         }
         if let Some(notice) = crate::tft::game_tracks::latest_eog() {
