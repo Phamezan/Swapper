@@ -331,7 +331,24 @@ export function traitTone(style?: number | null) {
   return TONES[style ?? 0] ?? "inactive";
 }
 
-export function filterQueue(games: SavedGame[], queue: "all" | "ranked" | "double") {
+export type QueueFilter = "all" | "ranked" | "double";
+
+const queueMemory = new Map<string, QueueFilter>();
+
+/** Session-only queue filter for the player's own dashboard; opponent profiles stay independent. */
+export function readQueueFilter(accountId?: string | null, player?: string): QueueFilter {
+  return player ? "all" : (queueMemory.get(accountId ?? "") ?? "all");
+}
+
+export function rememberQueueFilter(accountId: string | null | undefined, player: string | undefined, queue: QueueFilter): void {
+  if (!player) queueMemory.set(accountId ?? "", queue);
+}
+
+export function resetQueueFilterMemory(): void {
+  queueMemory.clear();
+}
+
+export function filterQueue(games: SavedGame[], queue: QueueFilter) {
   return queue === "all" ? games : games.filter(game => game.queue === queue);
 }
 
