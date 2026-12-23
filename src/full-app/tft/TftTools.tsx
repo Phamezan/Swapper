@@ -480,6 +480,8 @@ function AugmentList({ augments, matches, data }: {
 }) {
   const { rows, error } = data;
   const [source, setSource] = useState<RatingSource>("TFTAcademy");
+  // Same filter as the overlay's Augments tab (`filters` in `src-tauri/src/overlay/render/tft/paint/reference.rs`).
+  const [rarity, setRarity] = useState<AugmentTierName | null>(null);
   const mine = new Map((rows ?? []).filter(row => row.provider === source).map(row => [row.augment_api_name, row]));
   // A searched augment shows even when this source does not rate it.
   const picked = [...matches ?? []][0]?.slice("augment-".length);
@@ -495,9 +497,10 @@ function AugmentList({ augments, matches, data }: {
     seen.add(key);
     return true;
   });
+  const shown = rarity ? deduped.filter(id => augments[id]?.tier === AUGMENT_TIERS.indexOf(rarity) + 1) : deduped;
   const ids = picked && rawIds.includes(picked)
-    ? [picked, ...deduped.filter(id => displayKey(id) !== pickedKey)]
-    : deduped;
+    ? [picked, ...shown.filter(id => displayKey(id) !== pickedKey)]
+    : shown;
   const groups = TIER_ORDER.map(tier => ({ tier, ids: ids.filter(id => (mine.get(id)?.tier ?? "X").toUpperCase() === tier) }));
   const ratings = new Map<string, Rating[]>();
   for (const row of rows ?? []) {
@@ -509,9 +512,12 @@ function AugmentList({ augments, matches, data }: {
     <div className="tool-switch" role="group" aria-label="Augment source">{RATING_SOURCES.map(value => <Button variant="ghost" key={value} aria-pressed={value === source} onClick={() => setSource(value)}>
       <img src={RATING_ICONS[value]} alt="" />{value}
     </Button>)}</div>
+    <div className="tool-switch" role="group" aria-label="Augment rarity">{[null, ...AUGMENT_TIERS].map(value => <Button variant="ghost" key={value ?? "All"} aria-pressed={value === rarity} onClick={() => setRarity(value)}>
+      {value && <img src={TIER_ICON[value]} alt="" />}{value ?? "All"}
+    </Button>)}</div>
     {error && <Notice tone="error">{error}</Notice>}
     {rows === null && !error && <Skeleton label="Loading augment tiers" rows={4} height={48} />}
-    {rows && !ids.length && !error && <EmptyState title="No augments from this source">Try another source.</EmptyState>}
+    {rows && !ids.length && !error && <EmptyState title="No augments to show">Try another source or rarity.</EmptyState>}
     <div className="tool-tier-board">{groups.map(({ tier, ids }, index) => ids.length > 0 && <section className="tool-tier-block" key={tier}
       style={{ "--tier-tone": TIER_COLORS[index] ? `var(--ui-tier-${TIER_COLORS[index]})` : "var(--ui-text-2)" } as CSSProperties}>
       <h3 aria-label={tier === "X" ? "Unrated" : `${tier} tier`}>{tier === "X" ? "—" : tier}</h3>

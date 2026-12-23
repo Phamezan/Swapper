@@ -1001,6 +1001,11 @@ export const scenes = [
     await ctx.page.text(".tool-aug-rating strong", "S tier");
     await ctx.page.text(".tool-aug-rating strong", "B tier");
   }),
+  fullPage("tft-augment-rarity", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug", async ctx => {
+    await ctx.page.click('[aria-label="Augment rarity"] button:nth-child(4)');
+    await ctx.page.visible('[aria-label="Augment rarity"] button:nth-child(4)[aria-pressed="true"]');
+    await ctx.page.settle();
+  }),
   fullPage("tft-patch-notes", "?page=TFT%20Patch%20notes", ".tft-pn .tft-pn-card"),
   {
     files: ["tft-patch-dev-note", "tft-patch-unit-dev-note"],
