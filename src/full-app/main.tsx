@@ -16,6 +16,7 @@ import { queryClient } from "../lib/queryClient";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TitleBar } from "./TitleBar";
 import { locationTrail } from './locationTrail';
+import { replaceCurrentPage } from './shellHistory';
 import { useInGame } from "./LiveGameData";
 import { DRAFT_PAGE, draftRoute, draftStage, enterLive, leaveLive } from "./LiveGameModel";
 import FlyoutApp from "../App";
@@ -557,16 +558,8 @@ function App() {
     reduced.addEventListener("change", cancel);
     return () => { reduced.removeEventListener("change", cancel); cancel(); };
   }, [hostedView, showingDashboard]);
-  const replaceHistoryPage = useCallback((nextPage: Location, collapseDuplicatePrev = false) => {
-    const currentHistory = historyRef.current;
-    const collapse = collapseDuplicatePrev
-      && currentHistory.index > 0
-      && currentHistory.stack[currentHistory.index - 1].page === nextPage;
-    // Collapse dead entry when previous entry already equals target so Back never loops; Forward stays intact.
-    const nextStack = collapse
-      ? currentHistory.stack.filter((_, i) => i !== currentHistory.index)
-      : currentHistory.stack.map((entry, i) => i === currentHistory.index ? { ...entry, page: nextPage } : entry);
-    const nextHistory = { stack: nextStack, index: collapse ? currentHistory.index - 1 : currentHistory.index };
+  const replaceHistoryPage = useCallback((nextPage: Location) => {
+    const nextHistory = replaceCurrentPage(historyRef.current, nextPage);
     historyRef.current = nextHistory;
     setHistory(nextHistory);
     go(nextPage);
@@ -576,7 +569,7 @@ function App() {
   const openTftComp = useCallback((id: string) => go(`TftComp:${id}`), [go]);
   const replaceTftComp = useCallback((id: string) => replaceHistoryPage(`TftComp:${id}`), [replaceHistoryPage]);
   const closeTftComp = useCallback(() => backTo("TFT Comps"), [backTo]);
-  const dropMissingTftComp = useCallback(() => replaceHistoryPage("TFT Comps", true), [replaceHistoryPage]);
+  const dropMissingTftComp = useCallback(() => replaceHistoryPage("TFT Comps"), [replaceHistoryPage]);
   const globalPage = appPage(current) ? current as AppPage : undefined;
   const navActive = current.startsWith("TftComp:") ? "TFT Comps"
     : current.startsWith("TftRecap:") ? "TFT Dashboard"

@@ -571,7 +571,9 @@ export function TftRecap({
             ? returnFocusTo
             : document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-recap-open`)
               ?? document.querySelector<HTMLElement>(`.tft-match-entry[data-game-id="${game.id}"] .tft-match`);
-          if (target && !target.closest("[inert]")) target.focus({ preventScroll: true });
+          if (!target || target.closest("[inert]")) return;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "nearest" });
         }}
       >
         <div

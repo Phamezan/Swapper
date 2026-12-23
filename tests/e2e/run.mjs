@@ -3140,6 +3140,7 @@ async function main() {
     await page.wait("!document.querySelector('.tft-recap-shell')", 'Back closes older recap');
     await page.wait(`document.querySelector('.tft-match-entry[data-game-id="${olderId}"] .tft-match')?.getAttribute('aria-expanded') === 'true'`, 'older match restored and expanded');
     await page.wait(`document.activeElement?.matches('.tft-match-entry[data-game-id="${olderId}"] .tft-recap-open')`, 'focus returns to older Match recap button');
+    await page.wait("(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()", 'older Match recap button is on screen');
 
     // Item 4: removed comp replaces the dead entry so Back hits League and Forward stays valid.
     await page.evaluate(`(() => {
@@ -3174,6 +3175,13 @@ async function main() {
     await page.text('nav[aria-label="Location"]', 'League');
     await page.click('button[aria-label="Forward"]');
     await page.text('nav[aria-label="Location"]', 'Comps');
+    assert.equal(await page.evaluate(`document.querySelector('button[aria-label="Forward"]').disabled`), true, 'no second Comps entry after the dropped comp');
+    await page.click('nav[aria-label="TFT pages"] button[aria-label="Dashboard"]');
+    await page.text('nav[aria-label="Location"]', 'Dashboard');
+    await page.click('button[aria-label="Back"]');
+    await page.text('nav[aria-label="Location"]', 'Comps');
+    await page.click('button[aria-label="Forward"]');
+    await page.text('nav[aria-label="Location"]', 'Dashboard');
   });
   await swapEvents();
   if (existsSync(path.join(root, setup))) {
