@@ -12,6 +12,7 @@ import type { AccountCard, Snapshot } from "./types";
 import { PuffballHint, dismissHint } from "./ui/PuffballHint";
 import { EmptyState, Notice } from "./ui/States";
 import { MisoSprite } from "./ui/DashboardEmpty";
+import { RegionFlag } from "./RegionFlag";
 import { Tooltip } from "./ui/Tooltip";
 
 export type AccountCardsProps = {
@@ -173,10 +174,11 @@ export function AccountCards(props: AccountCardsProps) {
         onPointerDown={event => startDrag(event, account.id)} onPointerMove={moveDrag}
         onPointerUp={() => endDrag(false)} onPointerCancel={() => endDrag(true)}>
         {account.iconDataUrl && <img className="fa-account-wash" src={account.iconDataUrl} alt="" loading="lazy" />}
-        <div className="fa-account-top"><span className={`fa-account-state${active ? " is-active" : ""}${switching ? " is-switching" : ""}`}>
-          {switching ? <LoaderCircle className="spin" size={13} aria-hidden /> : active ? <Check size={12} aria-hidden /> : repair ? <Wrench size={12} aria-hidden /> : <ShieldCheck size={13} aria-hidden />}
-          {switching ? "Switching…" : active ? "Active session" : repair ? "Needs repair" : "Saved securely"}
-        </span>
+        <div className="fa-account-top"><span className="fa-account-region"><RegionFlag region={region} />{region}</span>
+          {(switching || active || repair) && <span className={`fa-account-state${active ? " is-active" : ""}${switching ? " is-switching" : ""}`}>
+          {switching ? <LoaderCircle className="spin" size={13} aria-hidden /> : active ? <Check size={12} aria-hidden /> : <Wrench size={12} aria-hidden />}
+          {switching ? "Switching…" : active ? "Active session" : "Needs repair"}
+        </span>}
           {editing ? <span className="fa-account-steps">
             <Tooltip label="Move up"><button type="button" className="fa-icon-button fa-account-step" disabled={!canReorder || index === 0} aria-label={`Move ${account.name} up`} onClick={event => step(event, account.id, -1)}><ChevronUp size={20} /></button></Tooltip>
             <Tooltip label="Move down"><button type="button" className="fa-icon-button fa-account-step" disabled={!canReorder || index === ids.length - 1} aria-label={`Move ${account.name} down`} onClick={event => step(event, account.id, 1)}><ChevronDown size={20} /></button></Tooltip>
@@ -195,10 +197,9 @@ export function AccountCards(props: AccountCardsProps) {
           <div className="fa-account-copy">
             <Tooltip label={account.name}><h2>{account.name}</h2></Tooltip>
             {showRiotId && <Tooltip label={riotId}><p>{riotId}</p></Tooltip>}
-            <div className="fa-account-meta">
-              <span className="fa-account-region">{region}</span>
-              {rank && <span className="fa-account-rank"><RankCrest tier={crestSlug(rank.tier)} size={18} mode="desktop" /><span>{rankLabel(rank)}</span>{rank.lp != null && <span>{rank.lp} LP</span>}</span>}
-            </div>
+            {rank && <div className="fa-account-meta">
+              <span className="fa-account-rank"><RankCrest tier={crestSlug(rank.tier)} size={18} mode="desktop" /><span>{rankLabel(rank)}</span>{rank.lp != null && <span>{rank.lp} LP</span>}</span>
+            </div>}
           </div>
         </div>
         {/* The active status already names the signed-in account, so its one action is the restart:

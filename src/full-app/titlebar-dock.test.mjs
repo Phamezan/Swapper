@@ -324,7 +324,7 @@ test("account cards pair an icon-only On swap picker with Swap, Launch or Restar
   const picker = load("../settings/LaunchTargetPicker.tsx", { "../app/launchTarget": launchTarget, "../full-app/ui/Tooltip": tooltip });
   const { AccountCards } = load("./AccountCards.tsx", {
     "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": picker, "./ui/States": { Notice: noop, EmptyState }, "./ui/DashboardEmpty": { MisoSprite: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
-    "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: ({ tier }) => createElement("span", { "data-crest": tier }) },
+    "./RegionFlag": { RegionFlag: ({ region }) => createElement("i", { "data-flag": region }) }, "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: ({ tier }) => createElement("span", { "data-crest": tier }) },
   });
   const account = (id, name) => ({ id, name, riotId: name, nickname: null, platform: null, region: "EUW", profileIconId: null, iconDataUrl: null, launchTarget: null });
   const accounts = [
@@ -406,7 +406,7 @@ test("account cards open in reorder mode once when asked and report it to the pa
     const react = { ...React, useEffect: fn => { const key = fn.toString(); if (!ran.has(key)) { ran.add(key); fn(); } } };
     const exports = {};
     const stubs = { react, "@tauri-apps/api/core": { invoke: noop }, "./ui/icons": icons, "@/components/icons/lucide": icons, "../settings/LaunchTargetPicker": { LaunchTargetPicker: noop }, "./ui/States": { Notice: noop, EmptyState: noop }, "./ui/DashboardEmpty": { MisoSprite: noop }, "./ui/Tooltip": tooltip, "./ui/PuffballHint": puffballHint,
-      "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: noop } };
+      "./RegionFlag": { RegionFlag: ({ region }) => createElement("i", { "data-flag": region }) }, "./LiveGameModel": liveGameModel, "../runes/RankCrest": { RankCrest: noop } };
     new Function("require", "exports", transpile("./AccountCards.tsx"))(name => name.endsWith(".css") ? {} : stubs[name] ?? require(name), exports);
     return exports.AccountCards;
   };

@@ -200,7 +200,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         profileSnapshots.set(p.account.id, makeProfileSnapshot(p, idx));
         return { ...p.account };
       })
-      : [defaultAcc("a", "Swapper Demo", 5367, "EUW"), defaultAcc("b", "Alt Account", 4658), defaultAcc("c", "Smurf Two", 29)];
+      : [defaultAcc("a", "Swapper Demo", 5367, "EUW"), { ...defaultAcc("b", "Alt Account", 4658), platform: "KR", region: "KR" }, { ...defaultAcc("c", "Smurf Two", 29), platform: "VN2", region: "VN" }];
 
   const initialHotkey = options.hotkey !== undefined ? options.hotkey : null;
   const state = {

@@ -507,7 +507,7 @@ body { background: var(--ui-surface-0); }
   position: absolute; z-index: -1; inset: 0 0 auto; width: 100%; height: 110px; object-fit: cover; object-position: center 45%;
   opacity: .14; filter: blur(16px); mask-image: linear-gradient(#000, transparent); pointer-events: none;
 }
-.fa-account-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.fa-account-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 @media (prefers-reduced-motion: no-preference) {
   .fa-account-grid:not(.is-editing) :is(.fa-account-card, .fa-add-account) { transition: transform 160ms var(--ui-ease), border-color 160ms, background-color 160ms; }
   .fa-account-grid:not(.is-editing) :is(.fa-account-card, .fa-add-account:not(:disabled)):hover { transform: translateY(-2px); }
@@ -536,7 +536,9 @@ body { background: var(--ui-surface-0); }
 .fa-account-copy h2 { overflow: hidden; font-size: var(--ui-body); font-weight: 650; letter-spacing: -.015em; white-space: nowrap; text-overflow: ellipsis; }
 .fa-account-copy p { overflow: hidden; margin-top: 2px; font-size: var(--ui-caption); white-space: nowrap; text-overflow: ellipsis; }
 .fa-account-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
-.fa-account-region { color: var(--ui-text-1); font-size: var(--ui-caption); }
+.fa-region-flag { flex-shrink: 0; width: 20px; height: 15px; border-radius: 2px; box-shadow: 0 0 0 1px rgb(255 255 255 / .12); object-fit: cover; }
+.fa-account-region { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; color: var(--ui-text-1); font-size: 14px; font-weight: 600; }
+.fa-account-region .fa-region-flag { width: 24px; height: 18px; }
 .fa-account-rank { display: inline-flex; align-items: center; gap: 5px; color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 550; }
 .fa-account-rank > :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 18px; height: 18px; }
 .fa-account-card > button { width: 100%; min-height: 44px; }
