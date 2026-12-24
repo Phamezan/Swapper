@@ -6,8 +6,9 @@ import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
 import { Art } from "./TftBoard";
 import { TftComponentFinder } from "./TftComponentFinder";
+import { SourceChips } from "./SourceChips";
 import { LOOT_ICONS } from "./lootIcons";
-import { availableItemFamilies, PLAY_STYLES, type Assets, type Comp, type Held, type OverviewView, type PlayStyle } from "./model";
+import { availableItemFamilies, PLAY_STYLES, SOURCE_ICONS, SOURCES, type Assets, type Comp, type Held, type OverviewView, type PlayStyle, type Source } from "./model";
 
 const VIEW_OPTIONS: { id: OverviewView; label: string }[] = [
   { id: "list", label: "List" },
@@ -48,19 +49,15 @@ function ItemStartControl({ assets, comps, held, onChange }: {
 
 export function TftCompsToolbar({
   query, onQuery, playStyle, onPlayStyle, finderAssets, comps, held, onHeld,
-  setNumber, updatedLabel, view, onView, summary,
+  source, onSource, view, onView, summary,
 }: {
   query: string; onQuery: (value: string) => void;
   playStyle: PlayStyle; onPlayStyle: (value: PlayStyle) => void;
   finderAssets?: Assets; comps: readonly Comp[]; held: Held; onHeld: (held: Held) => void;
-  setNumber?: number; updatedLabel?: string;
+  source: Source; onSource: (source: Source) => void;
   view: OverviewView; onView: (view: OverviewView) => void;
   summary?: ReactNode;
 }) {
-  const meta = (setNumber != null || updatedLabel) && <div className="tft-comps-toolbar-meta">
-    {setNumber != null && <span className="tft-set">Set {setNumber}</span>}
-    {updatedLabel && <span className="tft-updated">{updatedLabel}</span>}
-  </div>;
   const row = useRef<HTMLDivElement>(null);
   // The Clear button leaves with the last held item, so focus moves on first.
   const clearHeld = () => {
@@ -82,12 +79,12 @@ export function TftCompsToolbar({
           aria-label="Clear held components" onClick={clearHeld}>Clear</Button>
       </Tooltip>}
       <span className="tft-comps-toolbar-spacer" />
-      {!summary && meta}
+      <SourceChips label="Comp source" sources={SOURCES} icons={SOURCE_ICONS} value={source} onChange={onSource} />
       <div className="tft-well tft-view-toggle" role="group" aria-label="View">
         {VIEW_OPTIONS.map(({ id, label }) => <button key={id} type="button" className="tft-glyph tft-view-btn"
           aria-pressed={view === id} onClick={() => onView(id)}>{label}</button>)}
       </div>
     </div>
-    {summary && <div className="tft-comps-toolbar-sub"><p className="tft-finder-summary" role="status">{summary}</p>{meta}</div>}
+    {summary && <p className="tft-finder-summary" role="status">{summary}</p>}
   </div>;
 }

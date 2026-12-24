@@ -92,10 +92,14 @@
   .tool-head:has(.tool-source-reference) { flex-wrap: wrap; }
 }
 
-.tool-aug-head { align-items: center; flex-wrap: wrap; }
 .tool-aug-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
-:is(.tool-aug-head, .tool-aug-bar) .tool-switch { margin-bottom: 0; }
-.tool-aug-search { flex: 0 1 260px; min-width: 200px; }
+.tool-aug-bar .tool-switch { margin: 0 auto 0 0; }
+@container (max-width: 1080px) {
+  .tool-aug-bar .tft-sources { gap: 0; }
+  .tool-aug-bar .tft-source-chip { padding: 0 6px; }
+  .tool-aug-bar .tft-source-chip span { display: none; }
+}
+.tool-aug-search { flex: 1 1 150px; min-width: 150px; max-width: 260px; }
 .tool-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .tool-switch button, .tool-open {
   min-height: 30px; height: auto; gap: 6px; padding: 4px 9px; border: 1px solid var(--ui-line-2);

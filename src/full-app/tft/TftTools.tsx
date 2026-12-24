@@ -37,6 +37,7 @@ import {
   TOOL_TABLES, TOOL_TABS, TOOLS_PATCH, TRAIT_ICONS, TRUE_DAMAGE, XP_ROWS,
   type Checkpoint, type FactSource, type LootGroup, type RatingSource, type RewardRow, type ToolTab, type ToolTable,
 } from "./toolsData";
+import { SourceChips } from "./SourceChips";
 import { COST_ICONS, GOLD_ICON } from "./toolIcons";
 import "./tft-comps.css";
 import "./tft-tools.css";
@@ -485,17 +486,14 @@ function AugmentList({ augments, matches, data }: {
     ratings.set(row.augment_api_name, list);
   }
   return <>
-    {/* Source picks the list, so it sits with the title. Rarity and search narrow that list, so they sit on top of it. */}
-    <header className="tool-head tool-aug-head">
+    <header className="tool-head">
       <h2>{markFor("augment-list")}<span>Augment tier list</span></h2>
-      <div className="tool-switch" role="group" aria-label="Augment source">{RATING_SOURCES.map(value => <Button variant="ghost" key={value} aria-pressed={value === source} onClick={() => setSource(value)}>
-        <img src={RATING_ICONS[value]} alt="" />{value}
-      </Button>)}</div>
     </header>
     <div className="tool-aug-bar">
       <div className="tool-switch" role="group" aria-label="Augment rarity">{[null, ...AUGMENT_TIERS].map(value => <Button variant="ghost" key={value ?? "All"} aria-pressed={value === rarity} onClick={() => setRarity(value)}>
         {value && <img src={TIER_ICON[value]} alt="" />}{value ?? "All"}
       </Button>)}</div>
+      <SourceChips label="Augment source" sources={RATING_SOURCES} icons={RATING_ICONS} value={source} onChange={setSource} />
       <SearchField wrapperClassName="tool-aug-search" aria-label="Search augments" placeholder="Search augments" value={query}
         clearOnEscape onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
     </div>

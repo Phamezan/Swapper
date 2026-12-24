@@ -1016,6 +1016,34 @@ export const scenes = [
         && panel.querySelector(".tft-aug-all")?.textContent === "See all 11";
     })()`)) throw new Error("Augment panel should show 10 ranked rows without tier headings");
   }),
+  {
+    files: ["tft-sources-hover", "tft-sources-wide", "tft-augment-sources-wide"],
+    async run(ctx) {
+      const oneRow = async (row, named) => {
+        const seen = await ctx.page.evaluate(`(() => { const row = document.querySelector('${row}'); return { height: row.offsetHeight, overflow: row.scrollWidth > row.clientWidth, width: row.clientWidth, parts: [...row.children].map(el => Math.round(el.getBoundingClientRect().width)).join(), named: !!row.querySelector('.tft-source-chip span').offsetWidth }; })()`);
+        if (seen.height > 40 || seen.overflow || seen.named !== named) throw new Error(`${row}: ${JSON.stringify(seen)}`);
+      };
+      await full(ctx);
+      try {
+        await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
+        for (const width of [1280, 1100]) { await ctx.viewport(width, 820); await ctx.page.settle(); await oneRow(".tft-comps-toolbar-row", false); }
+        await ctx.viewport(1280, 820);
+        const point = await ctx.page.evaluate("(() => { const r = document.querySelector('.tft-source-chip[aria-label=MetaTFT]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+        await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+        await ctx.page.text(".ui-tooltip", "MetaTFT");
+        await ctx.page.settle();
+        await ctx.shot("tft-sources-hover");
+        for (const width of [1740, 1920]) { await ctx.viewport(width, 1000); await ctx.page.settle(); await oneRow(".tft-comps-toolbar-row", true); }
+        await ctx.shot("tft-sources-wide");
+        await ctx.go(FULL + "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list", ".tool-aug");
+        await oneRow(".tool-aug-bar", true);
+        await ctx.shot("tft-augment-sources-wide");
+        await ctx.viewport(1280, 820);
+        await ctx.page.settle();
+        await oneRow(".tool-aug-bar", false);
+      } finally { await ctx.viewport(1280, 820); }
+    },
+  },
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
     files: ["tft-explorer-item-menu", "tft-explorer-swap-menu"],
