@@ -272,7 +272,7 @@ body { background: var(--ui-surface-0); }
 
 /* Styled pickers (replace every native select in the full app). */
 /* Popovers, menus, palette and tooltips: frosted glass at elevation 3 (transient, so blur is affordable). */
-.fa-account-menu, .palette-backdrop .palette, .ui-popover { border: 1px solid; border-color: var(--ui-line-3) var(--ui-line-2) var(--ui-line-2); background: linear-gradient(180deg, rgb(255 255 255 / .05), transparent 120px), var(--ui-popover); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); box-shadow: var(--ui-elev-3); color: var(--text-primary); }
+.palette-backdrop .palette, .ui-popover { border: 1px solid; border-color: var(--ui-line-3) var(--ui-line-2) var(--ui-line-2); background: linear-gradient(180deg, rgb(255 255 255 / .05), transparent 120px), var(--ui-popover); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); box-shadow: var(--ui-elev-3); color: var(--text-primary); }
 .palette-backdrop { background: rgb(0 0 0 / .42); }
 .fa-picker-option:not([data-control]):hover:not(:disabled) { background: rgb(255 255 255 / .08); border-color: var(--fa-line-2); }
 .fa-picker-option:not([data-control])[aria-pressed="true"] { background: var(--ui-surface-hover); border-color: var(--ui-line-3); }
@@ -556,9 +556,9 @@ body { background: var(--ui-surface-0); }
 .fa-add-copy { display: grid; gap: 2px; }
 .fa-add-account strong { color: var(--text-primary); font-size: var(--fa-body); font-weight: 650; }
 .fa-add-account span { font-size: var(--fa-small); line-height: 1.5; }
-.fa-account-menu { z-index: 60; min-width: 236px; padding: 6px; border-radius: 12px; font-size: 13.5px; }
-.fa-account-menu [role="menuitem"] { padding: 10px 12px; border-radius: 8px; outline: 0; cursor: pointer; }
-.fa-account-menu [data-highlighted] { background: rgb(255 255 255 / .14); outline: 0 !important; }
+.fa-account-menu { z-index: 60; min-width: 236px; padding: 9px; font-size: 13.5px; }
+.fa-account-menu [role="menuitem"] { padding: 10px 12px; border-radius: 11px; outline: 0; cursor: pointer; }
+.fa-account-menu [data-highlighted] { background: var(--ui-glass-hover); outline: 0 !important; }
 .fa-account-menu [role="separator"] { height: 1px; margin: 5px; background: var(--fa-line-2); }
 .fa-account-menu .is-danger { color: var(--fa-loss); }
 
@@ -756,7 +756,7 @@ body { background: var(--ui-surface-0); }
 .fa-frame button.fa-picker.fa-rank-trigger {
   position: relative;
   border-color: color-mix(in srgb, var(--tier-accent) 26%, var(--ui-line-2));
-  border-radius: var(--ui-radius-md);
+  border-radius: 99px;
 }
 .fa-frame .fa-picker.fa-rank-trigger:is(:hover:not(:disabled), :active, [data-state="open"]) {
   border-color: color-mix(in srgb, var(--tier-accent) 44%, var(--ui-line-2));

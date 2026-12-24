@@ -3,6 +3,7 @@ import { Popover } from "radix-ui";
 import { ArrowLeftRight, Check, Plus, X } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
 import { Picker } from "../Picker";
+import { Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
 import { TraitHex } from "./TftBoard";
@@ -13,6 +14,7 @@ import {
   breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, withVariants, SLOTS, STARS,
   type Hit, type ItemCount, type ItemTerm, type Question, type Step, type Term, type UnitTerm,
 } from "./explorerQuery";
+import { useItemUse } from "./useExplorer";
 
 const itemCounts: ItemCount[] = ["any", "0", "1", "1+", "0–1", "2", "2+", "0–2", "3"];
 
@@ -85,20 +87,35 @@ export function StarPips({ value, onChange }: { value: Step | null; onChange: (v
   </div>;
 }
 
-function ItemPicker({ unit, assets, onPick, children }: { unit: string; assets: Assets; onPick: (id: string) => void; children: ReactNode }) {
+const compactGames = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 2 });
+const signedChange = (value: number) => `${value < -.005 ? "−" : value > .005 ? "+" : ""}${Math.abs(value).toFixed(2)}`;
+
+function ItemPicker({ unit, question, assets, onPick, children }: { unit: UnitTerm; question: Question; assets: Assets; onPick: (id: string) => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const use = useItemUse(question, unit, open);
+  // Most used on this champion first, like item_picker in src-tauri/src/overlay/render/tft/paint/explorer.rs.
   const groups = useMemo(() => ITEM_GROUPS.map(group => ({
     group, ids: Object.keys(assets.items).filter(id => itemGroup(id, assets) === group)
-      .sort((a, b) => assetName(a, assets.items[a]).localeCompare(assetName(b, assets.items[b]))),
-  })), [assets]);
-  const found = query.trim() ? searchTerms(query, { ...assets, champions: {}, traits: {} }, unit, 200)
+      .sort((a, b) => (use?.get(b)?.games ?? 0) - (use?.get(a)?.games ?? 0)
+        || assetName(a, assets.items[a]).localeCompare(assetName(b, assets.items[b]))),
+  })), [assets, use]);
+  const found = query.trim() ? searchTerms(query, { ...assets, champions: {}, traits: {} }, unit.id, 200)
     .flatMap(hit => hit.kind === "item" && hit.on ? [hit.id] : []) : null;
   const pick = (id: string) => { onPick(id); setOpen(false); };
-  const grid = (ids: string[]) => <div className="xp-grid" onKeyDown={roveGrid}>{ids.map((id, index) =>
-    <CardTip key={id} label={assetName(id, assets.items[id])} card={cardFor("item", id, assets)}>
-      <button type="button" tabIndex={index ? -1 : 0} aria-label={assetName(id, assets.items[id])} onClick={() => pick(id)}><Art id={id} asset={assets.items[id]} /></button>
-    </CardTip>)}</div>;
+  const grid = (ids: string[]) => <div className="xp-grid" onKeyDown={roveGrid}>{ids.map((id, index) => {
+    const name = assetName(id, assets.items[id]);
+    const stats = use?.get(id);
+    const change = stats?.change ?? null;
+    return <CardTip key={id} label={name} card={cardFor("item", id, assets)}>
+      <button type="button" tabIndex={index ? -1 : 0} data-unused={(use && !stats) || undefined} onClick={() => pick(id)}
+        aria-label={stats ? `${name}, ${stats.games.toLocaleString("en")} games${change == null ? "" : `, place change ${signedChange(change)}`}` : name}>
+        <Art id={id} asset={assets.items[id]} />
+        {stats && <><b>{compactGames.format(stats.games)}</b>
+          <span className="xp-item-change" data-tone={change == null ? undefined : change < -.005 ? "better" : change > .005 ? "worse" : undefined}>{change == null ? "" : signedChange(change)}</span></>}
+      </button>
+    </CardTip>;
+  })}</div>;
   return <Popover.Root open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
     {children}
     <Popover.Portal><Popover.Content className="fa-picker-popover xp-items" align="start" sideOffset={8} collisionPadding={12} aria-label="Items">
@@ -107,8 +124,10 @@ function ItemPicker({ unit, assets, onPick, children }: { unit: string; assets: 
         onKeyDown={event => { if (event.key === "Enter" && found?.[0]) { event.preventDefault(); pick(found[0]); } }} />
       <div className="xp-items-scroll">
         {found ? found.length ? grid(found) : <p className="fa-picker-label">No items found.</p>
+          : use === undefined ? <Skeleton label="Loading items" rows={3} height={48} />
           : groups.map(({ group, ids }) => ids.length > 0 && <section key={group}><h4>{group}</h4>{grid(ids)}</section>)}
       </div>
+      {use && use.size > 0 && <p className="xp-items-key"><span>Games on {assetName(unit.id, assets.champions[unit.id])}</span><span>Place change, lower is better</span></p>}
     </Popover.Content></Popover.Portal>
   </Popover.Root>;
 }
@@ -124,7 +143,7 @@ function HeldSlots({ term, assets, question, onChange }: { term: UnitTerm; asset
         </button>
       </CardTip>;
     }
-    return <ItemPicker key={index} unit={term.id} assets={assets} onPick={id => onChange(holdItem(question, term.id, id, term.not))}>
+    return <ItemPicker key={index} unit={term} question={question} assets={assets} onPick={id => onChange(holdItem(question, term.id, id, term.not))}>
       <Popover.Trigger className="xp-slot" aria-label={`Add an item to ${name}`}><Plus size={14} aria-hidden /></Popover.Trigger>
     </ItemPicker>;
   })}</div>;

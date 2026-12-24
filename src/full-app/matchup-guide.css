@@ -37,7 +37,7 @@
 .mg-hero-vod button:disabled { opacity: 1; border: 1px dashed var(--ui-btn-disabled-border); background: transparent; color: var(--ui-text-3); }
 .mg-sources-trigger { margin-left: auto; }
 .mg-sources-trigger:focus-visible, .mg-sources-popover button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
-.mg-sources-popover { display: grid; gap: 8px; width: min(360px, calc(100vw - 24px)); max-height: var(--radix-popover-content-available-height); overflow-y: auto; background: var(--ui-surface-2); }
+.mg-sources-popover { display: grid; gap: 8px; width: min(360px, calc(100vw - 24px)); max-height: var(--radix-popover-content-available-height); overflow-y: auto; padding: 14px; }
 .mg-sources-popover .mg-author-credit { width: 100%; }
 
 .mg-fixture { color: var(--ui-text-3); font-size: 13px; }

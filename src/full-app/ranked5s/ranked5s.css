@@ -114,8 +114,7 @@
 .fa-frame .r5-page .cs-planning .fa-seg button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .fa-frame .r5-page .cs-planning .fa-seg button:disabled { cursor: default; background: transparent; border-color: transparent; color: var(--ui-text-3); font-weight: 450; }
 .fa-frame .r5-page .cs-planning .cs-role-buttons button { width: 36px; padding: 0; }
-.fa-frame .r5-page .cs-picks-tools .fa-picker { flex: none; height: 40px; min-height: 40px; padding: 0 12px 0 8px; border-color: var(--ui-line-1); background: var(--ui-well); box-shadow: none; font-size: 14px; font-weight: 500; }
-.fa-frame .r5-page .cs-picks-tools .fa-picker:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--ui-line-2); background: var(--ui-surface-hover); }
+.fa-frame .r5-page .cs-picks-tools .fa-picker { flex: none; height: 40px; min-height: 40px; padding: 0 14px 0 10px; font-size: 14px; font-weight: 500; }
 .r5-page .cs-search { width: 192px; min-width: 84px; height: 40px; }
 .fa-frame .r5-page .cs-lock-in { gap: 8px; min-width: 200px; max-width: 260px; height: 40px; padding: 0 16px; border: 0; border-radius: var(--ui-radius-sm); background: var(--r5-ally); box-shadow: none; color: var(--r5-ink); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; transition: color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease), transform var(--ui-fast) var(--ui-ease); }
 .fa-frame .r5-page .cs-lock-in::before { content: none; }

@@ -42,9 +42,7 @@
 .fa-frame .mv-filters button.mv-filter-chip:not(.fa-picker)[aria-pressed="true"] > svg:last-child { display: block; }
 .fa-frame .mv-filters button.mv-filter-chip:not(.fa-picker):focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .fa-frame .mv-filters button.mv-filter-chip:not(.fa-picker):disabled { cursor: default; background: var(--ui-surface-2); border-color: var(--ui-btn-disabled-border); color: var(--ui-text-3); font-weight: 450; }
-.fa-frame .mv-filters .fa-picker.mv-filter-chip.is-active { background: var(--ui-surface-3); border-color: var(--ui-line-3); color: var(--ui-btn-primary-hover); font-weight: 600; }
-.fa-frame .mv-filters .fa-picker.mv-filter-chip.is-active:hover:not(:disabled),
-.fa-frame .mv-filters .fa-picker.mv-filter-chip[data-state="open"] { background: var(--ui-surface-3); border-color: var(--ui-line-3); color: var(--ui-btn-primary-hover); }
+.fa-frame .mv-filters .fa-picker.mv-filter-chip.is-active { color: var(--ui-btn-primary-hover); font-weight: 600; }
 .fa-frame .mv-filters .fa-picker.mv-filter-chip:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .mv-filter-chip small { font: inherit; font-variant-numeric: tabular-nums; opacity: .75; }
 .mv-filters :is(button, .fa-picker):focus-visible { outline: 0; box-shadow: var(--ui-focus); }

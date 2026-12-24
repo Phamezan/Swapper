@@ -167,7 +167,6 @@
 .cs-pro-part > small { padding: 0 8px 0 10px; color: var(--text-primary); font-size: 12px; }
 /* Rune tree menus: each tree's icon and colour, like the League client. */
 .fa-frame .fa-picker.fa-tree-picker img { width: 22px; height: 22px; }
-.fa-picker-popover.fa-tree-picker { padding: 6px; }
 .fa-picker-popover.fa-tree-picker .fa-picker-option { gap: 12px; min-height: 46px; }
 .fa-picker-popover.fa-tree-picker .fa-picker-option img { width: 28px; height: 28px; }
 /* Presets list: each row with its delete button on the right of the row. */
@@ -243,12 +242,12 @@
 .cv-build-option[aria-pressed="true"] .cv-build-sample b, .cv-build-selected { color: var(--ui-text-1); }
 .cv-keystones {
   display: grid; gap: 2px; min-width: 200px; max-height: min(440px, var(--radix-popover-content-available-height));
-  overflow: auto; padding: 5px; z-index: 100; color: #eeebe5; border: 1px solid #554c3e;
-  background: #191b22; border-radius: 7px; box-shadow: 0 8px 18px rgb(0 0 0 / .32);
+  overflow: auto; padding: 9px; z-index: 100;
 }
-.cv-keystones button { display: flex; gap: 8px; align-items: center; min-height: 34px; padding: 4px 7px; font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; cursor: pointer; }
-.cv-keystones button:is(:hover, [aria-pressed="true"]) { background: #2a2827; }
-.cv-keystones small { margin-left: auto; font-size: 12px; color: #abacb5; }
+.cv-keystones button { display: flex; gap: 8px; align-items: center; min-height: 36px; padding: 4px 10px; font: inherit; color: inherit; background: none; border: 0; border-radius: 11px; cursor: pointer; }
+.cv-keystones button:hover { background: var(--ui-glass-hover); }
+.cv-keystones button[aria-pressed="true"] { font-weight: 650; }
+.cv-keystones small { margin-left: auto; font-size: 12px; color: var(--ui-text-2); }
 /* Other keystones slide out inline beside the arrow while they fit the row. */
 .cv-build-extra { display: flex; align-items: stretch; gap: 7px; animation: cv-extra-in .16s ease-out; }
 @keyframes cv-extra-in { from { opacity: 0; transform: translateX(-8px); } }

@@ -4,7 +4,7 @@ import test from "node:test";
 import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
   allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
-  addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemUse, itemUseQuestion, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor, requireThreeItems, withVariants } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -707,4 +707,22 @@ test("traits keep their steps before the excluded row, and items exclude for any
   assert.ok(trait.at(-1).exclude && trait.slice(0, -1).every(hit => !hit.exclude));
   const item = withVariants(searchTerms("jg", assets, KAYLE), emptyQuestion).find(hit => hit.exclude);
   assert.deepEqual([item.id, item.on], ["DA_JeweledGauntlet", null]);
+});
+
+test("the item dropdown counts one more copy of each item and drops thin place changes", () => {
+  const question = holdItem(addUnit(emptyQuestion, KAYLE, 2), KAYLE, GUINSOO);
+  const places = n => [n, n, n, n, 0, 0, 0, 0];
+  const rows = [
+    { key: `${KAYLE}-1&${GUINSOO}-1`, places: places(100) },
+    { key: `${KAYLE}-1&${GUINSOO}-2`, places: places(30) },
+    { key: `${KAYLE}-1&${ARTIFACT}-2`, places: places(5) },
+    { key: `${KAYLE}-1&${ARTIFACT}-1`, places: places(10) },
+  ];
+  const use = itemUse(question, KAYLE, Array(8).fill(200), rows);
+  assert.deepEqual([use.get(GUINSOO).games, use.get(ARTIFACT).games], [120, 40]);
+  assert.ok(use.get(GUINSOO).change < 0);
+  assert.equal(use.get(ARTIFACT).change, null);
+  // An excluded champion is on none of the asked boards, so its items are asked about alone.
+  const unit = { ...question.terms[0], not: true };
+  assert.deepEqual(itemUseQuestion({ ...question, terms: [...question.terms, unit] }, unit).terms, [{ ...unit, not: false }]);
 });

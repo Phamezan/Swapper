@@ -438,7 +438,7 @@
 .cv-tier-head .ui-page-header { margin: 0; flex-wrap: wrap; }
 .cv-tier-head .ui-page-title { flex: none; }
 .cv-tier-head .ui-page-actions { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 10px; min-width: 0; }
-.fa-frame .cv-page .fa-picker { min-height: 34px; padding: 0 10px; border: 1px solid var(--cv-line); border-radius: 4px; background: #15161a; box-shadow: none; font-size: 13px; }
+.fa-frame .cv-page .fa-picker { min-height: 34px; padding: 0 13px; font-size: 13px; }
 .fa-frame .cv-page .fa-picker { gap: 7px; }
 .fa-frame .cv-page .fa-picker :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 18px; height: 18px; }
 .fa-frame .cv-page .fa-picker .rank-crest img { width: 100%; height: 100%; object-fit: contain; }

@@ -28,7 +28,7 @@
 .tft-ov-controls > strong { margin-right: 2px; color: var(--ui-text-1); font-size: 14px; font-weight: 600; }
 .tft-ov-test-sep { width: 1px; height: 20px; background: var(--ui-line-2); }
 .tft-ov-fold { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--ui-text-1); font-size: 13px; white-space: nowrap; }
-.fa-frame .tft-ov-pick.fa-picker { height: 32px; min-height: 32px; padding: 0 7px 0 9px; border-radius: var(--ui-btn-r); font-size: 13px; font-weight: 500; box-shadow: none; gap: 5px; }
+.fa-frame .tft-ov-pick.fa-picker { height: 32px; min-height: 32px; padding: 0 10px 0 12px; font-size: 13px; font-weight: 500; gap: 5px; }
 .fa-frame .tft-ov-pick.fa-picker > span { align-items: center; gap: 5px; }
 .tft-ov-k { color: var(--ui-text-1); font-weight: 500; white-space: nowrap; }
 .tft-ov-pick b { color: var(--ui-text-1); font-weight: 600; white-space: nowrap; }

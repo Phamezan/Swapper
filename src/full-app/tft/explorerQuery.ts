@@ -2,7 +2,7 @@
 // and what its rows mean. No React and no Tauri, so the overlay can use it too.
 import board from "./explorerBoard.json" with { type: "json" };
 import { assetName, type Assets } from "./model.ts";
-import { MIN_GAMES, summarize, type Places } from "./explorerStats.ts";
+import { MIN_GAMES, splitRow, summarize, type Places } from "./explorerStats.ts";
 
 /** One step of a ladder (stars, breakpoints, level): exactly `at`, or `at` and everything above it. */
 export type Step = { at: number; up: boolean };
@@ -322,6 +322,26 @@ export function isNoise(question: Question, view: View, subject: string, row: Ro
     return missing.length !== row.items.length - held.length || missing.some(excludedItem);
   }
   return false;
+}
+
+export type ItemUse = { games: number; change: number | null };
+
+/** The question an item dropdown asks about its champion. Other filters stay, but an excluded
+ *  champion is asked about alone, because no board in the question has it.
+ *  Mirrors `item_use_question` in src-tauri/src/overlay/render/tft/stats.rs. */
+export const itemUseQuestion = (question: Question, unit: UnitTerm): Question =>
+  unit.not ? { ...question, terms: [{ ...unit, not: false }] } : question;
+
+/** Games and place change of each item one more slot could hold on `unit`. */
+export function itemUse(question: Question, unit: string, total: Places, rows: { key: string | null; places: Places }[]): Map<string, ItemUse> {
+  const found = new Map<string, ItemUse & { copy: number }>();
+  for (const { key, places } of rows) {
+    const row = rowSubject("items", key);
+    const split = row?.kind === "item" && !isNoise(question, "items", unit, row) ? splitRow(places, total) : null;
+    if (!split || row?.kind !== "item" || (found.get(row.id)?.copy ?? Infinity) <= row.copy) continue;
+    found.set(row.id, { copy: row.copy, games: split.with.games, change: split.verdict === "thin" ? null : split.delta });
+  }
+  return new Map([...found].map(([id, { games, change }]) => [id, { games, change }]));
 }
 
 const wholeUnit = (term: Term, id: string) =>

@@ -304,6 +304,33 @@ export const scenes = [
     },
   },
 
+  {
+    files: ["menu-champions", "menu-rank"],
+    async run(ctx) {
+      await full(ctx); await ctx.go(FULL, ".match-row");
+      await ctx.page.evaluate(vodLibrary);
+      await ctx.nav("VODs");
+      await ctx.page.visible(".mv-vod-row");
+      for (const [text, file] of [["All champions", "menu-champions"], ["Rank", "menu-rank"]]) {
+        await ctx.page.click("button.fa-picker, button[aria-haspopup]", text);
+        await ctx.page.visible(".fa-picker-popover");
+        await ctx.page.settle();
+        await ctx.shot(file);
+        await ctx.key("Escape", 27);
+      }
+    },
+  },
+  {
+    files: ["menu-rune-tree"],
+    async run(ctx) {
+      await full(ctx); await ctx.go("/src/full-app/champ-select-preview.html?fixture=locked", ".fa-build-section .fa-rune-tree .fa-picker");
+      await ctx.page.click(".fa-build-section .fa-rune-tree .fa-picker");
+      await ctx.page.visible(".fa-tree-picker .fa-picker-option");
+      await ctx.page.settle();
+      await ctx.shot("menu-rune-tree");
+    },
+  },
+
   // ---- Patch notes ----
   sidebar("patch-notes", "Patch notes", ".pn-entry"),
   fullPage("patch-notes-scrolled", "", ".match-row", async ctx => { await ctx.nav("Patch notes"); await ctx.page.visible(".pn-entry"); await scrollMain(ctx, 900); }),
@@ -990,6 +1017,26 @@ export const scenes = [
     })()`)) throw new Error("Augment panel should show 10 ranked rows without tier headings");
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
+  {
+    files: ["tft-explorer-item-menu", "tft-explorer-swap-menu"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
+      await ctx.page.click('.xp-start button[aria-label="Kayle"]');
+      await ctx.page.visible(".xp-answer:not([aria-busy]) .xp-table tbody tr");
+      await ctx.page.click(".xp-slot");
+      await ctx.page.visible(".xp-items .xp-grid b");
+      await ctx.page.settle();
+      const games = await ctx.page.evaluate("[...document.querySelectorAll('.xp-items section:first-child button')].map(b => Number(/([\\d,]+) games/.exec(b.ariaLabel)?.[1].replaceAll(',', '') ?? 0))");
+      if (!games[0] || games.some((n, i) => n > games[i - 1])) throw new Error("Items are not sorted by games: " + games);
+      await ctx.shot("tft-explorer-item-menu");
+      await ctx.key("Escape", 27);
+      await ctx.page.click(".xp-swap");
+      await ctx.page.visible(".xp-swap-popover .fa-picker-option");
+      await ctx.page.settle();
+      await ctx.shot("tft-explorer-swap-menu");
+    },
+  },
   {
     files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-variants", "tft-explorer-exclude", "tft-explorer-items-rest", "tft-explorer-items-hover", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-min-games", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
