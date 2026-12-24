@@ -755,7 +755,7 @@ export const scenes = [
         if (!inside(hex.getBoundingClientRect(), rr, 4)) out.push("inspector hex clipped outside recap");
       }
       for (const el of root.querySelectorAll("*")) {
-        if (el.closest(".tft-finish-sr, .tft-finish-backdrop, .tft-recap-shops-scroll")) continue;
+        if (el.closest(".tft-finish-sr, .tft-finish-backdrop")) continue;
         if (!el.getClientRects().length) continue;
         if (!Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) continue;
         const fs = parseFloat(getComputedStyle(el).fontSize);
@@ -771,6 +771,11 @@ export const scenes = [
       await new Promise(resolve => setTimeout(resolve, 480));
       await ctx.page.evaluate("document.querySelectorAll('.tft-recap-shell *, .tft-finish *').forEach(el => el.getAnimations().forEach(a => { try { a.finish(); } catch {} }))");
       await ctx.page.settle();
+    };
+    // The replay plays by itself: jump to its last shop.
+    const finishRolls = async ctx => {
+      await ctx.page.evaluate('document.querySelector(".tft-roll-col:last-child").click()');
+      await ctx.page.visible(".tft-roll[data-done]");
     };
     const cacheImgs = async ctx => {
       const cache = expression => ctx.cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, 15_000);
@@ -840,6 +845,7 @@ export const scenes = [
           await ctx.page.wait('document.querySelector(".tft-recap-shell")?.dataset.chapter === "gold"');
           await ctx.page.click(".tft-recap-primary");
           await ctx.page.visible(".tft-recap-gold-detail");
+          await finishRolls(ctx);
           await cacheImgs(ctx);
           await settleRecap(ctx);
           const gdi = await ctx.page.evaluate(recapAudit); if (gdi.length) throw new Error("tft-recap-gold-detail: " + gdi.join("; "));
@@ -867,12 +873,17 @@ export const scenes = [
           await ctx.page.wait('document.querySelector(".tft-recap-finding h2")?.textContent.includes("Unlucky")');
           await ctx.shot("tft-recap-shop");
 
-          await ctx.page.click(".tft-recap-primary");
+          await ctx.page.click(".tft-recap-cta button", "See the shop odds");
           await ctx.page.visible(".tft-recap-shop-detail");
           await cacheImgs(ctx);
           await settleRecap(ctx);
           const sdi = await ctx.page.evaluate(recapAudit); if (sdi.length) throw new Error("tft-recap-shop-detail: " + sdi.join("; "));
           await ctx.shot("tft-recap-shop-detail");
+
+          await ctx.page.click(".tft-recap-shell button", "Back to shop luck");
+          await ctx.page.click(".tft-recap-cta button", "Watch the 4-2 rolldown");
+          await ctx.page.visible(".tft-roll:not([data-done])");
+          await ctx.page.visible(".tft-roll-col:nth-child(3)[aria-current]");
         },
       },
       {
@@ -881,8 +892,8 @@ export const scenes = [
           await openFromHistory(ctx, "recap-shops25", [1280, 820], false, async c => {
             await c.page.click(".tft-recap-chapter-tab", "Gold");
             await c.page.click(".tft-recap-primary");
-            await c.page.visible(".tft-recap-shops-scroll");
-            await c.page.wait('document.querySelectorAll(".tft-recap-shop-row").length === 25');
+            await c.page.wait('document.querySelectorAll(".tft-roll-col").length === 25');
+            await finishRolls(c);
           });
           await ctx.shot("tft-recap-shops-25");
         },
@@ -905,10 +916,16 @@ export const scenes = [
         },
       },
       {
-        files: ["tft-recap-1100"],
+        files: ["tft-recap-1100", "tft-recap-1100-rolldown"],
         async run(ctx) {
           await openFromHistory(ctx, "recap-gold", [1100, 700]);
           await ctx.shot("tft-recap-1100");
+          await ctx.page.click(".tft-recap-primary");
+          await finishRolls(ctx);
+          await cacheImgs(ctx);
+          await settleRecap(ctx);
+          const issues = await ctx.page.evaluate(recapAudit); if (issues.length) throw new Error("tft-recap-1100-rolldown: " + issues.join("; "));
+          await ctx.shot("tft-recap-1100-rolldown");
         },
       },
       {

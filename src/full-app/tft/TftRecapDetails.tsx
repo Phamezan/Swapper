@@ -15,12 +15,13 @@ import {
   buildUnitItemsRankQuestion,
   groupRoundsByStage,
   parseRound,
+  rolledForUnits,
   roundBreakdown,
   selectRankSample,
-  shopLabels,
   type ShopLuckFinding,
   type UsualStats,
 } from "./tftRecap";
+import { RolldownReplay, ShopCards } from "./TftRolldownReplay";
 import { useExplorer } from "./useExplorer";
 import { summarize } from "./explorerStats";
 import { rankLabel } from "./explorerQuery";
@@ -35,14 +36,14 @@ export function GoldDetail({
   game,
   assets,
   initialRound,
-  carryId,
+  reduced,
   usual,
   onBack,
 }: {
   game: SavedGame;
   assets?: Assets;
   initialRound: string;
-  carryId: string | null;
+  reduced: boolean;
   usual: UsualStats;
   onBack: () => void;
 }) {
@@ -72,7 +73,7 @@ export function GoldDetail({
 
   const breakdown = selectedRound ? allBreakdowns.get(selectedRound.round) ?? null : null;
   const usualAtRound = selectedRound ? usual.roundGold(selectedRound.round) : null;
-  const labels = selectedRound ? shopLabels(selectedRound) : [];
+  const wanted = useMemo(() => rolledForUnits(game, assets), [game, assets]);
 
   const pickStage = (nextStage: number) => {
     setStage(nextStage);
@@ -154,7 +155,7 @@ export function GoldDetail({
       })}
     </div>
 
-    <section className="tft-recap-slab tft-recap-round-panel" aria-live="polite">
+    <section className="tft-recap-slab tft-recap-round-panel" data-replay={shops.length > 1 || undefined} aria-live={shops.length > 1 ? undefined : "polite"}>
       <div className="tft-recap-round-summary">
         <div className="tft-recap-round-head">
           <div>
@@ -182,9 +183,9 @@ export function GoldDetail({
           )}
         </div>
 
-        <p className="tft-recap-sentence">{breakdown.sentence}</p>
+        <p className="tft-recap-sentence">{breakdown.sentence}{shops.length > 1 && usualAtRound ? ` You usually have ${Math.round(usualAtRound.avg)} left here.` : ""}</p>
 
-        <dl className="tft-recap-ledger">
+        {shops.length < 2 && <dl className="tft-recap-ledger">
           {breakdown.startGold != null && <div><dt>Starting gold</dt><dd>{breakdown.startGold}</dd></div>}
           {breakdown.income != null && <div><dt>Income</dt><dd>{breakdown.income > 0 ? `+${breakdown.income}` : "0"}</dd></div>}
           {breakdown.unitSpend != null && breakdown.unitSpend > 0 && <div><dt>{breakdown.partial ? "Units bought (at least)" : "Units bought"}</dt><dd>−{breakdown.unitSpend}</dd></div>}
@@ -192,50 +193,19 @@ export function GoldDetail({
           {breakdown.xpBuys > 0 && <div><dt>{breakdown.partial ? "XP (at least)" : "XP"}</dt><dd>−{breakdown.xpSpend}</dd></div>}
           {breakdown.endGold != null && <div className="is-total"><dt>Gold left</dt><dd>{breakdown.endGold}</dd></div>}
           {usualAtRound && <div><dt>Your usual after {selectedRound.round}</dt><dd>{Math.round(usualAtRound.avg)}</dd></div>}
-        </dl>
+        </dl>}
       </div>
 
-      {shops.length > 0 ? <div className="tft-recap-shops-wrap">
-        <div className="tft-recap-shops-head">
-          <h4>{shops.length} {shops.length === 1 ? "shop" : "shops"} shown</h4>
-        </div>
-        <div className="tft-recap-shops-scroll" role="list" aria-label={`Shops in round ${selectedRound.round}`}>
-          {shops.map((shop, shopIndex) => {
-            return <div className="tft-recap-shop-row" role="listitem" key={shopIndex}>
-              <span className="tft-recap-shop-tag">
-                <b>{labels[shopIndex]}</b>
-                {shop.level != null && <small>Lv {shop.level}</small>}
-              </span>
-              <div className="tft-recap-shop-cards">
-                {shop.units.slice(0, 5).map((unitId, slotIndex) => {
-                  if (!unitId) {
-                    return <div className="tft-recap-shop-card is-unread" key={slotIndex} aria-label="Unreadable shop slot">
-                      <span>?</span>
-                    </div>;
-                  }
-                  const cost = assets?.champion_costs[unitId] ?? 0;
-                  const name = assetName(unitId, assets?.champions[unitId]);
-                  const isCarry = carryId != null && unitId === carryId;
-                  return <Tooltip key={slotIndex} label={`${name}${cost > 0 ? ` (${cost}-cost)` : ""}${isCarry ? ", your carry" : ""}`}>
-                    <div
-                      className="tft-recap-shop-card"
-                      data-cost={cost > 0 ? cost : undefined}
-                      data-carry={isCarry || undefined}
-                      aria-label={isCarry ? `${name}, your carry` : name}
-                      tabIndex={0}
-                    >
-                      <Art id={unitId} asset={assets?.champions[unitId]} />
-                      <span className="tft-recap-shop-name">{name}</span>
-                    </div>
-                  </Tooltip>;
-                })}
-              </div>
-            </div>;
-          })}
-        </div>
-      </div> : <div className="tft-recap-shops-empty">
-        <p>No shop offers were read in {selectedRound.round}.</p>
-      </div>}
+      {shops.length > 1
+        ? <RolldownReplay key={selectedRound.round} game={game} round={selectedRound} wanted={wanted} assets={assets} reduced={reduced} />
+        : shops.length === 1
+          ? <div className="tft-recap-shops-wrap">
+            <h4>Shop this round</h4>
+            <ShopCards shop={shops[0]} wanted={wanted} assets={assets} />
+          </div>
+          : <div className="tft-recap-shops-empty">
+            <p>No shop offers were read in {selectedRound.round}.</p>
+          </div>}
     </section>
   </div>;
 }
@@ -244,11 +214,9 @@ export function GoldDetail({
 
 export function ShopLuckDetail({
   finding,
-  carry,
   assets,
 }: {
   finding: ShopLuckFinding;
-  carry: Unit | null;
   assets?: Assets;
 }) {
   const { seen, expected, slots, unreadSlots, poolUnits, shops } = finding.numbers;
@@ -260,12 +228,11 @@ export function ShopLuckDetail({
 
   return <section className="tft-recap-slab tft-recap-shop-detail">
     <div className="tft-recap-shop-hero">
-      {carry && <div className="tft-recap-detail-carry"><Portrait unit={carry} assets={assets} /></div>}
+      <div className="tft-recap-detail-carry">{finding.ids.map(id => <Portrait key={id} unit={{ api_name: id }} assets={assets} />)}</div>
       <div className="tft-recap-shop-hero-copy">
         <p className="tft-recap-meta-line">
-          <span>{finding.carryName}</span>
-          <span>{finding.carryCost}-cost</span>
-          <span>{poolUnits} champions in {finding.carryCost}-cost pool</span>
+          <span>{finding.name}</span>
+          <span>{poolUnits} base champions in the {finding.cost}-cost pool</span>
         </p>
         <h3>
           {finding.partial || unreadSlots > 0 ? `At least ${seen}` : seen} offered
@@ -282,9 +249,9 @@ export function ShopLuckDetail({
     <div className="tft-recap-slots-block">
       <div className="tft-recap-slots-head">
         <span>Copies offered beside expected</span>
-        <small>{seen} offered · {expected.toFixed(1)} expected</small>
+        <small>{seen} offered, {expected.toFixed(1)} expected</small>
       </div>
-      <div className="tft-recap-slots" role="img" aria-label={`${seen} ${finding.carryName} copies offered compared to ${expected.toFixed(1)} expected`}>
+      <div className="tft-recap-slots" role="img" aria-label={`${seen} ${finding.name} copies offered compared to ${expected.toFixed(1)} expected`}>
         {Array.from({ length: renderCount }, (_, index) => {
           const hit = index < seenFilled;
           const ghost = !hit && index < expectedFilled;
@@ -295,7 +262,7 @@ export function ShopLuckDetail({
             data-ghost={ghost || undefined}
             style={{ "--slot-i": index } as CSSProperties}
           >
-            {hit ? <Art id={finding.carryId} asset={assets?.champions[finding.carryId]} />
+            {hit ? <Art id={finding.seenIds[index]} asset={assets?.champions[finding.seenIds[index]]} />
               : ghost ? <span className="tft-recap-slot-dash" aria-hidden />
               : null}
           </div>;
@@ -310,7 +277,7 @@ export function ShopLuckDetail({
         <thead>
           <tr>
             <th>Level</th>
-            <th>{finding.carryCost}-cost odds</th>
+            <th>{finding.cost}-cost odds</th>
             <th>Shops</th>
             <th>Readable slots</th>
             <th>Offered</th>

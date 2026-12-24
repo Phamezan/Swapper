@@ -1,18 +1,23 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import {
+  biggestRolldown,
   findLevelReached,
   formatResultAverage,
   goldFinding,
   groupRoundsByStage,
   isShopChampion,
   isTrackedGame,
+  longestDryRun,
   openingChapter,
   pickStableChapter,
   poissonBinomialTails,
   recapCarry,
   resultBasisLabel,
   resultFinding,
+  rolldownOdds,
+  rolledForUnits,
+  rollGoldByShop,
   roundBreakdown,
   selectRankSample,
   shopLabels,
@@ -670,4 +675,47 @@ test("free rerolls are named in the shop list and never cost gold", () => {
   const breakdown = roundBreakdown(played, 8, assets);
   assert.equal(breakdown.rollSpend, 2);
   assert.match(breakdown.sentence, /used 1 free reroll/);
+});
+
+// ---------- Rolldown replay ----------
+
+const boardUnits = [
+  { api_name: "DA_Unlock4", stars: 2, items: ["A", "B", "C"] },
+  { api_name: "DA_Leona19", stars: 2, items: [] },
+  { api_name: "DA_Lux19", stars: 2, items: [] },
+  { api_name: "DA_Zeri19", stars: 1, items: [] },
+];
+
+test("rolledForUnits keeps the carry, 3-stars and 4-costs up, cheapest first", () => {
+  assert.deepEqual(rolledForUnits(game(1, { units: boardUnits }), assets), ["DA_Unlock4", "DA_Leona19", "DA_Zeri19"]);
+  const reroll = [{ api_name: "DA_Zeri19", stars: 1, items: ["A"] }, { api_name: "DA_Lux19", stars: 3, items: [] }];
+  assert.deepEqual(rolledForUnits(game(1, { units: reroll }), assets), ["DA_Lux19", "DA_Zeri19"]);
+});
+
+test("rolldownOdds leaves unlocks out of the average and counts seen unlocks into the pool", () => {
+  const lux = "DA_Lux19";
+  const played = round("4-2", { level: 8, rolls: 1, shops: [shop(8, ["DA_Leona19", lux, lux, lux, null]), shop(8, ["DA_Unlock4", lux, lux, lux, lux])] });
+  const odds = rolldownOdds(track([played]), played, ["DA_Unlock4", "DA_Leona19"], assets);
+  assert.deepEqual(odds.ids, ["DA_Leona19"]);
+  assert.equal(odds.seen, 1);
+  // 4 readable slots from 13 base 4-costs, then 5 slots from 14 once the unlock has shown up.
+  assert.ok(Math.abs(odds.expected - (4 * 0.30 / 13 + 5 * 0.30 / 14)) < 1e-10);
+  assert.equal(rolldownOdds(track([played]), played, ["DA_Unlock4"], assets), null);
+});
+
+test("replay gold skips the opening shop and free rerolls, and the dry run stops at unread cards", () => {
+  const empty = shop(8, Array(5).fill("DA_Lux19"));
+  const hit = shop(8, ["DA_Leona19", ...Array(4).fill("DA_Lux19")]);
+  assert.deepEqual(rollGoldByShop(round("4-2", { rolls: 2, shops: [empty, { ...empty, free: true }, empty, empty] })), [0, 0, 2, 4]);
+  assert.deepEqual(rollGoldByShop(round("4-2", { rolls: 2, shops: [empty, empty] })), [2, 4], "locked shop");
+  assert.deepEqual(longestDryRun([hit, empty, empty, hit, empty], ["DA_Leona19"]), { start: 1, length: 2 });
+  assert.deepEqual(longestDryRun([empty, shop(8, [null, ...Array(4).fill("DA_Lux19")]), empty], ["DA_Leona19"]), { start: 0, length: 1 });
+  const rounds = [round("4-2", { rolls: 3, shops: [empty, empty] }), round("4-5", { rolls: 9, shops: [] })];
+  assert.equal(biggestRolldown(track(rounds)), "4-2");
+});
+
+test("shop luck judges the other rolled champions when the carry is an unlock", () => {
+  const played = game(1, { units: boardUnits, track: track([round("4-2", { level: 8, shops: fillShops(20, 8, "DA_Lux19", 0) })]) });
+  const found = shopLuckFinding(played, assets);
+  assert.deepEqual([found.kind, found.ids, found.name], ["unlucky", ["DA_Leona19"], "Leona"]);
 });
