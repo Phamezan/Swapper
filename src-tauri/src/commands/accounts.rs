@@ -20,6 +20,8 @@ struct SwitchStartedPayload {
 struct SwitchDonePayload {
     id: Uuid,
     view: AppView,
+    /// The account was already active: this only started or restarted its client.
+    relaunch: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -232,9 +234,12 @@ pub(crate) fn start_switch(
                 }
             };
 
+            let relaunch = config.active_id == Some(id);
             let announce = || {
-                notify::switch_started(&app_handle, &name_for_switch);
-                update_tray_tooltip(&app_handle, &format!("Swapper: Switching to {name_for_switch}…"));
+                if !relaunch {
+                    notify::switch_started(&app_handle, &name_for_switch);
+                    update_tray_tooltip(&app_handle, &format!("Swapper: Switching to {name_for_switch}…"));
+                }
                 let _ = app_handle.emit(
                     "switch_started",
                     SwitchStartedPayload { id, name: name_for_switch.clone(), target: launch_target },
@@ -256,20 +261,23 @@ pub(crate) fn start_switch(
                 false,
                 app_state.hotkey_active.load(Ordering::SeqCst),
             );
-            Ok::<_, (riot::SwitchFailure, String)>(updated_view)
+            Ok::<_, (riot::SwitchFailure, String)>((updated_view, relaunch))
         })
         .await;
 
         update_tray_tooltip(&app, &default_tray_tooltip(&app));
 
         match result {
-            Ok(Ok(updated_view)) => {
-                notify::switch_succeeded(&app, &name, use_deceive);
+            Ok(Ok((updated_view, relaunch))) => {
+                if !relaunch || use_deceive {
+                    notify::switch_succeeded(&app, &name, use_deceive);
+                }
                 let _ = app.emit(
                     "switch_done",
                     SwitchDonePayload {
                         id,
                         view: updated_view,
+                        relaunch,
                     },
                 );
                 if let Some(app_state) = app.try_state::<AppState>() {

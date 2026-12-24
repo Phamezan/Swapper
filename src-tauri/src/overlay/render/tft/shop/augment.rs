@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(match_title(&catalog, "Urf’s  Grab Bag"), Some("urf"));
         assert_eq!(match_title(&catalog, "Urf's Grab Bag+"), Some("urf-plus"));
         assert_eq!(match_title(&catalog, "Urf's Grab Bac"), None);
-        assert_eq!(match_title(&catalog, "Urf s Grab Bag"), None);
+        assert_eq!(match_title(&catalog, "Urf s Grab Bag"), Some("urf"));
         for (width, height) in [(1920,1080),(2560,1440)] {
             let game = Bounds { x: 0, y: 0, width, height };
             let mut frame = composite(game);

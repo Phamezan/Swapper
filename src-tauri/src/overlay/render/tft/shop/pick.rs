@@ -26,6 +26,16 @@ const MIN_SHAPE: f32 = 0.62;
 const OLD_SHAPE: f32 = 0.80;
 const MIN_MARGIN: f32 = 0.03;
 const MIN_SLOT_DIFF: f32 = 10.0;
+/// Slot centres of a full row of two or three augments, left to right.
+const FULL_ROWS: [&[i32]; 2] = [&[30, 50], &[20, 40, 60]];
+/// Shape alone, without an offer: real icons score 0.84 and up, board scenery under 0.77.
+const ALONE_SHAPE: f32 = 0.80;
+/// Closer than this and two icons share their art, so only the colour can tell them apart.
+const SAME_ART: f32 = 0.06;
+const GOLD_TONE: f32 = 0.12;
+const MIN_TONE_MARGIN: f32 = 0.02;
+/// Closed reads the offer gets before the row is read without it.
+const OFFER_READS: u8 = 6;
 const MIN_ALPHA: u8 = 32;
 
 #[derive(Clone)]
@@ -38,6 +48,7 @@ struct Template {
 
 pub(in super::super) struct Templates {
     art: BTreeMap<String, Vec<Template>>,
+    tones: BTreeMap<String, [f32; 2]>,
 }
 
 impl Templates {
@@ -53,8 +64,11 @@ impl Templates {
     }
 
     pub(in super::super) fn from_icons(entries: Vec<(String, RgbaImage)>) -> Arc<Self> {
+        // Overlay icon pixels are BGRA.
+        let tones = entries.iter().filter_map(|(id, icon)| Some((id.clone(),
+            tone(icon.pixels().filter(|p| p[3] > 128).map(|p| [p[2], p[1], p[0]]))?))).collect();
         let art = entries.into_iter().map(|(id, icon)| (id, sized_templates(&icon))).collect();
-        Arc::new(Self { art })
+        Arc::new(Self { art, tones })
     }
 
     #[cfg(test)]
@@ -62,6 +76,17 @@ impl Templates {
         let entries = Self::snapshot(panel);
         (!entries.is_empty()).then(|| Self::from_icons(entries))
     }
+}
+
+/// Red and blue share of the lit pixels.
+fn tone(pixels: impl Iterator<Item = [u8; 3]>) -> Option<[f32; 2]> {
+    let (mut sum, mut lit) = ([0u32; 3], 0);
+    for p in pixels.filter(|p| p.iter().any(|&v| v > 90)) {
+        for (sum, v) in sum.iter_mut().zip(p) { *sum += u32::from(v); }
+        lit += 1;
+    }
+    let total = sum.iter().sum::<u32>() as f32;
+    (lit > 8).then(|| [sum[0] as f32 / total, sum[2] as f32 / total])
 }
 
 fn sized_templates(icon: &RgbaImage) -> Vec<Template> {
@@ -160,6 +185,7 @@ fn shape_at(row: &Row, templates: &[Template], cx: i32, cy: i32) -> f32 {
 #[derive(Clone)]
 struct Row {
     light: Vec<i32>,
+    color: RgbImage,
     width: usize,
     height: usize,
 }
@@ -176,7 +202,7 @@ fn scale_crop(crop: &RgbImage) -> Option<Row> {
             (77 * i32::from(r) + 150 * i32::from(g) + 29 * i32::from(b)) / 256
         })
         .collect();
-    Some(Row { light, width: WIDTH as usize, height: HEIGHT as usize })
+    Some(Row { light, color: scaled, width: WIDTH as usize, height: HEIGHT as usize })
 }
 
 fn slot_diff(after: &Row, before: &Row, cx: i32) -> f32 {
@@ -253,6 +279,45 @@ fn detect_new_slot(
     Some(((*id).to_owned(), *cx))
 }
 
+/// The one augment whose art and colour fit this slot, looking at every augment.
+fn identify_slot(row: &Row, cx: i32, pending: &[String], templates: &Templates) -> Option<String> {
+    let slot = tone((SLOT_Y - 11..SLOT_Y + 11).flat_map(|y| (cx - 10..cx + 10).map(move |x| (x, y)))
+        .map(|(x, y)| row.color.get_pixel(x as u32, y as u32).0))?;
+    let is_gold = |[r, b]: [f32; 2]| r - b > GOLD_TONE;
+    let mut fits: Vec<(f32, f32, &String)> = templates.art.iter().filter_map(|(id, art)| {
+        let tone = *templates.tones.get(id)?;
+        if is_gold(tone) != is_gold(slot) { return None; }
+        let shape = shape_at(row, art, cx, SLOT_Y);
+        (shape >= ALONE_SHAPE).then(|| (shape, (tone[0] - slot[0]).hypot(tone[1] - slot[1]), id))
+    }).collect();
+    let best = fits.iter().map(|fit| fit.0).fold(0., f32::max);
+    fits.retain(|fit| best - fit.0 < SAME_ART);
+    if let [fit] = fits.iter().filter(|fit| pending.contains(fit.2)).collect::<Vec<_>>()[..] {
+        return Some(fit.2.clone());
+    }
+    fits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let first = fits.first()?;
+    fits.get(1).is_none_or(|second| second.1 - first.1 >= MIN_TONE_MARGIN).then(|| first.2.clone())
+}
+
+/// A pick whose offer was never read. The earlier picks must stand in the same row, in order,
+/// which also proves this is the player's own board.
+fn missed_pick(row: &Row, picked: &[String], pending: &[String], templates: &Templates) -> Option<(String, i32)> {
+    if picked.is_empty() { return None; }
+    FULL_ROWS.iter().filter(|centers| centers.len() > picked.len()).find_map(|centers| {
+        let mut known = picked.iter().peekable();
+        let open: Vec<i32> = centers.iter().copied().filter(|&cx| {
+            let seen = known.peek().and_then(|id| templates.art.get(*id))
+                .is_some_and(|art| shape_at(row, art, cx, SLOT_Y) >= ALONE_SHAPE);
+            if seen { known.next(); }
+            !seen
+        }).collect();
+        if known.next().is_some() { return None; }
+        open.into_iter().find_map(|cx| identify_slot(row, cx, pending, templates)
+            .filter(|id| !picked.contains(id)).map(|id| (id, cx)))
+    })
+}
+
 #[derive(Default)]
 pub(super) struct Tracker {
     match_key: Option<(Option<String>, u64)>,
@@ -268,6 +333,8 @@ pub(super) struct Tracker {
     absent_reads: u8,
     baseline: Option<Row>,
     candidate: Option<(String, i32)>,
+    /// Row already searched without an offer and without a result.
+    searched: Option<Row>,
 }
 
 impl Tracker {
@@ -296,6 +363,22 @@ impl Tracker {
             self.clear();
         }
         self.match_key = Some((match_id.map(str::to_owned), match_started_at));
+    }
+
+    /// Reads a settled row without an offer. Searching every augment is slow, so each row gets one try.
+    fn recover(&mut self, row: &Row, templates: &Templates) -> Option<String> {
+        let same = |old: &Row| ROW_CENTERS.iter().all(|&cx| slot_diff(row, old, cx) < MIN_SLOT_DIFF / 2.);
+        if self.closed_observations < 2 || !self.last_row.as_ref().is_some_and(same)
+            || self.searched.as_ref().is_some_and(same) { return None; }
+        let Some((id, _)) = missed_pick(row, &self.picked, &self.pending, templates) else {
+            self.searched = Some(row.clone());
+            return None;
+        };
+        self.pending.clear();
+        self.baseline = None;
+        self.pause();
+        self.picked.push(id.clone());
+        Some(id)
     }
 
     pub(super) fn observe(
@@ -335,11 +418,12 @@ impl Tracker {
             self.open = false;
             self.pause();
         }
-        if self.pending.is_empty() {
-            self.last_row = Some(row);
-            return None;
-        }
         self.closed_observations = self.closed_observations.saturating_add(1);
+        if self.pending.is_empty() || self.closed_observations > OFFER_READS {
+            let found = templates.and_then(|templates| self.recover(&row, templates));
+            self.last_row = Some(row);
+            return found;
+        }
         if self.closed_observations < 2 {
             self.last_row = Some(row);
             return None;
@@ -433,6 +517,33 @@ pub(super) fn test_row_crop(game: super::Bounds, kinds: &[usize]) -> RgbImage {
 mod tests {
     use super::*;
     use crate::overlay::render::Bounds;
+
+    /// The player's own row after a third pick (Beltsmith II) that was never recorded.
+    #[test]
+    fn a_pick_without_a_read_offer_is_found_in_the_players_own_row() {
+        let sheet = image::load_from_memory(include_bytes!("fixtures/pick-icons.png")).unwrap().to_rgba8();
+        let ids = ["DA_ChampDelivery", "DA_CasterApprentice", "DA_BeltSmith2", "DA_BeltSmith1", "DA_ArmedAndGenerous", "DA_TheDropGold"];
+        let templates = Templates::from_icons(ids.iter().enumerate().map(|(i, id)| {
+            let mut icon = imageops::crop_imm(&sheet, i as u32 * 64, 0, 64, 64).to_image();
+            for p in icon.pixels_mut() { p.0.swap(0, 2); }
+            (id.to_string(), icon)
+        }).collect());
+        let crop = image::load_from_memory(include_bytes!("fixtures/pick-row.png")).unwrap().to_rgb8();
+        let read = |picked: &[&str], offer: [Option<String>; 3]| {
+            let mut tracker = Tracker { picked: offered_ids(picked), ..Default::default() };
+            tracker.observe(&offer, None, Some(&*templates), true);
+            (0..12).filter_map(|_| tracker.observe(&[None, None, None], Some(&crop), Some(&*templates), true)).collect::<Vec<_>>()
+        };
+        let none = || [None, None, None];
+        // Gold tells Beltsmith II from the silver Beltsmith, which has the same art.
+        assert_eq!(read(&["DA_ChampDelivery", "DA_CasterApprentice"], none()), ["DA_BeltSmith2"]);
+        assert_eq!(read(&["DA_ChampDelivery", "DA_CasterApprentice"], [None, Some("DA_ArmedAndGenerous".into()), None]), ["DA_BeltSmith2"]);
+        assert_eq!(read(&["DA_ChampDelivery"], none()), ["DA_CasterApprentice", "DA_BeltSmith2"]);
+        // Another player's row, or one with no earlier pick to prove whose it is.
+        for picked in [&["DA_TheDropGold", "DA_CasterApprentice"][..], &["DA_CasterApprentice", "DA_ChampDelivery"], &[]] {
+            assert!(read(picked, none()).is_empty(), "{picked:?}");
+        }
+    }
 
     fn offered_ids(ids: &[&str]) -> Vec<String> {
         ids.iter().map(|id| (*id).to_owned()).collect()
@@ -669,3 +780,4 @@ mod tests {
         assert_eq!(tracker.observe(&[None, None, None], Some(&with_cross_and_diamond), Some(&*templates), true).as_deref(), Some("DA_Diamond"));
     }
 }
+
