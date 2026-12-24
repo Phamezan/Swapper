@@ -4,21 +4,36 @@
 /* ---------- One toolbar ---------- */
 .tft-comps-toolbar { margin-bottom: 10px; }
 .tft-comps-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
-.tft-comps-search { flex: 0 1 240px; width: 240px; max-width: 100%; min-width: 150px; }
+.tft-comps-search { flex: 1000 1 150px; max-width: 240px; min-width: 150px; }
 .tft-comps-toolbar .tft-well { flex: none; height: 34px; max-width: 100%; box-sizing: border-box; }
 .tft-comps-toolbar .tft-glyph { height: 28px; }
 .tft-comps-toolbar-spacer { flex: 1 1 0; min-width: 0; }
 .tft-playstyle-btn { flex: none; padding: 0 9px; font-size: 13px; font-weight: 550; }
 .tft-comps-toolbar .tft-view-toggle { margin-left: 0; }
 .tft-comps-toolbar .tft-view-btn { flex: none; width: auto; padding: 0 10px; font-size: 13px; }
-.tft-comps-toolbar-meta {
-  display: flex; align-items: baseline; gap: 10px; flex: none;
-  color: var(--ui-text-3); font-size: 13px; white-space: nowrap;
+.tft-page-meta { margin-left: 8px; color: var(--ui-text-1); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.tft-page-meta + .tft-page-meta { color: var(--ui-text-2); }
+/* Sources share the filter row. Their names give way first; SourceChips then shows them on hover. */
+.tft-comps-toolbar .tft-source-chip { padding: 0 10px; }
+@container (max-width: 1370px) {
+  .tft-comps-toolbar .tft-sources { gap: 0; }
+  .tft-comps-toolbar .tft-source-chip { padding: 0 6px; }
+  .tft-comps-toolbar .tft-source-chip span { display: none; }
 }
-.tft-comps-toolbar-meta .tft-set { height: auto; padding: 0; border: 0; color: var(--ui-text-2); font-size: 13px; font-weight: 500; }
-.tft-comps-toolbar-meta .tft-updated { margin: 0; color: var(--ui-text-3); font-size: 13px; }
-.tft-comps-toolbar-sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-top: 6px; }
-.tft-comps-toolbar .tft-finder-summary { margin: 0; color: var(--ui-text-1); font-size: 13px; font-weight: 500; }
+/* Held items take the room the names need. */
+@container (max-width: 1510px) {
+  .tft-comps-toolbar:has(.tft-itemstart-held) .tft-source-chip { padding: 0 6px; }
+  .tft-comps-toolbar:has(.tft-itemstart-held) .tft-source-chip span { display: none; }
+}
+@container (max-width: 1100px) {
+  .tft-comps .tft-itemstart:has(.tft-itemstart-held) > span:not(.tft-itemstart-held) { display: none; }
+}
+@container (max-width: 880px) {
+  .tft-comps-toolbar-row { column-gap: 6px; }
+  .tft-comps-toolbar .tft-playstyle-btn { padding: 0 6px; }
+  .tft-comps-toolbar .tft-view-btn { padding: 0 7px; }
+}
+.tft-comps-toolbar .tft-finder-summary { margin: 6px 0 0; color: var(--ui-text-1); font-size: 13px; font-weight: 500; }
 
 .tft-comps .tft-itemstart, .tft-comps .tft-itemstart-clear { text-transform: none; letter-spacing: normal; }
 .tft-comps .tft-itemstart {
@@ -160,7 +175,6 @@
 
 /* Narrow windows drop difficulty, then traits, then the rest of the board. */
 @container (max-width: 880px) {
-  .tft-comps-toolbar-row .tft-comps-toolbar-meta { order: 1; }
   .tft-list { --tft-list-diff: 0px; }
   .tft-list .tft-list-diff-cell, .tft-list .tft-list-h-diff { display: none; }
 }

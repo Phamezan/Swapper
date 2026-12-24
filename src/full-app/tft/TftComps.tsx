@@ -22,7 +22,7 @@ import { TftCompList, type CompListRow } from "./TftCompList";
 import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, mainVersion, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCE_ICONS, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, mainVersion, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -719,20 +719,14 @@ export default function TftComps({
 
   return <div className="tft-comps" ref={root} data-view={view}>
     {!selectedComp && <>
-      <PageHeader title="Comps" actions={
-        <div className="tft-sources" role="group" aria-label="Comp source">
-          {SOURCES.map(value => <button key={value} type="button" className="tft-source-chip" aria-pressed={value === source} onClick={() => pickSource(value)}>
-            <RetryImg src={SOURCE_ICONS[value]} alt="" />
-            {value}
-          </button>)}
-        </div>
-      } />
+      <PageHeader title={<><span>Comps</span>
+        {setNumber != null && <small className="tft-page-meta">Set {setNumber}</small>}
+        {result && !result.stale && <small className="tft-page-meta">{compListAgeLabel(result)}</small>}</>} />
       <TftCompsToolbar
         query={query} onQuery={setQuery}
         playStyle={playStyle} onPlayStyle={setPlayStyle}
         finderAssets={finderAssets} comps={placed} held={held} onHeld={setHeld}
-        setNumber={setNumber ?? undefined}
-        updatedLabel={result && !result.stale ? compListAgeLabel(result) : undefined}
+        source={source} onSource={pickSource}
         view={view} onView={pickView}
         summary={fits ? <>{used} of {groups.length} comps use what you hold{used > 0 && `, ${fitCount("best")} best ${fitCount("best") === 1 ? "fit" : "fits"}`}</> : undefined}
       />
