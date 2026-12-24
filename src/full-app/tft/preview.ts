@@ -182,6 +182,7 @@ const academy = [
   {
     ...comp("vayne-graves", "Vayne Graves", "A", "4-Cost Fast 8", vayne, graves, zac, unit("Pyke", 18), unit("Maracas", 11)),
     difficulty: "Medium",
+    description: "Play this with early AD items or an econ augment. Vayne holds the best items, and Graves takes the leftovers. Pyke is easy to swap if you miss him.",
     stage_tips: [
       { stage: "Stage 2", tip: "Open with a strong AD opener. Slam generic AD and tank items while you hold a win streak." },
       { stage: "Stage 3", tip: "Keep the upgraded frontline. If you are ahead, level to 7 early and look for Vayne." },

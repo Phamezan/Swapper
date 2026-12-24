@@ -1863,7 +1863,8 @@ pub(super) fn academy_comps_with_saved(
                 alt_builds: academy_units(&row["altBuilds"]),
                 variant_group: None,
                 variant_order: None,
-                description: None,
+                // The site shows this field as "General Tips".
+                description: clip(&row["augmentsTip"], 2000),
                 found_at: None,
                 change: None,
                 itemizations: BTreeMap::new(),
