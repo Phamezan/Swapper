@@ -737,6 +737,19 @@ test("3-star moments find the last copy's shop, and rolls after the last one are
   assert.equal(rollsAfterStars(noLog, assets), null);
 });
 
+test("a merge that waited for the board counts in the round of its last copy", () => {
+  const empty = shop(8, Array(5).fill("DA_Zeri19"));
+  const lux = shop(8, ["DA_Lux19", ...Array(4).fill("DA_Zeri19")]);
+  const units = [{ api_name: "DA_Lux19", stars: 3, items: [] }, { api_name: "DA_Leona19", stars: 3, items: [] }];
+  const rolled = round("4-3", { rolls: 3, shops: [lux, empty, lux, empty] });
+  const merged = round("4-5", { rolls: 2, shops: [empty, empty, empty], star_ups: [
+    { unit: "DA_Leona19", stars: 3, shop: 0 }, { unit: "DA_Lux19", stars: 3, shop: 0, copy_round: "4-3" }] });
+  const played = game(1, { units, track: track([rolled, merged]) });
+  assert.deepEqual(threeStarMoments(played.track, ["DA_Lux19", "DA_Leona19"], assets), [
+    { id: "DA_Lux19", round: rolled, shop: 2 }, { id: "DA_Leona19", round: merged, shop: 0 }]);
+  assert.equal(rollsAfterStars(played, assets).rolls, 2, "counted from the last unit to finish");
+});
+
 test("shops after a 3-star no longer count as bad luck", () => {
   const hit = shop(6, ["DA_Lux19", ...Array(4).fill("DA_Zeri19")]);
   const dry = Array(30).fill(shop(6, Array(5).fill("DA_Zeri19")));
