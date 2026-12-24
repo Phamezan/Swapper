@@ -1795,6 +1795,7 @@ fn run_inner(
                 panel.match_id.as_deref(),
                 panel.match_started_at,
             );
+            recap.star_ups(&logged.live_stars, panel.catalog.as_ref());
         }
         match logged.view_scouting {
             Some(true) => recap.enter_scouting(),

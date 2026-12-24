@@ -65,6 +65,15 @@ pub(crate) struct TrackShop {
     pub free: bool,
 }
 
+/// A star-up from the client log. `unit` is the log's id when the catalog has no match.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct TrackStarUp {
+    pub unit: String,
+    pub stars: u8,
+    /// Newest of the round's `shops` recorded by then. Rolls are saved a moment late, so it can lag.
+    pub shop: Option<u32>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct TrackRound {
     pub round: String,
@@ -78,6 +87,8 @@ pub(crate) struct TrackRound {
     pub sells: u32,
     pub bought: Vec<String>,
     pub shops: Vec<TrackShop>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub star_ups: Vec<TrackStarUp>,
     pub partial: bool,
 }
 
@@ -269,6 +280,8 @@ fn merge_round(dst: &mut TrackRound, mut src: TrackRound) {
     if drop_first {
         src.shops.remove(0);
     }
+    let offset = (dst.shops.len() as u32).saturating_sub(u32::from(drop_first));
+    dst.star_ups.extend(src.star_ups.into_iter().map(|up| TrackStarUp { shop: up.shop.map(|shop| shop + offset), ..up }));
     dst.shops.extend(src.shops);
     // Two separate fragments for one round label mean a restart or reconnect split it.
     dst.partial = true;
@@ -637,6 +650,7 @@ mod tests {
                 ],
                 free: false,
             }],
+            star_ups: Vec::new(),
             partial: false,
         }
     }
@@ -661,6 +675,7 @@ mod tests {
                     units: [Some("DA_19_Ahri".into()), None, None, None, None],
                     free: false,
                 }],
+                star_ups: Vec::new(),
                 partial: false,
             }],
         };
@@ -761,6 +776,21 @@ mod tests {
         assert!(!should_emit_on_record(false, Some(false)));
         assert!(should_emit_on_record(true, Some(true)));
         assert!(should_emit_on_record(true, Some(false)));
+    }
+
+    #[test]
+    fn star_ups_keep_pointing_at_their_shop_when_a_round_is_joined() {
+        let shop = |unit: &str| TrackShop { level: Some(7), units: std::array::from_fn(|_| Some(unit.to_string())), free: false };
+        let part = |shops: Vec<TrackShop>| TrackRound {
+            star_ups: vec![TrackStarUp { unit: "x".into(), stars: 3, shop: Some(1) }], shops, ..sample_round("4-2", 40, 20, 1)
+        };
+        for (second, expected) in [(["B", "C"], 2), (["C", "D"], 3)] {
+            let mut round = part(vec![shop("A"), shop("B")]);
+            merge_round(&mut round, part(second.map(shop).to_vec()));
+            let stars: Vec<_> = round.star_ups.iter().map(|up| up.shop).collect();
+            assert_eq!(stars, [Some(1), Some(expected)]);
+            assert_eq!(round.shops[expected as usize], shop(second[1]));
+        }
     }
 
     #[test]

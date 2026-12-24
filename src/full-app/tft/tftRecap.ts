@@ -555,6 +555,76 @@ function poolCounter(assets?: Assets) {
   };
 }
 
+export type StarMoment = { id: string; round: TrackRound; shop: number | null };
+
+/** Rolls are saved a moment after the log reports a star-up, so the shop with the last copy can be a few later. */
+const STAR_SHOP_LAG = 3;
+
+const letters = (text: string) => text.toLowerCase().replace(/^da_/, "").replace(/[^a-z]/g, "");
+
+/**
+ * The log names Seraphine's forms `DA_SeraphineIndie19` where the shop has `DA_Seraphine19_Indie`.
+ * Overlay copy: `canonical_unit_id` in `src-tauri/src/overlay/render/tft/plan.rs`.
+ */
+function loggedUnit(unit: string, ids: string[], assets?: Assets): string | undefined {
+  if (ids.includes(unit)) return unit;
+  if (assets?.champions[unit]) return undefined;
+  return ids
+    .filter(id => letters(unit).startsWith(letters(assetName(id, assets?.champions[id]))))
+    .sort((a, b) => assetName(b, assets?.champions[b]).length - assetName(a, assets?.champions[a]).length)[0];
+}
+
+/** When each of `ids` first hit 3 stars, in order. */
+export function threeStarMoments(track: GameTrack, ids: string[], assets?: Assets): StarMoment[] {
+  const moments: StarMoment[] = [];
+  for (const round of track.rounds) {
+    for (const up of round.star_ups ?? []) {
+      const id = up.stars >= 3 ? loggedUnit(up.unit, ids, assets) : undefined;
+      if (!id || moments.some(moment => moment.id === id)) continue;
+      const from = up.shop ?? 0;
+      const shop = [...Array.from({ length: STAR_SHOP_LAG + 1 }, (_, lag) => from + lag), from - 1]
+        .find(index => round.shops[index]?.units.includes(id));
+      moments.push({ id, round, shop: shop ?? up.shop });
+    }
+  }
+  return moments;
+}
+
+/** Those of `wanted` still short of 3 stars when a shop came up. A 3-star champion leaves the player's shops. */
+export function openUnits(track: GameTrack, wanted: string[], assets?: Assets) {
+  const moments = threeStarMoments(track, wanted, assets);
+  return (round: TrackRound, shop: number) => {
+    const at = track.rounds.indexOf(round);
+    return wanted.filter(id => {
+      const moment = moments.find(entry => entry.id === id);
+      if (!moment) return true;
+      const done = track.rounds.indexOf(moment.round);
+      return at < done || (at === done && (moment.shop == null || shop <= moment.shop));
+    });
+  };
+}
+
+export type RollsAfterStars = { last: StarMoment; rolls: number; atLeast: boolean };
+
+/** Paid rolls after the last 3-star on the final board. Null unless every one of them has a known moment. */
+export function rollsAfterStars(game: SavedGame, assets?: Assets): RollsAfterStars | null {
+  if (!isTrackedGame(game)) return null;
+  const { rounds } = game.track;
+  const ids = [...new Set(recapBoardUnits(game, assets).filter(unit => (unit.stars ?? 0) >= 3).map(unit => unit.api_name))];
+  const moments = threeStarMoments(game.track, ids, assets);
+  const last = moments[moments.length - 1];
+  if (!last || moments.length < ids.length) return null;
+  const gold = rollGoldByShop(last.round);
+  const sameRound = last.shop == null ? 0 : ((gold[gold.length - 1] ?? 0) - (gold[last.shop] ?? 0)) / 2;
+  const unplaced = last.round.rolls * 2 > (last.shop == null ? 0 : gold[gold.length - 1] ?? 0);
+  const later = rounds.slice(rounds.indexOf(last.round) + 1);
+  return {
+    last,
+    rolls: sameRound + later.reduce((sum, round) => sum + round.rolls, 0),
+    atLeast: !game.track.complete || unplaced || last.round.partial || later.some(round => round.partial),
+  };
+}
+
 export type RolldownOdds = {
   /** Champions with known odds. Unlocks have none until unlocked, and that moment is not recorded. */
   ids: string[];
@@ -564,20 +634,24 @@ export type RolldownOdds = {
 
 /** Copies of `wanted` the round's shops showed, beside what the odds give on average. Null without known odds. */
 export function rolldownOdds(track: GameTrack, round: TrackRound, wanted: string[], assets?: Assets): RolldownOdds | null {
-  const ids = wanted.filter(id => isShopChampion(id, assets));
+  const open = openUnits(track, wanted, assets);
+  const ids = open(round, 0).filter(id => isShopChampion(id, assets));
   const pool = poolCounter(assets);
   let seen = 0;
   let expected = 0;
   for (const entry of track.rounds) {
-    for (const shop of entry.shops) {
+    for (const [index, shop] of entry.shops.entries()) {
       pool.see(shop);
       if (entry !== round || shop.level == null) continue;
+      const openNow = open(entry, index);
+      const costOf = (id: string) => assets!.champion_costs[id];
       for (const slot of shop.units) {
         if (!slot) continue;
         if (ids.includes(slot)) seen += 1;
-        for (const id of ids) {
-          const cost = assets!.champion_costs[id];
-          expected += (shopOddsPct(shop.level, cost) ?? 0) / 100 / pool.size(cost);
+        for (const id of ids.filter(id => openNow.includes(id))) {
+          const cost = costOf(id);
+          const gone = wanted.filter(other => costOf(other) === cost && !openNow.includes(other)).length;
+          expected += (shopOddsPct(shop.level, cost) ?? 0) / 100 / (pool.size(cost) - gone);
         }
       }
     }
@@ -600,12 +674,12 @@ export function rollGoldByShop(round: TrackRound): number[] {
   });
 }
 
-/** Longest run of shops without any of `wanted`; an unread slot breaks the run. */
-export function longestDryRun(shops: TrackShop[], wanted: string[]): { start: number; length: number } {
+/** Longest run of shops without any of `wanted`; an unread slot or nothing left to find breaks the run. */
+export function longestDryRun(shops: TrackShop[], wanted: string[], openAt: (shop: number) => string[] = () => wanted): { start: number; length: number } {
   let best = { start: 0, length: 0 };
   let start = 0;
   shops.forEach((shop, index) => {
-    if (shop.units.some(id => !id || wanted.includes(id))) start = index + 1;
+    if (!openAt(index).length || shop.units.some(id => !id || wanted.includes(id))) start = index + 1;
     else if (index + 1 - start > best.length) best = { start, length: index + 1 - start };
   });
   return best;
@@ -641,6 +715,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
   const name = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
   const offered = names.length > 1 ? `of your ${cost}-costs offered` : `${name} offered`;
   const pool = poolCounter(assets);
+  const open = openUnits(game.track, ids, assets);
 
   const roundsWithShops = game.track.rounds.filter(round => round.shops.length > 0);
   if (!roundsWithShops.length) return null;
@@ -659,8 +734,10 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
   const levelMap = new Map<number, ShopLevelRow>();
 
   for (const round of roundsWithShops) {
-    for (const shop of round.shops) {
+    for (const [index, shop] of round.shops.entries()) {
       pool.see(shop);
+      const openNow = open(round, index);
+      if (!openNow.length) continue;
       const oddsPct = shopOddsPct(shop.level, cost);
       if (shop.level == null || oddsPct == null) {
         for (const _ of shop.units) {
@@ -670,7 +747,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
         continue;
       }
       shops += 1;
-      const p = (oddsPct / 100) / pool.size(cost) * ids.length;
+      const p = (oddsPct / 100) / (pool.size(cost) - (ids.length - openNow.length)) * openNow.length;
       const row = levelMap.get(shop.level) ?? { level: shop.level, oddsPct, shops: 0, slots: 0, seen: 0, expected: 0 };
       row.shops += 1;
       for (const slot of shop.units) {

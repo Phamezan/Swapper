@@ -760,7 +760,7 @@ function previewShops(count: number, level: number, seedBase: number, hitIndices
     previewShop(level, seedBase + index, hitIndices.includes(index) ? carryId : undefined));
 }
 
-function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "double" | "usual", finishGold = 9) {
+function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "double" | "usual" | "reroll", finishGold = 9) {
   if (variant === "usual") {
     return {
       version: 2 as const,
@@ -771,6 +771,27 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
         { round: "4-2", level: 7, start_gold: 60, end_gold: 46, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 7, 5), partial: false },
         { round: "4-5", level: 8, start_gold: 48, end_gold: 24, rolls: 2, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(3, 8, 9), partial: false },
         { round: "5-2", level: 8, start_gold: 26, end_gold: finishGold, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 8, 12), partial: false },
+      ],
+    };
+  }
+  if (variant === "reroll") {
+    // Finished units stop showing up, as in game.
+    const without = (shops: ReturnType<typeof previewShops>, ids: string[]) => shops.map(shop => ({
+      ...shop, units: shop.units.map(id => id && ids.includes(id) ? unitIds.Gragas : id),
+    }));
+    const rolldown = previewShops(14, 7, 18, [2, 6, 9], unitIds.Seraphine);
+    return {
+      version: 2 as const,
+      complete: true,
+      rounds: [
+        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+        { round: "3-5", level: 6, start_gold: 46, end_gold: 34, rolls: 6, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(7, 6, 70, [1, 5], unitIds.Jax), star_ups: [{ unit: unitIds.Jax, stars: 3, shop: 5 }], partial: false },
+        { round: "4-1", level: 7, start_gold: 50, end_gold: 54, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(1, 7, 15), [unitIds.Jax]), partial: false },
+        { round: "4-3", level: 7, start_gold: 58, end_gold: 32, rolls: 13, xp_buys: 0, buys: 0, sells: 0, bought: [],
+          shops: [...without(rolldown.slice(0, 10), [unitIds.Jax]), ...without(rolldown.slice(10), [unitIds.Jax, unitIds.Seraphine])],
+          star_ups: [{ unit: "DA_SeraphineIndie19", stars: 3, shop: 8 }], partial: false },
+        { round: "4-6", level: 8, start_gold: 48, end_gold: 6, rolls: 16, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(17, 8, 90), [unitIds.Jax, unitIds.Seraphine]), partial: false },
+        { round: "5-2", level: 8, start_gold: 20, end_gold: 11, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(1, 8, 120), [unitIds.Jax, unitIds.Seraphine]), partial: false },
       ],
     };
   }
@@ -886,7 +907,16 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
             : finishNoLp ? 4 : finishDouble || finishIncomplete || finishWorst ? 2 : double ? Math.ceil(standing / 2) : standing;
     const level = recapMode === "recap-good" ? 9 : recapMode != null ? 8 : finishWorst ? 10 : placement <= 3 ? 9 : placement === 8 ? 7 : 8;
     const comp = recapMode != null ? 0 : index % traits.length;
-    const recapUnits = [
+    const recapUnits = recapMode === "recap-reroll" ? [
+      { api_name: unitIds.Jax, stars: 3, items },
+      { api_name: unitIds.Seraphine, stars: 3, items: [] },
+      { api_name: unitIds.Garen, stars: 2, items: [] },
+      { api_name: unitIds.Leona, stars: 1, items: [] },
+      { api_name: unitIds.Malzahar, stars: 2, items: [] },
+      { api_name: unitIds.Lux, stars: 2, items: [] },
+      { api_name: unitIds.Ekko, stars: 2, items: [] },
+      { api_name: unitIds.Nasus, stars: 2, items: [] },
+    ] : [
       { api_name: unitIds.Ahri, stars: recapMode === "recap-unlucky" ? 1 : 2, items },
       { api_name: unitIds.Alune, stars: 2, items: [] },
       { api_name: unitIds.Garen, stars: 2, items: [] },
@@ -939,6 +969,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     const recapTrack = recapMode === "recap-untracked" ? null
       : recapMode === "recap-unlucky" ? makeRecapTrack("unlucky")
       : recapMode === "recap-shops25" ? makeRecapTrack("shops25")
+      : recapMode === "recap-reroll" ? makeRecapTrack("reroll")
       : recapMode === "recap-good" ? makeRecapTrack("good")
       : recapMode === "recap-double" ? makeRecapTrack("double")
       : recapMode != null ? makeRecapTrack("gold")

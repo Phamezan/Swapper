@@ -15,6 +15,7 @@ import {
   buildLevelRankQuestion,
   formatResultAverage,
   goldFinding,
+  rollsAfterStars,
   isTrackedGame,
   pickStableChapter,
   rankPresetForTier,
@@ -95,6 +96,7 @@ export function TftRecapView({
   const res = useMemo(() => resultFinding(game, games), [game, games]);
   const usual = useMemo(() => usualStats(game, games), [game, games]);
   const gold = useMemo(() => goldFinding(game, games, assets), [game, games, assets]);
+  const afterStars = useMemo(() => rollsAfterStars(game, assets), [game, assets]);
   const shop = useMemo(() => shopLuckFinding(game, assets), [game, assets]);
   const rankInfo = useMemo(() => (game.queue === "ranked" ? rankPresetForTier(ranked) : null), [game.queue, ranked]);
 
@@ -294,6 +296,12 @@ export function TftRecapView({
         {gold.kind === "peak" && gold.numbers.round && (
           <p className="tft-recap-lead">Highest recorded bank was at <b className="is-gold">{gold.numbers.round}</b>.</p>
         )}
+        {afterStars && (afterStars.rolls > 0 || !afterStars.atLeast) && <p className="tft-recap-lead">
+          Your last 3-star came in <b className="is-gold">{afterStars.last.round.round}</b>.{" "}
+          {afterStars.rolls > 0
+            ? <>You rolled {afterStars.atLeast ? "at least " : ""}<b className="is-gold">{afterStars.rolls * 2} more gold</b> after it.</>
+            : "You didn’t roll again after it."}
+        </p>}
         {res && <p className="tft-recap-sub">You placed <b>{ordinal(game.placement)}</b>, {res.kind === "below" ? "below" : res.kind === "above" ? "above" : "near"} your <b>{formatResultAverage(res.numbers.avgPlace)}</b> average over {resultBasisLabel(res.numbers.games, game.queue)}.</p>}
         {tracked ? <div className="tft-recap-cta">
           <Button ref={detailOpenerRef} type="button" className="tft-recap-primary" onClick={openDetail}>

@@ -929,6 +929,26 @@ export const scenes = [
         },
       },
       {
+        files: ["tft-recap-reroll", "tft-recap-reroll-stars", "tft-recap-reroll-after", "tft-recap-reroll-shop"],
+        async run(ctx) {
+          const pick = async (round, file) => {
+            await ctx.page.click(`.tft-recap-hex-stop[aria-label^="${round},"]`);
+            if (file !== "tft-recap-reroll-shop") await finishRolls(ctx);
+            await cacheImgs(ctx);
+            await settleRecap(ctx);
+            const issues = await ctx.page.evaluate(recapAudit); if (issues.length) throw new Error(`${file}: ${issues.join("; ")}`);
+            await ctx.shot(file);
+          };
+          await openFromHistory(ctx, "recap-reroll", [1100, 700]);
+          await ctx.shot("tft-recap-reroll");
+          await ctx.page.click(".tft-recap-primary");
+          await ctx.page.click('.tft-recap-stage-tab:nth-child(3)');
+          await pick("4-3", "tft-recap-reroll-stars");
+          await pick("4-6", "tft-recap-reroll-after");
+          await pick("4-1", "tft-recap-reroll-shop");
+        },
+      },
+      {
         files: ["tft-recap-reduced"],
         async run(ctx) {
           try {
