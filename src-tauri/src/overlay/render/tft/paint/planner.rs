@@ -138,16 +138,17 @@ pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iter
 fn plan_board_rows<'a>(
     c: &crate::tft::model::Catalog,
     units: impl Iterator<Item = &'a Unit>,
-    limit: usize,
 ) -> Vec<TraitRow> {
     let mut rows = all_traits(c, units);
-    rows.truncate(limit.min(PLAN_TRAIT_MAX));
+    rows.truncate(PLAN_TRAIT_MAX);
     rows
 }
 
 const PLAN_TRAIT_COLS: usize = 3;
 const PLAN_TRAIT_H: i32 = 26;
 const PLAN_TRAIT_PITCH: i32 = 30;
+/// Icon-and-count chip of an inactive trait.
+const PLAN_TRAIT_MINI_W: i32 = 50;
 /// From the filter bar to the pool search, and from the search to the first pool row.
 const POOL_TOP: i32 = 45;
 const POOL_ROWS_TOP: i32 = 39;
@@ -165,21 +166,35 @@ fn plan_trait_box(col: usize, row: i32, y: i32) -> Box2 {
     [x, y + row * PLAN_TRAIT_PITCH, right - x, PLAN_TRAIT_H]
 }
 
-fn plan_trait_extra(count: usize) -> i32 {
-    let rows = count.min(PLAN_TRAIT_MAX).div_ceil(PLAN_TRAIT_COLS) as i32;
+/// Named chips for the active traits, 3 per row, then small inactive chips from where they end.
+/// Stops after `limit` rows.
+fn plan_trait_boxes(active: usize, inactive: usize, y: i32, limit: i32) -> Vec<Box2> {
+    let named = |i: usize| plan_trait_box(i % PLAN_TRAIT_COLS, (i / PLAN_TRAIT_COLS) as i32, y);
+    let mut boxes: Vec<_> = (0..active).map(named).collect();
+    let [mut x, mut top, ..] = named(active);
+    for _ in 0..inactive {
+        if x + PLAN_TRAIT_MINI_W > 413 {
+            (x, top) = (13, top + PLAN_TRAIT_PITCH);
+        }
+        boxes.push([x, top, PLAN_TRAIT_MINI_W, PLAN_TRAIT_H]);
+        x += PLAN_TRAIT_MINI_W + 4;
+    }
+    boxes.retain(|b| b[1] < y + limit * PLAN_TRAIT_PITCH);
+    boxes
+}
+
+fn plan_trait_extra(rows: i32) -> i32 {
     if rows == 0 { 0 } else { rows * PLAN_TRAIT_PITCH - 28 }
 }
 
-fn plan_trait_limit(height: i32, short: bool, traits: i32) -> usize {
-    if !short {
-        return PLAN_TRAIT_MAX;
-    }
-    let mut rows = PLAN_TRAIT_MAX.div_ceil(PLAN_TRAIT_COLS);
-    while rows > 1 && traits + 38 + plan_trait_extra(rows * PLAN_TRAIT_COLS)
+/// Most trait rows the panel has room for.
+fn plan_trait_limit(height: i32, short: bool, traits: i32) -> i32 {
+    let mut rows = PLAN_TRAIT_MAX.div_ceil(PLAN_TRAIT_COLS) as i32;
+    while short && rows > 1 && traits + 38 + plan_trait_extra(rows)
         + POOL_TOP + POOL_ROWS_TOP + POOL_ROW_ROOM > height {
         rows -= 1;
     }
-    rows * PLAN_TRAIT_COLS
+    rows
 }
 
 /// Collapsed pin keeps item rows only for units the user starred (2 or 3 stars) in the plan.
@@ -275,6 +290,12 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    /// Number that ties a unit on the board to its card in the ribbon.
+    fn place_badge(&self, b: Box2, place: usize) -> Result<(), String> {
+        self.slab(b, 4, RAIL, Some(LINE_3))?;
+        self.text(b, &(place + 1).to_string(), 12, true, INK, true)
+    }
+
     fn gear_slot(&mut self, b: Box2, u: &Unit, j: usize) -> Result<(), String> {
         if let Some(cell) = u.board_index {
             let hot = self.hit(b, ItemSlot(Some((cell,j))));
@@ -312,13 +333,12 @@ impl Canvas<'_> {
             }
         }
         let btn_hot = edit && matches_done_hover(self.hover.as_ref(), unit_slot(&self.panel.units, u));
-        let editing = show_items
-            && edit
+        let editing = edit
             && self.drag.is_none()
             && (hot
                 || btn_hot
                 || matches!(self.hover, Some(ItemSlot(Some((i,_)))) if Some(i) == u.board_index));
-        let slots = if show_items { (u.items.len() + usize::from(editing)).min(3) } else { 0 };
+        let slots = if show_items || editing { (u.items.len() + usize::from(editing)).min(3) } else { 0 };
         let left = x + (w - size * slots as i32) / 2;
         for j in 0..slots {
             let slot = [left + j as i32 * size, bottom - size, size, size];
@@ -344,6 +364,9 @@ impl Canvas<'_> {
         small: bool,
     ) -> Result<(), String> {
         let cell = |i: u8| board_cell(center, y, i, small);
+        // The ribbon under the editable board shows these units' items, so the board shows
+        // their ribbon number instead. Hovering one still brings up its item slots.
+        let ribbon = if editable { ribbon_units(self.panel) } else { Vec::new() };
         for i in 0..28 {
             let (b, step) = cell(i);
             let w = b[2];
@@ -352,7 +375,14 @@ impl Canvas<'_> {
                 let crowded = units.iter().filter_map(|other| other.board_index).any(|j| {
                     (i / 7).abs_diff(j / 7) == 1 && (cell(j).0[0] - b[0]).abs() < w
                 });
-                self.face(b, u, hot, editable, crowded.then_some(step), true)?;
+                let place = ribbon.iter().position(|r| std::ptr::eq(*r, u)).filter(|_| !u.items.is_empty());
+                let hits = self.hits.len();
+                self.face(b, u, hot, editable, crowded.then_some(step), place.is_none())?;
+                let slots = self.hits[hits..].iter().any(|(_, a)| matches!(a, ItemSlot(_)));
+                if let Some(place) = place.filter(|_| !slots) {
+                    let bottom = if crowded { b[1] + step.min(b[3]) } else { b[1] + b[3] };
+                    self.place_badge([b[0] + (w - 16) / 2, bottom - 17, 16, 16], place)?;
+                }
             } else {
                 self.polygon(self.rect(b), if hot { SAGE } else { 0xff434954 })?;
                 self.hex_pane(inset(b, 1), if hot { 0xff3c4734 } else { 0xff191e27 })?;
@@ -409,19 +439,20 @@ impl Canvas<'_> {
         Ok(extra)
     }
 
-    /// Named trait chips on the Plan board, 3 per row. Returns the height added past
+    /// Trait chips on the Plan board, in at most `limit` rows. Returns the height added past
     /// the old single 24px row.
-    pub(super) fn plan_traits(&mut self, y: i32, limit: usize) -> Result<i32, String> {
+    pub(super) fn plan_traits(&mut self, y: i32, limit: i32) -> Result<i32, String> {
         let p = self.panel;
         let Some(c) = &p.catalog else { return Ok(0) };
-        let rows = plan_board_rows(c, p.roll_units(), limit);
+        let rows = plan_board_rows(c, p.roll_units());
         if rows.is_empty() {
             self.label([13, y, 400, 24], "Traits appear here", 12, MUTED, false)?;
             return Ok(0);
         }
-        let extra = plan_trait_extra(rows.len());
-        for (j, row) in rows.iter().enumerate() {
-            let b = plan_trait_box(j % PLAN_TRAIT_COLS, (j / PLAN_TRAIT_COLS) as i32, y);
+        let active = rows.iter().filter(|row| row.rank > 0).count();
+        let boxes = plan_trait_boxes(active, rows.len() - active, y, limit);
+        let extra = plan_trait_extra(boxes.last().map_or(0, |b| (b[1] - y) / PLAN_TRAIT_PITCH + 1));
+        for (row, b) in rows.iter().zip(boxes) {
             let hot = self.hit(b, Detail(row.id.clone()));
             self.plan_trait_chip(b, &row.id, name(p, &row.id), row, hot)?;
         }
@@ -529,22 +560,24 @@ impl Canvas<'_> {
         let p = self.panel;
         let alt_carries = p.guide.as_ref().map(alt_build_carries).unwrap_or_default();
         let height = if alt_carries.is_empty() { 48 } else { 72 };
-        for (i, u) in ranked_units(p).into_iter().take(3).enumerate() {
+        for (i, u) in ribbon_units(p).into_iter().enumerate() {
             let x = 2 + i as i32 * 141;
             let color = self.cost(&u.api_name);
             let hot = self.hit([x, y, 140, height], Detail(u.api_name.clone()));
-            self.wash([x, y, 140, height], (color & 0xffffff) | 0x87000000, 0x18000000, true)?;
+            self.fill([x, y, 140, height], if hot { HOVER } else { RAISED })?;
             self.fill([x, y, 140, 2], if hot { SAGE } else { color })?;
             self.portrait([x+7, y+8, 29, 32], &u.api_name, hot)?;
             if p.reached(u) { self.polygon(self.rect([x+7, y+8, 29, 32]), DIM)?; }
+            if !u.items.is_empty() { self.place_badge([x+2, y+4, 16, 16], i)?; }
             self.text([x+43, y+3, 94, 19], name(p, &u.api_name), 13, true, INK, false)?;
             let alt_items = p.guide.as_ref().and_then(|g| carry_items(g, &u.api_name, true));
             if alt_carries.contains(&u.api_name) && alt_items.is_some() {
                 let alt_on = p.alt_carries.contains(&u.api_name);
-                self.filter_chip([x+43, y+23, 46, 18], "Main", CarryAlt(u.api_name.clone(), false), None, !alt_on)?;
-                self.filter_chip([x+89, y+23, 46, 18], "Alt", CarryAlt(u.api_name.clone(), true), None, alt_on)?;
                 let items = alt_items.unwrap();
-                self.ribbon_slots([x+43, y+45, 92, 20], if alt_on { items } else { &u.items }, (!alt_on).then_some(u))?;
+                // Under the items, so every card's items sit on one line; as wide as the 3 slots.
+                self.filter_chip([x+43, y+51, 43, 17], "Main", CarryAlt(u.api_name.clone(), false), None, !alt_on)?;
+                self.filter_chip([x+86, y+51, 43, 17], "Alt", CarryAlt(u.api_name.clone(), true), None, alt_on)?;
+                self.ribbon_slots([x+43, y+23, 92, 20], if alt_on { items } else { &u.items }, (!alt_on).then_some(u))?;
             } else {
                 self.ribbon_slots([x+43, y+23, 92, 20], &u.items, Some(u))?;
             }
@@ -905,6 +938,13 @@ fn ranked_units(p: &Panel) -> Vec<&Unit> {
     rank_board(&p.units, carries, costs).into_iter().filter(|u| p.playable(&u.api_name)).collect()
 }
 
+/// The units with a card in the ribbon under the plan board.
+fn ribbon_units(p: &Panel) -> Vec<&Unit> {
+    let mut units = ranked_units(p);
+    units.truncate(3);
+    units
+}
+
 fn rank_board<'a>(units: &'a [Unit], carries: &[String], costs: Option<&BTreeMap<String, u8>>) -> Vec<&'a Unit> {
     use std::cmp::Reverse;
     let mut ranked: Vec<_> = units.iter().collect();
@@ -1132,7 +1172,7 @@ mod tests {
         let unit = trait_unit();
         let all = all_traits(&c, std::iter::once(&unit));
         assert_eq!(all.len(), 14);
-        let rows = plan_board_rows(&c, std::iter::once(&unit), 99);
+        let rows = plan_board_rows(&c, std::iter::once(&unit));
         assert_eq!(rows.len(), 12);
         assert_eq!(
             rows.iter().take(3).map(|r| r.id.as_str()).collect::<Vec<_>>(),
@@ -1140,7 +1180,6 @@ mod tests {
         );
         assert!(rows[3..].iter().all(|r| r.rank == 0));
         assert!(rows[3..].iter().all(|r| r.id != "I10" && r.id != "I11"));
-        assert_eq!(plan_board_rows(&c, std::iter::once(&unit), 6).len(), 6);
     }
 
     #[test]
@@ -1162,20 +1201,36 @@ mod tests {
     fn plan_trait_extra_matches_whole_rows() {
         assert_eq!(plan_trait_extra(0), 0);
         assert_eq!(plan_trait_extra(1), 2);
-        assert_eq!(plan_trait_extra(3), 2);
-        assert_eq!(plan_trait_extra(4), 32);
-        assert_eq!(plan_trait_extra(12), 92);
-        assert_eq!(plan_trait_extra(13), 92);
+        assert_eq!(plan_trait_extra(2), 32);
+        assert_eq!(plan_trait_extra(4), 92);
+    }
+
+    #[test]
+    fn inactive_trait_chips_follow_the_active_ones_and_stay_inside() {
+        // 7 active leave two free columns, which hold all 5 inactive chips.
+        let boxes = plan_trait_boxes(7, 5, 0, 4);
+        assert_eq!(boxes.len(), 12);
+        assert!(boxes[7..].iter().all(|b| b[1] == 60 && b[0] >= 147 && b[0] + b[2] <= 413));
+        for active in 0..=PLAN_TRAIT_MAX {
+            let boxes = plan_trait_boxes(active, PLAN_TRAIT_MAX - active, 0, 4);
+            assert_eq!(boxes.len(), PLAN_TRAIT_MAX, "{active}");
+            for (i, a) in boxes.iter().enumerate() {
+                assert!(a[0] >= 13 && a[0] + a[2] <= 413);
+                assert!(boxes[i + 1..].iter().all(|b| !rects_overlap(*a, *b)), "{active}");
+            }
+        }
+        assert_eq!(plan_trait_boxes(9, 3, 0, 2).len(), 6);
+        assert!(plan_trait_boxes(0, 0, 0, 4).is_empty());
     }
 
     #[test]
     fn short_plan_with_tall_ribbon_keeps_search_and_one_pool_row() {
         // The panel is never shorter than 540; 649 is the tallest short one.
         for (height, short, traits, limit) in [
-            (540, true, 257 + 72, 6),
-            (600, true, 257 + 72, 12),
-            (649, true, 257 + 72, 12),
-            (650, false, 314 + 72, 12),
+            (540, true, 257 + 72, 2),
+            (600, true, 257 + 72, 4),
+            (649, true, 257 + 72, 4),
+            (650, false, 314 + 72, 4),
         ] {
             assert_eq!(plan_trait_limit(height, short, traits), limit, "{height}");
             let bar = traits + 38 + plan_trait_extra(limit);
@@ -1188,7 +1243,7 @@ mod tests {
     fn full_trait_rows_leave_five_unit_rows() {
         let traits = 314 + 72;
         let limit = plan_trait_limit(super::PLAN_HEIGHT, false, traits);
-        assert_eq!(limit, PLAN_TRAIT_MAX);
+        assert_eq!(limit, 4);
         let top = traits + 38 + plan_trait_extra(limit) + POOL_TOP + POOL_ROWS_TOP;
         assert_eq!(pool_rows(super::PLAN_HEIGHT - top), 5);
     }
@@ -1373,12 +1428,18 @@ mod tests {
         };
         canvas.board(213, 100, &p.units, true, false).unwrap();
         let mut input = Input::default();
-        input.hits = canvas.hits;
+        input.hits = std::mem::take(&mut canvas.hits);
         let (b, _) = board_cell(213, 100, 8, false);
         let btn = done_button_box(b, true, None);
         assert_eq!(input.resolve_at(btn[0] + btn[2] / 2, btn[1] + btn[3] / 2).1, Some(ToggleDone(Some(8), 0)));
         assert_eq!(input.resolve_at(b[0] + 24, b[1] + 24).1, Some(Cell(8)));
         assert_eq!(input.resolve_at(b[0] + 40, b[1] + 46).1, Some(ItemSlot(Some((8, 2)))));
+
+        // The ribbon shows this unit's items, so its board slots appear only on hover.
+        canvas.hits = vec![];
+        canvas.hover = None;
+        canvas.board(213, 100, &p.units, true, false).unwrap();
+        assert!(!canvas.hits.iter().any(|(_, a)| matches!(a, ItemSlot(_))));
 
         // Three copies on the board: hovering the first copy's button shows only one button, on that copy.
         let mut dup = Panel::default();

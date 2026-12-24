@@ -395,21 +395,22 @@ impl<'a> Canvas<'a> {
         let count = row.count.to_string();
         let next = row.next.map(|n| format!("/{n}"));
         let count_w = self.measure_text(&count, 13, active)?;
+        // Inactive traits show only icon and count; hovering names them.
         let next_w = match &next {
             Some(text) => self.measure_text(text, 12, false)?,
             None => 0,
         };
-        let right = x + w - 6;
+        let right = x + w - if active { 6 } else { 2 };
         let cluster_left = right - count_w - next_w;
         let name_x = hex[0] + hex[2] + 5;
         let name_w = cluster_left - name_x - 4;
-        if name_w > 0 {
+        if active && name_w > 0 {
             self.text(
                 [name_x, y, name_w, h],
                 label,
                 13,
-                active,
-                if active { INK } else { MUTED },
+                true,
+                INK,
                 false,
             )?;
         }

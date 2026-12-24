@@ -615,7 +615,8 @@ fn render_overlay_screenshots() {
     shot(&out, "overlay-folded", &mut r, &p, &mut input, game, true, true);
     assert!(window_contains(r.hwnd, 200, 20));
     assert!(window_contains(r.hwnd, 20, 64));
-    assert!(!window_contains(r.hwnd, 230, 64));
+    // The region covers the whole painted panel, gaps included (`hit_region`).
+    assert!(window_contains(r.hwnd, 230, 64));
     p.act(Action::Fold, None, false);
 
     p.act(Action::ToggleMini, None, false);
@@ -744,4 +745,16 @@ fn render_overlay_screenshots() {
         Some(kind) => { p.comp_failure.insert(Source::TftHandbook, kind); }
         None => { p.comp_failure.remove(&Source::TftHandbook); }
     }
+
+    // A comp with Main and Alt builds, so the ribbon switch and its item line show.
+    let alt = p.comps.iter()
+        .filter(|c| !crate::tft::items::alt_build_carries(c).is_empty())
+        .min_by_key(|c| c.units.len().abs_diff(9))
+        .map(|c| c.id.clone())
+        .expect("fixture needs a comp with an Alt build for overlay-planner-comp");
+    p.act(Action::Open(Tab::Plan), None, false);
+    p.load_pin(Some(alt));
+    input.hover_index = None;
+    input.hover = None;
+    shot(&out, "overlay-planner-comp", &mut r, &p, &mut input, game, false, false);
 }
