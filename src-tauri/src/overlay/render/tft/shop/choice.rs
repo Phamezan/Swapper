@@ -1,5 +1,5 @@
 //! The choice heading anchors either layout. Only exact catalog matches can paint.
-use super::{field, high_contrast_field, normalize, Bounds, GrayImage};
+use super::{field, field_at, high_contrast_field, normalize, Bounds, GrayImage};
 use image::{imageops, Luma};
 use std::{collections::BTreeMap, sync::Arc};
 use windows::Media::Ocr::OcrEngine;
@@ -9,38 +9,38 @@ pub(super) type Rect = [i32; 4];
 pub(super) type Names = Arc<BTreeMap<String, Option<String>>>;
 
 pub(super) fn names<'a>(entries: impl Iterator<Item = (&'a String, &'a crate::tft::model::Asset)>) -> Names {
-    let mut names = BTreeMap::new();
+    let mut names: BTreeMap<String, Option<String>> = BTreeMap::new();
     for (id, asset) in entries {
-        names.entry(normalize(&asset.name)).and_modify(|previous| *previous = None).or_insert(Some(id.clone()));
+        for key in [Some(normalize(&asset.name)), cased_key(&asset.name), ocr_key(&asset.name)].into_iter().flatten() {
+            // Two different entries under one key prove nothing.
+            names.entry(key).and_modify(|previous| if previous.as_ref() != Some(id) { *previous = None; })
+                .or_insert_with(|| Some(id.clone()));
+        }
     }
     Arc::new(names)
 }
 
 pub(super) fn match_title<'a>(names: &'a Names, text: &str) -> Option<&'a str> {
-    let text = normalize(text);
-    if let Some(id) = names.get(&text) { return id.as_deref(); }
-    names.get(&roman_tier(&text)?)?.as_deref()
+    [cased_key(text), Some(normalize(text)), ocr_key(text)].into_iter().flatten()
+        .find_map(|key| names.get(&key)?.as_deref())
 }
 
-/// OCR reads a closing II as "Il" or "11". The stroke count and plus signs stay, so tiers never mix.
-fn roman_tier(text: &str) -> Option<String> {
-    let (title, tier) = text.rsplit_once(' ')?;
-    let strokes = tier.trim_end_matches('+');
-    ((2..=3).contains(&strokes.len()) && strokes.chars().all(|c| matches!(c, 'i' | 'l' | '1' | '|')))
-        .then(|| format!("{title} {}{}", "i".repeat(strokes.len()), &tier[strokes.len()..]))
+/// "TONS of Stats!" (Prismatic) and "Tons of Stats!" (Gold) differ only in the case of the first word.
+fn cased_key(text: &str) -> Option<String> {
+    let first = text.split_whitespace().next()?;
+    Some(format!("={first}{}", normalize(text).trim_start_matches(|c: char| c != ' ')))
 }
 
-#[test]
-fn a_misread_roman_tier_still_finds_its_own_augment() {
-    let names: Names = Arc::new(["the drop", "the drop ii", "verticality ii", "verticality iii", "band of thieves ii", "band of thieves ii+"]
-        .map(|name| (name.to_string(), Some(name.to_string()))).into());
-    for (read, id) in [
-        ("The Drop Il", Some("the drop ii")), ("The Drop 11", Some("the drop ii")), ("The Drop", Some("the drop")),
-        ("Verticality Ill", Some("verticality iii")), ("Verticality 1l", Some("verticality ii")),
-        ("Band of Thieves Il+", Some("band of thieves ii+")), ("The Drop Ill", None), ("The Drop l", None), ("The Drap Il", None),
-    ] {
-        assert_eq!(match_title(&names, read), id, "{read}");
-    }
+/// Folds what Windows OCR mixes up in the title font: "II" reads as "Il" or "11", "K/DA" as "KIDA",
+/// and apostrophes vanish. Every stroke and plus sign still counts, so tiers never mix.
+fn ocr_key(text: &str) -> Option<String> {
+    let key: String = normalize(text).chars().filter_map(|c| match c {
+        'i' | 'l' | '1' | '|' | '!' | '/' => Some('i'),
+        'o' | '0' => Some('o'),
+        '+' => Some('+'),
+        c => c.is_ascii_alphanumeric().then_some(c),
+    }).collect();
+    (!key.is_empty()).then(|| format!("~{key}"))
 }
 
 pub(super) fn px(height: i32, n: i32) -> i32 {
@@ -182,6 +182,25 @@ impl<const N: usize> Reader<N> {
 pub(super) fn read_title(engine: &OcrEngine, img: &GrayImage, names: &Names) -> Option<String> {
     img.as_raw().iter().any(|&v| v >= 155).then_some(())?;
     field(engine, img).and_then(|text| match_title(names, &text))
+        .or_else(|| field_at(engine, img, 96).and_then(|text| match_title(names, &text)))
         .or_else(|| high_contrast_field(engine, img).and_then(|text| match_title(names, &text)))
         .map(str::to_owned)
+}
+
+/// Every Set 19 augment title, drawn in the game's font on its card at 1080p to 2160p, then read by Windows
+/// OCR in Danish and English. Each line is a title and one way it was read.
+#[test]
+fn every_augment_title_survives_its_known_ocr_reads() {
+    let reads: Vec<(&str, &str)> = include_str!("fixtures/augment-ocr-reads.tsv").lines()
+        .map(|line| line.split_once('\t').unwrap()).collect();
+    let assets: BTreeMap<String, crate::tft::model::Asset> = reads.iter()
+        .map(|(name, _)| (name.to_string(), serde_json::from_value(serde_json::json!({ "name": name })).unwrap())).collect();
+    assert!(assets.len() > 350);
+    let names = names(assets.iter());
+    for (name, read) in reads {
+        assert_eq!(match_title(&names, read), Some(name), "{read}");
+    }
+    for unknown in ["The Drop III", "The Drop I", "The Drap II", "Beltsmith II+", ""] {
+        assert_eq!(match_title(&names, unknown), None, "{unknown}");
+    }
 }

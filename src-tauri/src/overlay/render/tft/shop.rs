@@ -458,9 +458,11 @@ impl Row {
     }
 }
 
-fn field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> {
-    let w = crop.width() * 64 / crop.height();
-    let mut img = imageops::resize(crop, w, 64, imageops::FilterType::Triangle);
+fn field(engine: &OcrEngine, crop: &GrayImage) -> Option<String> { field_at(engine, crop, 64) }
+
+fn field_at(engine: &OcrEngine, crop: &GrayImage, height: u32) -> Option<String> {
+    let w = crop.width() * height / crop.height();
+    let mut img = imageops::resize(crop, w, height, imageops::FilterType::Triangle);
     for p in img.as_mut() { *p = 255 - *p; }
     read(engine, &img).ok()
 }
