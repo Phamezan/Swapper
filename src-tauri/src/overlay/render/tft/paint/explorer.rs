@@ -65,6 +65,23 @@ fn summary_counts_fit_the_games_column() {
     assert_eq!(games_count(999_999), "1.0M");
 }
 
+/// A champion picked from the search. Without a typed star level, `Edit::AddUnit` picks the
+/// champion's most common one.
+fn unit_hit_edit(id: &str, stars: Option<u8>, up: bool) -> Edit {
+    if up && stars.is_some() {
+        Edit::AddUnitRange(id.to_owned(), stars)
+    } else {
+        Edit::AddUnit(id.to_owned(), stars)
+    }
+}
+
+#[test]
+fn searched_champion_leaves_the_star_level_to_the_common_one() {
+    assert_eq!(unit_hit_edit("DA_Jax19", None, false), Edit::AddUnit("DA_Jax19".into(), None));
+    assert_eq!(unit_hit_edit("DA_Jax19", Some(1), false), Edit::AddUnit("DA_Jax19".into(), Some(1)));
+    assert_eq!(unit_hit_edit("DA_Jax19", Some(2), true), Edit::AddUnitRange("DA_Jax19".into(), Some(2)));
+}
+
 fn count_edit(idx: usize, excluded: bool, unit: &stats::UnitTerm, counts: &'static [u8]) -> Edit {
     if excluded {
         Edit::RefineUnit(idx, stats::UnitTerm { counts, ..unit.clone() })
@@ -159,11 +176,7 @@ impl Canvas<'_> {
         for hit in hits.iter().skip(start).take(visible) {
             let up = p.query.contains('+');
             let edit = match hit.kind {
-                SearchKind::Unit if up && hit.at.is_some() => Edit::AddUnitRange(hit.id.clone(), hit.at),
-                SearchKind::Unit => Edit::AddUnit(
-                    hit.id.clone(),
-                    hit.at.or(q.is_empty().then_some(2)),
-                ),
+                SearchKind::Unit => unit_hit_edit(&hit.id, hit.at, up),
                 SearchKind::Board(key) => Edit::AddBoard(hit.board_term(key)),
                 SearchKind::Trait => Edit::AddTrait(hit.id.clone(), hit.at.map(|at| stats::Step { at, up })),
                 SearchKind::Item => p.stats.item_edit(&hit.id, self.emblem(&hit.id)),
