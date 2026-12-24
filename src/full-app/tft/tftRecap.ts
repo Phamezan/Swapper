@@ -954,6 +954,8 @@ export type RoundBreakdown = {
   bought: string[];
   kind: "roll" | "xp" | "save";
   sentence: string;
+  /** No gold, rolls or XP were read, so there is nothing to say about spending. */
+  goldUnread: boolean;
 };
 
 /** Names each saved shop: the round's own shop, a paid roll or a free reroll. */
@@ -1034,8 +1036,12 @@ export function roundBreakdown(
   if (xpBuys > 0) parts.push(`${min}${xpSpend} on XP`);
   const freeRolls = round.shops.filter(shop => shop.free).length;
   if (freeRolls > 0) parts.push(`used ${freeRolls} free ${freeRolls === 1 ? "reroll" : "rerolls"}`);
-  const sentence = parts.length
-    ? `${parts.join(", ")}${endGold != null ? `, leaving ${endGold} gold.` : "."}`
+  const goldUnread = startGold == null && endGold == null && rolls === 0 && xpBuys === 0 && freeRolls === 0;
+  const text = parts.join(", ");
+  const sentence = goldUnread
+    ? "The overlay couldn’t read your gold this round."
+    : parts.length
+    ? `${text[0].toUpperCase()}${text.slice(1)}${endGold != null ? `, leaving ${endGold} gold.` : "."}`
     : endGold != null
       ? `Ended the round with ${endGold} gold.`
       : "Round details were not fully recorded.";
@@ -1056,6 +1062,7 @@ export function roundBreakdown(
     bought: round.bought,
     kind,
     sentence,
+    goldUnread,
   };
 }
 

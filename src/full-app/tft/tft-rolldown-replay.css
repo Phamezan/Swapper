@@ -149,10 +149,13 @@
 .tft-roll-face { position: relative; }
 .tft-roll-face > .tft-roll-pips { position: absolute; z-index: 1; inset: -4px 0 auto; width: auto; height: auto; padding: 0; background: none; clip-path: none; animation: none; }
 .tft-recap-hex-round .tft-roll-pips { margin-left: 6px; vertical-align: 2px; }
-.tft-recap-star-story { display: grid; gap: 4px; }
-.tft-recap-star-story:empty { display: none; }
-.tft-recap-star-story p { margin: 0; color: var(--ui-text-1); font-size: 14px; line-height: 1.4; }
-:is(.tft-roll-yours, .tft-recap-star-story) b.is-gold { color: var(--ui-gold); }
+.tft-recap-star-units { display: grid; gap: 14px; padding-top: 6px; }
+.tft-recap-star-units > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.tft-recap-star-units .tft-unit { width: 54px; }
+.tft-recap-star-units p { margin: 0; color: var(--ui-text-1); font-size: 16px; line-height: 1.4; }
+.tft-recap-star-units b { font-weight: 700; }
+.tft-recap-ledger:empty { display: none; }
+:is(.tft-roll-yours, .tft-recap-star-units) b.is-gold { color: var(--ui-gold); }
 
 /* ---------- Your units ---------- */
 .tft-roll-yours { display: grid; gap: 8px; }

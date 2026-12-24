@@ -677,6 +677,9 @@ test("free rerolls are named in the shop list and never cost gold", () => {
   const breakdown = roundBreakdown(played, 8, assets);
   assert.equal(breakdown.rollSpend, 2);
   assert.match(breakdown.sentence, /used 1 free reroll/);
+  const unread = roundBreakdown(round("4-5", { start_gold: null, end_gold: null, buys: 5, partial: true }), null, assets);
+  assert.equal(unread.goldUnread, true);
+  assert.doesNotMatch(unread.sentence, /bought/);
 });
 
 // ---------- Rolldown replay ----------

@@ -940,12 +940,14 @@ export const scenes = [
             await ctx.shot(file);
           };
           await openFromHistory(ctx, "recap-reroll", [1100, 700]);
+          await ctx.page.click(".tft-recap-chapter-tab:nth-child(2)");
+          await settleRecap(ctx);
           await ctx.shot("tft-recap-reroll");
           await ctx.page.click(".tft-recap-primary");
           await ctx.page.click('.tft-recap-stage-tab:nth-child(3)');
           await pick("4-3", "tft-recap-reroll-stars");
           await pick("4-6", "tft-recap-reroll-after");
-          await pick("4-1", "tft-recap-reroll-shop");
+          await pick("4-5", "tft-recap-reroll-shop");
         },
       },
       {
