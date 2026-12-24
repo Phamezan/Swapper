@@ -529,7 +529,8 @@ body { background: var(--ui-surface-0); }
 .fa-account-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--fa-line-2); border-radius: var(--fa-radius-xs); background: rgb(11 11 13 / .45); color: var(--text-primary); font-size: var(--ui-caption); font-weight: 550; }
 .fa-account-state.is-active { border-color: rgb(197 227 158 / .45); color: var(--fa-you); background: rgb(197 227 158 / .1); }
 .fa-account-state.is-switching { border-color: var(--ui-line-3); color: var(--ui-text-1); }
-.fa-account-well { display: flex; align-items: center; gap: 12px; margin-bottom: auto; padding: 10px; border: 1px solid var(--ui-line-1); border-radius: 6px; background: var(--ui-well-deep); }
+/* The well fills a stretched card, so a shorter one has no gap above its footer. */
+.fa-account-well { display: flex; flex: 1; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--ui-line-1); border-radius: 6px; background: var(--ui-well-deep); }
 .fa-account-well > img, .fa-account-well .fa-account-initial { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 1px solid var(--ui-line-2); border-radius: 6px; background: var(--ui-surface-3); font-size: 18px; font-weight: 700; object-fit: cover; }
 .fa-account-card.is-active .fa-account-well > img, .fa-account-card.is-active .fa-account-well .fa-account-initial { border-color: var(--ui-line-3); }
 .fa-account-copy { min-width: 0; flex: 1; }
@@ -544,8 +545,6 @@ body { background: var(--ui-surface-0); }
 .fa-account-card > button { width: 100%; min-height: 44px; }
 /* Card footer: the compact game picker on the left, the card's one action filling the rest of the row. */
 .fa-account-footer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 14px; }
-.fa-account-pref { display: grid; gap: 4px; flex: none; }
-.fa-account-pref-label { color: var(--ui-text-1); font-size: var(--ui-caption); font-weight: 500; line-height: 1.2; }
 .fa-account-footer .launch-picker-fit { container-type: normal; flex: none; }
 .fa-frame .fa-account-footer > .fa-switch { flex: 1 1 84px; min-height: 40px; }
 .segmented.launch-picker.is-icon-only { display: inline-flex; align-items: center; width: fit-content; height: 40px; gap: 2px; padding: 3px; }

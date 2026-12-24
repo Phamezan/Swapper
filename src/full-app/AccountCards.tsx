@@ -209,12 +209,12 @@ export function AccountCards(props: AccountCardsProps) {
             aria-label={`Reorder ${account.name}, position ${index + 1} of ${ids.length}`} aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
             onKeyDown={event => { event.stopPropagation(); onKey(event, account.id, true); }}><GripIcon size={20} /> Drag to reorder</button>
           : <div className="fa-account-footer">
-            {props.onLaunchTarget && <div className="fa-account-pref"><span className="fa-account-pref-label">On swap</span>
+            {props.onLaunchTarget &&
               <PuffballHint id={LAUNCH_HINT} active={index === 0 && !props.busy && !props.switchingId}
                 title="On swap" body="Choose which Riot game launches whenever you swap to this account.">
                 <LaunchTargetPicker iconOnly label={`What opens after switching to ${account.name}`} perAccount global={props.defaultLaunchTarget} value={account.launchTarget ?? null} disabled={props.busy}
                   onChange={target => { dismissHint(LAUNCH_HINT); props.onLaunchTarget?.(account.id, target); }} />
-              </PuffballHint></div>}
+              </PuffballHint>}
             {active
               ? <button className="fa-secondary fa-switch fa-restart" disabled={props.busy} onClick={() => (props.onRestart ?? (() => props.onSwitch(account.id)))()}>{props.closed ? <><PlayIcon size={16} aria-hidden />Launch</> : <><PlayIcon size={16} aria-hidden />Restart</>}</button>
               : <button className="fa-secondary fa-switch" disabled={props.busy} aria-label={switching ? undefined : `Swap to ${account.name}`} onClick={() => props.onSwitch(account.id)}><SwitchIcon size={16} aria-hidden />{switching ? "Signing in…" : "Swap"}</button>}

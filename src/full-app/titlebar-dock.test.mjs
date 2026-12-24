@@ -313,7 +313,7 @@ test("sidebar active state is a tick and text with no sliding plate or badge col
   assert.doesNotMatch(champions, /\.cv-role-tabs\[data-ink\] > \.ink \{ transition: (?!none)/);
 });
 
-test("account cards pair an icon-only On swap picker with Swap, Launch or Restart", async () => {
+test("account cards pair an icon-only game picker with Swap, Launch or Restart", async () => {
   const launchTarget = await import("../app/launchTarget.ts");
   const load = (file, stubs) => {
     const exports = {};
@@ -345,7 +345,7 @@ test("account cards pair an icon-only On swap picker with Swap, Launch or Restar
   assert.match(picked, /aria-label="Opens TFT on swap"[^>]*data-tooltip="Opens TFT on swap"/, "an override drops (default)");
   assert.match(picked, /aria-label="Open League on swap"/);
   assert.doesNotMatch(html, /launch-picker[^]*?<span>League<\/span>/, "no visible game labels");
-  assert.match(html, /class="fa-account-pref-label">On swap</, "the preference is named On swap");
+  assert.doesNotMatch(html, />On swap</, "the tooltips name the preference, the card shows no label");
   assert.doesNotMatch(html, / title=/);
   assert.doesNotMatch(html, /Opens</);
   assert.match(html, /aria-label="Swap to Invented Two#DEMO"[^>]*><span data-icon="SwitchIcon"><\/span>Swap<\/button>/);
