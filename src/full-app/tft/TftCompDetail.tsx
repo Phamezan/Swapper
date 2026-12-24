@@ -532,7 +532,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
         </section>
         {description && <section className="tft-stage-plan">
           <div>
-            <h3>Notes</h3><p>{description}</p>
+            <h3>{comp.source === "TFTAcademy" ? "General tips" : "Notes"}</h3><p>{description}</p>
           </div>
         </section>}
         {comp.stage_tips.length > 0 && <section className="tft-stage-plan">

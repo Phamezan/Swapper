@@ -805,7 +805,9 @@ impl Canvas<'_> {
             for group in g.augments.chunks(2) { lines.push((Row::Augments(group), 32)); }
         }
         if let Some(desc) = g.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
-            lines.push((Row::Title("Notes"), 28));
+            // Same titles as `TftCompDetail.tsx`.
+            let academy = g.source == crate::tft::model::Source::TftAcademy;
+            lines.push((Row::Title(if academy { "General tips" } else { "Notes" }), 28));
             for line in self.wrap(desc, 396, 13)? {
                 lines.push((Row::Note(line), 20));
             }

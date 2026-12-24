@@ -138,6 +138,7 @@ fn academy_comps_keep_valid_units_and_tips() {
         "earlyComp": [{"apiName": "DA_Gnar19"}], "carousel": [{"apiName": "DA_Component_BFSword"}],
         "augments": [{"apiName": "DA_CheatCode", "disabled": false}, {"apiName": "Disabled", "disabled": true}],
         "altBuilds": [{"apiName": "DA_Vayne19", "items": ["DA_LastWhisper", "nope space"]}],
+        "augmentsTip": " Good with econ augments. ",
         "tips": [false, {"stage": "Stage 2", "tip": " Play a strong opener.\n\nSave gold. "}]
     }, {"unknown": true}]});
     let comps = parse::academy_comps(&data, None).unwrap();
@@ -149,6 +150,7 @@ fn academy_comps_keep_valid_units_and_tips() {
     assert_eq!(comp.units[0].board_index, Some(27));
     assert_eq!(comp.units[0].items, ["DA_LastWhisper"]);
     assert_eq!(comp.augments, ["DA_CheatCode"]);
+    assert_eq!(comp.description.as_deref(), Some("Good with econ augments."));
     assert_eq!(comp.stage_tips[0].stage, "Stage 2");
     assert_eq!(comp.stage_tips[0].tip, " Play a strong opener.\n\nSave gold. ");
     assert_eq!(comp.style.as_deref(), Some("4-Cost Fast 8"));
