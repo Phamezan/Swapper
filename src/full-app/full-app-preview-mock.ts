@@ -644,10 +644,11 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         const target = (a.target as LaunchTarget | undefined) ?? resolveLaunchTarget(account?.launchTarget, state.launchTarget);
         const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 40 : 500;
         setTimeout(() => void emit("switch_started", { id, name: account?.name ?? "", target }), 0);
+        const relaunch = state.activeId === id;
         setTimeout(() => {
           if (options.profiles || options.accounts) state.activeId = id;
           options.onSwitch?.(id);
-          void emit("switch_done", { id, view: { ...state, accounts: state.accounts.map(x => ({ ...x })) } });
+          void emit("switch_done", { id, relaunch, view: { ...state, accounts: state.accounts.map(x => ({ ...x })) } });
         }, delay);
         return null;
       }

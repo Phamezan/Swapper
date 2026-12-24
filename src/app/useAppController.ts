@@ -156,10 +156,12 @@ export function useAppController(fullApp?: FullAppBridge) {
         setLaunchFailed(false);
         setError(null);
       }),
-      listen<{ id: string; view: AppState }>("switch_done", ({ payload }) => {
+      listen<{ id: string; view: AppState; relaunch?: boolean }>("switch_done", ({ payload }) => {
         setSwitchingAccountId(null);
         previousActiveId.current = null;
         sync(payload.view);
+        // Launch on the account already signed in: nothing was switched.
+        if (payload.relaunch) return;
         const name = payload.view?.accounts?.find((account) => account.id === payload.id)?.name;
         toast({ tone: "success", title: name ? `Switched to ${name}` : "Account switched" });
       }),

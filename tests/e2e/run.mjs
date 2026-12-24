@@ -216,7 +216,7 @@ const stubInvoke = stubs => page.evaluate(`(() => {
     return stub.reject ? Promise.reject(stub.reject) : Promise.resolve(stub.delayed ? new Promise(resolve => setTimeout(() => resolve(stub.value ?? null), stub.delayed)) : stub.value ?? null);
   };
 })()`);
-const switchDone = id => page.evaluate(`window.__TAURI_INTERNALS__.invoke('get_state').then(view => window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'switch_done', payload: { id: ${JSON.stringify(id)}, view: { ...view, activeId: ${JSON.stringify(id)} } } }))`);
+const switchDone = (id, relaunch = false) => page.evaluate(`window.__TAURI_INTERNALS__.invoke('get_state').then(view => window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'switch_done', payload: { id: ${JSON.stringify(id)}, relaunch: ${relaunch}, view: { ...view, activeId: ${JSON.stringify(id)} } } }))`);
 const hoverToast = async () => {
   const at = await page.evaluate("(() => { const r = document.querySelector('.toast-root').getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 }; })()");
   await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
@@ -235,6 +235,16 @@ async function swapEvents() {
     await page.wait("document.querySelectorAll('.account-row .spin').length === 0", "spinner cleared");
     await page.text(".account-row.is-active", "Smurf");
     assert.equal(await page.evaluate("[...document.querySelectorAll('.account-row')].every(r => !r.disabled)"), true, "rows unlock after switch_done");
+  });
+  await check("Swap events: launching the account already active shows no Switched to toast", async () => {
+    await navigate(flyout, ".account-row.is-active");
+    await emitEvent("switch_started", { id: "a", name: "Main account" });
+    await switchDone("a", true);
+    await page.wait("document.querySelectorAll('.account-row .spin').length === 0", "spinner cleared");
+    assert.equal(await page.evaluate("document.body.textContent.includes('Switched to')"), false);
+    await emitEvent("switch_started", { id: "b", name: "Smurf" });
+    await switchDone("b");
+    await page.text(".toast-root", "Switched to Smurf");
   });
   await check("Swap events: a failed switch clears busy, keeps the old account active and offers Repair", async () => {
     await navigate(flyout, ".account-row.is-active");
