@@ -51,11 +51,11 @@
 
 .xp-pick, .xp .fa-picker.xp-pick {
   display: inline-flex; align-items: center; gap: 6px; height: 30px; min-height: 0; max-width: 100%; min-width: 0;
-  padding: 0; border: 0; border-radius: var(--ui-btn-r); background: transparent; box-shadow: none;
+  padding: 0 9px; margin-inline: -9px; border: 0; border-radius: 99px; background: transparent; box-shadow: none;
   color: var(--ui-text-1); font-size: 13px; font-weight: 550; white-space: nowrap; cursor: pointer;
 }
 .xp-pick:hover:not(:disabled), .xp .fa-picker.xp-pick:is(:hover, [data-state="open"]):not(:disabled) {
-  background: var(--ui-surface-3); color: var(--ui-btn-primary-hover);
+  background: rgb(255 255 255 / .1); color: var(--ui-btn-primary-hover);
 }
 .xp-pick > span:not(.xp-pick-art) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .xp-pick > svg, .xp .fa-picker.xp-pick > svg:last-child { flex: none; color: var(--ui-text-3); }
@@ -68,31 +68,24 @@
 /* Like Input::scroll_at in src-tauri/src/overlay/render/tft.rs, contain wheel
    input over both the option list and the non-scrolling menu padding. */
 .fa-picker-popover:is(.xp-menu, .xp-rank-pop, .xp-swap-popover, .xp-items) {
-  overscroll-behavior: contain; overflow: hidden; background: var(--ui-surface-2); backdrop-filter: none;
+  overscroll-behavior: contain; overflow: hidden;
 }
 .xp-menu-list, .xp-items-scroll, .xp-suggestions,
 :is(.xp-menu, .xp-swap-popover) .fa-picker-options { overscroll-behavior: contain; }
-.xp-menu { box-sizing: border-box; width: 200px; padding: 6px; }
+.xp-menu { box-sizing: border-box; width: 200px; }
 .xp-menu .fa-picker-options { gap: 2px; max-height: min(340px, var(--radix-popover-content-available-height, 340px)); }
-.xp-menu .fa-picker-option { min-height: 32px; padding: 4px 8px; gap: 8px; font-size: 13px; font-weight: 500; }
+.xp-menu .fa-picker-option { font-size: 14px; }
 .xp-menu .fa-picker-option .xp-pick-art { width: 24px; height: 24px; }
 .xp-menu-list { display: grid; gap: 2px; max-height: min(340px, var(--radix-popover-content-available-height, 340px)); overflow-y: auto; scrollbar-width: thin; }
 .xp-menu-option {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px;
-  border: 0; border-radius: 4px; background: transparent; color: var(--ui-text-1);
-  font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 4px 12px;
+  border: 0; border-radius: 11px; background: transparent; color: var(--ui-text-1);
+  font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer;
 }
-.xp-menu-option:hover { background: var(--ui-surface-hover); }
-.xp-menu-option[aria-selected="true"] { background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); }
-.fa-picker-popover:is(.xp-menu, .xp-swap-popover, .xp-items) button:focus-visible {
+.xp-menu-option:hover, .xp-menu .xp-menu-option:focus-visible { outline: 0; background: var(--ui-glass-hover); }
+.xp-menu-option[aria-selected="true"] { font-weight: 650; color: var(--ui-btn-primary-hover); }
+.fa-picker-popover.xp-items button:focus-visible {
   outline: 0; box-shadow: var(--ui-focus);
-}
-/* Active menu rows use a tint or text colour only: no boxed border, no underline. */
-.fa-picker-popover:is(.xp-menu, .xp-swap-popover, .xp-items) .fa-picker-option[aria-pressed="true"] {
-  border-color: transparent; background: var(--ui-surface-3); color: var(--ui-btn-primary-hover); box-shadow: none; text-decoration: none;
-}
-.fa-picker-popover:is(.xp-menu, .xp-swap-popover, .xp-items) .fa-picker-option[aria-pressed="true"]:hover:not(:disabled) {
-  border-color: transparent; background: var(--ui-surface-hover);
 }
 .xp-menu-option > span:not(.xp-pick-art) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp-menu-option > svg { flex: none; color: var(--ui-text-3); }
@@ -535,11 +528,21 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 .xp-subject .xp-trait-hex .tft-art, .xp-suggestions .xp-trait-hex .tft-art { width: 18px; height: 18px; }
 
 /* Item picker: in a portal, so outside .xp and .tft-tools */
-.xp-items { width: 440px; }
-.xp-items .fa-picker-search { width: 100%; }
+.fa-picker-popover.xp-items { width: 440px; padding: 12px 6px 0 0; }
+.fa-picker-popover.xp-items .fa-picker-search.sw-search[data-control="search"] { width: calc(100% - 22px); margin: 0 8px 4px 14px; }
 .xp-items button:active { transform: scale(.97); }
-.xp-items-scroll { max-height: min(400px, calc(var(--radix-popover-content-available-height) - 70px)); margin-top: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ui-line-3) transparent; }
-.xp-items h4 { margin: 12px 0 6px; color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
+.xp-items-scroll { min-height: 160px; max-height: min(430px, calc(var(--radix-popover-content-available-height) - 100px)); padding: 0 6px 14px 20px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .3) transparent; }
+.xp-items h4 { margin: 14px 0 8px; color: var(--ui-text-1); font-size: 13px; font-weight: 600; }
+.xp-items .xp-grid { display: grid; grid-template-columns: repeat(9, 36px); gap: 9px; }
+.xp-items .xp-grid button { display: grid; justify-items: center; align-content: start; width: 36px; height: auto; border: 0; border-radius: 11px; background: none; overflow: visible; color: var(--ui-text-1); font: inherit; font-size: 12px; line-height: 15px; font-variant-numeric: tabular-nums; }
+.xp-items .xp-grid .tft-art { width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 0 0 1px rgb(255 255 255 / .13); }
+.xp-items .xp-grid button:hover .tft-art { box-shadow: 0 0 0 2px var(--ui-text-1); }
+.xp-items .xp-grid b { margin-top: 4px; font-weight: 600; }
+.xp-items .xp-grid [data-unused] .tft-art { opacity: .45; }
+.xp-item-change { color: var(--ui-text-2); }
+.xp-item-change[data-tone="better"] { color: var(--ui-win); }
+.xp-item-change[data-tone="worse"] { color: var(--ui-loss); }
+.xp-items-key { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 14px 12px 20px; border-top: 1px solid rgb(255 255 255 / .1); color: var(--ui-text-1); font-size: 12px; }
 .xp-items section:first-child h4 { margin-top: 0; }
 
 /* Start: every unit, item and trait one click away */
@@ -557,11 +560,11 @@ button.xp-item:hover, .xp-subject:hover .xp-item { border-color: var(--ui-text-1
 .xp-grid button:hover { border-color: var(--ui-text-1); }
 
 /* Swap unit popover */
-.fa-picker-popover.xp-swap-popover { width: min(320px, var(--radix-popover-content-available-width)); padding: 10px; }
+.fa-picker-popover.xp-swap-popover { width: min(320px, var(--radix-popover-content-available-width)); }
 .xp-swap-popover .fa-picker-options { max-height: 320px; gap: 2px; }
-.xp-swap-popover .fa-picker-option { min-height: 42px; padding: 4px 8px 4px 4px; gap: 8px; }
+.xp-swap-popover .fa-picker-option[data-control="option"] { height: 44px; padding: 0 10px 0 7px; }
 .xp-swap-popover .fa-picker-option .fa-option-icon .xp-art,
-.xp-swap-popover .fa-picker-option .xp-art { width: 30px; height: 30px; margin: 0; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: 4px; overflow: hidden; }
+.xp-swap-popover .fa-picker-option .xp-art { width: 30px; height: 30px; margin: 0; border: 2px solid var(--tool-cost-tone, var(--ui-line-3)); border-radius: 8px; overflow: hidden; }
 .xp-swap-popover .fa-picker-option .xp-art .tft-art,
 .xp-swap-popover .fa-picker-option .xp-art > img { width: 100%; height: 100%; object-fit: cover; }
 .xp .fa-picker.xp-swap {
@@ -640,12 +643,12 @@ button.xp-team-add.is-empty { cursor: pointer; }
 
 /* MetaTFT rank presets, matching rank_sheet in src-tauri/src/overlay/render/tft/paint/explorer.rs */
 .xp-rank-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fa-picker-popover.xp-rank-pop { box-sizing: border-box; width: min(304px, var(--radix-popover-content-available-width)); padding: 8px; }
+.fa-picker-popover.xp-rank-pop { box-sizing: border-box; width: min(304px, var(--radix-popover-content-available-width)); }
 .xp-rank-pop .fa-picker-label { color: var(--ui-text-1); }
 .xp-rank-pop .fa-picker-option { min-height: 36px; padding: 4px 8px; gap: 9px; font-size: 13px; font-weight: 500; }
 .xp-rank-pop .fa-picker-option > :is(.rank-crest, .rank-crest-fallback) { flex: none; width: 22px; height: 22px; object-fit: contain; }
 .xp-rank-pop .fa-picker-option[aria-pressed="true"] { color: var(--ui-btn-primary-hover); background: transparent; border-color: transparent; box-shadow: none; text-decoration: none; }
-.xp-rank-pop .fa-picker-option[aria-pressed="true"]:hover:not(:disabled) { background: var(--ui-surface-hover); border-color: transparent; }
+.xp-rank-pop .fa-picker-option[aria-pressed="true"]:hover:not(:disabled) { background: var(--ui-glass-hover); border-color: transparent; }
 
 .dashboard-main:has(> .xp) { background-color: var(--ui-surface-1); }
 .xp .tft-detail { --tft-flight: cubic-bezier(.23, 1, .32, 1); font-variant-numeric: tabular-nums; }

@@ -754,6 +754,18 @@ pub(super) struct Explorer {
     common_stars: HashMap<String, u8>,
     common_stars_pending: Option<oneshot::Receiver<HashMap<String, u8>>>,
     common_stars_asked: Option<Instant>,
+    /// How often each item is on the champion whose item list is open.
+    pub item_use: HashMap<String, ItemUse>,
+    /// The champion and request the numbers above belong to.
+    item_use_key: Option<(String, Vec<(String, String)>)>,
+    item_use_pending: Option<oneshot::Receiver<HashMap<String, ItemUse>>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct ItemUse {
+    pub games: u64,
+    /// `None` under 100 games, as in the table.
+    pub change: Option<f64>,
 }
 
 impl Default for Explorer {
@@ -780,6 +792,9 @@ impl Default for Explorer {
             common_stars: HashMap::new(),
             common_stars_pending: None,
             common_stars_asked: None,
+            item_use: HashMap::new(),
+            item_use_key: None,
+            item_use_pending: None,
         }
     }
 }
@@ -1312,6 +1327,68 @@ impl Explorer {
     }
 
     pub fn sync(&mut self, active: bool) -> bool {
+        let used = active && self.sync_item_use();
+        self.sync_question(active) || used
+    }
+
+    /// The question an open item list asks about its champion. Other filters stay, but an excluded
+    /// champion is asked about alone, because no board in the question has it.
+    /// Mirrors `itemUseQuestion` in `src/full-app/tft/explorerQuery.ts`.
+    fn item_use_question(&self) -> Option<Question> {
+        let mut q = self.effective_question(chrono::Utc::now().timestamp());
+        q.view = View::Items;
+        match self.picker {
+            Some(Picker::Item(i)) if i < q.units.len() => q.active = i,
+            Some(Picker::ExcludedItem(i)) => {
+                let unit = q.card_unit(i, true)?.clone();
+                q = Question { units: vec![unit], rank: q.rank, days: q.days, patch: q.patch, view: View::Items, ..Question::default() };
+            }
+            _ => return None,
+        }
+        Some(q)
+    }
+
+    /// The list waits for its numbers, so rows never move under the pointer.
+    pub fn item_use_loading(&self) -> bool {
+        self.item_use_pending.is_some()
+    }
+
+    fn sync_item_use(&mut self) -> bool {
+        const PATIENCE: Duration = Duration::from_secs(4);
+        let question = self.item_use_question();
+        let key = question.as_ref().map(|q| q.request(false)).map(|r| (r.path, r.params));
+        if self.item_use_key != key {
+            self.item_use_key = key;
+            self.item_use.clear();
+            self.item_use_pending = None;
+            let Some(q) = question else { return true };
+            let (mut tx, rx) = oneshot::channel();
+            self.item_use_pending = Some(rx);
+            tauri::async_runtime::spawn(async move {
+                tokio::select! {
+                    biased;
+                    _=tx.closed()=>(),
+                    // Without an answer the sender drops, and the list falls back to names.
+                    result=tokio::time::timeout(PATIENCE, async { tokio::try_join!(query(q.request(true)), query(q.request(false))) })=>{
+                        if let Ok(Ok((total, rows))) = result {
+                            if let Ok(report) = Report::new(&q, total, rows) { let _=tx.send(report.item_use()); }
+                        }
+                    }
+                }
+            });
+            return true;
+        }
+        let Some(rx) = &mut self.item_use_pending else { return false };
+        match rx.try_recv() {
+            Ok(found) => self.item_use = found,
+            Err(oneshot::error::TryRecvError::Empty) => return false,
+            Err(oneshot::error::TryRecvError::Closed) => {}
+        }
+        self.item_use_pending = None;
+        true
+    }
+
+    fn sync_question(&mut self, active: bool) -> bool {
         // The Patch trigger is available on the start screen too. Opening it needs
         // the patch list, but must never launch a stats query without a subject.
         if self.question.is_empty() && self.picker != Some(Picker::Patch) {
@@ -1480,6 +1557,19 @@ pub(super) fn summary(p: &[u32; 8]) -> (u64, f64, f64) {
 }
 
 impl Report {
+    /// Games and place change of each item one more slot could hold.
+    /// Mirrors `itemUse` in `src/full-app/tft/explorerQuery.ts`.
+    pub fn item_use(&self) -> HashMap<String, ItemUse> {
+        let mut found: HashMap<String, (usize, ItemUse)> = HashMap::new();
+        for row in &self.rows {
+            let Some(id) = row.ids.first() else { continue };
+            if found.get(id).is_some_and(|(copy, _)| *copy <= row.copy) { continue; }
+            let change = row.change.filter(|_| row.verdict != Verdict::Thin);
+            found.insert(id.clone(), (row.copy, ItemUse { games: row.games, change }));
+        }
+        found.into_iter().map(|(id, (_, used))| (id, used)).collect()
+    }
+
     fn new(q: &Question, total: Answer, answer: Answer) -> Response {
         // Mirrors `answersAgree` in `src/full-app/tft/explorerQuery.ts`.
         if total.patch != answer.patch || total.ranks_used != answer.ranks_used {
@@ -2223,7 +2313,8 @@ pub(super) fn search_catalog(catalog: &crate::tft::model::Catalog, raw: &str) ->
 
 /// Items for the slot picker, with the same alias matching as `searchTerms` in explorerQuery.ts.
 /// Mirrors the app's `ItemPicker` search (`TftExplorerQuestion.tsx`).
-pub(super) fn picker_items(catalog: &crate::tft::model::Catalog, raw: &str) -> Vec<String> {
+/// Every item, most used on the champion first and then by name, or the matches of a search.
+pub(super) fn picker_items(catalog: &crate::tft::model::Catalog, raw: &str, used: &HashMap<String, ItemUse>) -> Vec<String> {
     if raw.trim().is_empty() {
         let mut list: Vec<String> = catalog
             .assets
@@ -2235,7 +2326,8 @@ pub(super) fn picker_items(catalog: &crate::tft::model::Catalog, raw: &str) -> V
         list.sort_by(|a, b| {
             let a_name = catalog.assets.items.get(a).map_or(a.as_str(), |asset| asset.name.as_str());
             let b_name = catalog.assets.items.get(b).map_or(b.as_str(), |asset| asset.name.as_str());
-            a_name.cmp(b_name)
+            let games = |id: &String| used.get(id).map_or(0, |u| u.games);
+            games(b).cmp(&games(a)).then_with(|| a_name.cmp(b_name))
         });
         list
     } else {
@@ -2728,8 +2820,8 @@ fn search_catalog_finds_units_traits_and_items() {
     assert_eq!((eight[0].kind, eight[0].at), (SearchKind::Level, Some(8)));
     assert!(eight.iter().skip(1).all(|hit| hit.kind == SearchKind::Trait));
     // The slot picker shares the main search's aliases.
-    assert_eq!(picker_items(&catalog, "jg"), ["DA_JeweledGauntlet"]);
-    assert_eq!(picker_items(&catalog, ""), ["DA_JeweledGauntlet"]);
+    assert_eq!(picker_items(&catalog, "jg", &HashMap::new()), ["DA_JeweledGauntlet"]);
+    assert_eq!(picker_items(&catalog, "", &HashMap::new()), ["DA_JeweledGauntlet"]);
 
     // The plain trait first, then one row per breakpoint.
     let rows: Vec<_> = search_catalog(&catalog, "juggernaut").into_iter().map(|h| (h.name, h.at)).collect();
@@ -3671,4 +3763,36 @@ fn item_count_switches_between_any_and_three_item_boards() {
     assert_eq!(s.question.units[0].counts, &[3]);
     s.edit(Edit::ItemCount(9, &[]));
     assert_eq!(s.question.units[0].counts, &[3]);
+}
+
+#[test]
+fn item_list_shows_the_most_used_items_first() {
+    let mut s = Explorer::default();
+    assert!(!s.sync_item_use());
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    s.edit(Edit::View(View::Units));
+    s.edit(Edit::Pick(Picker::Item(0)));
+    let q = s.item_use_question().unwrap();
+    assert_eq!(q.request(false).path, "unit_items_unique/DA_Kayle19-1");
+    let used = fixture(&q).item_use();
+    assert!(used["DA_JeweledGauntlet"].games > used["DA_AdaptiveHelm"].games);
+    assert!(used.values().all(|u| u.games >= THIN_FLOOR || u.change.is_none()));
+
+    let catalog: crate::tft::model::Catalog = serde_json::from_value(serde_json::json!({ "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": [], "assets": {
+        "set": 19, "champions": {}, "wisps": {}, "traits": {}, "augments": {}, "champion_costs": {}, "champion_cards": {},
+        "trait_breakpoints": {}, "champion_traits": {}, "trait_colors": {},
+        "items": {
+            "DA_AdaptiveHelm": { "name": "Adaptive Helm" },
+            "DA_Unused": { "name": "Aaa never used" },
+            "DA_JeweledGauntlet": { "name": "Jeweled Gauntlet" }
+        }
+    }})).unwrap();
+    assert_eq!(picker_items(&catalog, "", &used), ["DA_JeweledGauntlet", "DA_AdaptiveHelm", "DA_Unused"]);
+
+    // An excluded champion is on none of the asked boards, so its items are asked about alone.
+    s.edit(Edit::Exclude(Exclusion::Unit(UnitTerm::new("DA_Sona19".into(), None, false))));
+    s.edit(Edit::Pick(Picker::ExcludedItem(0)));
+    let q = s.item_use_question().unwrap();
+    assert_eq!(q.request(false).path, "unit_items_unique/DA_Sona19-1");
+    assert!(q.exclusions.is_empty() && q.units.len() == 1);
 }

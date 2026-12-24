@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { answerForKey, answersAgree, loadingAnswer, requestKey, suggestedUnitFilters, totalRequest, viewRequest, type Question, type Request, type View } from "./explorerQuery";
+import { answerForKey, answersAgree, itemUse, itemUseQuestion, loadingAnswer, requestKey, suggestedUnitFilters, totalRequest, viewRequest, type ItemUse, type Question, type Request, type UnitTerm, type View } from "./explorerQuery";
 import type { Places } from "./explorerStats";
 import { emptyExplorerMemory, rememberedExplorer, type ExplorerAnswer, type ExplorerFailureState } from "./explorerMemory";
 
@@ -105,4 +105,29 @@ export function useSuggestedUnits(answer: ExplorerAnswer | null) {
     // `key` holds everything the requests depend on.
   }, [key]);
   return found?.key === key ? found.units : [];
+}
+
+/** An open item dropdown waits this long for its numbers, then lists by name. */
+const ITEM_USE_MS = 4000;
+
+/** How often each item is on this champion, while its dropdown is open. `undefined` is still loading, `null` unknown. */
+export function useItemUse(question: Question, unit: UnitTerm, open: boolean): Map<string, ItemUse> | null | undefined {
+  const asked = itemUseQuestion(question, unit);
+  const request = viewRequest(asked, "items", unit.id);
+  const key = requestKey(request);
+  const [found, setFound] = useState<{ key: string; use: Map<string, ItemUse> | null } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const control = new AbortController();
+    const finish = (use: Map<string, ItemUse> | null) => { if (!control.signal.aborted) setFound({ key, use }); };
+    // Listed by name once, the grid stays put: moving it under the pointer picks the wrong item.
+    const late = setTimeout(() => { finish(null); control.abort(); }, ITEM_USE_MS);
+    Promise.all([ask(totalRequest(asked), control.signal), ask(request, control.signal)])
+      .then(([total, rows]) => finish(total.rows[0] && answersAgree(total, rows) ? itemUse(asked, unit.id, total.rows[0].places, rows.rows) : null))
+      .catch(() => finish(null))
+      .finally(() => clearTimeout(late));
+    return () => { clearTimeout(late); control.abort(); setFound(null); };
+    // `key` holds everything the requests depend on.
+  }, [key, open]);
+  return found?.key === key ? found.use : undefined;
 }

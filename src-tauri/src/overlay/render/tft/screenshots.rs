@@ -420,6 +420,11 @@ fn render_overlay_screenshots() {
     assert!(input.picker_hits.is_none());
     p.query.clear();
 
+    p.stats.item_use = stats::fixture(&p.stats.question).item_use();
+    p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Item(0))), None, false);
+    shot(&out, "overlay-stats-item-list", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Explore(stats::Edit::View(stats::View::Items)), None, false);
+
     let original = p.stats.question.clone();
     p.stats.edit(stats::Edit::AddUnit("DA_Taric19".into(), None));
     shot(&out, "overlay-stats-two-units", &mut r, &p, &mut input, game, false, false);

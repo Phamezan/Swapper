@@ -265,7 +265,13 @@ impl Canvas<'_> {
         let planner = p.item_slot.is_some();
         let Some(c) = &p.catalog else { return self.empty(y) };
         // Mirrors the app's ItemPicker search, aliases included (`searchTerms` in explorerQuery.ts).
-        let list = stats::picker_items(c, &p.query);
+        if !planner && s.item_use_loading() && p.query.trim().is_empty() {
+            return self.label([RIGHT_X, y, RIGHT_W, 40], "Loading items", 14, MUTED, false);
+        }
+        // Most used on this champion first, like ItemPicker in src/full-app/tft/TftExplorerQuestion.tsx.
+        let nothing = Default::default();
+        let used = if planner { &nothing } else { &s.item_use };
+        let list = stats::picker_items(c, &p.query, used);
         let only_emblems = !list.is_empty() && list.iter().all(|id| self.emblem(id));
         let excluded = if let Some(Picker::ExcludedItem(i)) = s.picker { Some(i) } else { None };
         if !planner && excluded.is_none() {
@@ -279,6 +285,12 @@ impl Canvas<'_> {
         };
         if list.is_empty() {
             return self.label([x, y, w, 40], "No matches", 14, MUTED, false);
+        }
+        let (games_x, change_x) = (x + w - 262, x + w - 186);
+        if !used.is_empty() {
+            self.label([games_x, y, 66, 22], "Games", 12, MUTED, true)?;
+            self.label([change_x, y, 94, 22], "Place change", 12, MUTED, true)?;
+            y += 24;
         }
         let visible = ((self.height - y - 6) / 38).max(1) as usize;
         let start = self.scroll_start_at(y, list.len(), visible, x + w - 7);
@@ -297,7 +309,15 @@ impl Canvas<'_> {
                 self.pane([x, y, w, 38], 4, HOVER, None)?;
             }
             self.icon([x + 2, y + 5, 28, 28], id)?;
-            self.label([x + 40, y, w - 132, 38], name(p, id), 14, INK, false)?;
+            let name_w = if used.is_empty() { w - 132 } else { w - 310 };
+            self.label([x + 40, y, name_w, 38], name(p, id), 14, INK, false)?;
+            if let Some(item) = used.get(id) {
+                self.label([games_x, y, 66, 38], &games_count(item.games), 14, INK, true)?;
+                if let Some(change) = item.change {
+                    let ink = if change < -0.005 { WIN } else if change > 0.005 { LOSS } else { MUTED };
+                    self.label([change_x, y, 94, 38], &format!("{change:+.2}"), 14, ink, true)?;
+                }
+            }
             if !planner && excluded.is_none() && !only_emblems && s.item_target(false) != s.item_target(self.emblem(id)) {
                 self.label([x + w - 80, y, 76, 38], "Any unit", 12, SAGE_INK, true)?;
             }

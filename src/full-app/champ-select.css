@@ -354,8 +354,6 @@
 .fa-frame .fa-build-section.cs-draft-build .cs-build-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 0; padding: 6px 12px 0; border-bottom: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0; background: var(--ui-surface-2); }
 .fa-frame .fa-build-section.cs-draft-build .cs-build-head > .cs-build-identity { padding-bottom: 6px; }
 .fa-frame .fa-build-section.cs-draft-build .cs-build-controls { margin-left: auto; padding-bottom: 6px; }
-.fa-frame .fa-build-section.cs-draft-build .cs-build-controls .fa-picker { background: var(--ui-surface-3); box-shadow: none; }
-.fa-frame .fa-build-section.cs-draft-build .cs-build-controls .fa-picker:hover:not(:disabled) { background: var(--ui-surface-hover); }
 .fa-frame .fa-build-section.cs-draft-build .cs-build-controls .cs-apply-bar { margin: 0; gap: 12px; flex-wrap: nowrap; }
 .fa-frame .fa-build-section.cs-draft-build .cs-auto-apply { margin: 0; white-space: nowrap; font-size: 13px; }
 .cs-view-tabs { display: inline-flex; align-items: center; align-self: stretch; white-space: nowrap; gap: 12px; border-bottom: 1px solid var(--ui-line-1); }
@@ -510,10 +508,11 @@
 .fa-frame .fa-build-section.cs-draft-build .cs-pro-sheet > .fa-item-area { padding: 14px 18px; border-top: 1px solid var(--ui-line-1); }
 .cs-pro-none { padding: 18px; color: var(--text-primary); }
 
-.fa-picker-popover.cs-build-options { display: grid; gap: 3px; width: min(300px, var(--radix-popover-content-available-width)); max-height: min(356px, var(--radix-popover-content-available-height)); overflow-y: auto; padding: 6px; background: var(--ui-surface-2); backdrop-filter: none; scrollbar-width: thin; }
+.fa-picker-popover.cs-build-options { display: grid; gap: 3px; width: min(300px, var(--radix-popover-content-available-width)); max-height: min(356px, var(--radix-popover-content-available-height)); overflow-y: auto; padding: 9px; scrollbar-width: thin; }
 .cs-preset-row { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 4px; }
-.cs-build-options .cs-build-option { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 38px; padding: 4px 6px; border: 1px solid transparent; border-radius: var(--ui-radius-xs); background: none; color: var(--ui-text-1); text-align: left; cursor: pointer; }
-.cs-build-options .cs-build-option:is(:hover, [aria-pressed="true"]) { border-color: var(--ui-line-2); background: var(--ui-surface-3); }
+.cs-build-options .cs-build-option { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 38px; padding: 4px 10px; border: 0; border-radius: 11px; background: none; color: var(--ui-text-1); text-align: left; cursor: pointer; }
+.cs-build-options .cs-build-option:hover { background: var(--ui-glass-hover); }
+.cs-build-options .cs-build-option[aria-pressed="true"] strong { font-weight: 700; }
 .cs-build-options strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .cs-build-options small { flex: none; margin-left: auto; color: var(--ui-text-2); font-size: 12px; }
 .cs-preset-row .cs-preset-delete { display: grid; place-items: center; height: 30px; padding: 0; border: 0; background: none; color: var(--ui-text-3); cursor: pointer; }
