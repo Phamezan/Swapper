@@ -549,6 +549,25 @@ export const scenes = [
 
   // ---- TFT ----
   fullPage("tft-dashboard", "?page=TFT%20Dashboard", ".tft-match"),
+  {
+    files: ["tft-dashboard-history-medium", "tft-dashboard-history-wide"],
+    async run(ctx) {
+      await full(ctx);
+      try {
+        for (const [width, file] of [[1650, "tft-dashboard-history-medium"], [2050, "tft-dashboard-history-wide"]]) {
+          await ctx.viewport(width, 1000);
+          await ctx.go(FULL + "?page=TFT%20Dashboard", ".tft-match-others .tft-unit");
+          await ctx.page.settle();
+          const bad = await ctx.page.evaluate(`[...document.querySelectorAll('.tft-match-others')].filter(row => {
+            const boxes = [...row.children].map(el => el.getBoundingClientRect());
+            return row.scrollWidth > row.clientWidth || boxes.some((box, i) => i && box.left < boxes[i - 1].right);
+          }).length`);
+          if (bad) throw new Error(`${bad} boards overlap or are cut off at ${width}px`);
+          await ctx.shot(file);
+        }
+      } finally { await ctx.viewport(1280, 820); }
+    },
+  },
   fullPage("tft-dashboard-scrolled", "?page=TFT%20Dashboard", ".tft-match", ctx => scrollMain(ctx, 99999)),
   fullPage("tft-dashboard-match-open", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
     await ctx.page.click(".tft-match");
