@@ -15,13 +15,15 @@ import {
   buildUnitItemsRankQuestion,
   groupRoundsByStage,
   parseRound,
+  isTrackedGame,
   rolledForUnits,
   roundBreakdown,
   selectRankSample,
+  threeStarMoments,
   type ShopLuckFinding,
   type UsualStats,
 } from "./tftRecap";
-import { RolldownReplay, ShopCards } from "./TftRolldownReplay";
+import { RolldownReplay, ShopCards, StarPips, StarStory } from "./TftRolldownReplay";
 import { useExplorer } from "./useExplorer";
 import { summarize } from "./explorerStats";
 import { rankLabel } from "./explorerQuery";
@@ -74,6 +76,14 @@ export function GoldDetail({
   const breakdown = selectedRound ? allBreakdowns.get(selectedRound.round) ?? null : null;
   const usualAtRound = selectedRound ? usual.roundGold(selectedRound.round) : null;
   const wanted = useMemo(() => rolledForUnits(game, assets), [game, assets]);
+
+  const starRounds = useMemo(() => {
+    const byRound = new Map<TrackRound, string[]>();
+    for (const { id, round } of isTrackedGame(game) ? threeStarMoments(game.track, wanted, assets) : []) {
+      byRound.set(round, [...(byRound.get(round) ?? []), assetName(id, assets?.champions[id])]);
+    }
+    return byRound;
+  }, [game, wanted, assets]);
 
   const pickStage = (nextStage: number) => {
     setStage(nextStage);
@@ -133,6 +143,7 @@ export function GoldDetail({
         const icon = info?.kind === "roll" ? rollIcon : info?.kind === "xp" ? buyXpIcon : GOLD_ICON;
         const iconLabel = info?.kind === "roll" ? "Rolled" : info?.kind === "xp" ? "Leveled" : "Saved";
         const active = round.round === selectedRound.round;
+        const starred = starRounds.get(round);
         return <button
           key={round.round}
           ref={node => { if (node) roundRefs.current.set(round.round, node); else roundRefs.current.delete(round.round); }}
@@ -143,10 +154,10 @@ export function GoldDetail({
           data-active={active || undefined}
           data-kind={info?.kind ?? "save"}
           className="tft-recap-hex-stop"
-          aria-label={`${round.round}, ${iconLabel}${round.end_gold != null ? `, ${round.end_gold} gold left` : ""}${round.partial ? ", partial round" : ""}`}
+          aria-label={`${round.round}, ${iconLabel}${round.end_gold != null ? `, ${round.end_gold} gold left` : ""}${round.partial ? ", partial round" : ""}${starred ? `, 3 stars: ${starred.join(", ")}` : ""}`}
           onClick={() => setSelectedLabel(round.round)}
         >
-          <span className="tft-recap-hex-round">{round.round}</span>
+          <span className="tft-recap-hex-round">{round.round}{starred && <StarPips />}</span>
           <span className="tft-recap-hex-node">
             <img src={icon} alt="" aria-hidden />
           </span>
@@ -184,6 +195,8 @@ export function GoldDetail({
         </div>
 
         <p className="tft-recap-sentence">{breakdown.sentence}{shops.length > 1 && usualAtRound ? ` You usually have ${Math.round(usualAtRound.avg)} left here.` : ""}</p>
+
+        {shops.length < 2 && <div className="tft-recap-star-story"><StarStory game={game} round={selectedRound} wanted={wanted} assets={assets} /></div>}
 
         {shops.length < 2 && <dl className="tft-recap-ledger">
           {breakdown.startGold != null && <div><dt>Starting gold</dt><dd>{breakdown.startGold}</dd></div>}

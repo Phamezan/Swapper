@@ -1632,6 +1632,7 @@ mod tests {
             sells: 0,
             bought: vec!["DA_Leona19".into(), "DA_Alune19".into()],
             shops: Vec::new(),
+            star_ups: Vec::new(),
             partial: false,
         };
         let root = std::env::temp_dir().join(format!("swapper-dashboard-tracks-{}", uuid::Uuid::new_v4()));
@@ -1794,6 +1795,7 @@ mod tests {
             sells: 0,
             bought: Vec::new(),
             shops: Vec::new(),
+            star_ups: Vec::new(),
             partial: false,
         };
         let make_store = |rounds: Vec<super::super::game_tracks::TrackRound>, complete: bool| {
@@ -1885,7 +1887,7 @@ mod tests {
                     start_gold: Some(10),
                     end_gold: Some(10),
                     rolls: 0, xp_buys: 0, buys: 0, sells: 0,
-                    bought: Vec::new(), shops: Vec::new(), partial: false,
+                    bought: Vec::new(), shops: Vec::new(), star_ups: Vec::new(), partial: false,
                 }],
             },
         });
@@ -1909,7 +1911,7 @@ mod tests {
         game.gold_left = Some(9);
         let mk = |label: &str, partial: bool, gold: Option<u16>| super::super::game_tracks::TrackRound {
             round: label.into(), level: Some(5), start_gold: gold, end_gold: gold,
-            rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: Vec::new(), shops: Vec::new(), partial,
+            rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: Vec::new(), shops: Vec::new(), star_ups: Vec::new(), partial,
         };
         let rounds = vec![
             mk("2-1", false, Some(10)), mk("2-2", false, Some(15)), mk("2-3", false, Some(20)),

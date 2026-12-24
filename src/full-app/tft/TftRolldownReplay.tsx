@@ -5,7 +5,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art } from "./TftBoard";
 import { assetName, unitSplashUrls, type Assets } from "./model";
 import type { SavedGame, TrackRound, TrackShop } from "./dashboardModel";
-import { isTrackedGame, longestDryRun, rolldownOdds, rollGoldByShop, shopLabels } from "./tftRecap";
+import { isTrackedGame, longestDryRun, openUnits, rolldownOdds, rollGoldByShop, rollsAfterStars, shopLabels, threeStarMoments } from "./tftRecap";
 import "./tft-rolldown-replay.css";
 
 const STEP_MAX_MS = 900;
@@ -13,6 +13,10 @@ const STEP_MIN_MS = 420;
 const REPLAY_MS = 9_000;
 /** Shorter gaps happen in every rolldown. */
 const DRY_RUN_MIN = 3;
+
+export function StarPips() {
+  return <span className="tft-roll-pips" aria-hidden><i /><i /><i /></span>;
+}
 
 function ShopCard({ id, wanted, index, assets }: { id: string | null; wanted: string[]; index: number; assets?: Assets }) {
   const champion = id ? assets?.champions[id] : undefined;
@@ -31,6 +35,33 @@ export function ShopCards({ shop, wanted, assets }: { shop: TrackShop; wanted: s
   </div>;
 }
 
+const shopPhrase = (label: string) => label === "Start" ? "in the first shop"
+  : label === "Free roll" ? "on a free roll"
+    : label.startsWith("Roll") ? `on ${label}` : `in ${label.toLowerCase()}`;
+
+/** 3-stars reached in the round and what was rolled after the last one. */
+export function StarStory({ game, round, wanted, assets }: { game: SavedGame; round: TrackRound; wanted: string[]; assets?: Assets }) {
+  if (!isTrackedGame(game)) return null;
+  const labels = shopLabels(round);
+  const here = threeStarMoments(game.track, wanted, assets).filter(moment => moment.round === round);
+  const shopsHit = [...new Set(here.map(moment => moment.shop))];
+  const after = rollsAfterStars(game, assets);
+  const finishedBefore = after && game.track.rounds.indexOf(after.last.round) < game.track.rounds.indexOf(round);
+  return <>
+    {shopsHit.map(shop => <p key={shop ?? "round"}>
+      {nameList(here.filter(moment => moment.shop === shop).map(moment => moment.id), assets)} hit <b>3 stars</b>{" "}
+      {shop != null && labels.length > 1 ? shopPhrase(labels[shop]) : "this round"}
+      {after?.last.round !== round || after.last.shop !== shop ? "."
+        : after.rolls > 0
+          ? <>, your last 3-star. You rolled <b>{after.atLeast ? "at least " : ""}{after.rolls} more {after.rolls === 1 ? "time" : "times"}</b> this game, for <b className="is-gold">{after.rolls * 2} gold</b>.</>
+          : after.atLeast ? ", your last 3-star." : ", your last 3-star. You didn’t roll again."}
+    </p>)}
+    {finishedBefore && round.rolls > 0 && <p>
+      Your 3-stars were all done by {after.last.round.round}, before {round.rolls === 1 ? "this roll" : `these ${round.rolls} rolls`}.
+    </p>}
+  </>;
+}
+
 function nameList(ids: string[], assets?: Assets) {
   const names = ids.map(id => assetName(id, assets?.champions[id]));
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "";
@@ -47,7 +78,13 @@ export function RolldownReplay({ game, round, wanted, assets, reduced }: {
   const columns = useRef<(HTMLButtonElement | null)[]>([]);
   const labels = useMemo(() => shopLabels(round), [round]);
   const gold = useMemo(() => rollGoldByShop(round), [round]);
-  const dry = useMemo(() => longestDryRun(shops, wanted), [shops, wanted]);
+  const tracked = isTrackedGame(game) ? game.track : null;
+  const openAt = useMemo(() => {
+    const open = tracked && openUnits(tracked, wanted, assets);
+    return (shop: number) => (open ? open(round, shop) : wanted);
+  }, [tracked, round, wanted, assets]);
+  const moments = useMemo(() => (tracked ? threeStarMoments(tracked, wanted, assets).filter(moment => moment.round === round) : []), [tracked, round, wanted, assets]);
+  const dry = useMemo(() => longestDryRun(shops, wanted, openAt), [shops, wanted, openAt]);
   const odds = useMemo(() => (isTrackedGame(game) ? rolldownOdds(game.track, round, wanted, assets) : null), [game, round, wanted, assets]);
 
   useEffect(() => {
@@ -63,6 +100,9 @@ export function RolldownReplay({ game, round, wanted, assets, reduced }: {
 
   const current = Math.min(shown, last);
   const done = current === last;
+  const open = openAt(current);
+  // The last copy's own shop still counts as open, so its 3 stars show from the shop they were hit in.
+  const isDone = (id: string) => !open.includes(id) || moments.some(moment => moment.id === id && moment.shop != null && moment.shop <= current);
   const seen = shops.slice(0, current + 1).flatMap(shop => shop.units);
   const unknownOdds = wanted.filter(id => !odds?.ids.includes(id) && shops.some(shop => shop.units.includes(id)));
 
@@ -93,24 +133,27 @@ export function RolldownReplay({ game, round, wanted, assets, reduced }: {
       <ShopCards key={current} shop={shops[current]} wanted={wanted} assets={assets} />
     </div>
 
-    <div className="tft-roll-body">
-      <div className="tft-roll-wall-wrap" style={{ "--cols": shops.length } as CSSProperties}>
-        <div className="tft-roll-wall" role="group" aria-label={`Every shop in ${round.round}`} onKeyDown={onWallKeyDown}>
+    <div className="tft-roll-body" style={{ "--cols": shops.length } as CSSProperties}>
+      <div className="tft-roll-wall-wrap">
+        <div className="tft-roll-wall" data-stars={moments.some(moment => moment.shop != null) || undefined} role="group" aria-label={`Every shop in ${round.round}`} onKeyDown={onWallKeyDown}>
           {shops.map((shop, index) => {
             const up = index <= current;
             const hits = shop.units.filter(id => id && wanted.includes(id));
             const rest = shop.units.filter(id => !id || !wanted.includes(id));
             const names = shop.units.map(id => (id ? assetName(id, assets?.champions[id]) : "not read")).join(", ");
-            return <Tooltip key={index} label={up ? `${labels[index]}: ${names}` : undefined} keepTrigger>
+            const starred = moments.filter(moment => moment.shop === index).map(moment => moment.id);
+            const label = `${labels[index]}: ${names}${starred.length ? `. ${nameList(starred, assets)} hit 3 stars` : ""}`;
+            return <Tooltip key={index} label={up ? label : undefined} keepTrigger>
               <button
                 ref={node => { columns.current[index] = node; }}
                 type="button"
                 className="tft-roll-col"
-                aria-label={`${labels[index]}: ${names}`}
+                aria-label={label}
                 aria-current={index === current || undefined}
                 tabIndex={index === current ? 0 : -1}
                 onClick={() => show(index)}
               >
+                {up && starred.length > 0 && <StarPips />}
                 {[...hits, ...rest].map((id, slot) => up && id
                   ? <span key={slot} className="tft-roll-tile" data-hit={slot < hits.length || undefined} data-cost={assets?.champion_costs[id]}>
                     <Art id={id} asset={assets?.champions[id]} />
@@ -134,15 +177,19 @@ export function RolldownReplay({ game, round, wanted, assets, reduced }: {
           {wanted.map(id => {
             const count = seen.filter(unit => unit === id).length;
             const name = assetName(id, assets?.champions[id]);
-            return <Tooltip key={id} label={`${name}: ${count} offered`}>
-              <span className="tft-roll-face" data-cost={assets?.champion_costs[id]} data-seen={count > 0 || undefined}
-                role="img" aria-label={`${name}: ${count} offered`}>
+            const starred = isDone(id);
+            const label = `${name}: ${count} offered${starred ? ", 3 stars done" : ""}`;
+            return <Tooltip key={id} label={label}>
+              <span className="tft-roll-face" data-cost={assets?.champion_costs[id]} data-seen={count > 0 || starred || undefined}
+                role="img" aria-label={label}>
+                {starred && <StarPips />}
                 <span key={count}><Art id={id} asset={assets?.champions[id]} /></span>
                 <strong>{count}</strong>
               </span>
             </Tooltip>;
           })}
         </div>
+        {done && <StarStory game={game} round={round} wanted={wanted} assets={assets} />}
         {done && odds && <p>
           {nameList(odds.ids, assets)} came up <b>{odds.seen} {odds.seen === 1 ? "time" : "times"}</b>. An average player would see <b>{odds.expected.toFixed(1)}</b>.
         </p>}

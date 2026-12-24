@@ -1,8 +1,8 @@
 //! Pure state machine recording own TFT gold, actions and shops per round.
 //! Takes typed observations so tests need no screen, OCR or client log.
-use super::super::cheat::{Action, Slot};
+use super::super::{cheat::{Action, Slot}, plan::canonical_unit_id};
 use crate::tft::{
-    game_tracks::{is_start_round, round_skipped, TrackRound, TrackShop},
+    game_tracks::{is_start_round, round_skipped, TrackRound, TrackShop, TrackStarUp},
     model::Catalog,
 };
 use std::collections::VecDeque;
@@ -122,6 +122,13 @@ impl Live {
     pub(in super::super) fn pause(&mut self) { self.recorder.pause(self.at_ms()); }
     pub(in super::super) fn bought(&mut self, unit_id: Option<String>) { self.recorder.bought(self.at_ms(), unit_id); }
 
+    pub(in super::super) fn star_ups(&mut self, stars: &[(String, u8)], catalog: Option<&Catalog>) {
+        for (unit, stars) in stars {
+            let id = catalog.and_then(|catalog| canonical_unit_id(unit, catalog)).unwrap_or_else(|| unit.clone());
+            self.recorder.star_up(id, *stars);
+        }
+    }
+
     pub(in super::super) fn observe(&mut self, mut frame: Frame, catalog: Option<&Catalog>) {
         frame.at_ms = self.at_ms();
         let units = frame.shop.as_ref().map_or_else(
@@ -190,7 +197,7 @@ impl OpenRound {
                 round: format!("{}-{}", label.0, label.1),
                 level: None, start_gold: None, end_gold: None,
                 rolls: 0, xp_buys: 0, buys: 0, sells: 0,
-                bought: Vec::new(), shops: Vec::new(), partial: false,
+                bought: Vec::new(), shops: Vec::new(), star_ups: Vec::new(), partial: false,
             },
             pending_shop: None, last_hud: None, await_transition_from: None,
             start_gold_null: false, unexplained_rise: None, carry_from: None, saw_roll_shop: false,
@@ -436,6 +443,15 @@ impl Recorder {
         self.pending_names.push_back(PendingName {
             at_ms, round: self.current.as_ref().map(|r| r.label), id: unit_id, from_log: true,
         });
+    }
+
+    /// Comes from the client log, so it holds while the shop is covered or another board is open.
+    pub(super) fn star_up(&mut self, unit: String, stars: u8) {
+        if self.eliminated { return; }
+        let Some(current) = self.current.as_mut() else { return };
+        let pending = current.pending_shop.as_ref().is_some_and(|shop| !shop.locked_carry);
+        let shop = (current.data.shops.len() + usize::from(pending)).checked_sub(1).map(|shop| shop as u32);
+        current.data.star_ups.push(TrackStarUp { unit, stars, shop });
     }
 
     pub(super) fn observe(&mut self, frame: Frame, units: [Option<String>; 5]) -> Vec<Output> {
@@ -1220,6 +1236,24 @@ mod tests {
         assert_eq!(r.rolls, 15);
         assert_eq!(r.shops.len(), 16);
         assert!(!r.partial);
+    }
+
+    #[test]
+    fn a_star_up_keeps_its_round_and_shop_even_while_reads_are_paused() {
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("me#1"), Some("m"), 1);
+        rec.star_up("DA_Early19".into(), 2);
+        settle_pair(&mut rec, 0, (4, 2), hud(7, 0, 48, 50), ([1, 2, 3, 4, 5], ["a", "b", "c", "d", "e"]));
+        rec.star_up("DA_Lillia19".into(), 2);
+        let (rolled, units) = frame(1_000, (4, 2), Some(hud(7, 0, 48, 48)), Some(([6, 7, 8, 9, 10], ["f", "g", "h", "i", "j"])),
+            vec![roll_action((4, 2), Some(7), [6, 7, 8, 9, 10], ["f", "g", "h", "i", "j"])]);
+        rec.observe(rolled, units);
+        rec.enter_scouting(1_100);
+        rec.star_up("DA_Lillia19".into(), 3);
+        let round = rec.end_game().into_iter().find_map(|out| out.round).unwrap();
+        let ups: Vec<_> = round.star_ups.iter().map(|up| (up.unit.as_str(), up.stars, up.shop)).collect();
+        assert_eq!(ups, [("DA_Lillia19", 2, Some(0)), ("DA_Lillia19", 3, Some(1))]);
+        assert_eq!(round.shops.len(), 2);
     }
 
     #[test]

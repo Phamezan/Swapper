@@ -49,6 +49,8 @@ export type TrackRound = {
   sells: number;
   bought: string[];
   shops: TrackShop[];
+  /** From the client log, in order. `shop` is the newest saved shop by then and can lag a few rolls. */
+  star_ups?: { unit: string; stars: number; shop: number | null }[];
   partial: boolean;
 };
 

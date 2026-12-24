@@ -135,6 +135,8 @@ fn tft19_alias(name: &str, catalog: &Catalog) -> Option<String> {
     None
 }
 
+const SERAPHINE: &str = "DA_Seraphine19_Indie";
+
 /// Canonical catalog unit id for a client-log id. Accepts exact catalog ids,
 /// known Set 19 `TFT19_` aliases, form/skin suffixes on a real catalog unit
 /// (for example `DA_Sona19_Pentakill` -> `DA_Sona19`), and Set 19 ids that
@@ -143,6 +145,13 @@ fn tft19_alias(name: &str, catalog: &Catalog) -> Option<String> {
 pub(super) fn canonical_unit_id(id: &str, catalog: &Catalog) -> Option<String> {
     if catalog.assets.champions.contains_key(id) {
         return Some(id.to_owned());
+    }
+    // The log names her by her current trait (`DA_SeraphineRisingStar19`); the catalog has one id for every form.
+    // App copy: `loggedUnit` in `src/full-app/tft/tftRecap.ts`.
+    if id.strip_prefix("DA_Seraphine").and_then(|form| form.strip_suffix("19")).is_some_and(|form| form.chars().all(char::is_alphabetic))
+        && catalog.assets.champions.contains_key(SERAPHINE)
+    {
+        return Some(SERAPHINE.to_owned());
     }
     if let Some(alias) = id.strip_prefix("TFT19_") {
         if let Some(found) = tft19_alias(alias, catalog) {
@@ -2101,6 +2110,11 @@ mod tests {
             Some("DA_Akali_TrueDamage19")
         );
         assert_eq!(canonical_unit_id("DA_Viego19_Mosher", &catalog), None);
+        catalog.assets.champions.insert(SERAPHINE.into(), serde_json::from_value(serde_json::json!({"name": "Seraphine"})).unwrap());
+        for logged in ["DA_SeraphineIndie19", "DA_SeraphineRisingStar19"] {
+            assert_eq!(canonical_unit_id(logged, &catalog).as_deref(), Some(SERAPHINE));
+        }
+        assert_eq!(canonical_unit_id("DA_Seraphine19_RisingStarTrait", &catalog), None);
         assert_eq!(canonical_unit_id("DA_Viego19_Pentakill19", &catalog), None);
         assert_eq!(canonical_unit_id("DA_Viego19_DA_Mosher19", &catalog), None);
         assert_eq!(canonical_unit_id("DA_Sona19_Pentakill", &catalog).as_deref(), Some("DA_Sona19"));

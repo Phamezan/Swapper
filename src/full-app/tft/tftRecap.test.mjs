@@ -18,10 +18,12 @@ import {
   rolldownOdds,
   rolledForUnits,
   rollGoldByShop,
+  rollsAfterStars,
   roundBreakdown,
   selectRankSample,
   shopLabels,
   shopLuckFinding,
+  threeStarMoments,
   usualStats,
 } from "./tftRecap.ts";
 
@@ -712,6 +714,35 @@ test("replay gold skips the opening shop and free rerolls, and the dry run stops
   assert.deepEqual(longestDryRun([empty, shop(8, [null, ...Array(4).fill("DA_Lux19")]), empty], ["DA_Leona19"]), { start: 0, length: 1 });
   const rounds = [round("4-2", { rolls: 3, shops: [empty, empty] }), round("4-5", { rolls: 9, shops: [] })];
   assert.equal(biggestRolldown(track(rounds)), "4-2");
+});
+
+test("3-star moments find the last copy's shop, and rolls after the last one are counted", () => {
+  const empty = shop(8, Array(5).fill("DA_Zeri19"));
+  const lux = shop(8, ["DA_Lux19", ...Array(4).fill("DA_Zeri19")]);
+  const units = [{ api_name: "DA_Lux19", stars: 3, items: [] }, { api_name: "DA_Leona19", stars: 2, items: [] }];
+  const starRound = round("4-3", { rolls: 5, shops: [empty, lux, empty, lux, empty, empty], star_ups: [
+    { unit: "DA_Leona19", stars: 2, shop: 0 }, { unit: "DA_LuxStage19", stars: 3, shop: 2 }] });
+  const after = round("4-6", { rolls: 4, shops: Array(5).fill(empty) });
+  const played = game(1, { units, track: track([starRound, after]) });
+  assert.deepEqual(threeStarMoments(played.track, ["DA_Lux19", "DA_Leona19"], assets), [{ id: "DA_Lux19", round: starRound, shop: 3 }]);
+  const found = rollsAfterStars(played, assets);
+  assert.deepEqual([found.rolls, found.atLeast], [6, false]);
+  assert.equal(rolldownOdds(played.track, after, ["DA_Lux19"], assets), null, "a finished unit has nothing left to find");
+  const cut = game(1, { units, track: track([starRound, { ...after, partial: true }]) });
+  assert.equal(rollsAfterStars(cut, assets).atLeast, true);
+  const noLog = game(1, { units, track: track([{ ...starRound, star_ups: undefined }, after]) });
+  assert.equal(rollsAfterStars(noLog, assets), null);
+});
+
+test("shops after a 3-star no longer count as bad luck", () => {
+  const hit = shop(6, ["DA_Lux19", ...Array(4).fill("DA_Zeri19")]);
+  const dry = Array(30).fill(shop(6, Array(5).fill("DA_Zeri19")));
+  const luck = star_ups => shopLuckFinding(game(1, {
+    units: [{ api_name: "DA_Lux19", stars: 3, items: ["A", "B", "C"] }],
+    track: track([round("4-3", { level: 6, rolls: 30, shops: [hit, ...dry], star_ups })]),
+  }), assets);
+  assert.equal(luck(undefined).kind, "unlucky");
+  assert.equal(luck([{ unit: "DA_Lux19", stars: 3, shop: 0 }]).numbers.shops, 1);
 });
 
 test("shop luck judges the other rolled champions when the carry is an unlock", () => {
