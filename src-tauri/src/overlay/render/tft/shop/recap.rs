@@ -15,6 +15,8 @@ const MAX_BOUNDARY_READS: usize = 8;
 const LONG_GAME_GAP_MS: u64 = 90_000;
 /// A new round can show its shop before its label and gold: wait this long before calling a roll free.
 const FREE_ROLL_HOLD_MS: u64 = 1_500;
+/// A merge that waited for the board to unlock comes this soon after the new round's label.
+const HELD_MERGE_MS: u64 = 3_000;
 const EOG_MATCH_MS: i128 = 5 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,10 +124,11 @@ impl Live {
     pub(in super::super) fn pause(&mut self) { self.recorder.pause(self.at_ms()); }
     pub(in super::super) fn bought(&mut self, unit_id: Option<String>) { self.recorder.bought(self.at_ms(), unit_id); }
 
-    pub(in super::super) fn star_ups(&mut self, stars: &[(String, u8)], catalog: Option<&Catalog>) {
+    /// `buying`: the same log read has a purchase, which `bought` only hears about later.
+    pub(in super::super) fn star_ups(&mut self, stars: &[(String, u8)], buying: bool, catalog: Option<&Catalog>) {
         for (unit, stars) in stars {
             let id = catalog.and_then(|catalog| canonical_unit_id(unit, catalog)).unwrap_or_else(|| unit.clone());
-            self.recorder.star_up(id, *stars);
+            self.recorder.star_up(self.at_ms(), id, *stars, buying);
         }
     }
 
@@ -176,6 +179,9 @@ impl PendingShop {
 
 struct OpenRound {
     label: (u8, u8),
+    opened_at: u64,
+    /// Any purchase the log or the shop showed this round.
+    bought_any: bool,
     data: TrackRound,
     pending_shop: Option<PendingShop>,
     last_hud: Option<HudRead>,
@@ -190,9 +196,9 @@ struct OpenRound {
 }
 
 impl OpenRound {
-    fn new(label: (u8, u8)) -> Self {
+    fn new(label: (u8, u8), opened_at: u64) -> Self {
         Self {
-            label,
+            label, opened_at, bought_any: false,
             data: TrackRound {
                 round: format!("{}-{}", label.0, label.1),
                 level: None, start_gold: None, end_gold: None,
@@ -257,6 +263,8 @@ pub(super) struct Recorder {
     held_free_roll: Option<(u64, (u8, u8), RollShop)>,
     recent_buys: VecDeque<(u64, (u8, u8), Option<String>, bool)>, // (at_ms, label, matched_id, from_log)
     last_has_pending: bool,
+    /// Newest finished round with a shop or a purchase.
+    last_shop_round: Option<(u8, u8)>,
 }
 
 fn shop_diff(prev: &[Slot; 5], next: &[Slot; 5]) -> (usize, usize, usize) {
@@ -416,6 +424,7 @@ impl Recorder {
     }
 
     pub(super) fn bought(&mut self, at_ms: u64, unit_id: Option<String>) {
+        if let Some(current) = self.current.as_mut() { current.bought_any = true; }
         if self.eliminated || self.view_uncertain { return; }
         self.prune_buy_buffers(at_ms);
         if let Some(pos) = self.recent_buys.iter().position(|(at, _, prev_id, from_log)| {
@@ -446,12 +455,18 @@ impl Recorder {
     }
 
     /// Comes from the client log, so it holds while the shop is covered or another board is open.
-    pub(super) fn star_up(&mut self, unit: String, stars: u8) {
+    pub(super) fn star_up(&mut self, at_ms: u64, unit: String, stars: u8, buying: bool) {
         if self.eliminated { return; }
         let Some(current) = self.current.as_mut() else { return };
         let pending = current.pending_shop.as_ref().is_some_and(|shop| !shop.locked_carry);
         let shop = (current.data.shops.len() + usize::from(pending)).checked_sub(1).map(|shop| shop as u32);
-        current.data.star_ups.push(TrackStarUp { unit, stars, shop });
+        // Units on the board merge only once combat or the carousel ends, so a merge before
+        // anything was bought used a copy from the last round with a shop.
+        let untouched = !buying && !current.bought_any && current.data.buys == 0 && current.data.rolls == 0;
+        let no_shop = current.pending_shop.is_none() && current.data.shops.is_empty();
+        let held = untouched && (no_shop || at_ms.saturating_sub(current.opened_at) <= HELD_MERGE_MS);
+        let copy_round = self.last_shop_round.filter(|_| held).map(|(stage, round)| format!("{stage}-{round}"));
+        current.data.star_ups.push(TrackStarUp { unit, stars, shop, copy_round });
     }
 
     pub(super) fn observe(&mut self, frame: Frame, units: [Option<String>; 5]) -> Vec<Output> {
@@ -476,7 +491,7 @@ impl Recorder {
                 if self.current.as_ref().is_some_and(|cur| cur.label != label) {
                     out.extend(self.switch_round(label, frame.at_ms, frame.round_split, false));
                 } else if self.current.is_none() {
-                    self.open_first_round(label);
+                    self.open_first_round(label, frame.at_ms);
                 }
                 self.apply_actions(&frame);
                 if frame.round_split { self.flush_split_closing(&mut out); }
@@ -540,9 +555,9 @@ impl Recorder {
         out
     }
 
-    fn open_first_round(&mut self, label: (u8, u8)) {
+    fn open_first_round(&mut self, label: (u8, u8), at_ms: u64) {
         if is_start_round(label) { self.saw_start = true; }
-        let mut first = OpenRound::new(label);
+        let mut first = OpenRound::new(label, at_ms);
         if !is_start_round(label) { first.data.partial = true; }
         self.current = Some(first);
     }
@@ -553,6 +568,9 @@ impl Recorder {
         self.held_free_roll = None;
         let mut prev = self.current.take().unwrap();
         let prev_label = prev.label;
+        if prev.bought_any || prev.data.buys > 0 || prev.pending_shop.is_some() || !prev.data.shops.is_empty() {
+            self.last_shop_round = Some(prev_label);
+        }
         if round_split { prev.data.partial = true; }
         // One boundary decision: unexplained gold/+2 XP rise right before a label change leaves end_gold null.
         let await_from = if let Some((rise_at, before_hud)) = prev.unexplained_rise {
@@ -571,7 +589,7 @@ impl Recorder {
             out.push(self.make_output(Some(older.finish(unresolved)), None));
         }
         self.closing = Some((prev, at_ms + CLOSING_HOLD_MS));
-        let mut next = OpenRound::new(new_label);
+        let mut next = OpenRound::new(new_label, at_ms);
         next.await_transition_from = await_from;
         if round_skipped(prev_label, new_label) {
             self.missing_round = true;
@@ -703,7 +721,7 @@ impl Recorder {
         }
 
         if let Some(label) = frame.round {
-            if self.current.is_none() { self.open_first_round(label); }
+            if self.current.is_none() { self.open_first_round(label, frame.at_ms); }
         }
 
         if has_state && self.blind_pause {
@@ -1242,18 +1260,45 @@ mod tests {
     fn a_star_up_keeps_its_round_and_shop_even_while_reads_are_paused() {
         let mut rec = Recorder::default();
         rec.sync_match(Some("me#1"), Some("m"), 1);
-        rec.star_up("DA_Early19".into(), 2);
+        rec.star_up(0, "DA_Early19".into(), 2, false);
         settle_pair(&mut rec, 0, (4, 2), hud(7, 0, 48, 50), ([1, 2, 3, 4, 5], ["a", "b", "c", "d", "e"]));
-        rec.star_up("DA_Lillia19".into(), 2);
+        rec.star_up(500, "DA_Lillia19".into(), 2, false);
         let (rolled, units) = frame(1_000, (4, 2), Some(hud(7, 0, 48, 48)), Some(([6, 7, 8, 9, 10], ["f", "g", "h", "i", "j"])),
             vec![roll_action((4, 2), Some(7), [6, 7, 8, 9, 10], ["f", "g", "h", "i", "j"])]);
         rec.observe(rolled, units);
         rec.enter_scouting(1_100);
-        rec.star_up("DA_Lillia19".into(), 3);
+        rec.star_up(1_150, "DA_Lillia19".into(), 3, false);
         let round = rec.end_game().into_iter().find_map(|out| out.round).unwrap();
         let ups: Vec<_> = round.star_ups.iter().map(|up| (up.unit.as_str(), up.stars, up.shop)).collect();
         assert_eq!(ups, [("DA_Lillia19", 2, Some(0)), ("DA_Lillia19", 3, Some(1))]);
         assert_eq!(round.shops.len(), 2);
+    }
+
+    #[test]
+    fn a_merge_that_waited_for_the_board_names_the_round_of_its_last_copy() {
+        let shop = ([1, 2, 3, 4, 5], ["a", "b", "c", "d", "e"]);
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("me#1"), Some("m"), 1);
+        settle_pair(&mut rec, 0, (4, 3), hud(7, 0, 48, 50), shop);
+        rec.bought(500, Some("DA_Seraphine19_Indie".into()));
+        let mut rounds = Vec::new();
+        // The carousel has no shop, however long it lasts.
+        let (mut carousel, units) = frame(30_000, (4, 4), None, None, vec![]);
+        carousel.paused = true;
+        rounds.extend(rec.observe(carousel, units));
+        rec.star_up(60_000, "DA_Seraphine19_Indie".into(), 3, false);
+        rounds.extend(settle_pair(&mut rec, 61_000, (4, 5), hud(7, 2, 48, 60), shop));
+        rec.star_up(61_500, "DA_Lux19".into(), 3, false);
+        rec.star_up(61_600, "DA_Jax19".into(), 3, true);
+        rec.star_up(66_000, "DA_Nasus19".into(), 3, false);
+        rounds.extend(rec.end_game());
+        let ups: Vec<_> = rounds.iter().filter_map(|out| out.round.as_ref())
+            .flat_map(|round| round.star_ups.iter().map(|up| (up.unit.as_str(), round.round.as_str(), up.copy_round.as_deref())))
+            .collect();
+        assert_eq!(ups, [
+            ("DA_Seraphine19_Indie", "4-4", Some("4-3")), ("DA_Lux19", "4-5", Some("4-3")),
+            ("DA_Jax19", "4-5", None), ("DA_Nasus19", "4-5", None),
+        ]);
     }
 
     #[test]

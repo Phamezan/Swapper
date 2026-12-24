@@ -72,6 +72,9 @@ pub(crate) struct TrackStarUp {
     pub stars: u8,
     /// Newest of the round's `shops` recorded by then. Rolls are saved a moment late, so it can lag.
     pub shop: Option<u32>,
+    /// Earlier round of the last copy, when the merge had to wait for combat or the carousel to end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_round: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -782,7 +785,7 @@ mod tests {
     fn star_ups_keep_pointing_at_their_shop_when_a_round_is_joined() {
         let shop = |unit: &str| TrackShop { level: Some(7), units: std::array::from_fn(|_| Some(unit.to_string())), free: false };
         let part = |shops: Vec<TrackShop>| TrackRound {
-            star_ups: vec![TrackStarUp { unit: "x".into(), stars: 3, shop: Some(1) }], shops, ..sample_round("4-2", 40, 20, 1)
+            star_ups: vec![TrackStarUp { unit: "x".into(), stars: 3, shop: Some(1), copy_round: None }], shops, ..sample_round("4-2", 40, 20, 1)
         };
         for (second, expected) in [(["B", "C"], 2), (["C", "D"], 3)] {
             let mut round = part(vec![shop("A"), shop("B")]);

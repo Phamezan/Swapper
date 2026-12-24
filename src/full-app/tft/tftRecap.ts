@@ -581,13 +581,21 @@ export function threeStarMoments(track: GameTrack, ids: string[], assets?: Asset
     for (const up of round.star_ups ?? []) {
       const id = up.stars >= 3 ? loggedUnit(up.unit, ids, assets) : undefined;
       if (!id || moments.some(moment => moment.id === id)) continue;
+      const found = track.rounds.find(entry => entry.round === up.copy_round);
+      if (found) {
+        const shown = found.shops.map(shop => shop.units.includes(id)).lastIndexOf(true);
+        const shop = shown >= 0 ? shown : found.shops.length ? found.shops.length - 1 : null;
+        moments.push({ id, round: found, shop });
+        continue;
+      }
       const from = up.shop ?? 0;
       const shop = [...Array.from({ length: STAR_SHOP_LAG + 1 }, (_, lag) => from + lag), from - 1]
         .find(index => round.shops[index]?.units.includes(id));
       moments.push({ id, round, shop: shop ?? up.shop });
     }
   }
-  return moments;
+  const at = (moment: StarMoment) => track.rounds.indexOf(moment.round);
+  return moments.sort((a, b) => at(a) - at(b) || (a.shop ?? 0) - (b.shop ?? 0));
 }
 
 /** Those of `wanted` still short of 3 stars when a shop came up. A 3-star champion leaves the player's shops. */
