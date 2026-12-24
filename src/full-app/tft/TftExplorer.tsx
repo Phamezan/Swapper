@@ -4,7 +4,6 @@ import { Popover } from "radix-ui";
 import { Check, ChevronDown, ExternalLink, Plus, RotateCcw, SkipBack } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
-import { Picker } from "../Picker";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
@@ -12,7 +11,7 @@ import { useRetryableSource } from "../../lib/retryReact";
 import { Art } from "./TftHoverCard";
 import { AnswerRows, Compare, Headline, ItemFamilyChips, type Saved } from "./TftExplorerAnswer";
 import { TftExplorerTeams } from "./TftExplorerTeams";
-import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName, UnitCard } from "./TftExplorerQuestion";
+import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
   addItem, addUnit, setCommonStars, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, exclusionFor, ladderTerm, requireThreeItems, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
@@ -88,24 +87,6 @@ function MenuPicker({ ariaLabel, value, options, onChange, disabled, popoverClas
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;
-}
-
-function ItemHolderPicker({ units, currentId, assets, onPick }: {
-  units: UnitTerm[]; currentId: string; assets: Assets; onPick: (id: string) => void;
-}) {
-  const current = units.find(unit => unit.id === currentId) ?? units[0];
-  if (!current) return null;
-  const name = assetName(current.id, assets.champions[current.id]);
-  const options = units.map(unit => ({
-    value: unit.id, label: assetName(unit.id, assets.champions[unit.id]),
-    icon: <span className="xp-pick-art"><Art id={unit.id} asset={assets.champions[unit.id]} /></span>,
-  }));
-  return <div className="xp-tool-group">
-    <small>Item holder</small>
-    <Picker label="Item holder" ariaLabel={`Item holder: ${name}`} value={current.id} defaultValue={units[0]?.id} options={options} onChange={onPick} hideLabel
-      trigger={<><span className="xp-pick-art"><Art id={current.id} asset={assets.champions[current.id]} /></span><span>{name}</span></>}
-      triggerClassName="xp-pick xp-holder-pick" contentClassName="xp-menu" />
-  </div>;
 }
 
 function UnitBackdrop({ id, name }: { id: string; name: string }) {
@@ -243,8 +224,6 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
   const effectiveTarget = resolveItemTarget(question, focus, state.target);
   const positives = question.terms.filter(term => !term.not);
   const subjectTerm = subject && !subject.not ? subject : undefined;
-  const subjectKey = subjectTerm ? termKey(subjectTerm) : "";
-  const filterTerms = positives.filter(term => termKey(term) !== subjectKey);
   const positiveUnits = question.terms.filter((term): term is UnitTerm => term.kind === "unit" && !term.not);
 
   const familyChoices = (() => {
@@ -281,12 +260,6 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
       </div>
       : null;
 
-  const clearFilters = () => {
-    let next = question;
-    for (const term of filterTerms) next = dropTerm(next, term);
-    if (next !== question) change(next);
-  };
-
   const showRowTools = question.terms.length > 0 && resultAnswer && resultStats && !failure && view !== "teams";
   const searchLabel = view === "items" ? "Search items" : view === "builds" ? "Search builds" : "Search rows";
 
@@ -320,45 +293,32 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
 
     <div className="xp-body">
       {subjectTerm?.kind === "unit" && <UnitBackdrop id={subjectTerm.id} name={termName(subjectTerm, assets)} />}
-      <aside className="xp-filters" aria-label="Filters">
-        <section className="xp-block">
+      <aside className="xp-filters" aria-label="Question">
+        {/* One card per champion, like explorer_terms in src-tauri/src/overlay/render/tft/paint/explorer.rs. */}
+        <section className="xp-block" aria-label="Filters">
           <div className="xp-block-head">
             <h2>Filters</h2>
             <button type="button" className="xp-clear" disabled={!question.terms.length} onClick={reset}>Clear all</button>
           </div>
-          {subjectTerm?.kind === "unit" && <UnitCard term={subjectTerm} question={question} assets={assets} variant="subject"
-            selected unitIndex={positiveUnits.findIndex(unit => unit.id === subjectTerm.id)} onSwapUnit={swapUnit} onChange={change} />}
-          {subjectTerm?.kind === "item" && <ItemSubjectCard term={subjectTerm} question={question} assets={assets} onChange={change} />}
-          {!subjectTerm && <p className="xp-filters-empty">Pick a unit or item to start.</p>}
-          {showRowTools && <div className="xp-settings">
-            {/* Mirrors the holder picker in src-tauri/src/overlay/render/tft/paint/explorer.rs. */}
-            {(view === "items" || view === "builds") && positiveUnits.length > 1 && <ItemHolderPicker units={positiveUnits}
-              currentId={subject?.kind === "unit" ? subject.id : positiveUnits[0].id} assets={assets} onPick={focusUnit} />}
-            <div className="xp-tool-group">
-              <small>Min games</small>
-              <MenuPicker ariaLabel="Min games" value={String(minGames)} options={MIN_GAME_OPTIONS.map(value => ({ value: String(value), label: String(value) }))}
-                onChange={value => setMinGames(Number(value))} />
-            </div>
-          </div>}
-        </section>
-
-        <section className="xp-block" aria-label="Filter #2">
-          <div className="xp-block-head">
-            <b>Filter #2</b>
-            <button type="button" className="xp-clear" disabled={!filterTerms.length} onClick={clearFilters}>Clear all</button>
-          </div>
-          {filterTerms.length > 0 && <div className="xp-filters-list">{filterTerms.map(term => {
+          {positives.length > 0 ? <div className="xp-filters-list">{positives.map(term => {
+            if (term.kind === "item" && term === subjectTerm) return <ItemSubjectCard key={termKey(term)} term={term} question={question} assets={assets} onChange={change} />;
             const isUnit = term.kind === "unit";
-            const index = isUnit ? positiveUnits.findIndex(unit => unit.id === term.id) : undefined;
             return <FilterTermCard key={termKey(term)} term={term} question={question} assets={assets}
-              selected={focus?.kind === term.kind && focus.id === term.id} unitIndex={index} onSwapUnit={isUnit ? swapUnit : undefined}
-              onSelect={term.kind === "unit" || term.kind === "item" ? () => change(question, { kind: term.kind as Focus["kind"], id: term.id }) : undefined}
-              onChange={change} />;
-          })}</div>}
+              selected={term === subjectTerm} unitIndex={isUnit ? positiveUnits.indexOf(term) : undefined} onSwapUnit={isUnit ? swapUnit : undefined}
+              onSelect={isUnit && positiveUnits.length > 1 ? () => focusUnit(term.id) : undefined} onChange={change} />;
+          })}</div> : <p className="xp-filters-empty">Pick a unit or item to start.</p>}
           <ExplorerSearch assets={assets} question={question} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onPick={add} />
         </section>
 
         <ExclusionsPanel question={question} assets={assets} holder={effectiveTarget.kind === "unit" ? effectiveTarget.id : null} onChange={change} />
+
+        {showRowTools && <section className="xp-block">
+          <div className="xp-tool-group">
+            <small>Min games</small>
+            <MenuPicker ariaLabel="Min games" value={String(minGames)} options={MIN_GAME_OPTIONS.map(value => ({ value: String(value), label: String(value) }))}
+              onChange={value => setMinGames(Number(value))} />
+          </div>
+        </section>}
 
         {suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
           <div className="xp-block-head"><small>Suggested filters</small><small>Avg place</small></div>

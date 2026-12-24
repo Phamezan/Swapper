@@ -1594,7 +1594,7 @@ fn explorer_probe() {
             None,
             false,
         );
-        p.act(Action::Explore(Edit::Stars(1, 3)), None, false);
+        p.act(Action::Explore(Edit::Stars(1, Some(stats::Step::exact(3)))), None, false);
         p.act(Action::Explore(Edit::View(View::Items)), None, false);
         p.stats.result = Some(Ok(stats::fixture(&stats::Question::for_unit("DA_Kayle19", Some(2)))));
         show(&mut r, &mut p, &mut input, game);

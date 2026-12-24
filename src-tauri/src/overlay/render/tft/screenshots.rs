@@ -320,8 +320,8 @@ fn render_overlay_screenshots() {
         let (rect, _) = input.hits.iter().find(|(_, a)| *a == action).unwrap();
         assert!(rect[2] > 50 && rect[2] < 200);
     }
-    let holder = Action::Explore(stats::Edit::Pick(stats::Picker::Holder));
-    assert!(!input.hits.iter().any(|(_, a)| *a == holder));
+    // One champion has nothing to switch to.
+    assert!(!input.hits.iter().any(|(_, a)| matches!(a, Action::Explore(stats::Edit::FocusUnit(_)))));
     p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Filter)), None, false);
     shot(&out, "overlay-stats-rank", &mut r, &p, &mut input, game, false, false);
     for rank in stats::Rank::ALL {
@@ -423,10 +423,13 @@ fn render_overlay_screenshots() {
     let original = p.stats.question.clone();
     p.stats.edit(stats::Edit::AddUnit("DA_Taric19".into(), None));
     shot(&out, "overlay-stats-two-units", &mut r, &p, &mut input, game, false, false);
-    assert!(input.hits.iter().any(|(_, a)| *a == holder));
+    for unit in 0..2 {
+        assert!(input.hits.iter().any(|(_, a)| *a == Action::Explore(stats::Edit::FocusUnit(unit))));
+    }
     use stats::{Edit, Picker};
     for (picker, choice, file) in [
-        (Picker::Holder, Edit::FocusUnit(p.stats.question.active), "overlay-stats-holder"),
+        (Picker::Stars(0, false), Edit::Stars(0, p.stats.question.units[0].stars), "overlay-stats-stars"),
+        (Picker::ItemCount(1, false), Edit::ItemCount(1, p.stats.question.units[1].counts), "overlay-stats-item-count"),
         (Picker::MinGames, Edit::MinGames(p.stats.min_games), "overlay-stats-min-games"),
         (Picker::Patch, Edit::Patch(None), "overlay-stats-patch"),
         (Picker::Days, Edit::Days(p.stats.question.days), "overlay-stats-days"),

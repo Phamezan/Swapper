@@ -676,7 +676,7 @@ test("family chips count visible rows after search and Min games with the table 
   assert.equal(rowMatchesItemType({ kind: "build", unit: KAYLE, items: [GUINSOO, ARTIFACT] }, "All", assets), true);
 });
 
-test("the two rail sections each own a persistent search and only Filter #2 takes /", () => {
+test("the two rail sections each own a persistent search and only Filters takes /", () => {
   const page = readFileSync(new URL("./TftExplorer.tsx", import.meta.url), "utf8");
   const question = readFileSync(new URL("./TftExplorerQuestion.tsx", import.meta.url), "utf8");
   assert.match(page, /^ +<ExplorerSearch .*onPick=\{add\}/m);

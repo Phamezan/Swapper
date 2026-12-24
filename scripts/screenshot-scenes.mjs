@@ -991,7 +991,7 @@ export const scenes = [
   }),
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
-    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-variants", "tft-explorer-exclude", "tft-explorer-items-rest", "tft-explorer-items-hover", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-holder", "tft-explorer-min-games", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
+    files: ["tft-explorer-start", "tft-explorer", "tft-explorer-rank", "tft-explorer-builds", "tft-explorer-units", "tft-explorer-traits", "tft-explorer-expanded", "tft-explorer-units-expanded", "tft-explorer-filter", "tft-explorer-variants", "tft-explorer-exclude", "tft-explorer-items-rest", "tft-explorer-items-hover", "tft-explorer-items", "tft-explorer-narrow", "tft-explorer-compact", "tft-explorer-wide", "tft-explorer-two-units", "tft-explorer-min-games", "tft-explorer-jazz", "tft-explorer-braum", "tft-explorer-scope", "tft-explorer-board"],
     async run(ctx) {
       await full(ctx);
       await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
@@ -1005,7 +1005,7 @@ export const scenes = [
       const cells = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table tbody tr:first-child :is(.is-avg,.is-diff,.is-top4,.is-win,.xp-freq strong,.xp-freq span)')].map(el => el.textContent)");
       if (cells.join("|") !== "4.15|−0.03|57.6%|9.8%|16,130|74.4%") throw new Error(cells.join("|"));
       if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
-      if (await ctx.page.evaluate("!!document.querySelector('.xp-holder-pick')")) throw new Error("Redundant single-unit holder");
+      if (await ctx.page.evaluate("!!document.querySelector('button.xp-loadout-name')")) throw new Error("A single champion has nothing to switch to");
       const globals = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell > small'), el => el.textContent)");
       if (globals.join("|") !== "Rank|Patch|Date") throw new Error("Unexpected explorer globals " + globals);
       const dayOptions = await ctx.page.evaluate("Array.from(document.querySelectorAll('.xp-global-cell .xp-steps button'), el => el.textContent)");
@@ -1094,9 +1094,9 @@ export const scenes = [
           if (view === "units") await expanded("tft-explorer-units-expanded");
         }
       }
-      // Leave space below Filter #2 so Radix opens across Exclude and exercises the stacking regression.
+      // Leave space below Filters so Radix opens across Exclude and exercises the stacking regression.
       await ctx.viewport(1280, 920);
-      for (const [section, file] of [["Filter #2", "filter"], ["Exclude", "exclude"]]) {
+      for (const [section, file] of [["Filters", "filter"], ["Exclude", "exclude"]]) {
         if (file === "filter") await ctx.key("/", 191);
         else await ctx.page.evaluate(`document.querySelector('.xp-block[aria-label="${section}"] input').focus({ preventScroll: true })`);
         await ctx.cdp.send("Input.insertText", { text: "f" });
@@ -1146,7 +1146,7 @@ export const scenes = [
         for (const type of ["mousePressed", "mouseReleased"]) await ctx.cdp.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
         await ctx.page.settle();
       };
-      const searchInput = `document.querySelector('.xp-block[aria-label="Filter #2"] input')`;
+      const searchInput = `document.querySelector('.xp-block[aria-label="Filters"] input')`;
       await clickAt(searchInput);
       await ctx.cdp.send("Input.insertText", { text: "gnar" });
       await ctx.page.visible(".xp-suggestions [role=option]");
@@ -1237,12 +1237,18 @@ export const scenes = [
       await ctx.page.click('.xp-pip.is-any');
       await ctx.page.click('.xp-require');
       await ctx.page.click('.xp-tabs [role=tab]:nth-child(2)');
-      await ctx.page.type('.xp-block[aria-label="Filter #2"] input', "yorick");
+      await ctx.page.type('.xp-block[aria-label="Filters"] input', "yorick");
       await ctx.page.click(".xp-suggestions [role=option]");
-      await ctx.page.visible(".xp-holder-pick");
+      await ctx.page.visible(".xp-loadout[data-selected]");
       await ctx.page.visible('.xp-answer:not([aria-busy]) .xp-table tbody tr');
       await ctx.shot("tft-explorer-two-units");
-      await menuChecks(".xp-holder-pick", ".xp-menu", '.fa-picker-option[aria-pressed="true"]', "tft-explorer-holder");
+      const picked = "document.querySelector('.xp-loadout[data-selected] .xp-loadout-name').textContent";
+      const first = await ctx.page.evaluate(picked);
+      await ctx.page.click(".xp-loadout:not([data-selected]) .xp-loadout-name");
+      await ctx.page.settle();
+      if (await ctx.page.evaluate(picked) === first) throw new Error("Clicking a card did not pick it");
+      await ctx.page.click(".xp-loadout:not([data-selected]) .xp-loadout-name");
+      await ctx.page.settle();
       await menuChecks('.xp-pick[aria-label^="Min games"]', ".xp-menu", '.xp-menu-option[aria-selected="true"]', "tft-explorer-min-games");
       const exclude = '.xp-block[aria-label="Exclude"] input';
       await ctx.page.type(exclude, "4 jaz");
@@ -1270,6 +1276,8 @@ export const scenes = [
       await ctx.page.visible(".xp-items .xp-grid button");
       await ctx.key("Enter", 13);
       await ctx.page.visible(".xp-exclusions-list .xp-slot.is-filled");
+      // The fixture has no answer here. Its notice shortens the page, which moves an open menu.
+      await ctx.page.visible(".xp .ui-notice");
       await ctx.page.click(".xp-exclusions-list .xp-count .xp-pick");
       // The menu animates open; clicking mid-animation can land on the wrong option.
       await ctx.page.settle();
