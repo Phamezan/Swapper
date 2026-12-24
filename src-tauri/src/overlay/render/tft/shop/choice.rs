@@ -17,7 +17,30 @@ pub(super) fn names<'a>(entries: impl Iterator<Item = (&'a String, &'a crate::tf
 }
 
 pub(super) fn match_title<'a>(names: &'a Names, text: &str) -> Option<&'a str> {
-    names.get(&normalize(text))?.as_deref()
+    let text = normalize(text);
+    if let Some(id) = names.get(&text) { return id.as_deref(); }
+    names.get(&roman_tier(&text)?)?.as_deref()
+}
+
+/// OCR reads a closing II as "Il" or "11". The stroke count and plus signs stay, so tiers never mix.
+fn roman_tier(text: &str) -> Option<String> {
+    let (title, tier) = text.rsplit_once(' ')?;
+    let strokes = tier.trim_end_matches('+');
+    ((2..=3).contains(&strokes.len()) && strokes.chars().all(|c| matches!(c, 'i' | 'l' | '1' | '|')))
+        .then(|| format!("{title} {}{}", "i".repeat(strokes.len()), &tier[strokes.len()..]))
+}
+
+#[test]
+fn a_misread_roman_tier_still_finds_its_own_augment() {
+    let names: Names = Arc::new(["the drop", "the drop ii", "verticality ii", "verticality iii", "band of thieves ii", "band of thieves ii+"]
+        .map(|name| (name.to_string(), Some(name.to_string()))).into());
+    for (read, id) in [
+        ("The Drop Il", Some("the drop ii")), ("The Drop 11", Some("the drop ii")), ("The Drop", Some("the drop")),
+        ("Verticality Ill", Some("verticality iii")), ("Verticality 1l", Some("verticality ii")),
+        ("Band of Thieves Il+", Some("band of thieves ii+")), ("The Drop Ill", None), ("The Drop l", None), ("The Drap Il", None),
+    ] {
+        assert_eq!(match_title(&names, read), id, "{read}");
+    }
 }
 
 pub(super) fn px(height: i32, n: i32) -> i32 {
