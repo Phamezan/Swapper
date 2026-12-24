@@ -3,9 +3,10 @@ import { Button } from "@/components/ui/button";
 import { useRetryableSource } from "../../lib/retryReact";
 import { Tooltip } from "../ui/Tooltip";
 import { Art } from "./TftBoard";
+import { Portrait } from "./TftDashUnits";
 import { assetName, unitSplashUrls, type Assets } from "./model";
 import type { SavedGame, TrackRound, TrackShop } from "./dashboardModel";
-import { isTrackedGame, longestDryRun, openUnits, rolldownOdds, rollGoldByShop, rollsAfterStars, shopLabels, threeStarMoments } from "./tftRecap";
+import { isTrackedGame, longestDryRun, openUnits, rolldownOdds, rollGoldByShop, rollsAfterStars, shopLabels, threeStarMoments, type RollsAfterStars } from "./tftRecap";
 import "./tft-rolldown-replay.css";
 
 const STEP_MAX_MS = 900;
@@ -39,8 +40,21 @@ const shopPhrase = (label: string) => label === "Start" ? "in the first shop"
   : label === "Free roll" ? "on a free roll"
     : label.startsWith("Roll") ? `on ${label}` : `in ${label.toLowerCase()}`;
 
-/** 3-stars reached in the round and what was rolled after the last one. */
-export function StarStory({ game, round, wanted, assets }: { game: SavedGame; round: TrackRound; wanted: string[]; assets?: Assets }) {
+function RolledOn({ after }: { after: RollsAfterStars }) {
+  if (after.rolls === 0) return after.atLeast ? null : <>You didn’t roll again after hitting your core units.</>;
+  return <>You rolled <b>{after.atLeast ? "at least " : ""}{after.rolls} {after.rolls === 1 ? "time" : "times"}</b> even after hitting your core units. Total of <b className="is-gold">{after.rolls * 2} gold</b>.</>;
+}
+
+/** The round's new 3-stars, for rounds without a replay. */
+export function StarUnits({ ids, last, assets }: { ids: string[]; last: RollsAfterStars | null; assets?: Assets }) {
+  return <div className="tft-recap-star-units">
+    <div>{ids.map(id => <Portrait key={id} unit={{ api_name: id, stars: 3 }} assets={assets} tips />)}</div>
+    {last && (last.rolls > 0 || !last.atLeast) && <p><RolledOn after={last} /></p>}
+  </div>;
+}
+
+/** 3-stars reached during a replayed round and what was rolled after the last one. */
+function StarStory({ game, round, wanted, assets }: { game: SavedGame; round: TrackRound; wanted: string[]; assets?: Assets }) {
   if (!isTrackedGame(game)) return null;
   const labels = shopLabels(round);
   const here = threeStarMoments(game.track, wanted, assets).filter(moment => moment.round === round);
@@ -50,11 +64,8 @@ export function StarStory({ game, round, wanted, assets }: { game: SavedGame; ro
   return <>
     {shopsHit.map(shop => <p key={shop ?? "round"}>
       {nameList(here.filter(moment => moment.shop === shop).map(moment => moment.id), assets)} hit <b>3 stars</b>{" "}
-      {shop != null && labels.length > 1 ? shopPhrase(labels[shop]) : "this round"}
-      {after?.last.round !== round || after.last.shop !== shop ? "."
-        : after.rolls > 0
-          ? <>, your last 3-star. You rolled <b>{after.atLeast ? "at least " : ""}{after.rolls} more {after.rolls === 1 ? "time" : "times"}</b> this game, for <b className="is-gold">{after.rolls * 2} gold</b>.</>
-          : after.atLeast ? ", your last 3-star." : ", your last 3-star. You didn’t roll again."}
+      {shop != null ? shopPhrase(labels[shop]) : "this round"}.{" "}
+      {after?.last.round === round && after.last.shop === shop && <RolledOn after={after} />}
     </p>)}
     {finishedBefore && round.rolls > 0 && <p>
       Your 3-stars were all done by {after.last.round.round}, before {round.rolls === 1 ? "this roll" : `these ${round.rolls} rolls`}.

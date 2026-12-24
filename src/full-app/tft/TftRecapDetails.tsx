@@ -17,13 +17,14 @@ import {
   parseRound,
   isTrackedGame,
   rolledForUnits,
+  rollsAfterStars,
   roundBreakdown,
   selectRankSample,
   threeStarMoments,
   type ShopLuckFinding,
   type UsualStats,
 } from "./tftRecap";
-import { RolldownReplay, ShopCards, StarPips, StarStory } from "./TftRolldownReplay";
+import { RolldownReplay, ShopCards, StarPips, StarUnits } from "./TftRolldownReplay";
 import { useExplorer } from "./useExplorer";
 import { summarize } from "./explorerStats";
 import { rankLabel } from "./explorerQuery";
@@ -80,10 +81,12 @@ export function GoldDetail({
   const starRounds = useMemo(() => {
     const byRound = new Map<TrackRound, string[]>();
     for (const { id, round } of isTrackedGame(game) ? threeStarMoments(game.track, wanted, assets) : []) {
-      byRound.set(round, [...(byRound.get(round) ?? []), assetName(id, assets?.champions[id])]);
+      byRound.set(round, [...(byRound.get(round) ?? []), id]);
     }
     return byRound;
   }, [game, wanted, assets]);
+
+  const afterStars = useMemo(() => rollsAfterStars(game, assets), [game, assets]);
 
   const pickStage = (nextStage: number) => {
     setStage(nextStage);
@@ -116,6 +119,7 @@ export function GoldDetail({
   }
 
   const shops = selectedRound.shops ?? [];
+  const starred = shops.length < 2 ? starRounds.get(selectedRound) : undefined;
 
   return <div className="tft-recap-gold-detail">
     <div className="tft-recap-stage-row">
@@ -154,7 +158,7 @@ export function GoldDetail({
           data-active={active || undefined}
           data-kind={info?.kind ?? "save"}
           className="tft-recap-hex-stop"
-          aria-label={`${round.round}, ${iconLabel}${round.end_gold != null ? `, ${round.end_gold} gold left` : ""}${round.partial ? ", partial round" : ""}${starred ? `, 3 stars: ${starred.join(", ")}` : ""}`}
+          aria-label={`${round.round}, ${iconLabel}${round.end_gold != null ? `, ${round.end_gold} gold left` : ""}${round.partial ? ", partial round" : ""}${starred ? `, 3 stars: ${starred.map(id => assetName(id, assets?.champions[id])).join(", ")}` : ""}`}
           onClick={() => setSelectedLabel(round.round)}
         >
           <span className="tft-recap-hex-round">{round.round}{starred && <StarPips />}</span>
@@ -194,9 +198,9 @@ export function GoldDetail({
           )}
         </div>
 
-        <p className="tft-recap-sentence">{breakdown.sentence}{shops.length > 1 && usualAtRound ? ` You usually have ${Math.round(usualAtRound.avg)} left here.` : ""}</p>
+        {starred && <StarUnits ids={starred} last={afterStars?.last.round === selectedRound ? afterStars : null} assets={assets} />}
 
-        {shops.length < 2 && <div className="tft-recap-star-story"><StarStory game={game} round={selectedRound} wanted={wanted} assets={assets} /></div>}
+        {!(starred && breakdown.goldUnread) && <p className="tft-recap-sentence">{breakdown.sentence}{shops.length > 1 && usualAtRound ? ` You usually have ${Math.round(usualAtRound.avg)} left here.` : ""}</p>}
 
         {shops.length < 2 && <dl className="tft-recap-ledger">
           {breakdown.startGold != null && <div><dt>Starting gold</dt><dd>{breakdown.startGold}</dd></div>}
@@ -205,7 +209,7 @@ export function GoldDetail({
           {breakdown.rolls > 0 && <div><dt>{breakdown.partial ? "Rolls (at least)" : `${breakdown.rolls} ${breakdown.rolls === 1 ? "roll" : "rolls"}`}</dt><dd>−{breakdown.rollSpend}</dd></div>}
           {breakdown.xpBuys > 0 && <div><dt>{breakdown.partial ? "XP (at least)" : "XP"}</dt><dd>−{breakdown.xpSpend}</dd></div>}
           {breakdown.endGold != null && <div className="is-total"><dt>Gold left</dt><dd>{breakdown.endGold}</dd></div>}
-          {usualAtRound && <div><dt>Your usual after {selectedRound.round}</dt><dd>{Math.round(usualAtRound.avg)}</dd></div>}
+          {usualAtRound && !breakdown.goldUnread && <div><dt>Your usual after {selectedRound.round}</dt><dd>{Math.round(usualAtRound.avg)}</dd></div>}
         </dl>}
       </div>
 
