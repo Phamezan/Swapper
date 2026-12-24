@@ -150,22 +150,19 @@ function UnitSwap({ term, assets, onSwap }: { term: UnitTerm; assets: Assets; on
     triggerClassName="xp-icon xp-swap" contentClassName="xp-swap-popover" />;
 }
 
-/** The subject unit card (or a Filter #2 follow card): portrait, name, traits,
- *  three attached item sockets, star pips and the three-item toggle. */
-export function UnitCard({ term, question, assets, variant = "subject", selected, unitIndex, onSwapUnit, onSelect, onChange }: {
-  term: UnitTerm; question: Question; assets: Assets; variant?: "subject" | "filter"; selected?: boolean;
+/** One champion filter or exclusion: portrait, name, three item sockets, star pips and
+ *  item count. With `onSelect`, a click anywhere else on the card picks it. */
+export function UnitCard({ term, question, assets, selected, unitIndex, onSwapUnit, onSelect, onChange }: {
+  term: UnitTerm; question: Question; assets: Assets; selected?: boolean;
   unitIndex?: number; onSwapUnit?: (index: number, id: string) => void; onSelect?: () => void;
   onChange: (next: Question) => void;
 }) {
   const name = termName(term, assets);
   const put = (next: Term) => onChange(putTerm(question, next));
   const cost = assets.champion_costs[term.id];
-  const traits = variant === "subject"
-    ? Object.entries(assets.champion_traits[term.id] ?? {}).filter(([id, count]) => count > 0 && assets.traits[id]).slice(0, 4)
-    : [];
-  return <div className={`xp-loadout${variant === "filter" ? " is-follow" : ""}`} data-cost={cost} data-selected={selected || undefined}>
+  return <div className="xp-loadout is-follow" data-cost={cost} data-selected={(selected && !!onSelect) || undefined}>
     <CardTip label={name} card={cardFor("unit", term.id, assets)}>
-      <span className="xp-loadout-portrait" data-cost={cost}><Art id={term.id} asset={assets.champions[term.id]} /></span>
+      <span className="xp-loadout-portrait" data-cost={cost} onClick={onSelect}><Art id={term.id} asset={assets.champions[term.id]} /></span>
     </CardTip>
     <div className="xp-loadout-id">
       <div className="xp-loadout-head">
@@ -177,7 +174,6 @@ export function UnitCard({ term, question, assets, variant = "subject", selected
           <button type="button" className="xp-icon xp-loadout-x" aria-label={`Remove ${name}`} onClick={() => onChange(dropTerm(question, term))}><X size={14} aria-hidden /></button>
         </Tooltip>
       </div>
-      {traits.length > 0 && <small className="xp-loadout-traits">{traits.map(([id]) => <span key={id}>{assetName(id, assets.traits[id])}</span>)}</small>}
       <HeldSlots term={term} assets={assets} question={question} onChange={onChange} />
     </div>
     <div className="xp-unit-lower">
@@ -202,12 +198,12 @@ export function UnitCard({ term, question, assets, variant = "subject", selected
   </div>;
 }
 
-/** One non-unit positive condition in Filter #2. */
+/** One positive condition in the Filters list. */
 export function FilterTermCard({ term, question, assets, selected, unitIndex, onSwapUnit, onSelect, onChange }: {
   term: Term; question: Question; assets: Assets; selected?: boolean; unitIndex?: number;
   onSwapUnit?: (index: number, id: string) => void; onSelect?: () => void; onChange: (next: Question) => void;
 }) {
-  if (term.kind === "unit") return <UnitCard term={term} question={question} assets={assets} variant="filter" selected={selected}
+  if (term.kind === "unit") return <UnitCard term={term} question={question} assets={assets} selected={selected}
     unitIndex={unitIndex} onSwapUnit={onSwapUnit} onSelect={onSelect} onChange={onChange} />;
   const name = termName(term, assets);
   const put = (next: Term) => onChange(putTerm(question, next));
@@ -263,7 +259,7 @@ export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
     </div>
     {exclusions.length > 0 && <ul className="xp-exclusions-list">{exclusions.map(term => {
       if (term.kind === "unit") return <li key={termKey(term)}>
-        <UnitCard term={term} variant="filter" assets={assets} question={question} onChange={onChange} />
+        <UnitCard term={term} assets={assets} question={question} onChange={onChange} />
       </li>;
       const name = term.kind === "level" ? `Level ${term.step.at}${term.step.up ? "+" : ""}`
         : term.kind === "trait" && term.step ? `${breakpointLabel(term.id, term.step.at, assets)}${term.step.up ? "+" : ""} ${termName(term, assets)}`

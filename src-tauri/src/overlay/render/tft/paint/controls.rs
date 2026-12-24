@@ -659,7 +659,7 @@ impl<'a> Canvas<'a> {
                 self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
                 self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
             }
-            Explore(stats::Edit::Stars(..) | stats::Edit::LevelStep(..) | stats::Edit::Sort(_)) => {
+            Explore(stats::Edit::LevelStep(..) | stats::Edit::Sort(_)) => {
                 let p = self.panel;
                 let label = match &action {
                     Explore(stats::Edit::Sort(column)) => column.tip(),

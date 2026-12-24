@@ -80,7 +80,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
   void cleanup().finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
 });
 // GitHub runners are about half as fast as a desktop.
-const SUITE_TIMEOUT_MS = process.env.CI ? 600_000 : 310_000;
+const SUITE_TIMEOUT_MS = process.env.CI ? 900_000 : 310_000;
 let timedOut = false;
 const cap = new AbortController();
 const watchdog = setTimeout(() => {

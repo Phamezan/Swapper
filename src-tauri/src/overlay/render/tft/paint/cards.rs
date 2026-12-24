@@ -816,7 +816,7 @@ impl Canvas<'_> {
                 let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
                 &u.id
             }
-            Some(Explore(stats::Edit::FocusUnit(i) | stats::Edit::Target(stats::ItemTarget::Unit(i)))) => {
+            Some(Explore(stats::Edit::Target(stats::ItemTarget::Unit(i)))) => {
                 let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
                 &u.id
             }

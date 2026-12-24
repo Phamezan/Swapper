@@ -128,9 +128,17 @@
 .xp-filters-empty { margin: 2px 0; color: var(--ui-text-1); font-size: 13px; }
 .xp-filters-list { display: grid; gap: 6px; }
 
-/* Subject card and Filter #2 follow cards */
+/* Champion cards, and the bigger card of an item question */
 .xp-loadout { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 10px; margin: 12px 0 4px; min-width: 0; }
-.xp-loadout.is-follow { grid-template-columns: 54px minmax(0, 1fr); gap: 8px; margin: 6px 0; }
+.xp-loadout.is-follow { position: relative; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; margin: 0; padding: 8px 0 8px 8px; }
+.xp-filters-list > .xp-loadout.is-follow { border-bottom: 1px solid var(--ui-line-1); }
+/* The picked card holds the items the table shows. */
+.xp-loadout.is-follow[data-selected]::before {
+  content: ""; position: absolute; inset: 10px auto 10px 0; width: 2px; background: var(--ui-btn-primary-hover);
+}
+/* The name button covers the card, and every other control sits above it. */
+.is-follow button.xp-loadout-name::after { content: ""; position: absolute; inset: 0; }
+.is-follow .xp-loadout-portrait, .is-follow button:not(.xp-loadout-name) { position: relative; z-index: 1; }
 .xp-loadout-portrait {
   display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--ui-line-3); border-radius: var(--ui-radius-xs);
   background: var(--ui-well-deep); overflow: hidden;
@@ -146,7 +154,8 @@
 }
 .xp-loadout:not(.is-follow) .xp-loadout-name { font-size: 18px; letter-spacing: -.02em; }
 button.xp-loadout-name { cursor: pointer; }
-button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underline; }
+button.xp-loadout-name:hover { color: var(--ui-btn-primary-hover); }
+button.xp-loadout-name:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 .xp .xp-loadout-traits { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ui-text-1); font-size: 12px; line-height: 15px; }
 .xp-loadout-x, .xp-swap { width: 22px; height: 22px; }
 .xp-loadout-x { margin-left: auto; }
@@ -353,7 +362,6 @@ button.xp-loadout-name:hover { color: var(--ui-text-1); text-decoration: underli
 
 /* Search shares a line with the view tabs. Settings stay beside the selected unit. */
 .xp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
-.xp-settings { display: grid; gap: 4px; }
 .xp-tool-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 6px; }
 .xp-tool-group > small { color: var(--ui-text-1); font-size: 12px; white-space: nowrap; }
 .xp .xp-tool-group .xp-pick { width: 100%; justify-content: flex-start; }

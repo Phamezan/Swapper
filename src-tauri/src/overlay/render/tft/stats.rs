@@ -212,6 +212,18 @@ pub(super) const ITEM_COUNTS: &[(&str, &[u8])] = &[
     ("Any", &[]), ("0 items", &[0]), ("1 item", &[1]), ("1+ items", &[1, 2, 3]),
     ("0–1 items", &[0, 1]), ("2 items", &[2]), ("2+ items", &[2, 3]), ("0–2 items", &[0, 1, 2]), ("3 items", &[3]),
 ];
+/// The star menu on a champion card. One star or more is the same as any.
+pub(super) const STAR_CHOICES: [Option<Step>; 6] = [
+    None, Some(Step { at: 1, up: false }), Some(Step { at: 2, up: false }), Some(Step { at: 2, up: true }),
+    Some(Step { at: 3, up: false }), Some(Step { at: 3, up: true }),
+];
+
+pub(super) fn star_label(stars: Option<Step>) -> String {
+    stars.map_or_else(|| "Any star".into(), |step| {
+        format!("{}{} star{}", step.at, if step.up { "+" } else { "" }, if step == Step::exact(1) { "" } else { "s" })
+    })
+}
+
 pub(super) const MAX_EXCLUSIONS: usize = 6;
 pub(super) const MAX_STARS: u8 = 4;
 pub(super) const MAX_LEVEL: u8 = 11;
@@ -375,21 +387,22 @@ pub(super) enum Picker {
     ReplaceUnit(usize),
     Item(usize),
     ExcludedItem(usize),
+    /// The star menu of a filter, or of an exclusion when `true`.
+    Stars(usize, bool),
     ItemCount(usize, bool),
     ExclusionHolder(usize),
     Filter,
     Patch,
     Days,
     MinGames,
-    Holder,
     Exclude,
 }
 
 impl Picker {
     // Radix single-select triggers in TftExplorer.tsx toggle. Search fields keep focus.
     pub fn is_menu(&self) -> bool {
-        matches!(self, Self::Filter | Self::Patch | Self::Days | Self::MinGames | Self::Holder
-            | Self::ItemCount(..) | Self::ExclusionHolder(_))
+        matches!(self, Self::Filter | Self::Patch | Self::Days | Self::MinGames
+            | Self::Stars(..) | Self::ItemCount(..) | Self::ExclusionHolder(_))
     }
 }
 
@@ -466,8 +479,8 @@ pub(super) enum Edit {
     ReplaceUnit(usize, String),
     FocusUnit(usize),
     RemoveUnit(usize),
-    /// `0` clears the star filter; `1..=3` advances the ladder as `next_step`.
-    Stars(usize, u8),
+    /// `None` is any star level.
+    Stars(usize, Option<Step>),
     ItemCount(usize, &'static [u8]),
     /// Toggles the expanded detail strip of the row with this key.
     Expand(String),
@@ -498,8 +511,6 @@ pub(super) enum Edit {
     RefineUnit(usize, UnitTerm),
     ClearExclusion(usize),
     ClearExclusions,
-    /// Clears Filter #2 conditions: extra units, traits, level and non-subject board items.
-    ClearFilters,
     View(View),
     ItemFilter(ItemType, usize),
     Undo,
@@ -554,6 +565,15 @@ impl Question {
 
     pub fn is_empty(&self) -> bool {
         self.units.is_empty() && self.board_items.is_empty() && self.board.is_empty() && self.traits.is_empty() && self.level.is_none() && self.exclusions.is_empty()
+    }
+
+    /// The champion on a rail card: a filter, or an exclusion when `excluded`.
+    pub fn card_unit(&self, idx: usize, excluded: bool) -> Option<&UnitTerm> {
+        if !excluded { return self.units.get(idx); }
+        match self.exclusions.get(idx) {
+            Some(Exclusion::Unit(unit)) => Some(unit),
+            _ => None,
+        }
     }
 
     pub fn active_unit(&self) -> Option<&UnitTerm> {
@@ -995,10 +1015,9 @@ impl Explorer {
                     }
                 }
             }
-            Edit::Stars(idx, n) => {
+            Edit::Stars(idx, stars) => {
                 if let Some(u) = q.units.get_mut(idx) {
-                    // Any clears; exact star -> that star or more -> any, as `StarSteps`/`nextStep` in explorerQuery.ts.
-                    u.stars = if n == 0 { None } else { next_step(u.stars, n) };
+                    u.stars = stars;
                 } else {
                     return;
                 }
@@ -1066,29 +1085,6 @@ impl Explorer {
             }
             Edit::ClearExclusions => {
                 q.exclusions.clear();
-            }
-            Edit::ClearFilters => {
-                q.board.clear();
-                if !q.units.is_empty() {
-                    let active = q.active.min(q.units.len() - 1);
-                    let removed: Vec<String> = q.units.iter().enumerate()
-                        .filter(|(i, _)| *i != active)
-                        .map(|(_, u)| u.id.clone())
-                        .collect();
-                    let keep = q.units.remove(active);
-                    q.units = vec![keep];
-                    for id in &removed {
-                        drop_unit_exclusions(&mut q, id);
-                    }
-                    q.active = 0;
-                    q.traits.clear();
-                    q.level = None;
-                    q.board_items.clear();
-                } else {
-                    q.board_items.truncate(1);
-                    q.traits.clear();
-                    q.level = None;
-                }
             }
             Edit::Exclude(ex) => {
                 if q.exclusions.len() < MAX_EXCLUSIONS && q.allows_exclusion(&ex) {
@@ -2451,7 +2447,7 @@ fn per_unit_items_and_stars_respect_unit_pairs() {
     // Assign items independently to unit 0 and unit 1, and give unit 1 its own star level.
     s.edit(Edit::AddItems(0, vec!["DA_GuinsoosRageblade".into()]));
     s.edit(Edit::AddItems(1, vec!["DA_SpearOfShojin".into(), "DA_SpearOfShojin".into()]));
-    s.edit(Edit::Stars(1, 3));
+    s.edit(Edit::Stars(1, Some(Step::exact(3))));
     let params = s.question.request(true).params;
     assert_eq!(
         params,
@@ -2471,15 +2467,14 @@ fn per_unit_items_and_stars_respect_unit_pairs() {
     s.edit(Edit::View(View::Builds));
     assert_eq!(s.question.request(false).path, "unit_builds/DA_Sona19");
 
-    // Clicking the active star goes from exact to that star or more, then back to None.
-    s.edit(Edit::Stars(1, 3));
+    s.edit(Edit::Stars(1, Some(Step { at: 3, up: true })));
     assert_eq!(s.question.units[1].stars, Some(Step { at: 3, up: true }));
     let params = s.question.request(true).params;
     assert!(params.contains(&(
         "unit_tier_numitems_unique".into(),
         "DA_Sona19-1_3_.*,DA_Sona19-1_4_.*".into(),
     )));
-    s.edit(Edit::Stars(1, 3));
+    s.edit(Edit::Stars(1, None));
     assert_eq!(s.question.units[1].stars, None);
     let params = s.question.request(true).params;
     assert!(params.contains(&("unit_tier_numitems_unique".into(), "DA_Sona19-1_.*_.*".into())));
@@ -2678,13 +2673,12 @@ fn level_queries_and_trait_level_views_match_the_react_explorer() {
 fn minimum_star_filter_asks_for_that_star_and_above() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    s.edit(Edit::Stars(0, 2));
-    assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: true }));
+    s.edit(Edit::Stars(0, Some(Step { at: 2, up: true })));
     assert!(s.question.request(true).params.contains(&(
         "unit_tier_numitems_unique".into(),
         "DA_Kayle19-1_2_3,DA_Kayle19-1_3_3,DA_Kayle19-1_4_3".into(),
     )));
-    s.edit(Edit::Stars(0, 2));
+    s.edit(Edit::Stars(0, None));
     assert_eq!(s.question.units[0].stars, None);
 }
 
@@ -2821,7 +2815,7 @@ fn changing_question_cancels_the_previous_receiver() {
     s.sync(true);
     let (sender, rx) = oneshot::channel();
     s.pending = Some(rx);
-    s.edit(Edit::Stars(0, 3));
+    s.edit(Edit::Stars(0, Some(Step::exact(3))));
     s.sync(true);
     assert!(sender.is_closed());
     s.stop();
@@ -3099,7 +3093,7 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
     assert_eq!(sorted_ids(exp.sort.unwrap()), ["mid", "best_change", "worst", "thin"]);
 
     // Changing the query resets sort back to default.
-    exp.edit(Edit::Stars(0, 3));
+    exp.edit(Edit::Stars(0, Some(Step::exact(3))));
     assert_eq!(exp.sort, Some(DEFAULT_SORT));
     exp.edit(Edit::Sort(SortColumn::Frequency));
     assert!(exp.sort.is_some());
@@ -3410,20 +3404,19 @@ fn item_slots_add_and_remove_keeping_held_logic() {
 }
 
 #[test]
-fn star_pips_cycle_and_any_clears() {
+fn star_menu_sets_each_choice_and_names_it() {
+    let labels: Vec<_> = STAR_CHOICES.into_iter().map(star_label).collect();
+    assert_eq!(labels, ["Any star", "1 star", "2 stars", "2+ stars", "3 stars", "3+ stars"]);
+    assert_eq!(star_label(Some(Step::exact(4))), "4 stars");
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    assert_eq!(s.question.units[0].stars, Some(Step { at: 2, up: false }));
-    assert_eq!(s.edit(Edit::Stars(0, 3)), ());
-    assert_eq!(s.question.units[0].stars, Some(Step { at: 3, up: false }));
-    s.edit(Edit::Stars(0, 3));
-    assert_eq!(s.question.units[0].stars, Some(Step { at: 3, up: true }));
-    s.edit(Edit::Stars(0, 3));
-    assert_eq!(s.question.units[0].stars, None);
-    s.edit(Edit::Stars(0, 1));
-    assert_eq!(s.question.units[0].stars, Some(Step { at: 1, up: false }));
-    s.edit(Edit::Stars(0, 0));
-    assert_eq!(s.question.units[0].stars, None);
+    for stars in STAR_CHOICES {
+        s.edit(Edit::Stars(0, stars));
+        assert_eq!(s.question.units[0].stars, stars);
+    }
+    s.edit(Edit::Exclude(Exclusion::Unit(UnitTerm::new("DA_Sona19".into(), None, false))));
+    assert_eq!(s.question.card_unit(0, false).unwrap().id, "DA_Kayle19");
+    assert_eq!(s.question.card_unit(0, true).unwrap().id, "DA_Sona19");
 }
 
 #[test]
@@ -3628,45 +3621,6 @@ fn level_ranges_build_family_and_holder_assignment_view() {
 }
 
 #[test]
-fn clear_filters_resets_filter_two_and_keeps_subject() {
-    let mut s = Explorer::default();
-    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    s.edit(Edit::AddUnit("DA_Sona19".into(), Some(2)));
-    s.edit(Edit::FocusUnit(1));
-    s.edit(Edit::AddTrait("Juggernaut".into(), Some(Step::exact(2))));
-    s.edit(Edit::LevelUp(8));
-    s.edit(Edit::AddBoardItem("DA_Artifact_StatikkShiv".into()));
-    s.edit(Edit::ClearFilters);
-    assert_eq!(s.question.units.len(), 1);
-    assert_eq!(s.question.units[0].id, "DA_Sona19");
-    assert_eq!(s.question.active, 0);
-    assert!(s.question.traits.is_empty());
-    assert!(s.question.level.is_none());
-    assert!(s.question.board_items.is_empty());
-
-    let mut s = Explorer::default();
-    s.edit(Edit::AddBoardItem("a".into()));
-    s.edit(Edit::AddBoardItem("b".into()));
-    s.edit(Edit::AddTrait("T".into(), None));
-    s.edit(Edit::ClearFilters);
-    assert_eq!(s.question.board_items, ["a"]);
-    assert!(s.question.traits.is_empty());
-
-    let mut s = Explorer::default();
-    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    s.edit(Edit::AddUnit("DA_Sona19".into(), None));
-    s.edit(Edit::Exclude(Exclusion::Item("A".into(), Some("DA_Sona19".into()))));
-    s.edit(Edit::Exclude(Exclusion::Item("B".into(), Some("DA_Kayle19".into()))));
-    assert_eq!(s.question.exclusions.len(), 2);
-    s.edit(Edit::ClearFilters);
-    assert_eq!(s.question.units.len(), 1);
-    assert_eq!(s.question.units[0].id, "DA_Kayle19");
-    assert_eq!(s.question.exclusions.len(), 1);
-    assert_eq!(s.question.exclusions[0].id(), "B");
-    assert_eq!(s.question.exclusions[0].on_unit(), Some("DA_Kayle19"));
-}
-
-#[test]
 fn min_games_and_expanded_row_are_view_only() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
@@ -3686,7 +3640,7 @@ fn min_games_and_expanded_row_are_view_only() {
     s.edit(Edit::Expand("row".into()));
     s.edit(Edit::Sort(SortColumn::Frequency));
     assert_eq!(s.expanded.as_deref(), Some("row"));
-    s.edit(Edit::Stars(0, 3));
+    s.edit(Edit::Stars(0, Some(Step::exact(3))));
     assert_eq!(s.expanded, None);
     s.edit(Edit::MinGames(10));
     assert_eq!(s.min_games, 10);
