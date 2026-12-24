@@ -485,14 +485,20 @@ function AugmentList({ augments, matches, data }: {
     ratings.set(row.augment_api_name, list);
   }
   return <>
-    <SearchField wrapperClassName="tool-aug-search" aria-label="Search augments" placeholder="Search augments" value={query}
-      clearOnEscape onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
-    <div className="tool-switch" role="group" aria-label="Augment source">{RATING_SOURCES.map(value => <Button variant="ghost" key={value} aria-pressed={value === source} onClick={() => setSource(value)}>
-      <img src={RATING_ICONS[value]} alt="" />{value}
-    </Button>)}</div>
-    <div className="tool-switch" role="group" aria-label="Augment rarity">{[null, ...AUGMENT_TIERS].map(value => <Button variant="ghost" key={value ?? "All"} aria-pressed={value === rarity} onClick={() => setRarity(value)}>
-      {value && <img src={TIER_ICON[value]} alt="" />}{value ?? "All"}
-    </Button>)}</div>
+    {/* Source picks the list, so it sits with the title. Rarity and search narrow that list, so they sit on top of it. */}
+    <header className="tool-head tool-aug-head">
+      <h2>{markFor("augment-list")}<span>Augment tier list</span></h2>
+      <div className="tool-switch" role="group" aria-label="Augment source">{RATING_SOURCES.map(value => <Button variant="ghost" key={value} aria-pressed={value === source} onClick={() => setSource(value)}>
+        <img src={RATING_ICONS[value]} alt="" />{value}
+      </Button>)}</div>
+    </header>
+    <div className="tool-aug-bar">
+      <div className="tool-switch" role="group" aria-label="Augment rarity">{[null, ...AUGMENT_TIERS].map(value => <Button variant="ghost" key={value ?? "All"} aria-pressed={value === rarity} onClick={() => setRarity(value)}>
+        {value && <img src={TIER_ICON[value]} alt="" />}{value ?? "All"}
+      </Button>)}</div>
+      <SearchField wrapperClassName="tool-aug-search" aria-label="Search augments" placeholder="Search augments" value={query}
+        clearOnEscape onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
+    </div>
     {error && <Notice tone="error">{error}</Notice>}
     {rows === null && !error && <Skeleton label="Loading augment tiers" rows={4} height={48} />}
     {rows && !ids.length && !error && <EmptyState title="No augments to show">Try another {query.trim() ? "name, source" : "source"} or rarity.</EmptyState>}
@@ -960,7 +966,7 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
       </nav>
       <div className="tool-page-main">
         {table && <>
-          {table.id !== "shop" && table.id !== "smeech-unlock" && <header className="tool-head">
+          {table.id !== "shop" && table.id !== "smeech-unlock" && table.id !== "augment-list" && <header className="tool-head">
             <div><h2>
               {table.id === "cheat-code" ? <span className="tool-code-tiers">{CHEAT_CODE_TIERS.map(({ label, icon }) =>
                 <img key={label} src={icon} alt="" />)}</span> : table.id !== "recipes" && markFor(table.id)}
@@ -973,7 +979,7 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
               <Button variant="ghost" onClick={() => jumpTo("emblems-origin")}>Origin emblems</Button>
               <Button variant="ghost" onClick={() => jumpTo("emblems-class")}>Class emblems</Button>
             </nav>}
-            {table.id !== "augment-list" && <Sources key={table.id} ids={table.sources} tableId={table.id} />}
+            <Sources key={table.id} ids={table.sources} tableId={table.id} />
           </header>}
           {table.id === "shop" ? <ShopTable assets={assets} />
             : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
