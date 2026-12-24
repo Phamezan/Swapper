@@ -290,12 +290,6 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    /// Number that ties a unit on the board to its card in the ribbon.
-    fn place_badge(&self, b: Box2, place: usize) -> Result<(), String> {
-        self.slab(b, 4, RAIL, Some(LINE_3))?;
-        self.text(b, &(place + 1).to_string(), 12, true, INK, true)
-    }
-
     fn gear_slot(&mut self, b: Box2, u: &Unit, j: usize) -> Result<(), String> {
         if let Some(cell) = u.board_index {
             let hot = self.hit(b, ItemSlot(Some((cell,j))));
@@ -364,8 +358,8 @@ impl Canvas<'_> {
         small: bool,
     ) -> Result<(), String> {
         let cell = |i: u8| board_cell(center, y, i, small);
-        // The ribbon under the editable board shows these units' items, so the board shows
-        // their ribbon number instead. Hovering one still brings up its item slots.
+        // The ribbon under the editable board shows these units' items, so the board leaves
+        // them out. Hovering one still brings up its item slots.
         let ribbon = if editable { ribbon_units(self.panel) } else { Vec::new() };
         for i in 0..28 {
             let (b, step) = cell(i);
@@ -375,14 +369,8 @@ impl Canvas<'_> {
                 let crowded = units.iter().filter_map(|other| other.board_index).any(|j| {
                     (i / 7).abs_diff(j / 7) == 1 && (cell(j).0[0] - b[0]).abs() < w
                 });
-                let place = ribbon.iter().position(|r| std::ptr::eq(*r, u)).filter(|_| !u.items.is_empty());
-                let hits = self.hits.len();
-                self.face(b, u, hot, editable, crowded.then_some(step), place.is_none())?;
-                let slots = self.hits[hits..].iter().any(|(_, a)| matches!(a, ItemSlot(_)));
-                if let Some(place) = place.filter(|_| !slots) {
-                    let bottom = if crowded { b[1] + step.min(b[3]) } else { b[1] + b[3] };
-                    self.place_badge([b[0] + (w - 16) / 2, bottom - 17, 16, 16], place)?;
-                }
+                let in_ribbon = ribbon.iter().any(|r| std::ptr::eq(*r, u));
+                self.face(b, u, hot, editable, crowded.then_some(step), !in_ribbon)?;
             } else {
                 self.polygon(self.rect(b), if hot { SAGE } else { 0xff434954 })?;
                 self.hex_pane(inset(b, 1), if hot { 0xff3c4734 } else { 0xff191e27 })?;
@@ -568,7 +556,6 @@ impl Canvas<'_> {
             self.fill([x, y, 140, 2], if hot { SAGE } else { color })?;
             self.portrait([x+7, y+8, 29, 32], &u.api_name, hot)?;
             if p.reached(u) { self.polygon(self.rect([x+7, y+8, 29, 32]), DIM)?; }
-            if !u.items.is_empty() { self.place_badge([x+2, y+4, 16, 16], i)?; }
             self.text([x+43, y+3, 94, 19], name(p, &u.api_name), 13, true, INK, false)?;
             let alt_items = p.guide.as_ref().and_then(|g| carry_items(g, &u.api_name, true));
             if alt_carries.contains(&u.api_name) && alt_items.is_some() {

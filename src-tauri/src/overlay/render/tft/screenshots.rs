@@ -757,4 +757,19 @@ fn render_overlay_screenshots() {
     input.hover_index = None;
     input.hover = None;
     shot(&out, "overlay-planner-comp", &mut r, &p, &mut input, game, false, false);
+
+    // Hover cards: a placed unit without items, and a pool unit. Both name best and alt items.
+    p.bamboo.set_guide(tauri::async_runtime::block_on(crate::tft::tft_bamboo_tips(None)).unwrap());
+    let bare = p.units.iter()
+        .find(|u| u.items.is_empty() && p.playable(&u.api_name))
+        .and_then(|u| u.board_index)
+        .expect("fixture comp needs a placed unit without items");
+    for (name, action) in [
+        ("overlay-planner-unit-card", Action::Cell(bare)),
+        ("overlay-planner-pool-card", Action::Add("DA_Lux19".into())),
+    ] {
+        input.hover_index = None;
+        input.hover = Some(action);
+        shot(&out, name, &mut r, &p, &mut input, game, true, false);
+    }
 }

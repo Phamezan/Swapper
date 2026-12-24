@@ -1969,7 +1969,7 @@ fn run_inner(
             });
         let guide_active = !panel.folded
             && !panel.minimized
-            && ((panel.tab == Tab::Comps && panel.comp_detail.is_some()) || tools_guide);
+            && (panel.tab == Tab::Plan || (panel.tab == Tab::Comps && panel.comp_detail.is_some()) || tools_guide);
         dirty |= panel.bamboo.sync(guide_active);
         let snapshot = panel.plan_snapshot();
         if saved_plan.as_ref() != Some(&snapshot) {

@@ -904,6 +904,7 @@ impl Canvas<'_> {
             Tab::Comps => p.comp_detail.as_ref().and_then(|open| p.comps.iter().find(|c| &c.id == open)),
             _ => None,
         };
+        let equipped = placed.filter(|u| !u.items.is_empty());
         let mut alt_gear = Vec::new();
         let mut traits = Vec::new();
         let mut meta_height = 0;
@@ -925,10 +926,11 @@ impl Canvas<'_> {
                     .max_by_key(|(_, a)| a.name.len()).map(|(key, _)| key);
                 condition = self.wrap(&unlock_condition(unlock), if required.is_some() { 230 } else { 270 }, 14)?;
             }
-            gear = placed.map_or_else(|| distinct(&card.recommended), |u| u.items.clone());
-            if let Some(guide) = active_guide {
+            gear = equipped.map_or_else(|| distinct(&card.recommended), |u| u.items.clone());
+            // The planner's own team has no comp behind it, but its units still have alt items.
+            if active_guide.is_some() || p.tab == Tab::Plan {
                 alt_gear = crate::tft::items::unit_alt_build(
-                    guide,
+                    active_guide,
                     id,
                     p.bamboo.guide.as_ref().map(|bamboo| &bamboo.champion_items),
                 );
@@ -1140,7 +1142,7 @@ impl Canvas<'_> {
             top += callout;
         }
         if !gear.is_empty() {
-            let title = if placed.is_some() { "Equipped items" } else if champion.is_some() { "Best items" } else { "Components" };
+            let title = if equipped.is_some() { "Equipped items" } else if champion.is_some() { "Best items" } else { "Components" };
             self.fill([x+12,top+3,296,1], LINE)?;
             self.text([x+12,top+6,296,20], title, 12, true, MUTED, false)?;
             // The flyout keeps its trigger active and blocks hits beneath it.
