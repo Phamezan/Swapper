@@ -16,6 +16,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Slider } from "../ui/Slider";
 import { BackIcon, DashboardIcon } from "../ui/icons";
 import { Art, TraitChip } from "./TftBoard";
+import { CardTip, cardFor } from "./TftHoverCard";
 import { BoardUnits, ItemIcons, Portrait } from "./TftDashUnits";
 import { TftDaylight } from "./TftDaylight";
 import { TftMatchFinish, useFinishArt, useReducedMotion } from "./TftMatchFinish";
@@ -84,11 +85,12 @@ function TraitChips({ traits, assets, tips = false, names = false }: { traits: T
   })}</span>;
 }
 
-function AugmentIcons({ augments, assets, tips = false }: { augments?: string[] | null; assets?: Assets; tips?: boolean }) {
+function AugmentIcons({ augments, assets }: { augments?: string[] | null; assets?: Assets }) {
   return <span className="tft-augs">{(augments ?? []).slice(0, 3).map((id, index) => {
     const name = assetName(id, assets?.augments[id]);
-    const icon = <span role="img" aria-label={name} onPointerMove={tips ? event => event.stopPropagation() : undefined}><Art id={id} asset={assets?.augments[id]} /></span>;
-    return tips ? <Tooltip key={index} label={name}>{icon}</Tooltip> : <Fragment key={index}>{icon}</Fragment>;
+    return <CardTip key={index} label={name} card={cardFor("augment", id, assets) ?? undefined} side="top">
+      <span role="img" aria-label={name} onPointerMove={event => event.stopPropagation()}><Art id={id} asset={assets?.augments[id]} /></span>
+    </CardTip>;
   })}</span>;
 }
 
@@ -288,7 +290,7 @@ function Graph({ points, assets }: { points: ReturnType<typeof chartPoints>; ass
               <div className="tft-dash-lp-sec">
                 <span className="tft-dash-lp-key">Augments</span>
                 <div className="tft-dash-lp-val">
-                  <AugmentIcons augments={game.augments} assets={assets} tips />
+                  <AugmentIcons augments={game.augments} assets={assets} />
                   {more && <span className="tft-dash-lp-more">{more}</span>}
                 </div>
               </div>

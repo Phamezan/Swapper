@@ -569,6 +569,15 @@ export const scenes = [
     },
   },
   fullPage("tft-dashboard-scrolled", "?page=TFT%20Dashboard", ".tft-match", ctx => scrollMain(ctx, 99999)),
+  fullPage("tft-dashboard-augment-tip", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
+    await ctx.page.click(".tft-match");
+    await ctx.page.visible(".tft-lobby-meta .tft-augs");
+    await ctx.page.evaluate("document.querySelector('.tft-lobby-meta .tft-augs')?.scrollIntoView({ block: 'center' })");
+    const { x, y } = await ctx.page.evaluate(`(() => { const r = document.querySelector('.tft-lobby-meta .tft-augs > *').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x - 1, y });
+    await ctx.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await ctx.page.visible(".tft-card-tip .tft-card-text");
+  }),
   fullPage("tft-dashboard-match-open", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
     await ctx.page.click(".tft-match");
     await ctx.page.visible(".tft-lobby-row");
@@ -818,7 +827,7 @@ export const scenes = [
         files: ["tft-recap-gold", "tft-recap-result", "tft-recap-gold-detail", "tft-recap-rank", "tft-recap-rank-detail"],
         async run(ctx) {
           await openFromHistory(ctx, "recap-gold");
-          await ctx.page.wait('document.querySelector(".tft-recap-finding h2")?.textContent.includes("26 gold")');
+          await ctx.page.wait('document.querySelector(".tft-recap-finding h2")?.textContent.includes("gold rolled")');
           await ctx.shot("tft-recap-gold");
 
           await ctx.page.click(".tft-recap-chapter-tab", "Result");

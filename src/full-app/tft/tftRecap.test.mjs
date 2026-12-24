@@ -15,6 +15,7 @@ import {
   resultFinding,
   roundBreakdown,
   selectRankSample,
+  shopLabels,
   shopLuckFinding,
   usualStats,
 } from "./tftRecap.ts";
@@ -658,4 +659,15 @@ test("recap result average uses two decimals and names the other games explicitl
   assert.equal(formatResultAverage(4), "4.00");
   assert.equal(resultBasisLabel(20, "ranked"), "20 other recent Ranked games");
   assert.equal(resultBasisLabel(12, "double"), "12 other recent Double Up games");
+});
+
+test("free rerolls are named in the shop list and never cost gold", () => {
+  const shop = (free) => ({ level: 8, units: ["DA_Lux19", null, null, null, null], ...(free ? { free } : {}) });
+  const played = round("4-1", { level: 8, rolls: 1, shops: [shop(), shop(true), shop()], partial: false });
+  assert.deepEqual(shopLabels(played), ["Start", "Free roll", "Roll 1"]);
+  assert.deepEqual(shopLabels({ ...played, partial: true }), ["Shop 1", "Free roll", "Shop 3"]);
+  assert.deepEqual(shopLabels({ ...played, rolls: 2 }), ["Roll 1", "Free roll", "Roll 2"], "a locked shop has no opening offer");
+  const breakdown = roundBreakdown(played, 8, assets);
+  assert.equal(breakdown.rollSpend, 2);
+  assert.match(breakdown.sentence, /used 1 free reroll/);
 });

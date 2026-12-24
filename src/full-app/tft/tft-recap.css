@@ -528,7 +528,6 @@
   gap: 8px;
 }
 .tft-recap-shops-head h4 { margin: 0; font-size: 15px; font-weight: 650; }
-.tft-recap-shops-head small { color: var(--ui-gold); font-size: 13px; font-weight: 500; }
 
 .tft-recap-shops-scroll {
   display: grid;
