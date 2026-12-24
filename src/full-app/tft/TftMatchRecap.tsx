@@ -22,6 +22,7 @@ import {
   resultBasisLabel,
   resultFinding,
   selectRankSample,
+  biggestRolldown,
   shopLuckFinding,
   usualStats,
   type ChapterId,
@@ -140,6 +141,7 @@ export function TftRecapView({
   const chapter = current.chapter;
   const [detail, setDetail] = useState(false);
   const [cutShort, setCutShort] = useState(false);
+  const [watchRound, setWatchRound] = useState<string | null>(null);
   const tabRefs = useRef<Map<ChapterId, HTMLButtonElement>>(new Map());
   const detailOpenerRef = useRef<HTMLButtonElement | null>(null);
   const detailWrapRef = useRef<HTMLDivElement | null>(null);
@@ -169,7 +171,15 @@ export function TftRecapView({
     }
   }, [detail, chapter, game.track]);
 
+  const rolldown = tracked && gold ? biggestRolldown(game.track) : null;
+  const watchRolldown = () => {
+    switchChapter("gold");
+    setWatchRound(rolldown);
+    setDetail(true);
+  };
+
   const openDetail = () => {
+    setWatchRound(null);
     setCutShort(true);
     restoreDetailFocusRef.current = true;
     setDetail(true);
@@ -300,7 +310,7 @@ export function TftRecapView({
       return <div className="tft-recap-finding" key="shop">
         <h2>{shop.label}</h2>
         <p className="tft-recap-lead">
-          {shop.partial || shop.numbers.unreadSlots > 0 ? `The ${shop.numbers.shops} shops the overlay read offered` : "Your shops offered"} {shop.carryName} <b className="is-gold">{shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b>.
+          {shop.partial || shop.numbers.unreadSlots > 0 ? `The ${shop.numbers.shops} shops the overlay read offered` : "Your shops offered"} {shop.name} <b className="is-gold">{shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b>.
           {" "}The odds predicted <b className="is-gold">{shop.numbers.expected.toFixed(1)} copies</b>.
         </p>
         {shop.kind === "unlucky" && (
@@ -319,7 +329,10 @@ export function TftRecapView({
           <p className="tft-recap-sub">Under 2 expected copies, so the sample is too small for a luck label.</p>
         )}
         <div className="tft-recap-cta">
-          <Button ref={detailOpenerRef} type="button" className="tft-recap-primary" onClick={openDetail}>
+          {rolldown && <Button type="button" className="tft-recap-primary" onClick={watchRolldown}>
+            Watch the {rolldown} rolldown
+          </Button>}
+          <Button ref={detailOpenerRef} type="button" variant={rolldown ? "outline" : undefined} className={rolldown ? "tft-recap-btn" : "tft-recap-primary"} onClick={openDetail}>
             See the shop odds
           </Button>
         </div>
@@ -442,14 +455,14 @@ export function TftRecapView({
             <GoldDetail
               game={game}
               assets={assets}
-              initialRound={gold?.focusRound ?? game.track?.rounds[game.track.rounds.length - 1]?.round ?? ""}
-              carryId={carry?.api_name ?? null}
+              initialRound={watchRound ?? gold?.focusRound ?? game.track?.rounds[game.track.rounds.length - 1]?.round ?? ""}
+              reduced={reduced}
               usual={usual}
               onBack={closeDetail}
             />
           )}
           {chapter === "shop" && shop && (
-            <ShopLuckDetail finding={shop} carry={carry} assets={assets} />
+            <ShopLuckDetail finding={shop} assets={assets} />
           )}
           {chapter === "rank" && rankInfo && (
             <RankDetail game={game} units={units} rankInfo={rankInfo} assets={assets} />

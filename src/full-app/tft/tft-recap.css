@@ -237,6 +237,10 @@
 .tft-recap-traits .tft-trait-icon .tft-art { width: 16px; height: 16px; }
 
 .tft-recap-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
   margin-top: clamp(6px, 1.2cqh, 12px);
 }
 
@@ -514,30 +518,14 @@
 
 .tft-recap-shops-wrap {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
   gap: 8px;
   min-width: 0;
   min-height: 0;
   padding-left: clamp(12px, 1.8cqw, 22px);
   border-left: 1px solid var(--ui-line-1);
 }
-.tft-recap-shops-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.tft-recap-shops-head h4 { margin: 0; font-size: 15px; font-weight: 650; }
 
-.tft-recap-shops-scroll {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  overflow-y: auto;
-  padding: 0 4px 6px 0;
-  scrollbar-width: thin;
-  min-height: 0;
-}
 .tft-recap-shops-empty {
   display: grid;
   place-items: center;
@@ -545,77 +533,6 @@
   border-left: 1px solid var(--ui-line-1);
   color: var(--ui-text-2);
   font-size: 14px;
-}
-
-.tft-recap-shop-row {
-  display: grid;
-  grid-template-columns: 50px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.tft-recap-shop-tag {
-  display: grid;
-  line-height: 1.15;
-  text-align: right;
-  white-space: nowrap;
-}
-.tft-recap-shop-tag b { font-size: 12px; font-weight: 600; color: var(--ui-text-1); }
-.tft-recap-shop-tag small { font-size: 12px; color: var(--ui-text-3); }
-
-.tft-recap-shop-cards {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-  min-width: 0;
-}
-
-.tft-recap-shop-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 2px 5px 2px 2px;
-  border: 1px solid var(--ui-line-2);
-  border-radius: 5px;
-  background: #121216;
-  color: var(--ui-text-1);
-  min-width: 0;
-  overflow: hidden;
-}
-.tft-recap-shop-card[data-cost="1"] { border-color: color-mix(in srgb, var(--ui-tft-cost-1) 50%, var(--ui-line-1)); }
-.tft-recap-shop-card[data-cost="2"] { border-color: color-mix(in srgb, var(--ui-tft-cost-2) 50%, var(--ui-line-1)); }
-.tft-recap-shop-card[data-cost="3"] { border-color: color-mix(in srgb, var(--ui-tft-cost-3) 50%, var(--ui-line-1)); }
-.tft-recap-shop-card[data-cost="4"] { border-color: color-mix(in srgb, var(--ui-tft-cost-4) 55%, var(--ui-line-1)); }
-.tft-recap-shop-card[data-cost="5"] { border-color: color-mix(in srgb, var(--ui-tft-cost-5) 60%, var(--ui-line-1)); }
-.tft-recap-shop-card[data-carry] {
-  border: 2px solid var(--ui-gold);
-  background: color-mix(in srgb, var(--ui-gold) 16%, #141418);
-  padding: 1px 4px 1px 1px;
-}
-.tft-recap-shop-card.is-unread {
-  display: grid;
-  grid-template-columns: 1fr;
-  place-items: center;
-  border-style: dashed;
-  color: var(--ui-text-3);
-  font-size: 13px;
-}
-.tft-recap-shop-card .tft-art {
-  width: 26px;
-  height: 26px;
-  border-radius: 3px;
-  flex: none;
-}
-.tft-recap-shop-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 550;
 }
 
 /* ---------- Shop luck detail (cards in slots + odds table) ---------- */
@@ -632,7 +549,8 @@
   gap: 18px;
   min-width: 0;
 }
-.tft-recap-detail-carry .tft-unit { width: 78px; --tft-item: 22px; }
+.tft-recap-detail-carry { display: flex; gap: 8px; }
+.tft-recap-detail-carry .tft-unit { width: 64px; --tft-item: 22px; }
 .tft-recap-shop-hero-copy { display: grid; gap: 4px; min-width: 0; }
 .tft-recap-shop-hero-copy h3 {
   margin: 0;
@@ -936,8 +854,6 @@
   .tft-recap-fan-unit .tft-unit { width: clamp(36px, 6.4cqw, 58px); --tft-item: 12px; }
   .tft-recap-fan-unit[data-carry] .tft-unit { width: clamp(58px, 9.6cqw, 84px); --tft-item: 18px; }
   .tft-recap-round-panel { grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr); gap: 12px; }
-  .tft-recap-shop-name { display: none; }
-  .tft-recap-shop-card { grid-template-columns: 1fr; place-items: center; padding: 2px; height: 32px; }
   .tft-recap-board-inspector { grid-template-columns: minmax(0, 1fr) minmax(250px, 0.9fr); gap: 16px; }
   .tft-recap-big-hex .tft-unit { width: clamp(54px, 8.6cqw, 78px); --tft-item: 15px; }
   .tft-recap-bar-note { font-size: 12px; }

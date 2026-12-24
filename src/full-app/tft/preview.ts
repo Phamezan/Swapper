@@ -1,3 +1,4 @@
+import { SHOP_LEVELS } from "./toolsData";
 import type { Asset, Assets, BambooChampionItems, BambooTip, Comp, CompList, SpecialItem, Unit, UnitItemization } from "./model";
 import patchNotes from "./patchFixture.json";
 import patchAssets from "./previewPatchAssets.json";
@@ -725,15 +726,31 @@ function recapExplorerPlaces(key: string): number[] | null {
   return null;
 }
 
+/** Champions by cost. Repeats stand in for base 4-costs the preview catalog lacks, so odds stay near the real 13. */
+const OTHER_4_COSTS = [unitIds.Vayne, unitIds.Graves, unitIds.Kayle, unitIds.Zac, unitIds.Yone];
+const BOARD_4_COSTS = [unitIds.Garen, unitIds.Leona, unitIds.Alune];
 const SHOP_FILLER = [
-  unitIds.Lux, unitIds.Annie, unitIds.Jax, unitIds.Nasus, unitIds.Gragas,
-  unitIds.Qiyana, unitIds.Kennen, unitIds.Lillia, unitIds.Ekko, unitIds.Malzahar,
-  unitIds.Viego, unitIds["K'Sante"], unitIds.Garen, unitIds.Leona, unitIds.Alune,
+  [unitIds.Lillia, unitIds.Kennen],
+  [unitIds.Lux, unitIds.Annie, unitIds.Jax, unitIds.Nasus, unitIds.Gragas, unitIds.Qiyana],
+  [unitIds.Ekko, unitIds.Malzahar, unitIds.Viego, unitIds["K'Sante"], unitIds.Evelynn],
+  [...BOARD_4_COSTS, ...OTHER_4_COSTS, ...OTHER_4_COSTS],
+  [unitIds.Zeri, unitIds.Mundo, unitIds.Nunu, unitIds.Vi],
 ];
 
+/** Repeatable 0-1 draw, so screenshots stay the same. */
+function draw(seed: number) {
+  const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+
 function previewShop(level: number, seed: number, carryId?: string): { level: number; units: (string | null)[] } {
-  const units: (string | null)[] = Array.from({ length: 5 }, (_, slot) =>
-    SHOP_FILLER[(seed * 7 + slot * 3) % SHOP_FILLER.length]);
+  const odds = SHOP_LEVELS.find(row => row.level === level)!.odds;
+  const units: (string | null)[] = Array.from({ length: 5 }, (_, slot) => {
+    let roll = draw(seed * 10 + slot) * 100;
+    const cost = Math.max(0, odds.findIndex(chance => (roll -= chance ?? 0) < 0));
+    const pool = SHOP_FILLER[cost];
+    return pool[Math.floor(draw(seed * 10 + slot + 5) * pool.length)];
+  });
   if (carryId) units[seed % 5] = carryId;
   return { level, units };
 }
@@ -761,6 +778,7 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
     return {
       version: 2 as const,
       complete: true,
+      // Half the board's 4-costs swapped for others: a cold but believable game.
       rounds: [
         { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
         { round: "3-2", level: 6, start_gold: 38, end_gold: 30, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 4), partial: false },
@@ -768,7 +786,10 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
         { round: "4-2", level: 8, start_gold: 77, end_gold: 29, rolls: 16, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(17, 8, 10, [11]), partial: false },
         { round: "4-5", level: 8, start_gold: 36, end_gold: 18, rolls: 12, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(13, 8, 30), partial: false },
         { round: "5-1", level: 8, start_gold: 28, end_gold: 2, rolls: 13, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(14, 8, 45), partial: false },
-      ],
+      ].map(round => ({ ...round, shops: round.shops.map((shop, index) => ({
+        ...shop,
+        units: shop.units.map((id, slot) => id && BOARD_4_COSTS.includes(id) && draw(index * 5 + slot) < .5 ? unitIds.Yone : id),
+      })) })),
     };
   }
   if (variant === "shops25") {

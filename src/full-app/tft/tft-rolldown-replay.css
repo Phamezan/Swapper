@@ -1,0 +1,178 @@
+/* Rolldown replay in the match recap: the shop on top, every shop as a column below. */
+.tft-recap-round-panel[data-replay] {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.6cqh, 16px);
+}
+
+:is(.tft-roll-card, .tft-roll-tile, .tft-roll-face) { --cost: var(--ui-line-3); }
+:is(.tft-roll-card, .tft-roll-tile, .tft-roll-face)[data-cost="1"] { --cost: var(--ui-tft-cost-1); }
+:is(.tft-roll-card, .tft-roll-tile, .tft-roll-face)[data-cost="2"] { --cost: var(--ui-tft-cost-2); }
+:is(.tft-roll-card, .tft-roll-tile, .tft-roll-face)[data-cost="3"] { --cost: var(--ui-tft-cost-3); }
+:is(.tft-roll-card, .tft-roll-tile, .tft-roll-face)[data-cost="4"] { --cost: var(--ui-tft-cost-4); }
+:is(.tft-roll-card, .tft-roll-tile, .tft-roll-face)[data-cost="5"] { --cost: var(--ui-tft-cost-5); }
+:is(.tft-roll-card, .tft-roll-tile, .tft-roll-face)[data-cost="7"] { --cost: var(--ui-tft-cost-7); }
+
+.tft-roll {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.8cqh, 18px);
+  min-height: 0;
+}
+
+/* ---------- Shop ---------- */
+.tft-roll-bar {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 12px;
+}
+.tft-roll-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+.tft-roll-side p { margin: 0; color: var(--ui-text-1); font-size: 14px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tft-roll-side strong { font-size: 18px; font-weight: 700; }
+.tft-roll-side .is-gold { color: var(--ui-gold); }
+.tft-finish .tft-roll-side .tft-recap-btn { width: 100%; height: 30px; }
+
+.tft-roll-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  perspective: 800px;
+}
+.tft-roll-card {
+  position: relative;
+  height: clamp(78px, 13.5cqh, 132px);
+  overflow: hidden;
+  border: 2px solid var(--cost);
+  border-radius: 5px;
+  background: #121216;
+  animation: tft-roll-flip 200ms var(--tft-flight) calc(var(--card-i) * 25ms) both;
+}
+.tft-roll-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  opacity: .38;
+  filter: saturate(.4);
+}
+.tft-roll-card span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3px 8px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--cost) 38%, #0b0b0d);
+  color: var(--ui-text-1);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tft-roll-card[data-hit] { box-shadow: 0 0 0 2px var(--ui-gold); }
+.tft-roll-card[data-hit] img { opacity: 1; filter: none; }
+
+/* ---------- Wall ---------- */
+.tft-roll-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(190px, 25cqw, 270px);
+  gap: clamp(14px, 2cqw, 24px);
+  align-items: start;
+}
+.tft-roll-wall-wrap { container-type: inline-size; min-width: 0; }
+.tft-roll-wall, .tft-roll-dry {
+  --tile: min(calc((100cqw - (var(--cols) - 1) * 4px) / var(--cols)), 4.3cqh, 46px);
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--tile));
+  gap: 4px;
+}
+.tft-roll-col {
+  display: grid;
+  gap: 4px;
+  padding: 0 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  cursor: pointer;
+}
+.tft-roll-col[aria-current] { border-color: var(--ui-text-1); }
+.tft-roll-col:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; border-radius: 3px; }
+.tft-roll-tile {
+  display: block;
+  width: var(--tile);
+  height: var(--tile);
+  overflow: hidden;
+  border-radius: 4px;
+  animation: tft-roll-drop 220ms var(--tft-flight) both;
+}
+.tft-roll-tile .tft-art { display: block; width: 100%; height: 100%; }
+.tft-roll-tile .tft-art img { width: 100%; height: 100%; object-fit: cover; }
+.tft-roll-tile:not([data-hit]) .tft-art { opacity: .3; filter: grayscale(1); }
+.tft-roll-col:hover .tft-roll-tile:not([data-hit]) .tft-art { opacity: .6; }
+.tft-roll-tile[data-hit] { box-shadow: 0 0 0 2px var(--cost); }
+.tft-roll-tile[data-empty] { background: rgb(255 255 255 / .035); animation: none; }
+
+.tft-roll-dry { height: 24px; margin-top: 4px; }
+.tft-roll-dry span {
+  display: flex;
+  min-width: 0;
+  padding-top: 3px;
+  border-top: 2px solid var(--ui-loss);
+  color: var(--ui-text-1);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tft-roll-dry span[data-end] { justify-content: flex-end; }
+
+/* ---------- Your units ---------- */
+.tft-roll-yours { display: grid; gap: 8px; }
+.tft-roll-yours h4, .tft-recap-shops-wrap h4 { margin: 0; font-size: 15px; font-weight: 650; }
+.tft-roll-yours p { margin: 0; color: var(--ui-text-1); font-size: 14px; line-height: 1.4; }
+.tft-roll-yours b { font-weight: 700; }
+.tft-roll-faces { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.tft-roll-face { display: grid; justify-items: center; gap: 1px; }
+.tft-roll-face > span {
+  width: 38px;
+  height: 42px;
+  padding: 2px;
+  background: var(--cost);
+  clip-path: var(--tft-hex);
+}
+.tft-roll-face .tft-art { display: block; width: 100%; height: 100%; clip-path: var(--tft-hex); }
+.tft-roll-face .tft-art img { width: 100%; height: 100%; object-fit: cover; }
+.tft-roll-face:not([data-seen]) > span { opacity: .4; filter: grayscale(1); }
+.tft-roll-face[data-seen] > span { animation: tft-roll-bump 240ms var(--tft-flight); }
+.tft-roll-face strong { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+@keyframes tft-roll-flip { from { opacity: 0; transform: rotateY(70deg); } }
+@keyframes tft-roll-drop { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes tft-roll-bump { 40% { transform: scale(1.14); } }
+
+.tft-recap-shell[data-reduced] :is(.tft-roll-card, .tft-roll-tile, .tft-roll-face > span) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.tft-roll-card, .tft-roll-tile, .tft-roll-face > span) { animation: none !important; }
+}
+
+/* Short windows: the wall has to fit without scrolling. */
+@container finish (max-height: 700px) {
+  .tft-recap-round-panel[data-replay] { gap: 6px; padding-block: 12px; }
+  .tft-recap-round-panel[data-replay] .tft-recap-round-summary { gap: 4px; }
+  .tft-recap-round-panel[data-replay] .tft-recap-round-head h3 { font-size: 20px; }
+  .tft-roll { gap: 10px; }
+  .tft-roll-card { height: 76px; }
+  .tft-roll-side p { font-size: 13px; }
+  .tft-roll-side strong { font-size: 15px; }
+  .tft-finish .tft-roll-side .tft-recap-btn { height: 26px; }
+  .tft-roll-wall, .tft-roll-dry { --tile: min(calc((100cqw - (var(--cols) - 1) * 4px) / var(--cols)), 3.5cqh); }
+  .tft-roll-yours { gap: 4px; }
+  .tft-roll-yours p { font-size: 13px; line-height: 1.3; }
+}
+
+@container finish (max-width: 920px) {
+  .tft-roll-bar { grid-template-columns: 112px minmax(0, 1fr); }
+  .tft-roll-body { grid-template-columns: minmax(0, 1fr) 200px; }
+}

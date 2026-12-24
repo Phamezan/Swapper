@@ -1,6 +1,6 @@
 // Pure post-game TFT recap logic: findings, shop luck odds, usual baselines, and round breakdowns.
 import {
-  type GameTrack, type Rank, type SavedGame, type TrackRound, type Unit,
+  type GameTrack, type Rank, type SavedGame, type TrackRound, type TrackShop, type Unit,
 } from "./dashboardModel.ts";
 import { finishOwnBoard, finishPlayable } from "./tftFinish.ts";
 import { assetName, type Assets } from "./model.ts";
@@ -483,9 +483,12 @@ export type ShopLuckFinding = {
   label: string;
   strength: number;
   partial: boolean;
-  carryId: string;
-  carryName: string;
-  carryCost: number;
+  /** Champions of one cost the player rolled for. */
+  ids: string[];
+  name: string;
+  cost: number;
+  /** Copies offered, oldest first. */
+  seenIds: string[];
   numbers: {
     seen: number;
     expected: number;
@@ -527,14 +530,117 @@ export function poissonBinomialTails(slotPs: number[], seen: number): { lowChanc
   return { lowChance, highChance };
 }
 
+/** Final-board champions a player rolls for: 4-costs and up, 3-stars and the carry. */
+export function rolledForUnits(game: SavedGame, assets?: Assets): string[] {
+  const units = recapBoardUnits(game, assets);
+  const wanted = units.filter((unit, index) =>
+    index === 0 || (unit.stars ?? 0) >= 3 || (assets?.champion_costs[unit.api_name] ?? 0) >= 4);
+  return [...new Set(wanted.map(unit => unit.api_name))]
+    .filter(id => (assets?.champion_costs[id] ?? 0) > 0)
+    .sort((a, b) => (assets?.champion_costs[a] ?? 0) - (assets?.champion_costs[b] ?? 0));
+}
+
+/** Champions sharing a shop slot at `cost`: the base ones plus every unlock the player's own shops have shown. */
+function poolCounter(assets?: Assets) {
+  const unlocked = new Map<number, Set<string>>();
+  return {
+    see(shop: TrackShop) {
+      for (const id of shop.units) {
+        const cost = id ? assets?.champion_costs[id] : null;
+        if (!id || !cost || isShopChampion(id, assets)) continue;
+        unlocked.set(cost, (unlocked.get(cost) ?? new Set()).add(id));
+      }
+    },
+    size: (cost: number) => (poolUnitCount(cost) ?? 0) + (unlocked.get(cost)?.size ?? 0),
+  };
+}
+
+export type RolldownOdds = {
+  /** Champions with known odds. Unlocks have none until unlocked, and that moment is not recorded. */
+  ids: string[];
+  seen: number;
+  expected: number;
+};
+
+/** Copies of `wanted` the round's shops showed, beside what the odds give on average. Null without known odds. */
+export function rolldownOdds(track: GameTrack, round: TrackRound, wanted: string[], assets?: Assets): RolldownOdds | null {
+  const ids = wanted.filter(id => isShopChampion(id, assets));
+  const pool = poolCounter(assets);
+  let seen = 0;
+  let expected = 0;
+  for (const entry of track.rounds) {
+    for (const shop of entry.shops) {
+      pool.see(shop);
+      if (entry !== round || shop.level == null) continue;
+      for (const slot of shop.units) {
+        if (!slot) continue;
+        if (ids.includes(slot)) seen += 1;
+        for (const id of ids) {
+          const cost = assets!.champion_costs[id];
+          expected += (shopOddsPct(shop.level, cost) ?? 0) / 100 / pool.size(cost);
+        }
+      }
+    }
+    if (entry === round) break;
+  }
+  return expected > 0 ? { ids, seen, expected } : null;
+}
+
+/** Gold spent on rolls once each shop was up. Leading shops beyond the paid rolls are the round's own offer. */
+export function rollGoldByShop(round: TrackRound): number[] {
+  const paidShops = round.shops.filter(shop => !shop.free).length;
+  let unpaid = Math.max(0, paidShops - round.rolls);
+  let gold = 0;
+  return round.shops.map(shop => {
+    if (!shop.free) {
+      if (unpaid > 0) unpaid -= 1;
+      else gold += 2;
+    }
+    return gold;
+  });
+}
+
+/** Longest run of shops without any of `wanted`; an unread slot breaks the run. */
+export function longestDryRun(shops: TrackShop[], wanted: string[]): { start: number; length: number } {
+  let best = { start: 0, length: 0 };
+  let start = 0;
+  shops.forEach((shop, index) => {
+    if (shop.units.some(id => !id || wanted.includes(id))) start = index + 1;
+    else if (index + 1 - start > best.length) best = { start, length: index + 1 - start };
+  });
+  return best;
+}
+
+/** The round with the most rolls, when its shops were read. */
+export function biggestRolldown(track: GameTrack): string | null {
+  const rolled = track.rounds.filter(round => round.shops.length > 1 && round.rolls > 0);
+  return rolled.reduce<TrackRound | null>((best, round) => !best || round.rolls > best.rolls ? round : best, null)?.round ?? null;
+}
+
+/** Judges each cost the player rolled for and reports the clearest result; ties go to the carry's cost. */
 export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFinding | null {
   if (!finishPlayable(game) || !isTrackedGame(game)) return null;
-  const carry = recapCarry(game, assets);
-  if (!carry || !isShopChampion(carry.api_name, assets)) return null;
-  const cost = assets?.champion_costs[carry.api_name] ?? 0;
+  const carryCost = assets?.champion_costs[recapCarry(game, assets)?.api_name ?? ""];
+  const byCost = new Map<number, string[]>();
+  for (const id of rolledForUnits(game, assets).filter(id => isShopChampion(id, assets))) {
+    const cost = assets!.champion_costs[id];
+    byCost.set(cost, [...(byCost.get(cost) ?? []), id]);
+  }
+  return [...byCost]
+    .map(([cost, ids]) => shopLuckFor(game, ids, cost, assets))
+    .filter(finding => finding != null)
+    .sort((a, b) => b.strength - a.strength
+      || Number(b.cost === carryCost) - Number(a.cost === carryCost)
+      || b.numbers.expected - a.numbers.expected)[0] ?? null;
+}
+
+function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost: number, assets?: Assets): ShopLuckFinding | null {
   const poolUnits = poolUnitCount(cost);
   if (poolUnits == null) return null;
-  const carryName = assetName(carry.api_name, assets?.champions[carry.api_name]);
+  const names = ids.map(id => assetName(id, assets?.champions[id]));
+  const name = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  const offered = names.length > 1 ? `of your ${cost}-costs offered` : `${name} offered`;
+  const pool = poolCounter(assets);
 
   const roundsWithShops = game.track.rounds.filter(round => round.shops.length > 0);
   if (!roundsWithShops.length) return null;
@@ -545,14 +651,16 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   // Lowest and highest chance that each unread slot held the carry.
   const unreadMinPs: number[] = [];
   const unreadMaxPs: number[] = [];
-  const maxP = Math.max(...Array.from({ length: 11 }, (_, i) => shopOddsPct(i + 1, cost) ?? 0)) / 100 / poolUnits;
+  const maxP = Math.max(...Array.from({ length: 11 }, (_, i) => shopOddsPct(i + 1, cost) ?? 0)) / 100 / poolUnits * ids.length;
   let seen = 0;
   let expected = 0;
   let shops = 0;
+  const seenIds: string[] = [];
   const levelMap = new Map<number, ShopLevelRow>();
 
   for (const round of roundsWithShops) {
     for (const shop of round.shops) {
+      pool.see(shop);
       const oddsPct = shopOddsPct(shop.level, cost);
       if (shop.level == null || oddsPct == null) {
         for (const _ of shop.units) {
@@ -562,7 +670,7 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
         continue;
       }
       shops += 1;
-      const p = (oddsPct / 100) / poolUnits;
+      const p = (oddsPct / 100) / pool.size(cost) * ids.length;
       const row = levelMap.get(shop.level) ?? { level: shop.level, oddsPct, shops: 0, slots: 0, seen: 0, expected: 0 };
       row.shops += 1;
       for (const slot of shop.units) {
@@ -575,8 +683,9 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
         expected += p;
         row.slots += 1;
         row.expected += p;
-        if (slot === carry.api_name) {
+        if (ids.includes(slot)) {
           seen += 1;
+          seenIds.push(slot);
           row.seen += 1;
         }
       }
@@ -612,12 +721,13 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   if (hasPartial && !unlucky) {
     return {
       kind: "partial",
-      label: `At least ${seen} ${carryName} offered`,
+      label: `At least ${seen} ${offered}`,
       strength: 10,
       partial: true,
-      carryId: carry.api_name,
-      carryName,
-      carryCost: cost,
+      ids,
+      name,
+      cost,
+      seenIds,
       numbers,
       levels,
     };
@@ -626,12 +736,13 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
   if (expected < SHOP_EXPECTED_MIN) {
     return {
       kind: "insufficient",
-      label: `${seen} ${carryName} offered`,
+      label: `${seen} ${offered}`,
       strength: 10,
       partial: false,
-      carryId: carry.api_name,
-      carryName,
-      carryCost: cost,
+      ids,
+      name,
+      cost,
+      seenIds,
       numbers,
       levels,
     };
@@ -643,9 +754,10 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
       label: hasPartial ? "Unlucky in the shops read" : "Unlucky shops",
       strength: 80 + Math.round((SHOP_TAIL_MAX - lowChance) * 100),
       partial: hasPartial,
-      carryId: carry.api_name,
-      carryName,
-      carryCost: cost,
+      ids,
+      name,
+      cost,
+      seenIds,
       numbers,
       levels,
     };
@@ -657,9 +769,10 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
       label: "Lucky shops",
       strength: 80 + Math.round((SHOP_TAIL_MAX - highChance) * 100),
       partial: false,
-      carryId: carry.api_name,
-      carryName,
-      carryCost: cost,
+      ids,
+      name,
+      cost,
+      seenIds,
       numbers,
       levels,
     };
@@ -670,9 +783,10 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
     label: "Normal shops",
     strength: 10,
     partial: false,
-    carryId: carry.api_name,
-    carryName,
-    carryCost: cost,
+    ids,
+    name,
+    cost,
+    seenIds,
     numbers,
     levels,
   };
