@@ -60,6 +60,9 @@ pub(crate) fn latest_eog() -> Option<EogNotice> {
 pub(crate) struct TrackShop {
     pub level: Option<u8>,
     pub units: [Option<String>; 5],
+    /// Shown by a free reroll, so it is not part of `rolls`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub free: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -632,6 +635,7 @@ mod tests {
                     Some("DA_Ekko19".into()),
                     Some("DA_Garen19".into()),
                 ],
+                free: false,
             }],
             partial: false,
         }
@@ -655,6 +659,7 @@ mod tests {
                 shops: vec![TrackShop {
                     level: None,
                     units: [Some("DA_19_Ahri".into()), None, None, None, None],
+                    free: false,
                 }],
                 partial: false,
             }],

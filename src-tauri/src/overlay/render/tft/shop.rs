@@ -1321,6 +1321,7 @@ fn watch(
                             slots: shop.slots,
                             names: shop.names,
                             units: std::array::from_fn(|_| None),
+                            free: shop.free,
                         }),
                     })
                     .collect::<Vec<_>>();

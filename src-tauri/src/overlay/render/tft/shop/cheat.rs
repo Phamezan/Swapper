@@ -247,6 +247,8 @@ pub(super) struct RollShop {
     pub level: Option<u8>,
     pub slots: [Slot; 5],
     pub names: [Option<String>; 5],
+    /// Cost no gold. Recap only: never a Cheat Code step.
+    pub free: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -269,6 +271,7 @@ fn attach_roll_shop(
             level: u8::try_from(state.level).ok(),
             slots: state.slots,
             names: names.unwrap_or_default(),
+            free: false,
         })
     });
     more.into_iter()
@@ -486,10 +489,16 @@ impl Timeline {
                 cheat::Infer::Actions(vec![cheat::Action::Buy; bought])
             };
             let uncertain = result == cheat::Infer::Uncertain;
+            // Cards can change one capture before the gold does: that roll was paid for.
+            let free_roll = bought == 0 && result == cheat::Infer::Quiet
+                && matches!((&self.previous, seen), (Some(old), Some((new, false))) if cheat::is_free_roll(old, new)
+                    && !self.queue.get(1).and_then(|(_, seen)| seen.as_ref())
+                        .is_some_and(|(later, _)| later.slots == new.slots && later.gold < new.gold));
             if uncertain && !actions.is_empty() { break; }
             self.buys.retain(|&buy| buy > at && !(mixed && late_mix(buy)));
             let (_, seen) = self.queue.pop_front().unwrap();
             let names = self.queue_names.pop_front().flatten();
+            let free_names = names.clone().filter(|_| free_roll);
             let found = actions.len();
             if let cheat::Infer::Actions(mut more) = result {
                 let visual = if let (Some(previous), Some((next, grace))) = (&self.previous, &seen) {
@@ -517,6 +526,11 @@ impl Timeline {
                 actions.extend(attach_roll_shop(more, at, &seen, names));
             }
             if actions.len() > found || mixed { self.applied = Some(at); }
+            if free_roll {
+                actions.extend(attach_roll_shop(vec![cheat::Action::Roll], at, &seen, free_names)
+                    .into_iter()
+                    .map(|(at, action, shop)| (at, action, shop.map(|shop| RollShop { free: true, ..shop }))));
+            }
             self.previous = seen.map(|(state, _)| state);
             if uncertain { return (actions, Some(at)); }
         }
@@ -906,7 +920,10 @@ impl Detector {
             self.last_slots = None;
         }
         let (timed, uncertain_at) = self.timeline.release_timed(now);
-        signal.actions = timed.iter().map(|(_, action, _)| *action).collect();
+        signal.actions = timed.iter()
+            .filter(|(_, _, shop)| !shop.as_ref().is_some_and(|shop| shop.free))
+            .map(|(_, action, _)| *action)
+            .collect();
         signal.uncertain = uncertain_at.is_some();
         rescued_actions.extend(timed.into_iter().map(|(at, action, roll_shop)| TimedAction {
             round: self.classify_time(at),
@@ -1603,6 +1620,23 @@ mod tests {
         assert_eq!(detector.classify_time(at(100)), Some((2, 1)));
         assert_eq!(detector.classify_time(at(175)), None);
         assert_eq!(detector.classify_time(at(250)), Some((2, 2)));
+    }
+
+    #[test]
+    fn a_new_shop_with_untouched_gold_is_a_free_roll_but_a_late_gold_read_is_not() {
+        let zero = Instant::now();
+        let at = |ms| zero + Duration::from_millis(ms);
+        let free = |grace, later_gold: Option<usize>| {
+            let mut line = Timeline::default();
+            line.see(at(0), shop(20, 1, [1, 2, 3, 4, 5]), false);
+            line.see(at(1000), shop(20, 1, [6, 7, 8, 9, 10]), grace);
+            if let Some(gold) = later_gold { line.see(at(1150), shop(gold, 1, [6, 7, 8, 9, 10]), grace); }
+            let (timed, _) = line.release_timed(at(1310));
+            timed.iter().filter(|(_, _, shop)| shop.as_ref().unwrap().free).count()
+        };
+        assert_eq!(free(false, None), 1);
+        assert_eq!(free(false, Some(18)), 0, "gold read one capture late");
+        assert_eq!(free(true, None), 0, "a new round's own shop");
     }
 
     #[test]

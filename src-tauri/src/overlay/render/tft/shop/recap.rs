@@ -13,6 +13,8 @@ const PRE_BOUNDARY_MS: u64 = 2_500;
 const BOUNDARY_HOLD_MS: u64 = 1_500;
 const MAX_BOUNDARY_READS: usize = 8;
 const LONG_GAME_GAP_MS: u64 = 90_000;
+/// A new round can show its shop before its label and gold: wait this long before calling a roll free.
+const FREE_ROLL_HOLD_MS: u64 = 1_500;
 const EOG_MATCH_MS: i128 = 5 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +49,7 @@ pub(in super::super) struct RollShop {
     pub slots: [Slot; 5],
     pub names: [Option<String>; 5],
     pub units: [Option<String>; 5],
+    pub free: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,14 +155,15 @@ struct PendingShop {
     units: [Option<String>; 5],
     seen_occupied: [bool; 5],
     locked_carry: bool,
+    free: bool,
 }
 
 impl PendingShop {
     fn from_read(level: Option<u8>, slots: [Slot; 5], units: [Option<String>; 5]) -> Self {
-        Self { level, slots, units, seen_occupied: slots.map(|s| s.occupied), locked_carry: false }
+        Self { level, slots, units, seen_occupied: slots.map(|s| s.occupied), locked_carry: false, free: false }
     }
     fn into_track_shop(self) -> TrackShop {
-        TrackShop { level: self.level, units: self.units }
+        TrackShop { level: self.level, units: self.units, free: self.free }
     }
 }
 
@@ -242,6 +246,8 @@ pub(super) struct Recorder {
     boundary_reads: Vec<(Frame, [Option<String>; 5])>,
     boundary_since: Option<u64>,
     pending_names: VecDeque<PendingName>,
+    /// Free reroll waiting for proof that no round change caused the new shop.
+    held_free_roll: Option<(u64, (u8, u8), RollShop)>,
     recent_buys: VecDeque<(u64, (u8, u8), Option<String>, bool)>, // (at_ms, label, matched_id, from_log)
     last_has_pending: bool,
 }
@@ -528,6 +534,7 @@ impl Recorder {
     fn switch_round(&mut self, new_label: (u8, u8), at_ms: u64, round_split: bool, ambig_dropped: bool) -> Vec<Output> {
         let mut out = Vec::new();
         self.prev_raw_hud = None;
+        self.held_free_roll = None;
         let mut prev = self.current.take().unwrap();
         let prev_label = prev.label;
         if round_split { prev.data.partial = true; }
@@ -568,7 +575,33 @@ impl Recorder {
         }
     }
 
+    /// Saves the held free reroll when its cards were read and really differ from the shop before it.
+    fn commit_free_roll(&mut self) {
+        let Some((_, label, shop)) = self.held_free_roll.take() else { return };
+        let Some(target) = self.round_mut(Some(label)) else { return };
+        let named = shop.units.iter().flatten().count();
+        let repeated = target.pending_shop.as_ref().map_or(0, |old| {
+            old.units.iter().zip(&shop.units).filter(|(a, b)| a.is_some() && a == b).count()
+        });
+        if named < 3 || repeated > 1 { return; }
+        target.commit_shop();
+        let mut pending = PendingShop::from_read(shop.level, shop.slots, shop.units.clone());
+        pending.free = true;
+        target.pending_shop = Some(pending);
+        target.saw_roll_shop = true;
+        target.carry_from = None;
+        self.last_shop_sigs = Some(shop.slots);
+        self.last_shop_units = Some(shop.units);
+    }
+
     fn apply_actions(&mut self, frame: &Frame) {
+        if let Some((at, label, _)) = self.held_free_roll {
+            let shown_before_its_gold = frame.uncertain_ambiguous || frame.uncertain_round == Some(label);
+            if shown_before_its_gold { self.held_free_roll = None; }
+            else if frame.at_ms.saturating_sub(at) >= FREE_ROLL_HOLD_MS && frame.raw_round == Some(label) {
+                self.commit_free_roll();
+            }
+        }
         if frame.round_split { self.mark_neighbours_partial(); }
         if frame.uncertain_ambiguous {
             self.mark_neighbours_partial();
@@ -582,6 +615,12 @@ impl Recorder {
                 continue;
             };
             if !self.has_round(label) { continue; }
+            // Anything bought in the same round proves the shop was not the next round's.
+            if entry.action != Action::Sell { self.commit_free_roll(); }
+            if let Some(shop) = entry.roll_shop.as_ref().filter(|shop| shop.free) {
+                self.held_free_roll = Some((frame.at_ms, label, shop.clone()));
+                continue;
+            }
             match entry.action {
                 Action::Roll => {
                     let roll_shop = entry.roll_shop.clone();
@@ -947,6 +986,35 @@ mod tests {
     }
 
     #[test]
+    fn free_rerolls_save_their_shop_without_counting_a_paid_roll() {
+        let opening = ([1, 2, 3, 4, 5], ["DA_Ekko19", "DA_Jax19", "DA_Sett19", "DA_Lux19", "DA_Kayn19"]);
+        let next = ([6, 7, 8, 9, 10], ["DA_Yone19", "DA_Alune19", "DA_Leona19", "DA_Jinx19", "DA_Ahri19"]);
+        let free = |list| {
+            let mut action = roll_action((2, 1), Some(4), next.0, list);
+            action.roll_shop.as_mut().unwrap().free = true;
+            action
+        };
+        let run = |list, new_round: bool| {
+            let mut rec = Recorder::default();
+            rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
+            settle_pair(&mut rec, 0, (2, 1), hud(4, 2, 10, 20), opening);
+            let (f, u) = frame(3_000, (2, 1), Some(hud(4, 2, 10, 20)), Some((next.0, list)), vec![free(list)]);
+            rec.observe(f, u);
+            let mut out = if new_round {
+                settle_pair(&mut rec, 3_600, (2, 2), hud(4, 4, 10, 27), next)
+            } else {
+                settle_pair(&mut rec, 4_600, (2, 1), hud(4, 2, 10, 20), (next.0, list))
+            };
+            out.extend(rec.end_game());
+            let round = out[0].round.clone().unwrap();
+            (round.rolls, round.shops.iter().map(|shop| shop.free).collect::<Vec<_>>())
+        };
+        assert_eq!(run(next.1, false), (0, vec![false, true]));
+        assert_eq!(run(next.1, true), (0, vec![false]), "the next round's shop came before its label");
+        assert_eq!(run(opening.1, false), (0, vec![false]), "same cards, only the pixels moved");
+    }
+
+    #[test]
     fn level_10_without_xp_is_a_minimum_and_roll_shops_fill_missed_names() {
         let mut rec = Recorder::default();
         rec.sync_match(Some("ada#euw"), Some("m"), 1_000);
@@ -1039,7 +1107,7 @@ mod tests {
         TimedAction {
             round: Some(round),
             action: Action::Roll,
-            roll_shop: Some(RollShop { level, slots: slots(sigs), names: names(list), units: names(list) }),
+            roll_shop: Some(RollShop { level, slots: slots(sigs), names: names(list), units: names(list), free: false }),
         }
     }
     fn simple_action(round: (u8, u8), action: Action) -> TimedAction {

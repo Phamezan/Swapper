@@ -32,6 +32,8 @@ export type LobbyPlayer = {
 export type TrackShop = {
   level: number | null;
   units: (string | null)[];
+  /** Shown by a free reroll, so `rolls` leaves it out. */
+  free?: boolean;
 };
 
 export type TrackRound = {
@@ -39,6 +41,7 @@ export type TrackRound = {
   level: number | null;
   start_gold: number | null;
   end_gold: number | null;
+  /** Paid rolls only. */
   rolls: number;
   xp_buys: number;
   buys: number;

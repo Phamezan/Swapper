@@ -212,6 +212,17 @@ pub(super) enum Infer {
     Uncertain,
 }
 
+/// A new shop with gold and XP untouched, like the free reroll from Calculated Loss.
+/// `infer` calls this quiet, so Cheat Code steps never count it; only the recap does.
+pub(super) fn is_free_roll(previous: &ShopState, next: &ShopState) -> bool {
+    let pairs = || previous.slots.iter().zip(next.slots).filter(|(_, new)| new.occupied);
+    let replaced = pairs().filter(|(old, new)| old.occupied && old.signature != new.signature).count();
+    let filled = pairs().filter(|(old, _)| !old.occupied).count();
+    // Slots that only fill up were covered for a moment, so some shown card must be replaced.
+    next.gold == previous.gold && next.total_xp() == previous.total_xp()
+        && replaced >= 2 && replaced + filled >= 4
+}
+
 pub(super) fn infer(previous: &ShopState, next: &ShopState, grace: bool, purchases: u8) -> Infer {
     let mut emptied = 0usize;
     let mut filled = 0usize;

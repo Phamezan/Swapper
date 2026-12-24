@@ -89,6 +89,7 @@ for (const [id, name] of [
   ["DA_CommerceCore", "Commerce Core"], ["DA_WandOverflow", "Wand Overflow"],
   ["DA_CryMeARiver", "Cry Me A River"], ["DA_HoldTheLine", "Hold the Line"],
 ]) catalog.augments[id] = asset("augments", id, name);
+Object.assign(catalog.augments.DA_GlassCannon_Gold, { tier: 2, description: "Allies that start combat in the back row begin combat at 80% Health but gain 25% Damage Amp." });
 
 function trait(id: string, name: string, breakpoints: number[], colors: number[], units: Champion[]) {
   catalog.traits[id] = asset("traits", id, name);

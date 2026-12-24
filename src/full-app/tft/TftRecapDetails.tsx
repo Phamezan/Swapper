@@ -17,6 +17,7 @@ import {
   parseRound,
   roundBreakdown,
   selectRankSample,
+  shopLabels,
   type ShopLuckFinding,
   type UsualStats,
 } from "./tftRecap";
@@ -71,7 +72,7 @@ export function GoldDetail({
 
   const breakdown = selectedRound ? allBreakdowns.get(selectedRound.round) ?? null : null;
   const usualAtRound = selectedRound ? usual.roundGold(selectedRound.round) : null;
-  const carryName = carryId ? assetName(carryId, assets?.champions[carryId]) : null;
+  const labels = selectedRound ? shopLabels(selectedRound) : [];
 
   const pickStage = (nextStage: number) => {
     setStage(nextStage);
@@ -197,16 +198,12 @@ export function GoldDetail({
       {shops.length > 0 ? <div className="tft-recap-shops-wrap">
         <div className="tft-recap-shops-head">
           <h4>{shops.length} {shops.length === 1 ? "shop" : "shops"} shown</h4>
-          {carryName && <small>Lit cards are {carryName}</small>}
         </div>
         <div className="tft-recap-shops-scroll" role="list" aria-label={`Shops in round ${selectedRound.round}`}>
           {shops.map((shop, shopIndex) => {
-            const freeLocked = !selectedRound.partial && selectedRound.rolls > 0 && selectedRound.shops.length === selectedRound.rolls;
-            const allSeen = !selectedRound.partial && selectedRound.shops.length === selectedRound.rolls + 1;
-            const label = freeLocked ? `Roll ${shopIndex + 1}` : !allSeen ? `Shop ${shopIndex + 1}` : shopIndex === 0 ? "Free" : `Roll ${shopIndex}`;
             return <div className="tft-recap-shop-row" role="listitem" key={shopIndex}>
               <span className="tft-recap-shop-tag">
-                <b>{label}</b>
+                <b>{labels[shopIndex]}</b>
                 {shop.level != null && <small>Lv {shop.level}</small>}
               </span>
               <div className="tft-recap-shop-cards">
@@ -219,7 +216,7 @@ export function GoldDetail({
                   const cost = assets?.champion_costs[unitId] ?? 0;
                   const name = assetName(unitId, assets?.champions[unitId]);
                   const isCarry = carryId != null && unitId === carryId;
-                  return <Tooltip key={slotIndex} label={cost > 0 ? `${name} (${cost}-cost)` : name}>
+                  return <Tooltip key={slotIndex} label={`${name}${cost > 0 ? ` (${cost}-cost)` : ""}${isCarry ? ", your carry" : ""}`}>
                     <div
                       className="tft-recap-shop-card"
                       data-cost={cost > 0 ? cost : undefined}

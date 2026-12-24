@@ -302,13 +302,14 @@ function lowOddsRollsByLevel(rounds: TrackRound[], carryCost: number): {
     }
 
     // Otherwise pair only shops known to be paid rolls: free shop is first, except on a non-partial locked-shop round.
+    const shops = round.shops.filter(shop => !shop.free);
     let paidShops: TrackRound["shops"] = [];
-    if (round.shops.length === round.rolls + 1) {
-      paidShops = round.shops.slice(1);
-    } else if (round.shops.length === round.rolls && !round.partial) {
-      paidShops = round.shops;
-    } else if (round.shops.length > 1 && round.shops.length < round.rolls) {
-      paidShops = round.shops.slice(1);
+    if (shops.length === round.rolls + 1) {
+      paidShops = shops.slice(1);
+    } else if (shops.length === round.rolls && !round.partial) {
+      paidShops = shops;
+    } else if (shops.length > 1 && shops.length < round.rolls) {
+      paidShops = shops.slice(1);
       anyLeftOut = true;
     } else {
       anyLeftOut = true;
@@ -764,6 +765,20 @@ export type RoundBreakdown = {
   sentence: string;
 };
 
+/** Names each saved shop: the round's own shop, a paid roll or a free reroll. */
+export function shopLabels(round: TrackRound): string[] {
+  const paid = round.shops.filter(shop => !shop.free).length;
+  const locked = !round.partial && round.rolls > 0 && paid === round.rolls;
+  const allSeen = locked || (!round.partial && paid === round.rolls + 1);
+  let roll = locked ? 0 : -1;
+  return round.shops.map((shop, index) => {
+    if (shop.free) return "Free roll";
+    if (!allSeen) return `Shop ${index + 1}`;
+    roll += 1;
+    return roll === 0 ? "Start" : `Roll ${roll}`;
+  });
+}
+
 export function roundBreakdown(
   round: TrackRound,
   prevLevel: number | null,
@@ -826,6 +841,8 @@ export function roundBreakdown(
   else if (buys > 0) parts.push(`bought ${min}${buys} ${buys === 1 ? "unit" : "units"}`);
   if (rolls > 0) parts.push(`${min}${rollSpend} on ${rolls === 1 ? "1 roll" : `${rolls} rolls`}`);
   if (xpBuys > 0) parts.push(`${min}${xpSpend} on XP`);
+  const freeRolls = round.shops.filter(shop => shop.free).length;
+  if (freeRolls > 0) parts.push(`used ${freeRolls} free ${freeRolls === 1 ? "reroll" : "rerolls"}`);
   const sentence = parts.length
     ? `${parts.join(", ")}${endGold != null ? `, leaving ${endGold} gold.` : "."}`
     : endGold != null
