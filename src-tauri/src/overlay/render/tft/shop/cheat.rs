@@ -758,7 +758,7 @@ impl Detector {
             if let Some((old, text)) = &self.hud_cache[i] {
                 if *old == crop { return Some(text.clone()); }
             }
-            let text = if numeric { number(engine, &crop)?.to_string() } else { field(engine, &crop)? };
+            let text = if numeric { number(engine, &crop)?.to_string() } else { super::xp_bar_text(engine, &crop)? };
             self.hud_cache[i] = Some((crop, text.clone()));
             Some(text)
         };
@@ -768,12 +768,10 @@ impl Detector {
         let Some(gold) = get(2, GOLD, true, true).and_then(|v| v.parse::<usize>().ok()) else {
             return (None, None);
         };
-        let bar = get(1, XP, false, false).and_then(|bar| {
-            let (xp, goal) = bar.split_once('/')?;
-            Some((xp.trim().parse::<usize>().ok()?, goal.trim().parse::<usize>().ok()?))
-        });
+        // Same reader as the planner's: OCR can put a space inside "16/68".
+        let bar = get(1, XP, false, false).and_then(|bar| super::parse_bar(&bar));
         match bar {
-            Some((xp, goal)) => (Some(RawHud { level, xp, goal, gold }), None),
+            Some([xp, goal]) => (Some(RawHud { level, xp, goal, gold }), None),
             // Level 10 can hide the XP text: keep level and gold for the recap, never infer actions.
             None => (None, (level == 10).then_some((level, gold))),
         }
@@ -1113,6 +1111,19 @@ mod tests {
                 let scene = stage_scene(game, bytes);
                 assert_eq!(read_round(&engine, scene.round.as_ref().unwrap()), Some(round), "{width}x{height}");
             }
+        }
+    }
+
+    /// XP stays the same all round, so one text the first OCR pass cannot read hid every roll of it.
+    #[test]
+    fn hud_reads_xp_that_starts_with_a_thin_one() {
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+        let lines = image::load_from_memory(include_bytes!("fixtures/live-hud-lines.png")).unwrap().to_rgb8();
+        let pixels = lines.pixels().map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])).collect::<Vec<_>>();
+        for (i, expected) in [(8, 16, 68), (9, 10, 68), (7, 12, 60)].into_iter().enumerate() {
+            let row = Row { x: 0, y: i as i32 * 64, span: 1256 };
+            let (hud, _) = Detector::default().read_hud_fields(&engine, row, &pixels, lines.width() as usize);
+            assert_eq!(hud.map(|hud| (hud.level, hud.xp, hud.goal)), Some(expected));
         }
     }
 
