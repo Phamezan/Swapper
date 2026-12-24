@@ -33,7 +33,7 @@ export const TOOL_TABLES: ToolTable[] = [
   { id: "player-damage", tab: "odds", title: "Player damage", blurb: "After a loss, take the base stage damage plus 1 per surviving enemy unit.", sources: ["Riot", "LittleBuddyBot"] },
   { id: "recipes", tab: "items", title: "Item recipes", blurb: "", sources: ["PivotTFT", "TFTAcademy"] },
   { id: "augment-odds", tab: "augments", title: "Augment tier odds", blurb: "Pick 2-1 and 3-2. The 4-2 odds update.", sources: ["TFTAcademy", "MetaTFT", "LittleBuddyBot"] },
-  { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "Ranked augments by source.", sources: ["TFTAcademy", "MetaTFT"] },
+  { id: "augment-list", tab: "augments", title: "Augment tier list", blurb: "", sources: ["TFTAcademy", "MetaTFT"] },
   { id: "golden-egg", tab: "augments", title: "The Golden Egg", blurb: "A golden egg that hatches in 11 rounds for a huge amount of loot. Player-combat wins take an extra round off; since 19.1, PvE wins count for 2.", sources: ["TFTAcademy", "MetaTFT", "Riot"] },
   { id: "cheat-code", tab: "augments", title: "Cheat Code", blurb: "Starting in Stage 2, get a code each stage. Complete it in order once for a reward.", sources: ["MetaTFT", "TFT Flow"] },
   ...AUGMENT_LOOT.map(({ id, title, rule }): ToolTable => ({
