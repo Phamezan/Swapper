@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
-import { assetName, type Assets } from "./model";
+import { assetName, plainQuery, type Assets } from "./model";
 import { loadPinnedComp } from "./tftGuideData";
 import { SMEECH_ICON } from "./toolsData";
 import type { SmeechRow } from "./toolsSearch";
@@ -82,8 +82,6 @@ const EMPTY_SEARCH: SearchView = {
   altsPending: false,
   error: false,
 };
-
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 function traitToneVar(assets: Assets, traitId: string, count: number): string {
   const steps = assets.trait_breakpoints[traitId] ?? [];
@@ -262,13 +260,13 @@ export function SmeechUnlock({
 
   const visibleChamps = useMemo(() => {
     if (!assets) return [];
-    const q = norm(query);
+    const q = plainQuery(query);
     return champs.filter(c => {
       if (cost && c.cost !== cost) return false;
       if (!q) return true;
-      if (norm(c.name).includes(q)) return true;
+      if (plainQuery(c.name).includes(q)) return true;
       return Object.keys(assets.champion_traits[c.id] ?? {}).some(tid =>
-        assets.trait_colors[tid]?.[0] !== 4 && norm(assetName(tid, assets.traits[tid])).includes(q)
+        assets.trait_colors[tid]?.[0] !== 4 && plainQuery(assetName(tid, assets.traits[tid])).includes(q)
       );
     });
   }, [assets, champs, cost, query]);

@@ -1,5 +1,6 @@
 // Pure Dashboard logic: queue default and the five comparison tiles.
 // Kept free of React so node:test can cover it.
+import { titleCase } from "./LiveGameModel.ts";
 import { fmtCompact } from "./ui/format.ts";
 import { fmtAgo } from "../runes/types.ts";
 import type { Bench, Game, LpPoint, Player, Snapshot } from "./types";
@@ -131,7 +132,7 @@ export function meter(value: number, reference: number) {
 export function tierLabel(tier: string | undefined) {
   const t = (tier ?? "").toUpperCase();
   if (["MASTER", "GRANDMASTER", "CHALLENGER"].includes(t)) return "Master+";
-  return t && t !== "NONE" ? t.charAt(0) + t.slice(1).toLowerCase() : "all ranks";
+  return t && t !== "NONE" ? titleCase(t) : "all ranks";
 }
 
 export type Today = { games: number; wins: number; losses: number; lp: number | null; seconds: number; since: number | null };
@@ -171,7 +172,6 @@ export function playTime(seconds: number) {
 
 const LADDER = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
 const DIVISIONS = ["IV", "III", "II", "I"];
-const title = (tier: string) => tier.charAt(0) + tier.slice(1).toLowerCase();
 
 /** Ladder position in LP, mirroring `score` in lp.rs: 100 per division, apex tiers share the top base. */
 export function ladderScore(rank: Pick<LpPoint, "tier" | "division" | "lp">) {
@@ -190,7 +190,7 @@ export function rankProgress(rank: NonNullable<Snapshot["rank"]>): Progress {
   const division = DIVISIONS.indexOf(rank.division);
   const [nextTier, nextDivision] = division < 3 ? [rank.tier, DIVISIONS[division + 1]]
     : tier < LADDER.length - 1 ? [LADDER[tier + 1], "IV"] : ["MASTER", ""];
-  return { lp: rank.lp, next: `${title(nextTier)} ${nextDivision}`.trim(), toNext: Math.max(0, 100 - rank.lp), nextTier, nextDivision };
+  return { lp: rank.lp, next: `${titleCase(nextTier)} ${nextDivision}`.trim(), toNext: Math.max(0, 100 - rank.lp), nextTier, nextDivision };
 }
 
 /** The rank gauge: a 270° arc open at the bottom in a 200×200 viewBox, run from 0 (bottom left) to 1 (bottom right). */
@@ -231,7 +231,7 @@ const rankAt = (score: number) => score >= APEX_SCORE ? { tier: "MASTER", divisi
 /** Rung label for a division floor: D1, E4, Master. */
 const shortRank = (score: number) => {
   const { tier, division } = rankAt(score);
-  return division ? `${tier[0]}${4 - DIVISIONS.indexOf(division)}` : title(tier);
+  return division ? `${tier[0]}${4 - DIVISIONS.indexOf(division)}` : titleCase(tier);
 };
 
 export type GraphMode = "games" | "sessions" | "daily";

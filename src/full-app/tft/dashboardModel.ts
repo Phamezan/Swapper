@@ -197,19 +197,17 @@ export function summarize(games: SavedGame[], queue: Queue = "ranked"): Summary 
 export type MetaTrait = { id: string; count?: number; style?: number | null };
 export type MetaRow = { id: string; second?: string; games: number; avg: number; traits: MetaTrait[] };
 
-const LADDER_TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
-const LADDER_DIVS = ["IV", "III", "II", "I"];
 
 /** Division progress, including the LP still needed. Apex ranks have no bar. */
 export function nextStep(rank: Rank) {
   const tier = rank.tier.toUpperCase();
   const division = (rank.division ?? "").toUpperCase();
-  const tierIndex = LADDER_TIERS.indexOf(tier);
-  const divisionIndex = LADDER_DIVS.indexOf(division);
+  const tierIndex = LADDER.indexOf(tier);
+  const divisionIndex = DIVISIONS.indexOf(division);
   if (tierIndex < 0 || divisionIndex < 0) return null;
   const [nextTier, nextDivision] = divisionIndex < 3
-    ? [tier, LADDER_DIVS[divisionIndex + 1]]
-    : tierIndex < LADDER_TIERS.length - 1 ? [LADDER_TIERS[tierIndex + 1], "IV"] : ["MASTER", ""];
+    ? [tier, DIVISIONS[divisionIndex + 1]]
+    : tierIndex < LADDER.length - 1 ? [LADDER[tierIndex + 1], "IV"] : ["MASTER", ""];
   return {
     fill: Math.min(1, Math.max(0, rank.lp / 100)),
     label: `${Math.max(0, 100 - rank.lp)} LP to ${titleTier(nextTier)} ${nextDivision}`.trim(),

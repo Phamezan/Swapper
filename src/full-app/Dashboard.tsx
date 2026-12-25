@@ -27,14 +27,9 @@ import { crestForTier as crestSlug } from "./buildLogic";
 import { LpGraph, useLpGraph } from "./LpGraph";
 import { MmrLine } from "./MmrLine";
 
-export function titleCase(text: string) {
-  return text.charAt(0) + text.slice(1).toLowerCase();
-}
+import { titleCase } from "./LiveGameModel";
 
-export function splitRiotId(riotId: string): [string, string] {
-  const at = riotId.lastIndexOf("#");
-  return at > 0 ? [riotId.slice(0, at), riotId.slice(at)] : [riotId, ""];
-}
+export { splitRiotId, titleCase } from "./LiveGameModel";
 
 /** True once the element has come within a screen of the viewport. Match rows
  *  load their ~10 icons only then, so opening the Dashboard decodes a third

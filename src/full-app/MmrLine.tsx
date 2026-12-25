@@ -3,7 +3,7 @@ import { crestForTier } from "./buildLogic";
 import { Tooltip } from "./ui/Tooltip";
 import type { Mmr } from "./types";
 
-const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
+import { titleCase } from "./LiveGameModel";
 
 /** Swapper's MMR estimate: the average Solo/Duo rank of recent lobbies, with its trend. */
 export function MmrLine({ mmr, explain }: { mmr: Mmr; explain: string }) {

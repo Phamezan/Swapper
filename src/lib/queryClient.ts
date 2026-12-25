@@ -15,6 +15,8 @@ export function isDegradedQuery(data: unknown): boolean {
   return arrays.length > 0 && arrays.length === values.length && arrays.some(rows => rows.length === 0);
 }
 
+export const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

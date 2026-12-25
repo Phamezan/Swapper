@@ -1,6 +1,7 @@
 import { ROLES } from "../championsModel.ts";
 import type { ScoutEnemy, ScoutGame, ScoutMet, ScoutRole } from "./types";
 
+export const APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 export const DAY_MS = 86_400_000;
 /** Sources stamp creation or loading end differently, but two real games cannot start this close. */
 const SAME_GAME_MS = 10 * 60_000;

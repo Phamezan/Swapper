@@ -6,6 +6,7 @@ import { useSettingsVersion } from "../../settingsEvents";
 import { Picker, type PickOption } from "../Picker";
 import { PageHeader } from "../ui/PageHeader";
 import { Notice, Skeleton } from "../ui/States";
+import { AUGMENT_TIERS } from "./augmentOdds";
 import TftOverlayScene from "./TftOverlayScene";
 import {
   FOLD_HOTKEYS, TFT_OPACITIES, TFT_SCALES, TFT_SOURCES,
@@ -37,7 +38,6 @@ function Custom({ tft, disabled, onChange }: {
   return <><p>Dim shop units outside the plan.</p><Switch aria-label="Shop veil" checked={tft.shopVeil} disabled={disabled} onCheckedChange={shopVeil => onChange({ shopVeil })} /></>;
 }
 
-const CHEAT_TIERS = ["Silver", "Gold", "Prismatic"];
 const CHEAT_STAGES = [2, 3, 4, 5, 6].map(stage => ({ value: String(stage), label: stage === 6 ? "6+" : String(stage) }));
 const CHEAT_ACTIONS = ["Roll", "Buy", "Lvl", "Sell"];
 
@@ -49,7 +49,7 @@ function CheatCodeTest({ disabled, onError }: { disabled: boolean; onError: (mes
   return <div className="tft-ov-controls tft-ov-test">
     <strong>Test Cheat Code</strong>
     <Field label="Stage" disabled={disabled} value={stage} options={CHEAT_STAGES} onChange={setStage} />
-    {CHEAT_TIERS.map((name, tier) => <Button key={name} type="button" variant="outline" className="tft-button" disabled={disabled} onClick={() => send({ tier, stage: Number(stage) })}>{name}</Button>)}
+    {AUGMENT_TIERS.map((name, tier) => <Button key={name} type="button" variant="outline" className="tft-button" disabled={disabled} onClick={() => send({ tier, stage: Number(stage) })}>{name}</Button>)}
     <span className="tft-ov-test-sep" aria-hidden />
     {CHEAT_ACTIONS.map(action => <Button key={action} type="button" variant="outline" className="tft-button" disabled={disabled} onClick={() => send({ action })}>{action}</Button>)}
     <Button type="button" variant="outline" className="tft-button" disabled={disabled} onClick={() => send({})}>Stop</Button>

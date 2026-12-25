@@ -1,5 +1,5 @@
 import { ROLES } from "../championsModel.ts";
-import { cleanHistories, count, DAY_MS, isDated, isRole, sum, winRate } from "./history.ts";
+import { APEX_TIERS, cleanHistories, count, DAY_MS, isDated, isRole, sum, winRate } from "./history.ts";
 import { championShares, perRole, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
 import type { ScoutEnemy, ScoutGame, ScoutRank, ScoutRole } from "./types";
 
@@ -33,7 +33,6 @@ const MASTERY_WEIGHT = 0.25;
 const COMFORT_SHARE = 0.4;
 const MIN_MASTERY = 50_000;
 const TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"];
-const APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 const DIVISIONS = ["IV", "III", "II", "I"];
 const MAX_APEX_STEPS = 12;
 

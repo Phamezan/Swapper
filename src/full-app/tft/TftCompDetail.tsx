@@ -6,7 +6,7 @@ import { ChevronLeft, ExternalLink } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useRetryableSource } from "../../lib/retryReact";
-import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
+import { freshFor } from "../../lib/queryClient";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
@@ -26,7 +26,6 @@ import {
 } from "./model";
 import "./tft-bamboo.css";
 
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 export function CompSourceLink({ comp, onError }: {
   comp: Comp; onError: (message: string) => void;

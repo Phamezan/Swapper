@@ -5,7 +5,8 @@ import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useStat
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { queryClient } from "../../lib/queryClient";
-import { freshFor, tftAssetsOptions } from "./queries";
+import { freshFor } from "../../lib/queryClient";
+import { tftAssetsOptions } from "./queries";
 import { NearViewport } from "../NearViewport";
 import { PageHeader } from "../ui/PageHeader";
 import { RetryImg } from "../ui/RetryImg";

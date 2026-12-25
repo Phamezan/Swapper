@@ -2,7 +2,7 @@ import type { Draft, EnemyRoleInfo } from "../champ-select-model";
 import type { TierRow } from "../../runes/types";
 import { crestForTier } from "../buildLogic.ts";
 import { ROLES } from "../championsModel.ts";
-import { cleanHistories, count, type playedThere } from "./history.ts";
+import { APEX_TIERS, cleanHistories, count, type playedThere } from "./history.ts";
 import { freezeRows, type LikelyRow } from "./likely.ts";
 import { perRole, roleShares, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
 import type { RankedScout, ScoutEnemy, ScoutRank, ScoutRole, ScoutSourceState } from "./types";
@@ -12,7 +12,6 @@ export const SCOUT_QUEUES: readonly number[] = [710, 700];
 const SECOND_PHASE_BANS = 6;
 /** Roles below this do not count for the pick suggestions. */
 const MIN_SHOWN = 0.05;
-const APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 
 export const ROLE_NAMES: Record<ScoutRole, string> = { top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" };
 export const isScoutQueue = (draft: Draft | null) => Boolean(draft?.scoutable) || SCOUT_QUEUES.includes(draft?.queueId ?? 0);

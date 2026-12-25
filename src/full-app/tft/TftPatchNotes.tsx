@@ -8,7 +8,7 @@ import { RefreshIcon, WrenchIcon } from "../ui/icons";
 import { RetryImg } from "../ui/RetryImg";
 import { MAX_RETRIES } from "../../lib/retry";
 import { useRetryableSource } from "../../lib/retryReact";
-import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
+import { freshFor } from "../../lib/queryClient";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { MisoSprite } from "../ui/DashboardEmpty";
 import { PageHeader } from "../ui/PageHeader";
@@ -48,7 +48,6 @@ const GROUPS = [
   { key: "adjusted", title: "Adjusted", mark: "↻", tone: "is-adjust" },
 ] as const;
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 const permanentNotesError = (error: unknown) => String(error).includes("Only the current and previous patches are available.");
 const SET_SPLASH = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/tft/outofgame/backgrounds/ranked-reward-celebration-evergreen.jpg";
 const PATCH_ART: Record<string, { name: string; url: string }> = {
