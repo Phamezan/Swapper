@@ -441,7 +441,7 @@ impl Canvas<'_> {
             let d = (h - 44).min(32);
             canvas.icon([x + (w-d)/2, y + (h-34-d)/2, d, d], row.id)?;
             Ok(())
-        }, false)
+        })
     }
 
     pub(super) fn recipes(&mut self) -> Result<(), String> {
