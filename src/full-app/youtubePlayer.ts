@@ -1,10 +1,11 @@
 export const YOUTUBE_ORIGIN = 'https://www.youtube-nocookie.com';
 export type PlayerInfo = { currentTime?: number; duration?: number; playerState?: number; muted?: boolean };
 
-export function playerMessage(event: Pick<MessageEvent, 'source' | 'origin' | 'data'>, source: MessageEventSource | null): PlayerInfo | null {
+export function playerMessage(event: Pick<MessageEvent, 'source' | 'origin' | 'data'>, source: MessageEventSource | null): PlayerInfo | 'error' | null {
   if (!source || event.source !== source || ![YOUTUBE_ORIGIN, 'https://www.youtube.com'].includes(event.origin)) return null;
   let message;
   try { message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return null; }
+  if (message?.event === 'onError') return 'error';
   if (!message || !['infoDelivery', 'initialDelivery'].includes(message.event) || !message.info || typeof message.info !== 'object') return null;
   const info: PlayerInfo = {};
   for (const key of ['currentTime', 'duration'] as const) {
@@ -25,24 +26,11 @@ export function embedUrl(videoId: string, origin: string, segment?: { start?: nu
   return `${YOUTUBE_ORIGIN}/embed/${videoId}?${params}`;
 }
 
-export type HandshakeTimers = {
-  setInterval: (cb: () => void, ms?: number) => unknown;
-  clearInterval: (id: any) => void;
-  setTimeout: (cb: () => void, ms?: number) => unknown;
-  clearTimeout: (id: any) => void;
-};
-
-/** Pings the player now and every `intervalMs` until `stop` (its first answer) or `timeoutMs`, which calls `onTimeout`. */
-export function startHandshake(
-  ping: () => void,
-  onTimeout: () => void,
-  intervalMs = 500,
-  timeoutMs = 20000,
-  timers: HandshakeTimers = globalThis,
-): () => void {
-  const timer = timers.setInterval(ping, intervalMs);
-  const timeout = timers.setTimeout(() => { stop(); onTimeout(); }, timeoutMs);
-  function stop() { timers.clearInterval(timer); timers.clearTimeout(timeout); }
+/** Pings the player now and every 500 ms until its first answer, cleanup, or a 20-second timeout. */
+export function startHandshake(ping: () => void, onTimeout: () => void): () => void {
+  const timer = setInterval(ping, 500);
+  const timeout = setTimeout(() => { stop(); onTimeout(); }, 20000);
+  function stop() { clearInterval(timer); clearTimeout(timeout); }
   ping();
   return stop;
 }

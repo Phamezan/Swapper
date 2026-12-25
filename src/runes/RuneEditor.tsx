@@ -1,3 +1,4 @@
+import { firstRunes } from "./runesPanelModel";
 import { useEffect, useRef, useState } from "react";
 import { RuneIcon } from "./RuneIcon";
 import { Tooltip } from "../full-app/ui/Tooltip";
@@ -212,10 +213,6 @@ function ShardRows({
     </div>
   );
 }
-
-const firstRunes = (tree: RuneTree) => tree.rows
-  .map((row) => row.runes[0]?.id)
-  .filter((id): id is number => id !== undefined);
 
 export function RuneEditor({ mode, view, selection, busy, focusGrid, onChange }: Props) {
   const [showStats, setShowStats] = useState(false);

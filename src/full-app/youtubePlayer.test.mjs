@@ -16,6 +16,10 @@ test('player messages accept only the iframe window and exact YouTube origins', 
   assert.ok(playerMessage({ ...message, origin: 'https://www.youtube.com' }, frame));
   for (const origin of ['https://evil.io', 'https://www.youtube.com.evil.io', 'http://www.youtube.com', 'null']) assert.equal(playerMessage({ ...message, origin }, frame), null);
   assert.equal(playerMessage({ ...message, source: {} }, frame), null);
+  const error = { ...message, data: '{"event":"onError"}' };
+  assert.equal(playerMessage(error, frame), 'error');
+  assert.equal(playerMessage({ ...error, source: {} }, frame), null);
+  assert.equal(playerMessage({ ...error, origin: 'https://evil.io' }, frame), null);
   for (const value of ['broken', 'null', '{}', '{"event":"infoDelivery","info":null}']) assert.equal(playerMessage({ ...message, data: value }, frame), null);
   assert.deepEqual(playerMessage({ ...message, data: { event: 'infoDelivery', info: { currentTime: -1, duration: Infinity, playerState: '1', muted: 'yes' } } }, frame), {});
 });

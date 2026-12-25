@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { useRetryableSource } from "../../lib/retryReact";
 import { DATA_STALE_MS } from "../../lib/queryClient";
 import { RetryImg } from "../ui/RetryImg";
 import { observeMotion } from "../ui/motionPause";
 import { traitRows, unitSplashUrls, type Assets, type Comp } from "./model";
-import { tftAssetsOptions } from "./queries";
+import { tftAssetsOptions, useFinishArt } from "./queries";
+import type { AugmentRating } from "./compAugments";
 import { useAugmentRatings } from "./useAugmentRatings";
 import { GOLD_ICON } from "./toolIcons";
 import {
@@ -51,24 +51,6 @@ const PINNED_COMP: Comp = {
   early_units: [],
   carousel: [],
 };
-
-function useOverlayBanner() {
-  const latest = useQuery({
-    queryKey: ["newest_tft_patch_notes"],
-    queryFn: () => invoke<string>("newest_tft_patch_notes"),
-    staleTime: DATA_STALE_MS,
-    retry: false,
-  });
-  const version = latest.data;
-  const banner = useQuery({
-    queryKey: ["tft_patch_banner", version],
-    queryFn: () => invoke<string | null>("tft_patch_banner", { version }),
-    enabled: Boolean(version),
-    staleTime: DATA_STALE_MS,
-    retry: false,
-  });
-  return banner.data ?? null;
-}
 
 function UnitArt({ apiName, name, assets, portrait = false, className = "" }: {
   apiName: string; name: string; assets?: Assets; portrait?: boolean; className?: string;
@@ -129,7 +111,7 @@ function Coin() {
 }
 
 function PanelBoard({ source, assets, ratings }: {
-  source: TftOverlay["augmentSource"]; assets?: Assets; ratings: ReturnType<typeof useAugmentRatings>;
+  source: TftOverlay["augmentSource"]; assets?: Assets; ratings: AugmentRating[];
 }) {
   const traits = useMemo(() => (assets ? traitRows(PINNED_COMP, assets).slice(0, 3) : []), [assets]);
   const augments = useMemo(
@@ -231,9 +213,9 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
   const placedRef = useRef(placed);
   const [free, setFree] = useState<"shown" | "fading" | "gone">("shown");
   const prevRef = useRef({ side: tft.side, scale: tft.scale, collapsed: tft.startCollapsed, enabled: tft.enabled });
-  const banner = useOverlayBanner();
+  const banner = useFinishArt({ staleTime: DATA_STALE_MS });
   const assetsQuery = useQuery(tftAssetsOptions());
-  const ratings = useAugmentRatings(tft.enabled && !tft.startCollapsed);
+  const ratings = useAugmentRatings(tft.enabled && !tft.startCollapsed).data ?? [];
   const assets = assetsQuery.data;
   const shop = useMemo(() => dealShop(round), [round]);
   const opponents = useMemo(() => new Set(opponentsForRound(round)), [round]);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fmtPct, TIER_OPTIONS, type ItemView } from "../runes/types";
+import { fmtPct, itemName, TIER_OPTIONS, type ItemView } from "../runes/types";
 import type { ChampionItemStats, SlotItemStat } from "./types";
 import { fmtCompact } from "./ui/format";
 import { resolveItemName, useItemInfo } from "./itemDetails";
@@ -7,7 +7,6 @@ import { Slot } from "./ui/Slot";
 import { Notice, Skeleton } from "./ui/States";
 import { Tooltip } from "./ui/Tooltip";
 
-const itemName = ({ id, name }: ItemView) => name || `Item ${id}`;
 const slotLabels = ["1st item", "Boots", "2nd item", "3rd item", "4th item", "5th item"];
 const TOP_PATHS = 6;
 // Paths under this pick rate are one-off noise; kept only when fewer than TOP_PATHS clear it.

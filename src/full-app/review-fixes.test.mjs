@@ -295,16 +295,26 @@ const catalog = { trees: [
 const withDomination = { ...catalog, trees: [...catalog.trees, { id: 8100, name: "Domination", keystones: [{ id: 8112 }], rows: [] }] };
 
 test("the public build panel uses the read-only layout without loading client controls", async () => {
-  const h = harness("./BuildPanel.tsx", "BuildPanel", {}, "visible", {
-    modules: { "./ChampionBuildPreview": { ChampionBuildPreview: "champion-build-preview" } },
+  const overviewBuild = build();
+  const h = harness("./ChampionDetail.tsx", "ChampionDetail", {
+    full_app_abilities: [], full_app_rune_catalog: catalog,
+    get_runes: () => assert.fail("read-only builds never load live client controls"),
+  }, "visible", {
+    modules: {
+      "./ChampionBuildPreview": { ChampionBuildPreview: "champion-build-preview" },
+      "./art": { useChampionArt: () => null },
+    },
   });
   h.render({
-    championId: 266, name: "Aatrox", lane: "top", tier: "emerald_plus", build: build(), preview: true,
-    championPreview: { abilities: [], catalog }, actions: { read: () => assert.fail("read-only builds never load live client controls") },
+    champion: { id: 266, name: "Aatrox" }, role: "top", tier: "emerald_plus",
+    overview: { build: overviewBuild }, loading: false,
   });
   await h.flush();
-  assert.equal(h.tree().type, "champion-build-preview");
-  assert.deepEqual(h.calls, []);
+  const preview = nodes(h.tree()).find(node => node.type === "champion-build-preview");
+  assert.ok(preview);
+  assert.equal(preview.props.build, overviewBuild);
+  assert.deepEqual(preview.props.data, { abilities: [], catalog, stats: undefined, keystones: undefined });
+  assert.deepEqual(h.calls.map(call => call.name).sort(), ["full_app_abilities", "full_app_rune_catalog"]);
 });
 
 test("the public build switcher puts an icon-only keystone trigger beside the alternative", async () => {

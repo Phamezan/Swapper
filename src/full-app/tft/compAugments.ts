@@ -4,7 +4,7 @@ export type AugmentRarity = "Silver" | "Gold" | "Prismatic";
 export const AUGMENT_RARITIES: readonly AugmentRarity[] = ["Silver", "Gold", "Prismatic"];
 export type AugmentRatingSource = "TFTAcademy" | "MetaTFT";
 export const AUGMENT_RATING_SOURCES: readonly AugmentRatingSource[] = ["TFTAcademy", "MetaTFT"];
-export type AugmentRating = { augment_api_name: string; provider: string; tier?: string | null };
+export type AugmentRating = { augment_api_name: string; provider: string; tier?: string | null; avg_placement?: number | null };
 export type CompAugment = {
   id: string; name: string; iconUrl: string | null; description: string;
   rarity: AugmentRarity; tier: string | null; order: number; asset?: Asset;

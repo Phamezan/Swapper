@@ -1,5 +1,4 @@
 import { displayPatch } from "../patchDisplay";
-import { ChampionBuildPreview, type ChampionPreviewData } from "./ChampionBuildPreview";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -52,13 +51,12 @@ function SpellPickers({ spells, fallback, disabled, onPick }: { spells: RunesVie
     value={String(id)} options={options} disabled={disabled} onChange={value => onPick(slot, Number(value))} trigger={<><SpellIcon id={id} mode="desktop" /><kbd aria-hidden="true">{slot.toUpperCase()}</kbd></>} />);
 }
 
-export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, championPreview, proPageSize: proPages, loading, laneInferred = false, enemyNames, matchupChip, guide, spellPicker, actions = CLIENT_BUILD, children }: {
+export function BuildPanel({ championId, name, lane, tier, build, liveView, matchups = [], preferMatchup, autoApply, preview, proPageSize: proPages, loading, laneInferred = false, enemyNames, matchupChip, guide, spellPicker, actions = CLIENT_BUILD, children }: {
   championId: number; name: string; lane: string; tier: string; build: ChampionBuild | null; liveView?: RunesView | null;
   /** The lane matchup, or each possible one; adds a "vs <enemy>" tab for each with its own build. */
   matchups?: MatchupView[]; autoApply?: AutoApply;
   /** Browsing only (champion pages, Matchups): no apply controls and no rune editing; champion select applies. */
   preview?: boolean;
-  championPreview?: ChampionPreviewData;
   /** Draft pages through pro builds to fit the window without a scrolling list. */
   proPageSize?: number | "fit";
   laneInferred?: boolean;
@@ -74,7 +72,6 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   actions?: BuildActions;
 }) {
   const toast = useToast();
-  const isChampionPreview = !!(preview && championPreview);
   const queryClient = useQueryClient();
   const [extra, setExtra] = useState<Variant | null>(null);
   const [extraLoading, setExtraLoading] = useState(false);
@@ -114,12 +111,10 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const catalogQuery = useQuery({
     queryKey: ["full_app_rune_catalog"],
     queryFn: () => invoke<RuneCatalog>("full_app_rune_catalog"),
-    enabled: !isChampionPreview,
   });
   const abilitiesQuery = useQuery({
     queryKey: ["full_app_abilities", championId],
     queryFn: () => invoke<Ability[]>("full_app_abilities", { championId }),
-    enabled: !isChampionPreview,
   });
   const presetsQuery = useQuery({
     queryKey: ["get_rune_presets", championId],
@@ -129,11 +124,10 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const flashQuery = useQuery({
     queryKey: ["get_flash_key"],
     queryFn: () => invoke<FlashKey>("get_flash_key"),
-    enabled: !isChampionPreview,
     staleTime: 0,
   });
-  const catalog = isChampionPreview ? null : catalogQuery.data ?? null;
-  const abilities = isChampionPreview ? [] : abilitiesQuery.data ?? [];
+  const catalog = catalogQuery.data ?? null;
+  const abilities = abilitiesQuery.data ?? [];
   const presets = preview ? [] : presetsQuery.data ?? [];
   const flashKey = flashQuery.data ?? "keep";
   const selection = overviewSelection(build, catalog?.trees ?? []);
@@ -143,9 +137,9 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const keystoneQuery = useQuery({
     queryKey: ["get_keystone_build", championId, lane, tier, sourceKey, selectionKey],
     queryFn: () => invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: keystone!, mostPlayed: selection }),
-    enabled: !isChampionPreview && Boolean(keystone),
+    enabled: Boolean(keystone),
   });
-  const baseDetails = !isChampionPreview && keystone ? keystoneQuery.data ?? null : null;
+  const baseDetails = keystone ? keystoneQuery.data ?? null : null;
   const proQuery = useInfiniteQuery({
     queryKey: ["get_pro_builds", championId, lane, otp],
     queryFn: async ({ pageParam }) => {
@@ -155,7 +149,6 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     },
     initialPageParam: 1,
     getNextPageParam: (last, pages) => last.hasMore ? pages.length + 1 : undefined,
-    enabled: !isChampionPreview,
   });
   const pros = useMemo(() => proQuery.data
     ? proQuery.data.pages.reduce<ProBuildsView | null>((merged, value) => mergeProPage(merged, value), null)
@@ -167,11 +160,11 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   const otherQuery = useQuery({
     queryKey: ["get_other_build", championId, lane, tier, exclude],
     queryFn: () => invoke<HighestWinView | null>("get_other_build", { championId, position: lane, tier, exclude }),
-    enabled: !isChampionPreview && Boolean(keystone && baseDetails),
+    enabled: Boolean(keystone && baseDetails),
   });
-  const other = !isChampionPreview && keystone && baseDetails ? otherQuery.data ?? null : null;
+  const other = keystone && baseDetails ? otherQuery.data ?? null : null;
   // A slow first pro load misses the build's short wait, so ask again once the games are here.
-  const needsBuyOrder = !isChampionPreview && !!baseDetails && !baseDetails.buyFirst?.length && baseDetails.bootsAfter == null && !!pros?.matches.length;
+  const needsBuyOrder = !!baseDetails && !baseDetails.buyFirst?.length && baseDetails.bootsAfter == null && !!pros?.matches.length;
   const buyOrderQuery = useQuery({
     queryKey: ["get_keystone_build", "buyorder", championId, lane, tier, sourceKey, selectionKey],
     queryFn: () => invoke<PresetBuildView | null>("get_keystone_build", { championId, position: lane, tier, keystone: keystone!, mostPlayed: selection }),
@@ -187,15 +180,13 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
   // A page keeps its own start and end, so going back never overlaps or skips after the fit changes.
   const proRange = clampPage(proPage, proRowsSize, proTotal, allFit);
   useEffect(() => {
-    if (isChampionPreview) return;
     const stop = listen("runes_changed", () => { void queryClient.invalidateQueries({ queryKey: ["get_flash_key"] }); });
     return () => { void stop.then(unlisten => unlisten()); };
-  }, [isChampionPreview, queryClient]);
+  }, [queryClient]);
   useEffect(() => {
     setPresetName(null); setNaming(null);
   }, [championId, preview]);
   useEffect(() => {
-    if (isChampionPreview) return;
     let live = true;
     setImported(null);
     const update = () => actions.read().then(value => { if (live) setClient(value); }).catch(() => {});
@@ -203,7 +194,7 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     const events = listen("champ_select", () => { void update(); });
     const items = listen<ItemsImported>("items_imported", ({ payload }) => { if (live && !payload.ok) setNotice(shopNoticeFrom(payload).message); });
     return () => { live = false; void events.then(stop => stop()); void items.then(stop => stop()); };
-  }, [championId, isChampionPreview]);
+  }, [championId]);
   useEffect(() => { if (liveView) setClient(liveView); }, [liveView]);
   useEffect(() => {
     extraRequest.current++; setExtra(null); setExtraLoading(false); setMoreOpen(false);
@@ -251,7 +242,6 @@ export function BuildPanel({ championId, name, lane, tier, build, liveView, matc
     const timer = setTimeout(() => autoRun.current(), custom ? 500 : 0);
     return () => clearTimeout(timer);
   }, [pickKey]);
-  if (isChampionPreview && championPreview) return <ChampionBuildPreview {...{ championId, lane, tier, build, loading }} data={championPreview} />;
 
   const laneLabel = positionLabels[lane] ?? lane;
   const proRows = pros?.matches.slice(proRange.start, proRange.end) ?? [];

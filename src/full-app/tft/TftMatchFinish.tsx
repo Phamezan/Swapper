@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "radix-ui";
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
+import { useFinishArt } from "./queries";
 import { Button } from "@/components/ui/button";
 import { durationLabel, placeTone, traitTone, type LpPoint, type Rank, type SavedGame } from "./dashboardModel";
 import type { Assets } from "./model";
@@ -48,23 +47,6 @@ export function useReducedMotion() {
     return () => media.removeEventListener?.("change", sync);
   }, []);
   return reduced;
-}
-
-/** Current set key art, shared with Patch notes through the same TanStack cache key. */
-export function useFinishArt() {
-  const versionQuery = useQuery({
-    queryKey: ["newest_tft_patch_notes"],
-    queryFn: () => invoke<string>("newest_tft_patch_notes"),
-    retry: false,
-  });
-  const version = versionQuery.data;
-  const bannerQuery = useQuery({
-    queryKey: ["tft_patch_banner", version],
-    queryFn: () => invoke<string | null>("tft_patch_banner", { version: version as string }),
-    enabled: Boolean(version),
-    retry: false,
-  });
-  return bannerQuery.data ?? null;
 }
 
 export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = null, assets, onDone, onSeen }: {

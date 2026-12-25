@@ -13,6 +13,8 @@ import { RetryImg } from "../ui/RetryImg";
 import { NearRow } from "../NearViewport";
 import { useRetryableSource } from "../../lib/retryReact";
 import { freshFor } from "../../lib/queryClient";
+import type { AugmentRating } from "./compAugments";
+import { useAugmentRatings } from "./useAugmentRatings";
 import { tftAssetsOptions } from "./queries";
 import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
@@ -42,14 +44,6 @@ import { SourceChips } from "./SourceChips";
 import { COST_ICONS, GOLD_ICON } from "./toolIcons";
 import "./tft-comps.css";
 import "./tft-tools.css";
-
-type Rating = {
-  augment_api_name: string;
-  provider: string;
-  source_url: string;
-  tier: string | null;
-  avg_placement: number | null;
-};
 
 const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "X"];
 const TIER_COLORS = ["splus", "s", "a", "b", "c", "d"];
@@ -442,11 +436,7 @@ function AugmentOdds({ first, second, onFirst, onSecond }: { first: AugmentTierN
 }
 
 function useRatings() {
-  const query = useQuery({
-    queryKey: ["tft_augment_ratings"],
-    queryFn: () => invoke<Rating[]>("tft_augment_ratings"),
-    staleTime: freshFor,
-  });
+  const query = useAugmentRatings();
   return { rows: query.data ?? null, error: query.isError ? "Augment tiers are unavailable." : "" };
 }
 
@@ -480,7 +470,7 @@ function AugmentList({ augments, matches, data }: {
     ? [picked, ...shown.filter(id => displayKey(id) !== pickedKey)]
     : shown).filter(id => matchesAugment(assetName(id, augments[id]), query));
   const groups = TIER_ORDER.map(tier => ({ tier, ids: ids.filter(id => (mine.get(id)?.tier ?? "X").toUpperCase() === tier) }));
-  const ratings = new Map<string, Rating[]>();
+  const ratings = new Map<string, AugmentRating[]>();
   for (const row of rows ?? []) {
     const list = ratings.get(row.augment_api_name) ?? [];
     list.push(row);

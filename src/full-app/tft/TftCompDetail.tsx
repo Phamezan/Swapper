@@ -416,7 +416,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
   const description = comp.description?.trim();
   const [tab, setTab] = useState<"plan" | "augments" | "items">("plan");
   const [augmentSource, setAugmentSource] = useState<AugmentRatingSource>("TFTAcademy");
-  const ratings = useAugmentRatings();
+  const ratings = useAugmentRatings().data ?? [];
   const bambooQuery = useQuery({
     queryKey: ["tft_bamboo_tips"],
     queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
