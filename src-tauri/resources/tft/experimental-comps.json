@@ -818,5 +818,121 @@
     "stage_tips": [],
     "variant_group": null,
     "variant_order": null
+  },
+  {
+    "id": "experimental:amumu-solo-frontline-encore",
+    "name": "Solo Frontline Amumu Encore",
+    "tier": "X",
+    "source": "Experimental",
+    "source_url": "https://x.com/horsewisb3/status/2136265161749225896",
+    "set": 19,
+    "description": "A level 9 board built around a solo frontline Amumu with Gargoyle Stoneplate, Warmog's Armor, and Sunfire Cape paired with a Gargoyle-focused augment, backed by 4 Encore (Lucian, Jhin, Neeko, Yuumi) and 2 Prodigy (Malzahar, Neeko). Malzahar carries AP items while Lucian holds AD items (Navori Flickerblade, Infinity Edge, Deathblade), with Karthus 3-star, Elise, and Kayn rounding out the board for a 1st-place finish.",
+    "found_at": "2026-12-25",
+    "style": null,
+    "difficulty": null,
+    "main_champion": "DA_Amumu19",
+    "guide_carries": [
+      "DA_Amumu19",
+      "DA_Malzahar19",
+      "DA_Lucian19"
+    ],
+    "units": [
+      {
+        "api_name": "DA_Karthus19",
+        "stars": 3,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Amumu19",
+        "stars": 2,
+        "items": [
+          "DA_GargoyleStoneplate",
+          "DA_WarmogsArmor",
+          "DA_SunfireCape"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Malzahar19",
+        "stars": 2,
+        "items": [
+          "DA_JeweledGauntlet",
+          "DA_NashorsTooth",
+          "DA_VoidStaff"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Lucian19",
+        "stars": 2,
+        "items": [
+          "DA_Artifact_NavoriFlickerblade",
+          "DA_InfinityEdge",
+          "DA_Deathblade"
+        ],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Jhin19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Elise19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Kayn19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Neeko19",
+        "stars": 2,
+        "items": [],
+        "board_index": null
+      },
+      {
+        "api_name": "DA_Yuumi19",
+        "stars": 1,
+        "items": [],
+        "board_index": null
+      }
+    ],
+    "traits": [
+      {
+        "api_name": "DA_Encore19",
+        "level": 2,
+        "count": 4
+      },
+      {
+        "api_name": "DA_Prodigy19",
+        "level": 1,
+        "count": 2
+      },
+      {
+        "api_name": "DA_Heartsteel19",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Amumu19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      },
+      {
+        "api_name": "DA_Malzahar19_UniqueTrait",
+        "level": 1,
+        "count": 1
+      }
+    ],
+    "stage_tips": [],
+    "variant_group": null,
+    "variant_order": null
   }
 ]
