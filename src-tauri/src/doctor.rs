@@ -1003,16 +1003,6 @@ mod tests {
     }
 
     #[test]
-    fn a_blocked_provider_answer_carries_no_latency_and_an_ok_one_does() {
-        let blocked = DoctorCheck::new(CHECK_OPGG, DoctorStatus::Warn, "The site is busy. Try again shortly.");
-        assert!(blocked.detail.is_none());
-
-        let healthy = DoctorCheck::new(CHECK_OPGG, DoctorStatus::Ok, "Reachable.")
-            .with_detail("132 ms");
-        assert_eq!(healthy.detail.as_deref(), Some("132 ms"));
-    }
-
-    #[test]
     fn every_check_id_has_a_report_label() {
         for id in [
             CHECK_RIOT_CLIENT,

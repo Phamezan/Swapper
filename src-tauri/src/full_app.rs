@@ -4,7 +4,6 @@
 //! memory mode destroys it instead).
 pub mod abilities;
 pub mod art;
-pub mod comps;
 pub mod champ_select;
 pub(crate) mod bench;
 pub(crate) mod cards;
@@ -248,11 +247,6 @@ pub(crate) fn defer_flyout(app: &tauri::AppHandle, request: FlyoutRequest) -> Op
         }
     }
     Some(request)
-}
-
-#[tauri::command]
-pub async fn open_full_app(app: tauri::AppHandle) -> Result<(), String> {
-    open(&app, None)
 }
 
 /// Called by a page once its event listeners exist, so a destination sent now
@@ -968,7 +962,9 @@ mod tests {
         assert_eq!(cached.summaries["all"].metrics[0].average, None);
         std::fs::write(&path, b"broken json").unwrap();
         assert!(read_cache_at(&path).is_none());
-        std::fs::write(&path, vec![b' '; 512 * 1024 + 1]).unwrap();
+        let mut oversized = serde_json::to_vec(&snapshot).unwrap();
+        oversized.resize(4 * 1024 * 1024 + 1, b' ');
+        std::fs::write(&path, oversized).unwrap();
         assert!(read_cache_at(&path).is_none());
         std::fs::remove_file(path).unwrap();
     }

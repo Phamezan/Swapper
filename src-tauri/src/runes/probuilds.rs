@@ -725,13 +725,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_graphql_errors_and_missing_data() {
-        assert!(parse(r#"{"errors":[{"message":"nope"}]}"#).is_err());
-        assert!(parse(r#"{"data":{}}"#).is_err());
-        assert!(parse("not json").is_err());
-    }
-
-    #[test]
     fn a_changed_response_shape_is_a_format_error_not_an_outage() {
         assert_eq!(parse("not json"), Err(ProviderError::Format));
         assert_eq!(parse(r#"{"data":{}}"#), Err(ProviderError::Format));

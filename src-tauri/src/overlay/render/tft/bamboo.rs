@@ -63,15 +63,11 @@ pub(super) fn bamboo_columns(comp: &Comp) -> Vec<GuideColumn> {
         ("second", "Second carry", second),
         ("tank", "Tank", tank),
     ];
-    let mut seen = BTreeSet::new();
     let mut columns = Vec::new();
-    for (_key, role, api_name) in roles {
+    for (_, role, api_name) in roles {
         let Some(api_name) = api_name.filter(|id| !id.is_empty()) else {
             continue;
         };
-        if !seen.insert(api_name.to_owned()) {
-            continue;
-        }
         columns.push(GuideColumn {
             api_name: api_name.to_owned(),
             role: role.to_owned(),
@@ -411,16 +407,6 @@ mod tests {
         assert!(!state.needs_fetch);
     }
 
-    fn itemization(value: serde_json::Value) -> UnitItemization {
-        let mut base = json!({
-            "role": "Magic Tank", "best": [], "alt": [], "radiant": [], "artifact": [], "emblem": []
-        });
-        for (key, item) in value.as_object().unwrap() {
-            base[key] = item.clone();
-        }
-        serde_json::from_value(base).unwrap()
-    }
-
     fn unit(api_name: &str, items: &[&str]) -> serde_json::Value {
         json!({ "api_name": api_name, "stars": 2, "items": items, "board_index": null })
     }
@@ -542,7 +528,6 @@ mod tests {
             [("main", "Main carry"), ("second", "Second carry"), ("tank", "Tank")]
         );
         assert!(!has_bamboo_data(&comp(json!({}))));
-        assert_eq!(itemization(json!({})).best.len(), 0);
     }
 
     #[test]

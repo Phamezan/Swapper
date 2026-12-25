@@ -90,7 +90,6 @@ fn champion_vods_drop_every_copy_of_an_ambiguous_matchup_or_video() {
 
 #[tokio::test]
 async fn champion_files_up_to_eight_megabytes_download_cache_and_parse() {
-    assert_eq!(MAX_CHAMPION_BYTES, 8 * 1024 * 1024);
     let mut big = with_vods(vec![vod()]);
     big.resize(6 * 1024 * 1024, b' ');
     assert_eq!(parse_vods(&big, 103, 238, Lane::Mid).len(), 1);

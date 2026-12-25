@@ -921,30 +921,6 @@ mod tests {
         }
     }
 
-    /// Prints each role's top picks from the recorded data, for tuning.
-    /// `cargo test --lib -- --ignored --nocapture prints_recorded_blind_picks`
-    #[test]
-    #[ignore = "prints only"]
-    fn prints_recorded_blind_picks() {
-        let fixture: Fixture = serde_json::from_str(FIXTURE).unwrap();
-        for lane in LANES {
-            let list = fixture_ranking(&fixture, lane);
-            let top: Vec<String> = list
-                .iter()
-                .take(LIST_LEN)
-                .map(|(pick, value)| {
-                    format!(
-                        "{}{} {:.2}% ({value:.2})",
-                        pick.champion_id,
-                        if pick.flex { "*" } else { "" },
-                        pick.win_rate
-                    )
-                })
-                .collect();
-            println!("{lane} ({}): {}", list.len(), top.join(", "));
-        }
-    }
-
     /// Raw response bytes of the `build-full` requests, for the cost report.
     pub(super) static FETCHED_BYTES: std::sync::atomic::AtomicUsize =
         std::sync::atomic::AtomicUsize::new(0);

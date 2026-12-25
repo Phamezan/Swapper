@@ -647,11 +647,7 @@ fn parse_ugg_timeline(historical: &Value, players: &[Player]) -> Option<Timeline
             });
         }
     }
-    if frames.len() < 2
-        || frames
-            .windows(2)
-            .any(|pair| pair[0].timestamp >= pair[1].timestamp)
-    {
+    if frames.len() < 2 {
         return None;
     }
     let start = frames.first()?.timestamp;

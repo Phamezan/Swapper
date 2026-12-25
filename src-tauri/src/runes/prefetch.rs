@@ -81,7 +81,7 @@ async fn run(context: ChampSelectContext, tier: String, generation: u64) {
     let _ = super::spells::catalog().await;
     let current = super::lcu().await.ok();
     let position = match current.as_ref() {
-        Some(lcu) => super::position_for(lcu, &context, &tier).await.to_string(),
+        Some(_) => super::position_for(&context, &tier).await.to_string(),
         None => context.position().unwrap_or("jungle").to_string(),
     };
     // The pro games are the slowest source and every build's buy order needs

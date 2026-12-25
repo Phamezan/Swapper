@@ -280,12 +280,6 @@ struct CompRowFitLayout {
     label: Box2,
 }
 
-/// Holder label parts for an item opener fit line. Mirrors itemStartNote plus the separate
-/// Alt badge in src/full-app/tft/TftStripRow.tsx.
-fn item_start_holder(unit: &str, alt: bool) -> (String, Option<&'static str>) {
-    (unit.to_owned(), alt.then_some("Alt"))
-}
-
 /// Line 3 of a comp list row when an item opener match replaces the lead's item strip.
 /// Stays strictly inside `[text_x .. text_x + text_w]` (left of support portraits at x=284)
 /// and below `comp_badge` (`y+25..y+43`).
@@ -390,7 +384,7 @@ impl Canvas<'_> {
             if p.pin.as_ref() == Some(&c.id) && !p.pin_failed {
                 self.badge([296, 52, 82, 26], "Pinned", Some(Glyph::Pin), MUTED)?;
             } else {
-                self.choice([254, 52, 124, 26], action, Pin(c.id.clone()), true, INK)?;
+                self.choice([254, 52, 124, 26], action, Pin(c.id.clone()))?;
             }
             let source_comps: Vec<&Comp> = p.comps.iter().filter(|other| other.source == c.source).collect();
             let versions_h = self.version_chips(&c.id, Versions::new(&source_comps).of(&c.id))?;
@@ -849,7 +843,8 @@ impl Canvas<'_> {
             self.icon([left + 18, top, icon, icon], &fit.target)?;
             left += 18 + icon + 6;
         }
-        let (holder, alt) = item_start_holder(name(self.panel, &fit.unit), fit.alt);
+        let holder = name(self.panel, &fit.unit);
+        let alt = fit.alt.then_some("Alt");
         let holder_w = self.measure_text(&holder, size, false)?.min((x + w - left).max(0));
         self.text([left, y, holder_w + 2, h], &holder, size, false, ink, false)?;
         left += holder_w + 6;
@@ -1026,7 +1021,8 @@ impl Canvas<'_> {
                 self.icon(target_box, &hit.target)?;
             }
             let unit = name(p, &hit.unit);
-            let (holder, alt_tag) = item_start_holder(unit, hit.alt);
+            let holder = unit;
+            let alt_tag = hit.alt.then_some("Alt");
             if let Some(tag) = alt_tag {
                 let uw = (self.font()?.width(&holder, self.px(12)).map_err(|e| e.to_string())? / self.scale).ceil() as i32;
                 let text_w = uw.min(fit.label[2]);
@@ -1131,13 +1127,6 @@ fn comp_change_chip_labels_previous_tier() {
     assert!(change_chip(plain.change.as_ref()).is_none());
     let missing = comp(Some(serde_json::json!({"kind": "up", "prev_tier": null, "since": 1})));
     assert!(change_chip(missing.change.as_ref()).is_none());
-}
-
-#[test]
-fn item_start_holder_keeps_alt_as_a_separate_tag() {
-    assert_eq!(item_start_holder("Vayne", false), ("Vayne".into(), None));
-    assert_eq!(item_start_holder("Vayne", true), ("Vayne".into(), Some("Alt")));
-    assert!(!item_start_holder("Vayne", true).0.contains('·'));
 }
 
 #[test]

@@ -714,8 +714,6 @@ pub struct LoadedPreset {
 
 pub struct Loaded {
     pub source: &'static str,
-    /// The provider the presets came from, used to label the source.
-    pub provider: Provider,
     /// The op.gg groups the statistics were aggregated from (empty for the
     /// League fallback).
     pub groups: Vec<opgg::RunePageGroup>,
@@ -755,9 +753,9 @@ pub async fn load_for(
     if let Ok(sourced) = champion_data(&region, mode, context.champion_id, position, tier).await {
         let Sourced {
             value: data,
-            provider,
             stale,
             fetched_at,
+            ..
         } = sourced;
         let spell_pair = data.top_spell_pair();
         let presets = opgg::presets(&data.rune_pages);
@@ -783,7 +781,6 @@ pub async fn load_for(
                 .collect();
             return Ok(Loaded {
                 source: "opgg",
-                provider,
                 groups: data.rune_pages,
                 selections,
                 spell_pair,
@@ -809,7 +806,6 @@ pub async fn load_for(
             if !broad.rune_pages.is_empty() {
                 return Ok(Loaded {
                     source: "none",
-                    provider,
                     groups: Vec::new(),
                     selections: Vec::new(),
                     spell_pair: None,
@@ -844,7 +840,6 @@ pub async fn load_for(
         // usable preset. Pages that parse but cannot form a selection leave the
         // list empty, and then there is simply no data to show or badge.
         source: if selections.is_empty() { "none" } else { "lcu" },
-        provider: Provider::LeagueClient,
         groups: Vec::new(),
         selections,
         spell_pair: None,

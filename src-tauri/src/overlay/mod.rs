@@ -82,14 +82,6 @@ fn lenient_fold_alt<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result
     Ok(value.and_then(|value| value.as_bool()).unwrap_or(TftSettings::default().fold_alt))
 }
 
-fn default_fold_key() -> u16 {
-    TftSettings::default().fold_key
-}
-
-fn default_fold_alt() -> bool {
-    TftSettings::default().fold_alt
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TftSettings {
@@ -97,9 +89,9 @@ pub struct TftSettings {
     pub side: TftSide,
     pub scale: u8,
     pub opacity: u8,
-    #[serde(default = "default_fold_key", deserialize_with = "lenient_fold_key")]
+    #[serde(deserialize_with = "lenient_fold_key")]
     pub fold_key: u16,
-    #[serde(default = "default_fold_alt", deserialize_with = "lenient_fold_alt")]
+    #[serde(deserialize_with = "lenient_fold_alt")]
     pub fold_alt: bool,
     pub start_collapsed: bool,
     pub augment_source: TftSource,

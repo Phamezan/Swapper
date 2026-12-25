@@ -1,4 +1,5 @@
 use super::*;
+use crate::full_app::model;
 
 #[test]
 fn tft_rank_reads_its_own_queue_from_either_lcu_shape() {
@@ -170,7 +171,7 @@ fn reads_build_and_estimates_role_from_smite_and_support_item() {
     assert_eq!(g.role, "jungle");
 
     let lane = |lane: &str, role: &str, item: i64| {
-        role_of(&json!({"spell1Id": 4, "spell2Id": 14, "stats": {"item0": item},
+        model::role(&json!({"spell1Id": 4, "spell2Id": 14, "stats": {"item0": item},
             "timeline": {"lane": lane, "role": role}}))
     };
     assert_eq!(lane("JUNGLE", "NONE", 0), "mid", "mislabelled mid laner without Smite");
@@ -178,10 +179,6 @@ fn reads_build_and_estimates_role_from_smite_and_support_item() {
     assert_eq!(lane("BOTTOM", "SUPPORT", 0), "support");
     assert_eq!(lane("JUNGLE", "NONE", 3877), "support", "support item wins over lane");
     assert_eq!(lane("TOP", "SOLO", 0), "top");
-}
-
-fn role_of(value: &Value) -> &'static str {
-    role(value)
 }
 
 fn role_fixture() -> Value {

@@ -74,19 +74,6 @@ pub enum Provider {
     Opgg,
     Lolalytics,
     Ugg,
-    LeagueClient,
-}
-
-impl Provider {
-    /// The name shown in the UI and diagnostics.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Opgg => "op.gg",
-            Self::Lolalytics => "Lolalytics",
-            Self::Ugg => "U.GG",
-            Self::LeagueClient => "League client",
-        }
-    }
 }
 
 /// Why a provider request failed, so an outage, a timeout and a changed
@@ -174,22 +161,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classifies_timeouts_separately_from_other_transport_errors() {
-        // The pure classification the clients rely on: only a real timeout is
-        // reported as one. Constructing a reqwest::Error directly is not
-        // practical, so this mirrors `from_reqwest`'s branch.
-        fn classify(is_timeout: bool) -> ProviderError {
-            if is_timeout {
-                ProviderError::Timeout
-            } else {
-                ProviderError::Unavailable
-            }
-        }
-        assert_eq!(classify(true), ProviderError::Timeout);
-        assert_eq!(classify(false), ProviderError::Unavailable);
-    }
-
-    #[test]
     fn failure_messages_are_short_and_actionable() {
         assert_eq!(
             ProviderError::Timeout.message(DataKind::RuneRecommendations),
@@ -216,7 +187,5 @@ mod tests {
     fn cache_keys_and_labels_are_stable() {
         assert_eq!(DataKind::RuneRecommendations.key(), "rune-recommendations");
         assert_eq!(DataKind::ItemBuild.label(), "Item builds");
-        assert_eq!(Provider::LeagueClient.label(), "League client");
-        assert_eq!(Provider::Ugg.label(), "U.GG");
     }
 }

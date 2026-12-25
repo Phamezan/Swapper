@@ -81,14 +81,6 @@ pub fn blend_matchup(now: Matchup, prev: Option<&Matchup>, info: PatchInfo) -> M
     }
 }
 
-impl Matchup {
-    /// The rune page as a selection, with tree ids looked up in the catalog.
-    /// `None` when the page is missing or its runes are not in the catalog.
-    pub fn selection(&self, catalog: &PerkCatalog) -> Option<RuneSelection> {
-        self.runes.as_ref()?.selection(catalog)
-    }
-}
-
 impl MatchupRunes {
     pub fn selection(&self, catalog: &PerkCatalog) -> Option<RuneSelection> {
         let runes = self;
@@ -375,11 +367,11 @@ mod tests {
             vec![style(8100, &[8112, 8139, 8140, 8106]), style(8200, &[8226, 8210])],
         );
         let matchup = parse_matchup(AHRI_VS_ZED, 103, 238).unwrap();
-        let selection = matchup.selection(&catalog).expect("both trees are known");
+        let selection = matchup.runes.as_ref().and_then(|runes| runes.selection(&catalog)).expect("both trees are known");
         assert_eq!((selection.primary_page_id, selection.secondary_page_id), (8100, 8200));
         assert_eq!(selection.keystone, 8112);
         let unknown = PerkCatalog::new(HashMap::new(), Vec::new());
-        assert!(matchup.selection(&unknown).is_none());
+        assert!(matchup.runes.as_ref().and_then(|runes| runes.selection(&unknown)).is_none());
     }
 
     #[test]

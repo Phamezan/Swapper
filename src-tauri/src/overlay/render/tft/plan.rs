@@ -8,7 +8,6 @@ pub(super) struct SavedPlan {
     pub pin: Option<String>,
     pub units: Vec<Unit>,
     pub edited: bool,
-    #[serde(default)]
     pub folded: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smeech_pick: Option<String>,
@@ -71,7 +70,6 @@ fn normalized_unit_key(value: &str) -> String {
 
 fn catalog_unit_key(api_name: &str) -> String {
     let rest = api_name.strip_prefix("DA_").unwrap_or(api_name);
-    let rest = rest.strip_prefix("19_").unwrap_or(rest);
     let rest = rest.strip_suffix("19").unwrap_or(rest);
     let rest = rest.replace("19_", "");
     normalized_unit_key(&rest)
@@ -92,7 +90,7 @@ fn known_form_suffix(suffix: &str) -> bool {
 
 fn has_set19_marker(api_name: &str) -> bool {
     let rest = api_name.strip_prefix("DA_").unwrap_or(api_name);
-    rest.starts_with("19_") || rest.ends_with("19") || rest.contains("19_")
+    rest.ends_with("19") || rest.contains("19_")
 }
 
 fn unique_catalog_unit(
@@ -165,9 +163,6 @@ pub(super) fn canonical_unit_id(id: &str, catalog: &Catalog) -> Option<String> {
                 break;
             }
             rest = head;
-            if !rest.starts_with("DA_") {
-                break;
-            }
             if catalog.assets.champions.contains_key(rest) {
                 let suffix = &id[rest.len() + 1..];
                 return known_form_suffix(suffix).then(|| rest.to_owned());
@@ -572,12 +567,6 @@ impl Panel {
             self.aug_source = None;
         }
         self.settings = settings;
-        if !Tab::enabled(settings).any(|t| t == self.tab) {
-            self.close_item_page();
-            self.tab = Tab::enabled(settings).next().unwrap_or_default();
-            self.offsets[self.tab as usize] = 0;
-            self.query.clear();
-        }
         self.search = false;
         self.search_selected = false;
     }
@@ -837,7 +826,6 @@ impl Panel {
                     self.offsets[Tab::Plan as usize] = 0;
                     self.query.clear();
                     self.units.clear();
-                    self.edited = false;
                 } else if !self.edited && self.units.is_empty() {
                     self.restore();
                 }
@@ -1578,14 +1566,10 @@ mod tests {
 
     #[test]
     fn old_panel_preferences_keep_working() {
-        let s: TftSettings = serde_json::from_str(
+        let _: TftSettings = serde_json::from_str(
             r#"{"teamPlanner":false,"pinnedComp":false,"augmentTiers":false,"itemTiers":false,"stageTips":false,"plannerKey":51,"plannerAlt":false}"#,
         )
         .unwrap();
-        assert_eq!(
-            Tab::enabled(s).collect::<Vec<_>>(),
-            [Tab::Plan, Tab::Comps, Tab::Items, Tab::Augments, Tab::Explorer, Tab::Tools]
-        );
     }
 
     #[test]

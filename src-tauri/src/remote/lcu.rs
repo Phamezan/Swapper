@@ -12,13 +12,11 @@ pub async fn watch(core: Arc<RemoteCore>) {
     let mut socket: Option<WebSocketStream<MaybeTlsStream<TcpStream>>> = None;
     let mut connected_to: Option<LcuEndpoint> = None;
     let mut expected: Option<LcuEndpoint> = None;
-    let mut league_running = false;
     let mut lcu_connected = false;
     loop {
         let endpoint = tokio::task::spawn_blocking(discover).await.unwrap_or(None);
         let running = endpoint.is_some();
-        if running != league_running || endpoint != expected {
-            league_running = running;
+        if endpoint != expected {
             expected = endpoint.clone();
             if endpoint.is_none() {
                 drop(socket.take());

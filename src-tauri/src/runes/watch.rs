@@ -323,7 +323,7 @@ async fn apply_and_track(
     let _ = app.emit("runes_changed", applied.clone());
     use tauri::Manager;
     if let Some(state) = app.try_state::<crate::AppState>() {
-        state.publish_runes(applied.clone());
+        state.remote.publish_runes(applied.clone());
     }
     Some(applied)
 }

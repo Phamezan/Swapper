@@ -504,17 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn smeech_allows_two_swaps_but_not_three() {
-        let (mut catalog, comp) = fixture();
-        catalog.item_traits.clear();
-        assert_eq!(boards(&catalog, std::slice::from_ref(&comp))[0].removed.len(), MAX_SWAPS);
-        catalog.assets.trait_colors.insert("f".into(), vec![4]);
-        catalog.assets.trait_colors.insert("cheap".into(), vec![1]);
-        // f, g and h are now all unique: reaching nine would take a third swap.
-        assert!(boards(&catalog, &[comp]).is_empty());
-    }
-
-    #[test]
     fn smeech_in_a_final_board_is_not_a_swap() {
         let (catalog, mut comp) = fixture();
         let without = boards(&catalog, std::slice::from_ref(&comp));

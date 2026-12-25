@@ -1,4 +1,4 @@
-use super::{Player, LIMIT};
+use super::Player;
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, sync::{Mutex, OnceLock}, time::{Duration, Instant}};
 
@@ -70,7 +70,6 @@ pub(super) fn parse_autocomplete(body: &str, query: &str) -> Option<Vec<Player>>
         players.push(Player { riot_id: id, icon: None, level: None, ally: None, last_played: None, live: false });
     }
     super::rank_players(&mut players, query);
-    players.truncate(LIMIT);
     Some(players)
 }
 

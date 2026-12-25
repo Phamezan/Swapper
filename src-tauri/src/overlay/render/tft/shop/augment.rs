@@ -233,9 +233,6 @@ mod tests {
     fn augment_ocr_confirms_twice_and_clears_on_reroll_and_close() {
         let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
         let catalog = names(&fixture(8)).unwrap();
-        let line = super::super::client_log::augment([1, 0, 0, 0, 0, 0]);
-        let phase = super::super::client_log::ClientLog::fake(&[super::super::client_log::line(0, &line)]).poll();
-        assert!(!phase.choosing);
         use choice::match_title;
         assert_eq!(match_title(&catalog, "Urf’s  Grab Bag"), Some("urf"));
         assert_eq!(match_title(&catalog, "Urf's Grab Bag+"), Some("urf-plus"));

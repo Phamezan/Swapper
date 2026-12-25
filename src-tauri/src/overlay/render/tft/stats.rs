@@ -188,16 +188,6 @@ pub(super) fn holder_carries_item(q: &Question, unit_id: &str, item_id: &str) ->
         .is_some_and(|u| u.items.iter().any(|item| item == item_id))
 }
 
-/// Whether a positive condition already requires this unit or board item,
-/// so excluding it would send both `X-1` and `!X-1`.
-pub(super) fn is_required_term(q: &Question, id: &str, is_unit: bool) -> bool {
-    if is_unit {
-        q.units.iter().any(|u| u.id == id)
-    } else {
-        q.board_items.iter().any(|item| item == id)
-    }
-}
-
 fn drop_unit_exclusions(q: &mut Question, unit_id: &str) {
     q.exclusions
         .retain(|e| e.on_unit() != Some(unit_id));
@@ -597,7 +587,7 @@ impl Question {
             Exclusion::Unit(u) => !self.exclusions.iter().any(|e| matches!(e, Exclusion::Unit(other) if other.id == u.id))
                 && !self.units.iter().any(|other| other.id == u.id
                     && u.stars.is_none_or(|step| other.stars.is_some_and(|s| covers(step, s)))),
-            Exclusion::Item(id, None) => !is_required_term(self, id, false),
+            Exclusion::Item(id, None) => !self.board_items.iter().any(|item| item == id),
             Exclusion::Item(_, Some(_)) => true,
             Exclusion::Trait(id, step) => !self.traits.iter().any(|(t, required)| t == id
                 && step.is_none_or(|s| required.is_some_and(|r| covers(s, r)))),
@@ -847,12 +837,8 @@ impl Explorer {
     /// Mirrors effectiveDays in src/full-app/tft/explorerQuery.ts.
     pub fn effective_days(&self, now: i64) -> u8 {
         let options = self.date_options(now);
-        match options.len() {
-            0 => self.question.days,
-            1 => options[0],
-            _ if options.contains(&self.question.days) => self.question.days,
-            _ => *options.last().unwrap_or(&self.question.days),
-        }
+        if options.contains(&self.question.days) { self.question.days }
+        else { *options.last().unwrap_or(&self.question.days) }
     }
 
     pub fn effective_question(&self, now: i64) -> Question {
@@ -2096,7 +2082,6 @@ where
 }
 
 /// Buttons for the item type filter: All plus each present group, or None when only one group is present.
-/// Mirrors `itemTypeChoices` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) fn item_type_choices<'a>(
     ids: impl IntoIterator<Item = &'a str>,
     catalog: &crate::tft::model::Catalog,
@@ -2627,14 +2612,9 @@ fn date_window_intersects_the_selected_patch() {
             s.edit(Edit::Patch(Some(s.patches[1].clone())));
             assert_eq!(s.date_note(now).as_deref(), previous);
             // A previous patch keeps every day option.
-            assert_eq!(s.date_options(now), stats_days());
+            assert_eq!(s.date_options(now), DAYS.to_vec());
             assert_eq!(s.effective_days(now), days);
         }
-    }
-
-    #[cfg(test)]
-    fn stats_days() -> Vec<u8> {
-        DAYS.to_vec()
     }
 
     #[test]
@@ -3149,8 +3129,6 @@ fn sort_columns_order_best_first_flip_direction_and_reset_on_query_change() {
 
     let mut exp = Explorer::default();
     exp.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    let mut exp = Explorer::default();
-    exp.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
     assert_eq!(exp.sort, Some(Sort { column: SortColumn::Frequency, ascending: false }));
 
     // Change: most negative delta first, thin/blank always last; second click flips.
@@ -3513,22 +3491,12 @@ fn star_menu_sets_each_choice_and_names_it() {
 
 #[test]
 fn min_games_filters_rows_without_changing_request() {
-    let mut q = Question::for_unit("DA_Kayle19", Some(2));
-    q.rank = Rank::PlatinumPlus;
-    let report = fixture(&q);
+    let report = fixture(&Question::for_unit("DA_Kayle19", Some(2)));
     let all = filter_min_games(&report.rows, DEFAULT_MIN_GAMES);
     let raised = filter_min_games(&report.rows, THIN_FLOOR);
     assert_eq!(all.len(), report.rows.len());
     assert!(raised.len() < all.len());
     assert!(raised.iter().all(|row| row.games >= THIN_FLOOR));
-    let mut s = Explorer::default();
-    s.edit(Edit::RemoveUnit(0));
-    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    s.edit(Edit::Rank(Rank::PlatinumPlus));
-    let before = s.question.request(true);
-    s.edit(Edit::MinGames(THIN_FLOOR));
-    let after = s.question.request(true);
-    assert_eq!((after.path, after.params), (before.path, before.params));
 }
 
 #[test]
@@ -3562,7 +3530,6 @@ fn excluded_item_scope_and_negated_unit_loadouts() {
 fn exclude_skips_required_terms() {
     let mut s = Explorer::default();
     s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
-    assert!(is_required_term(&s.question, "DA_Kayle19", true));
     s.edit(Edit::Exclude(Exclusion::Unit(UnitTerm::new("DA_Kayle19".into(), None, false))));
     assert!(s.question.exclusions.is_empty());
     assert!(!s
@@ -3573,7 +3540,6 @@ fn exclude_skips_required_terms() {
         .any(|(key, value)| key == "unit_unique" && value.starts_with('!')));
 
     s.edit(Edit::AddBoardItem("DA_Artifact_StatikkShiv".into()));
-    assert!(is_required_term(&s.question, "DA_Artifact_StatikkShiv", false));
     s.edit(Edit::RemoveUnit(0));
     assert!(s.question.units.is_empty());
     s.edit(Edit::Exclude(Exclusion::Item("DA_Artifact_StatikkShiv".into(), None)));

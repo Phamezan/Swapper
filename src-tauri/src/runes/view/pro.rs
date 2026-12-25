@@ -36,10 +36,6 @@ pub(super) fn played_ago(now_ms: i64, at_ms: i64) -> String {
     }
 }
 
-pub(super) fn now_ms() -> i64 {
-    super::super::provider::now_ms()
-}
-
 /// Fewer finished items than this, boots aside, is a remake or early surrender, not a build to copy.
 const MIN_CORE_ITEMS: usize = 2;
 /// Short cap on the stats prior so suggestions never noticeably delay the pro list.
@@ -224,7 +220,7 @@ pub async fn pro_builds_view(champion_id: i64, position: &str, page: u32, is_otp
     );
     match page_result {
         Ok(ProPage { matches, has_more, stale, fetched_at }) => {
-            let now = now_ms();
+            let now = super::super::provider::now_ms();
             if matches.is_empty() {
                 return ProBuildsView {
                     champion_id,

@@ -549,7 +549,6 @@ mod tests {
         top_users(&mut rows);
         let ids: Vec<_> = rows.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, ["DA_Qiyana19", "DA_Graves19", "DA_Jax19", "DA_Viego19", "DA_Akali_TrueDamage19"]);
-        assert_eq!(rows[4].id, "DA_Akali_TrueDamage19");
         assert_eq!(rows[4].games, 1217);
     }
 

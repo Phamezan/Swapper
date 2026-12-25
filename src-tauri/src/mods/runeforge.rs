@@ -32,22 +32,6 @@ const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
 const LIST_CACHE_TTL: Duration = Duration::from_secs(600);
 const THUMB_CACHE_MAX: usize = 200;
 
-/// RuneForge category values (from `GET /api/mods/category-counts`);
-/// mirrored by the Browse filter in the frontend.
-#[allow(dead_code)]
-pub const CATEGORIES: &[(&str, &str)] = &[
-    ("champion_skin", "Skins"),
-    ("map_skin", "Maps"),
-    ("ui", "HUD"),
-    ("sfx", "Sounds"),
-    ("vfx", "VFX"),
-    ("font", "Fonts"),
-    ("loading_screen", "Loading screens"),
-    ("voiceover", "Voiceover"),
-    ("announcer", "Announcer"),
-    ("miscellaneous", "Miscellaneous"),
-];
-
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RfChampion {
@@ -794,8 +778,6 @@ pub(super) fn data_url(bytes: &[u8]) -> String {
         "image/png"
     } else if bytes.starts_with(b"\xff\xd8") {
         "image/jpeg"
-    } else if bytes.len() > 12 && &bytes[8..12] == b"WEBP" {
-        "image/webp"
     } else {
         "image/webp"
     };

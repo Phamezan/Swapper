@@ -153,12 +153,6 @@ pub(super) fn clear() {
     state.lost = false;
 }
 
-fn set_hits(hits: Vec<Hit>, dragging: bool) {
-    let mut state = shared();
-    state.hits = hits;
-    state.dragging = dragging;
-}
-
 pub(crate) unsafe extern "system" fn window_proc(
     hwnd: HWND,
     message: u32,
@@ -447,7 +441,9 @@ pub(super) fn move_banner(
 }
 
 pub(super) fn publish_hits(bounds: Bounds, scale: f32, collapsed: bool, view: &View, dragging: bool) {
-    set_hits(targets(bounds, scale, collapsed, Some(view)), dragging);
+    let mut state = shared();
+    state.hits = targets(bounds, scale, collapsed, Some(view));
+    state.dragging = dragging;
 }
 
 pub(super) fn banner_scale(game: Bounds, panel: &super::super::plan::Panel) -> f32 {

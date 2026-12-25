@@ -350,9 +350,7 @@ fn check_transition(old: HudRead, next: HudRead) -> Transition {
 
 impl Recorder {
     pub(super) fn sync_match(&mut self, account: Option<&str>, match_id: Option<&str>, started_at: u64) -> Vec<Output> {
-        let is_new = self.match_id.is_some()
-            || (self.started_at != 0 && started_at != 0 && self.started_at != started_at);
-        let switch = is_new && match (self.match_id.as_deref(), match_id) {
+        let switch = match (self.match_id.as_deref(), match_id) {
             (Some(a), Some(b)) => a != b,
             (Some(_), None) => true,
             (None, Some(_)) => false,
