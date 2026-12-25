@@ -962,7 +962,7 @@ mod tests {
         assert_eq!(cached.summaries["all"].metrics[0].average, None);
         std::fs::write(&path, b"broken json").unwrap();
         assert!(read_cache_at(&path).is_none());
-        let mut oversized = b"{}".to_vec();
+        let mut oversized = serde_json::to_vec(&snapshot).unwrap();
         oversized.resize(4 * 1024 * 1024 + 1, b' ');
         std::fs::write(&path, oversized).unwrap();
         assert!(read_cache_at(&path).is_none());

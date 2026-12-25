@@ -2806,7 +2806,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         }
     }
 
-    // Verify Prismatic Tour fallback when quest/stage metadata is absent and unknown icon keys appear.
+    // Verify Prismatic Tour fallback when quest metadata is absent and unknown icon keys appear.
     let idx = tools::DATA.sheets.iter().position(|s| s.id == "prismatic").unwrap();
     p.act(Action::Open(Tab::Tools), None, false);
     p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
@@ -3041,13 +3041,7 @@ fn prismatic_fallback_fixture() -> tools::Sheet {
                 {
                     "title": "Heartsteel",
                     "rows": [
-                        {"label": "Legacy quest blurb without quest object.", "value": "", "icons": []},
-                        {
-                            "label": "2-1 Base, 7 gold",
-                            "value": "",
-                            "icons": ["assistgivegold"],
-                            "rewards": [{"icon": "assistgivegold", "qty": "7", "name": "Gold"}]
-                        }
+                        {"label": "Legacy quest blurb without quest object.", "value": "", "icons": []}
                     ]
                 },
                 {

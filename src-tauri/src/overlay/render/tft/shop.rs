@@ -1787,15 +1787,18 @@ fn pin_latency() {
         for x in 0..178 { reroll.swap(start + x, start + 240 + x); }
         buy[start..start + 178].fill(0);
     }
+    let hidden = vec![0; original.len()];
     let mut renderer = Renderer::new().unwrap();
-    for (scenario, after, pin) in [
-        ("reroll", &reroll, Some(1)),
-        ("buy", &buy, None),
-        ("shop reopens", &original, Some(0)),
+    for (scenario, before, after, pin) in [
+        ("reroll", &original, &reroll, Some(1)),
+        ("buy", &original, &buy, None),
+        ("shop reopens", &hidden, &original, Some(0)),
     ] {
         let mut elapsed = Vec::new();
-        for _ in 0..5 {
+        // Round 0 only warms up OCR and painting.
+        for round in 0..6 {
             let mut scanner = Scanner::default();
+            for _ in 0..2 { let _ = read_frame(&mut scanner, &engine, strip, before, true); }
             let start = Instant::now();
             let mut corrected_at = None;
             for tick in 1..=3 {
@@ -1809,7 +1812,8 @@ fn pin_latency() {
                     break;
                 }
             }
-            elapsed.push(corrected_at.expect("correct marks painted"));
+            let ms = corrected_at.expect("correct marks painted");
+            if round > 0 { elapsed.push(ms); }
         }
         elapsed.sort_by(f64::total_cmp);
         println!("{scenario} current worst-phase median {:.2}ms max {:.2}ms (5 runs)", elapsed[2], elapsed[4]);

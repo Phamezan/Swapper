@@ -338,7 +338,11 @@ pub async fn import_preset_items(
     }
     let position = match position.and_then(session::position_from_request) {
         Some(position) => position,
-        None => super::position_for(&context, tier).await,
+        None => {
+            // A closed League client must fail here, not look like "no items found".
+            super::lcu().await?;
+            super::position_for(&context, tier).await
+        }
     };
     let matchup = match validated_enemy(&context, enemy_champion_id) {
         Some(enemy_id) => matchup_view(context.champion_id, enemy_id, position, tier).await,

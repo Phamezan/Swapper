@@ -472,37 +472,3 @@ fn perf_report() {
         "SwapperBenchDefinitelyNotRunning.exe".to_string(),
     ]);
 }
-
-/// One-shot helper: which stock Windows binaries survive being copied to a
-/// temp dir, and does the copy own a top-level window we can close?
-        let child = match Command::new(&target)
-            .args(*args)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            Ok(child) => child,
-            Err(error) => {
-                println!("{image:<36} spawn failed: {error}");
-                continue;
-            }
-        };
-        let pid = child.id();
-        let deadline = Instant::now() + Duration::from_secs(4);
-        let mut windows = 0;
-        while Instant::now() < deadline {
-            windows = process::count_top_level_windows(pid);
-            if windows > 0 {
-                break;
-            }
-            thread::sleep(Duration::from_millis(50));
-        }
-        let alive = process::image_for_pid(pid).expect("snapshot").is_some();
-        println!("{image:<36} alive={alive:<5} windows={windows}");
-        process::force_kill(std::slice::from_ref(&image));
-        let mut child = child;
-        let _ = child.kill();
-        let _ = child.wait();
-        thread::sleep(Duration::from_millis(300));
-    }
-}
