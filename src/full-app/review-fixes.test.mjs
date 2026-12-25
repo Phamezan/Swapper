@@ -1,3 +1,6 @@
+import { detectRetry } from "../accounts/detectRetry.ts";
+import { errorMessage } from "../lib/errorMessage.ts";
+import * as retryModel from "../lib/retry.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -253,7 +256,8 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     },
     "./ranked5s/draft": scoutDraft, "./ranked5s/useScouting": { useScouting: () => null },
     "./ranked5s/useRankedScout": { useRankedScout: () => ({ scout: null, failed: false }) },
-    "../lib/retry": { scheduleRetry() {}, retryImageUrl: url => url, onRetryClear: () => () => {}, startOnlineRetry() {} },
+    "./detectRetry": { detectRetry }, "../accounts/detectRetry": { detectRetry }, "../lib/errorMessage": { errorMessage },
+    "../lib/retry": { ...retryModel, scheduleRetry() {}, retryImageUrl: url => url, onRetryClear: () => () => {}, startOnlineRetry() {} },
     "../lib/retryReact": { useRetry: () => ({ tick: 0, retry() {}, settled() {} }), useRetryableSource: candidates => { const src = candidates.find(Boolean) ?? null; return { src, key: src ?? "", onError() {}, onLoad() {}, failed: !src }; } },
     ...environment.modules,
   };
@@ -1338,4 +1342,78 @@ test("custom mods browse loads more pages and retries a failed next page", async
   assert.deepEqual(pages, [1, 2, 2]);
   assert.equal(button(h, "Retry"), undefined);
   assert.equal(button(h, "Load more"), undefined);
+});
+
+test("reconnect waits for a LAN address and shares the manual QR open guard", async () => {
+  const consume = [];
+  let finish;
+  const h = harness("../settings/RemoteSettings.tsx", "RemoteSettings", {
+    create_lan_pairing_url: () => new Promise(resolve => { finish = resolve; }),
+  });
+  const props = { remote: { enabled: true, lanAddress: null }, transport: "lan", qrRequest: true,
+    onConsumeQrRequest: () => consume.push(true) };
+  h.render(props);
+  for (const fn of h.timers.values()) fn();
+  assert.equal(consume.length, 0);
+  h.render({ ...props, remote: { enabled: true, lanAddress: "192.0.2.1" } });
+  nodes(h.tree()).find(node => node.props?.className === "remote-qr-toggle").props.onClick();
+  for (const fn of h.timers.values()) fn();
+  assert.equal(consume.length, 1);
+  assert.equal(h.calls.filter(call => call.name === "create_lan_pairing_url").length, 1);
+  finish("http://192.0.2.1/pair");
+  await h.flush();
+  assert.ok(nodes(h.tree()).some(node => node.props?.id === "remote-qr-panel"));
+});
+
+test("rejected detection shows its error immediately in add and repair", async () => {
+  const commands = { detect_account_identity: () => { throw new Error("Settings are locked."); } };
+  const repair = harness("../accounts/RepairPanel.tsx", "RepairPanel", commands);
+  repair.render({ account: { id: "fixture", name: "Example" } });
+  await repair.flush();
+  assert.match(textOf(repair.tree()), /Settings are locked/);
+  const environment = { effects: false };
+  const add = harness("../app/useAppController.ts", "useAppController", commands, "visible", environment);
+  add.render();
+  commands.get_state = add.tree().data;
+  environment.effects = true;
+  add.render();
+  add.tree().navigate("add");
+  add.render();
+  add.tree().setAddStage("identify");
+  await add.flush();
+  assert.deepEqual(add.tree().detect, { phase: "failed", problem: "Settings are locked." });
+});
+
+test("pro builds restart on a session change and retry the failed page without clearing page one", async () => {
+  const h = harness("../runes/RunesPanel.tsx", "RunesPanel");
+  const calls = [];
+  let oldResponse;
+  let secondAttempts = 0;
+  const props = { mode: "desktop", view: fixtureView("locked"), sessionKey: "first", championApi: {},
+    onLoadBuild: async () => null, onLoadMatchup: async () => null,
+    onLoadProBuilds: async (id, position, page) => {
+      calls.push(page);
+      if (calls.length === 1) return new Promise(resolve => { oldResponse = resolve; });
+      if (page === 2 && secondAttempts++ === 0) throw new Error("Page failed.");
+      return { page, hasMore: page === 1, matches: [{ matchId: "game-" + page }] };
+    },
+  };
+  h.render(props);
+  await h.flush();
+  button(h, "Pro builds").props.onClick();
+  await h.flush();
+  h.render({ ...props, sessionKey: "second" });
+  await h.flush();
+  oldResponse({ page: 1, matches: [{ matchId: "superseded" }] });
+  await h.flush();
+  const list = () => nodes(h.tree()).find(node => node.props?.onLoadMore).props;
+  assert.deepEqual(list().view.matches.map(match => match.matchId), ["game-1"]);
+  list().onLoadMore();
+  await h.flush();
+  assert.equal(list().error, "Page failed.");
+  assert.equal(list().view.matches.length, 1);
+  list().onRetry();
+  await h.flush();
+  assert.deepEqual(calls, [1, 1, 2, 2]);
+  assert.deepEqual(list().view.matches.map(match => match.matchId), ["game-1", "game-2"]);
 });

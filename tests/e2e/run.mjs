@@ -2308,6 +2308,39 @@ async function main() {
     await screenshot("explorer-teams-errors");
     await page.click(".tft-detail .tft-back", "Teams");
     await page.visible(".xp-team-list");
+    await page.text(".xp-team-main [role=alert]", "open the source link");
+    await page.text(".xp-team-main [role=alert]", "update the pinned comp");
+
+    await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
+    await page.click('.xp-start button[aria-label="Kayle"]');
+    await page.click(".xp-toolbar button", "Teams");
+    await page.click(".xp-team-details");
+    await page.evaluate("(() => { const tauri = window.__TAURI_INTERNALS__; const invoke = tauri.invoke; tauri.invoke = (command, ...args) => command === 'open_guide_source' ? new Promise((_, reject) => { window.rejectGuideLink = reject; }) : invoke(command, ...args); })()");
+    await page.click(".tft-source");
+    await page.click(".tft-detail .tft-back", "Teams");
+    await page.wait("typeof window.rejectGuideLink === 'function'");
+    await page.evaluate("window.rejectGuideLink('offline')");
+    await page.text(".xp-team-main [role=alert]", "open the source link");
+  });
+
+  await check("Expanded TFT strip pins the displayed variant", async () => {
+    await navigate(fullApp + "?page=TFT%20Comps", ".tft-list-row, .tft-strip-family");
+    await page.evaluate('localStorage.setItem("swapper.tft.view", "strip")');
+    const strip = ".tft-strip-family[data-open]";
+    await navigate(fullApp + "?page=TFT%20Comps", strip + ' [role="tab"]:nth-child(2)');
+    const pin = strip + " .tft-strip-pin";
+    await page.click(pin);
+    await page.visible(pin + '[aria-pressed="true"]');
+    const leadPin = await page.evaluate("window.__TAURI_INTERNALS__.invoke('tft_pinned_comp_get')");
+    assert.ok(leadPin);
+    await page.click(strip + ' [role="tab"]:nth-child(2)');
+    await page.visible(pin + '[aria-pressed="false"]');
+    await page.click(pin);
+    await page.visible(pin + '[aria-pressed="true"]');
+    const variantPin = await page.evaluate("window.__TAURI_INTERNALS__.invoke('tft_pinned_comp_get')");
+    assert.ok(variantPin && variantPin !== leadPin);
+    await screenshot("tft-strip-expanded-variant-pin");
+    await page.evaluate('localStorage.removeItem("swapper.tft.view")');
   });
 
   await check("Explorer shows a failed MetaTFT link and keeps its retry action", async () => {
@@ -3330,7 +3363,8 @@ async function main() {
     await page.visible(".match-row");
     await emitEvent("game_ended", ended);
     await page.visible(".md-hero-champion");
-    await switchDone("b");
+    await page.evaluate("window.previewSwitchAccount('b')");
+    await page.wait("window.__TAURI_INTERNALS__.invoke('get_state').then(state => state.activeId === 'b')", "new active account stored");
     await page.settle();
     await page.visible(".md-hero-champion");
   });
