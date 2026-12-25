@@ -522,7 +522,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
         championId: a.championId, championName: CHAMPIONS[a.championId]?.[0] ?? "Aatrox", position: "top", bestInto: [], unavailable: false, stale: false, updatedAt: null,
         beats: tiers.filter(([id]) => id !== a.championId).map(([id], i) => ({ championId: id, name: CHAMPIONS[id][0], winPct: 54 - i * 0.8, delta: 3.6 - i * 0.8, games: 3000 - i * 150, lowSample: i > 11 })),
       };
-      case "draft_matchups": return { championId: a.championId, role: a.role, vsRole: a.vsRole, avgWinPct: 51.66, rows: [] };
+      case "draft_matchups": return { championId: a.championId, role: a.role, vsRole: a.vsRole, avgWinPct: 51.66, stale: false, rows: [] };
       case "recommended_picks": return { status: "ready", curatedPatch: "26.22", currentPatch: "26.23", picks: tiers.slice(0, 10).map(([id, , winPct]) => ({ championId: id, winRate: winPct, games: 20000, flex: false, reason: "Safe blind pick." })) };
       case "window_ready": case "onboarding_pending": return cmd === "onboarding_pending" ? false : null;
       case "window_settings": return { fullApp: true, lowMemory: false };
@@ -610,7 +610,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "client_health": return params.get("client") ?? "ok";
       case "running_clients": return { riotClient: false, league: params.get("client") !== "closed", valorant: false, tft: false };
       case "full_app_player_mmr": return { tier: "EMERALD", division: "I", lp: 18, games: 10, trend: -12 };
-      case "update_status": return { state: params.has("update") ? "available" : "upToDate", currentVersion: "1.0.21", availableVersion: params.has("update") ? "1.0.22" : null, notes: null, message: null, lastCheck: null };
+      case "update_status": return { state: params.has("update") ? "available" : "upToDate", checking: false, currentVersion: "1.0.21", availableVersion: params.has("update") ? "1.0.22" : null, notes: null, message: null, lastCheck: null };
       case "level_border": { const level = Number(a.level); const theme = level < 30 ? 1 : level < 50 ? 2 : 3 + Math.floor((Math.min(level, 500) - 50) / 25); return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/uikit/themed-borders/theme-${theme}-border.png`; }
       case "rank_emblem": return params.has("emblem") ? `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/ranked-emblem/emblem-${a.tier}.png` : null;
       case "riot_client_icon": return null;
