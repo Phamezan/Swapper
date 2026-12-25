@@ -1,3 +1,4 @@
+import { errorMessage } from "../lib/errorMessage";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChampionIcon } from "./ChampionIcon";
@@ -67,7 +68,9 @@ export function RunesPanel({
   sessionKey,
 }: RunesPanelProps) {
   const [screen, setScreen] = useState<RuneScreen>("presets");
-  const retry = useRetry();
+  const buildRetry = useRetry();
+  const matchupRetry = useRetry();
+  const proRetry = useRetry();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [proView, setProView] = useState<ProBuildsView | null>(null);
   const [proLoading, setProLoading] = useState(false);
@@ -155,26 +158,39 @@ export function RunesPanel({
   const generalBuild = topKeystone !== undefined ? builds[topKeystone] ?? null : null;
   const buildsLoading = presetSelections.some((preset) => builds[preset.keystone] === undefined);
   useEffect(() => {
-    let live = true;
+    buildRetry.settled();
     setPresetTab("pick");
     setBuildResults({ key: generalKey, values: {} });
+  }, [generalKey]);
+  useEffect(() => { matchupRetry.settled(); }, [matchupKey]);
+  useEffect(() => {
+    let live = true;
     if (championId > 0) {
-      for (const preset of presetSelections) {
-        void onLoadBuild(championId, position, tier, preset.keystone, preset)
-          .catch(() => { retry.retry(`build:${generalKey}`); return null; })
-          .then((value) => {
-            retry.settled();
-            if (live) setBuildResults((previous) => ({
-              key: generalKey,
-              values: { ...(previous?.key === generalKey ? previous.values : {}), [preset.keystone]: value },
-            }));
-          });
-      }
+      const requests = presetSelections.map(async preset => {
+        let value: Awaited<ReturnType<typeof onLoadBuild>> = null;
+        let loaded = false;
+        try {
+          value = await onLoadBuild(championId, position, tier, preset.keystone, preset);
+          loaded = true;
+        } catch {
+          // A failed preset keeps its fallback while the batch is retried.
+        }
+        if (live) setBuildResults(previous => ({
+          key: generalKey,
+          values: { ...(previous?.key === generalKey ? previous.values : {}), [preset.keystone]: value },
+        }));
+        return loaded;
+      });
+      void Promise.all(requests).then(results => {
+        if (!live) return;
+        if (results.every(Boolean)) buildRetry.settled();
+        else buildRetry.retry("build:" + generalKey);
+      });
     }
     return () => { live = false; };
     // The key covers all filters and rune selections; the loader is a wrapper.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [generalKey, retry.tick]);
+  }, [generalKey, buildRetry.tick]);
   useEffect(() => {
     let live = true;
     setMatchupResult(null);
@@ -184,12 +200,14 @@ export function RunesPanel({
       setMatchupLoading(true);
       onLoadMatchup(championId, enemyId, position, tier)
         .then((next) => {
-          retry.settled();
-          if (live) setMatchupResult({ key: matchupKey, value: next });
+          if (!live) return;
+          matchupRetry.settled();
+          setMatchupResult({ key: matchupKey, value: next });
         })
         .catch(() => {
-          retry.retry(matchupKey);
-          if (live) setMatchupResult({ key: matchupKey, value: null });
+          if (!live) return;
+          matchupRetry.retry(matchupKey);
+          setMatchupResult({ key: matchupKey, value: null });
         })
         .finally(() => {
           if (live) setMatchupLoading(false);
@@ -200,16 +218,16 @@ export function RunesPanel({
     };
     // The loader is a stable wrapper; only the matchup filter should refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchupKey, retry.tick]);
+  }, [matchupKey, matchupRetry.tick]);
 
   useEffect(() => {
     if (championId > 0) rememberedScreen = { championId, screen };
   }, [championId, screen]);
 
   useEffect(() => {
-    if (retry.tick === 0) return;
+    if (proRetry.tick === 0) return;
     proRequested.current = false;
-  }, [retry.tick]);
+  }, [proRetry.tick]);
 
   useEffect(() => {
     if (screen !== "pro" || championId <= 0 || proView || proRequested.current) return;
@@ -217,7 +235,7 @@ export function RunesPanel({
     void loadPro(1);
     // Load once when the tab is opened; "load more" is the only other fetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, championId, proView, proOtp, position, retry.tick]);
+  }, [screen, championId, proView, proOtp, position, proRetry.tick]);
 
   const appliedKey = view?.applied ? JSON.stringify(view.applied) : "";
   useEffect(() => {
@@ -324,15 +342,17 @@ export function RunesPanel({
     setProError(null);
     try {
       const next = await onLoadProBuilds(championId, requestedPosition, page, proOtp);
-      retry.settled();
       if (request === proRequest.current) {
+        proRetry.settled();
         setProView((prev) =>
           page > 1 && prev ? { ...next, matches: [...prev.matches, ...next.matches] } : next,
         );
       }
     } catch (reason) {
-      retry.retry(`pro:${championId}`);
-      if (request === proRequest.current) setProError(String(reason));
+      if (request === proRequest.current) {
+        proRetry.retry("pro:" + championId);
+        setProError(errorMessage(reason));
+      }
     } finally {
       if (request === proRequest.current) setProLoading(false);
     }

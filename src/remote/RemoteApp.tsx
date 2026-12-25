@@ -1,3 +1,4 @@
+import { errorMessage } from "../lib/errorMessage";
 import { useEffect, useRef, useState } from "react";
 import { Network, Swords } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
@@ -402,7 +403,7 @@ export default function RemoteApp() {
       const result = await response.json() as { ok: boolean; message: string | null };
       if (!response.ok || !result.ok) throw new Error(result.message ?? "Couldn't add those items. Try again.");
     } catch (reason) {
-      setRunesError(String(reason));
+      setRunesError(errorMessage(reason));
       throw reason;
     } finally {
       setRunesBusy(false);

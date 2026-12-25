@@ -105,23 +105,26 @@ export function ChampionTab({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [overview, setOverview] = useState<ChampionOverviewView | null>(null);
-  const retry = useRetry();
+  const listRetry = useRetry();
+  const overviewRetry = useRetry();
+  const countersRetry = useRetry();
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let live = true;
     api.list()
       .then((list) => {
-        retry.settled();
-        if (live) setChampions(list);
+        if (!live) return;
+        listRetry.settled();
+        setChampions(list);
       })
-      .catch(() => { retry.retry("champion_list"); });
+      .catch(() => { if (live) listRetry.retry("champion_list"); });
     return () => {
       live = false;
     };
     // Loaded once when the tab opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retry.tick]);
+  }, [listRetry.tick]);
 
   // A prefill replaces the search only when the picked champion or enemy is
   // new; otherwise what the user typed stays.
@@ -154,38 +157,51 @@ export function ChampionTab({
 
   const championId = champion?.id ?? 0;
   useEffect(() => {
+    overviewRetry.settled();
+    countersRetry.settled();
     setData(null);
     setOverview(null);
-    setFailed(false);
+  }, [championId, lane, tier]);
+
+  useEffect(() => {
     if (championId <= 0) return;
     let live = true;
-    setLoading(true);
-    api
-      .overview(championId, lane, tier)
-      .then((next) => {
-        retry.settled();
-        if (live) setOverview(next);
+    api.overview(championId, lane, tier)
+      .then(next => {
+        if (!live) return;
+        overviewRetry.settled();
+        setOverview(next);
       })
-      .catch(() => { retry.retry(`overview:${championId}`); });
-    api
-      .counters(championId, lane, tier)
-      .then((next) => {
-        retry.settled();
-        if (live) setData(next);
+      .catch(() => { if (live) overviewRetry.retry("overview:" + championId); });
+    return () => { live = false; };
+  }, [championId, lane, tier, overviewRetry.tick]);
+
+  useEffect(() => {
+    setFailed(false);
+    if (championId <= 0) {
+      setLoading(false);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    api.counters(championId, lane, tier)
+      .then(next => {
+        if (!live) return;
+        countersRetry.settled();
+        setData(next);
       })
       .catch(() => {
-        retry.retry(`counters:${championId}`);
-        if (live) setFailed(true);
+        if (!live) return;
+        countersRetry.retry("counters:" + championId);
+        setFailed(true);
       })
       .finally(() => {
         if (live) setLoading(false);
       });
-    return () => {
-      live = false;
-    };
+    return () => { live = false; };
     // The loader is a stable wrapper; only the filter values should refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [championId, lane, tier, retry.tick]);
+  }, [championId, lane, tier, countersRetry.tick]);
 
   const suggestions = useMemo(() => {
     const needle = query.trim().toLowerCase();

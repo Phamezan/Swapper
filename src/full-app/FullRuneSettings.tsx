@@ -4,15 +4,32 @@ import type { RuneSettings } from "../settings/RuneSettings";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Picker, RankPicker } from "./Picker";
+import { Notice } from "./ui/States";
 import type { FlashKey } from "./buildLogic";
 
 /** Which key recommended spells put Flash on; saved on change. */
 function FlashKeySetting({ disabled }: { disabled?: boolean }) {
   const [key, setKey] = useState<FlashKey | null>(null);
-  useEffect(() => { void invoke<FlashKey>("get_flash_key").then(setKey).catch(() => setKey("keep")); }, []);
-  return <div className="setting-row"><div className="setting-copy"><strong>Flash key</strong><p>Where recommended spells put Flash.</p></div>
-    <Picker label="Flash key" value={key ?? "keep"} defaultValue="keep" disabled={disabled || key === null} onChange={value => void invoke<FlashKey>("set_flash_key", { key: value }).then(setKey).catch(() => {})}
-      options={[{ value: "keep", label: "Keep my key" }, { value: "d", label: "D" }, { value: "f", label: "F" }]} /></div>;
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    void invoke<FlashKey>("get_flash_key").then(setKey).catch(() => setError("Couldn’t load your Flash key."));
+  }, []);
+
+  function changeKey(value: string) {
+    setError("");
+    setSaving(true);
+    void invoke<FlashKey>("set_flash_key", { key: value }).then(setKey)
+      .catch(() => setError("Couldn’t save your Flash key."))
+      .finally(() => setSaving(false));
+  }
+
+  return <>
+    <div className="setting-row"><div className="setting-copy"><strong>Flash key</strong><p>Where recommended spells put Flash.</p></div>
+      <Picker label="Flash key" value={key ?? undefined} defaultValue="keep" disabled={disabled || saving || key === null} onChange={changeKey}
+        options={[{ value: "keep", label: "Keep my key" }, { value: "d", label: "D" }, { value: "f", label: "F" }]} /></div>
+    {error && <Notice tone="error">{error}</Notice>}
+  </>;
 }
 
 export function FullRuneSettings(props: ComponentProps<typeof RuneSettings>) {
