@@ -44,6 +44,18 @@ struct ServiceInfo {
     lan_target: Option<std::net::Ipv4Addr>,
 }
 
+fn startup_pending(cancelled: &mut Option<thread::JoinHandle<()>>) -> bool {
+    if cancelled.as_ref().is_some_and(|worker| !worker.is_finished()) {
+        return true;
+    }
+    cancelled.take();
+    false
+}
+
+fn startup_cancelled(shutdown: &mut oneshot::Receiver<()>) -> bool {
+    !matches!(shutdown.try_recv(), Err(oneshot::error::TryRecvError::Empty))
+}
+
 impl RemoteCore {
     pub(super) fn stop_service(&self) {
         let taken = lock(&self.service).take();
@@ -64,7 +76,11 @@ impl RemoteCore {
         }
     }
 
+    // Called with ops held, including across the readiness wait.
     pub(super) fn ensure_service(core: &Arc<Self>) -> Result<(), String> {
+        if startup_pending(&mut lock(&core.cancelled_start)) {
+            return Err("Phone access is still shutting down. Try again.".into());
+        }
         {
             let mut guard = lock(&core.service);
             let alive = guard.as_ref().is_some_and(|service| {
@@ -90,11 +106,12 @@ impl RemoteCore {
             Ok(Ok(info)) => info,
             Ok(Err(err)) => {
                 let _ = shutdown_tx.send(());
-                let _ = join.join();
+                *lock(&core.cancelled_start) = Some(join);
                 return Err(err);
             }
             Err(_) => {
                 let _ = shutdown_tx.send(());
+                *lock(&core.cancelled_start) = Some(join);
                 // Setup may be stalled. The worker exits without serving when it resumes.
                 return Err("Phone access didn't start. Turn it off and on again.".into());
             }
@@ -115,7 +132,7 @@ impl RemoteCore {
 fn service_thread(
     core: Arc<RemoteCore>,
     ready: mpsc::SyncSender<Result<ServiceInfo, String>>,
-    shutdown: oneshot::Receiver<()>,
+    mut shutdown: oneshot::Receiver<()>,
 ) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -159,6 +176,7 @@ fn service_thread(
                     (None, Some(FIREWALL_NEEDED_MESSAGE.into()), Some(interface.address))
                 }
                 Ok(true) => {
+                    if startup_cancelled(&mut shutdown) { return; }
                     let target = Some(interface.address);
                     match tokio::net::TcpListener::bind((interface.address, LAN_REMOTE_PORT)).await {
                         Err(error) => { eprintln!("LAN listen failed on {} ({}): {error}", interface.name, interface.address); (None, Some("Couldn't use this network. Try another network.".to_string()), target) },
@@ -180,6 +198,7 @@ fn service_thread(
         // Advertise only when Remote Control is enabled and a private LAN
         // endpoint is actually serving. A failed daemon just means no
         // discovery; the IP-based flow is untouched.
+        if startup_cancelled(&mut shutdown) { return; }
         let target = mdns::advertise_target(
             core.installation_id.is_some(),
             lan.as_ref().map(|endpoint| (endpoint.address, endpoint.port)),
@@ -200,7 +219,6 @@ fn service_thread(
         tokio::spawn(lcu::watch(core.clone()));
         let router = server::router(core.clone());
         let lan_router = server::lan_router(core);
-        let mut shutdown = shutdown;
         let _ = tokio::select! {
             biased;
             _ = &mut shutdown => Ok(()),
@@ -225,14 +243,11 @@ pub(super) fn maintain(weak: Weak<RemoteCore>) {
         let Some(core) = weak.upgrade() else {
             return;
         };
-        let (enabled, state, crashed) = {
-            let inner = lock(&core.inner);
-            let crashed = lock(&core.service).as_ref().is_some_and(|service| {
-                service.join.as_ref().is_some_and(|join| join.is_finished())
-            });
-            (inner.status.enabled, inner.status.state, crashed)
-        };
-        if !enabled {
+        let status = core.status();
+        let crashed = lock(&core.service).as_ref().is_some_and(|service| {
+            service.join.as_ref().is_some_and(|join| join.is_finished())
+        });
+        if !status.enabled {
             // Keep the maintainer alive for a later Settings toggle.
             continue;
         }
@@ -249,7 +264,7 @@ pub(super) fn maintain(weak: Weak<RemoteCore>) {
         let unhealthy = crashed
             || lan_changed
             || matches!(
-                state,
+                status.state,
                 RemoteState::NotInstalled | RemoteState::Disconnected | RemoteState::Failed
             );
         if !unhealthy {
@@ -269,8 +284,10 @@ pub(super) fn maintain(weak: Weak<RemoteCore>) {
             }
             core.stop_service();
         }
-        let _ = RemoteCore::ensure_service(&core);
-        core.reconcile();
+        match RemoteCore::ensure_service(&core) {
+            Ok(()) => core.reconcile(),
+            Err(error) => core.apply_service_failure(error),
+        }
     }
 }
 
@@ -282,4 +299,19 @@ fn desired_lan_address() -> Option<std::net::Ipv4Addr> {
         .ok()
         .filter(|private| *private)
         .map(|_| interface.address)
+}
+
+#[test]
+fn suspended_start_holds_its_slot_and_observes_cancellation() {
+    let (release, wait) = mpsc::channel();
+    let mut slot = Some(thread::spawn(move || wait.recv().unwrap()));
+    assert!(startup_pending(&mut slot));
+    release.send(()).unwrap();
+    slot.take().unwrap().join().unwrap();
+    assert!(!startup_pending(&mut slot));
+
+    let (stop, mut shutdown) = oneshot::channel();
+    assert!(!startup_cancelled(&mut shutdown));
+    stop.send(()).unwrap();
+    assert!(startup_cancelled(&mut shutdown));
 }

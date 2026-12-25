@@ -196,6 +196,7 @@ pub struct RemoteCore {
     ops: Mutex<()>,
     inner: Mutex<Inner>,
     service: Mutex<Option<Service>>,
+    cancelled_start: Mutex<Option<std::thread::JoinHandle<()>>>,
     events: broadcast::Sender<RemoteStatus>,
     rune_events: broadcast::Sender<crate::runes::AppliedView>,
     /// Fired when a rune setting changes so the phone reloads without polling.
@@ -237,6 +238,7 @@ impl RemoteCore {
             ops: Mutex::new(()),
             inner: Mutex::new(Inner { status, epoch: 0 }),
             service: Mutex::new(None),
+            cancelled_start: Mutex::new(None),
             events,
             rune_events,
             runes_changed,
@@ -273,7 +275,10 @@ impl RemoteCore {
             return Ok(());
         }
         self.stop_service();
-        let _ = Self::ensure_service(self);
+        if let Err(error) = Self::ensure_service(self) {
+            self.apply_service_failure(error.clone());
+            return Err(error);
+        }
         self.reconcile();
         Ok(())
     }
@@ -482,35 +487,26 @@ impl RemoteCore {
         }
     }
 
+    fn apply_service_failure(&self, message: String) {
+        self.apply(|status| {
+            status.state = RemoteState::Failed;
+            status.address = None;
+            status.lan_address = None;
+            status.local_address = None;
+            status.message = Some(message);
+        });
+    }
+
     fn reconcile(&self) {
         let epoch = lock(&self.inner).epoch;
-        let (port, lan_address, lan_message, local_address) = {
-            let service = lock(&self.service);
-            let Some(service) = service.as_ref() else {
-                self.apply_if_current(epoch, |status| {
-                    status.state = RemoteState::Failed;
-                    status.address = None;
-                    status.lan_address = None;
-                    status.local_address = None;
-                    status.message = Some("The remote service is not running.".into());
-                });
-                return;
-            };
-            let lan_address = service
-                .lan
-                .as_ref()
-                .map(|lan| format!("http://{}:{}", lan.address, lan.port));
-            let local_address = if service.advertising {
-                service.lan.as_ref().map(|lan| mdns::local_url(lan.port))
-            } else {
-                None
-            };
-            (
-                service.port,
-                lan_address,
-                service.lan_message.clone(),
-                local_address,
-            )
+        let addresses = lock(&self.service).as_ref().map(|service| {
+            let lan_address = service.lan.as_ref().map(|lan| format!("http://{}:{}", lan.address, lan.port));
+            let local_address = service.lan.as_ref().filter(|_| service.advertising).map(|lan| mdns::local_url(lan.port));
+            (service.port, lan_address, service.lan_message.clone(), local_address)
+        });
+        let Some((port, lan_address, lan_message, local_address)) = addresses else {
+            self.apply_service_failure("The remote service is not running.".into());
+            return;
         };
         // The discovery address is derived from whichever LAN endpoint is
         // serving, so set it before the transport branches below.
