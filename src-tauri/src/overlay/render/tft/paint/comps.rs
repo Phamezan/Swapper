@@ -1,5 +1,6 @@
 use super::{
     reference::{tier_order, tone},
+    versions::Versions,
     *,
 };
 use crate::tft::items::{item_start_match, usable_items_by_family, ItemFamily};
@@ -150,7 +151,7 @@ fn overview_sizes(groups: &[(usize, usize)], room: i32) -> Option<(usize, i32, i
 }
 
 /// Short name of how a comp is played. Mirrors `planLabel` in src/full-app/tft/model.ts.
-fn plan_label(c: &Comp) -> Option<String> {
+pub(super) fn plan_label(c: &Comp) -> Option<String> {
     let style = c.style.as_deref()?.trim().to_ascii_lowercase();
     let squeezed: String = style.chars().filter(|ch| !ch.is_whitespace() && *ch != '-').collect();
     if squeezed.contains("fast9") {
@@ -259,6 +260,7 @@ impl Panel {
             let mut rows: Vec<&Comp> = self.comps.iter().filter(|c| c.source == provider).collect();
             order_comp_rows(&mut rows, provider, self.catalog.as_ref(), &self.held_items);
             search_comps(self, &mut rows, tiered);
+            Versions::new(&self.comps.iter().filter(|c| c.source == provider).collect::<Vec<_>>()).fold(&mut rows);
             reconcile_tier(Some(tier.as_str()), &rows).is_some()
         };
         if present {
@@ -278,13 +280,13 @@ struct CompRowFitLayout {
     label: Box2,
 }
 
-/// Holder label parts for an item-start fit line. Mirrors itemStartNote plus the separate
+/// Holder label parts for an item opener fit line. Mirrors itemStartNote plus the separate
 /// Alt badge in src/full-app/tft/TftStripRow.tsx.
 fn item_start_holder(unit: &str, alt: bool) -> (String, Option<&'static str>) {
     (unit.to_owned(), alt.then_some("Alt"))
 }
 
-/// Line 3 of a comp list row when an item-start match replaces the lead's item strip.
+/// Line 3 of a comp list row when an item opener match replaces the lead's item strip.
 /// Stays strictly inside `[text_x .. text_x + text_w]` (left of support portraits at x=284)
 /// and below `comp_badge` (`y+25..y+43`).
 fn comp_row_fit_layout(y: i32, text_x: i32, text_w: i32, indirect: bool) -> CompRowFitLayout {
@@ -390,12 +392,14 @@ impl Canvas<'_> {
             } else {
                 self.choice([254, 52, 124, 26], action, Pin(c.id.clone()), true, INK)?;
             }
+            let source_comps: Vec<&Comp> = p.comps.iter().filter(|other| other.source == c.source).collect();
+            let versions_h = self.version_chips(&c.id, Versions::new(&source_comps).of(&c.id))?;
             let view = p.items_tips_view(c);
             let show_tabs = view.visible;
             if show_tabs {
-                self.comp_tabs(p.comp_tab)?;
+                self.comp_tabs(88 + versions_h, p.comp_tab)?;
             }
-            let mut top = if show_tabs { 126 } else { 96 };
+            let mut top = versions_h + if show_tabs { 126 } else { 96 };
             if c.source == Source::LaCasita {
                 let detail_note = if let Some(meta) = p.comp_detail_meta.get(id).filter(|m| m.stale) {
                     Some((format!("Board saved {}", data_age(meta.fetched_at)), GOLD))
@@ -458,6 +462,30 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    /// Switches between the versions of the open comp. Returns the height it takes, 0 when
+    /// there is only one.
+    fn version_chips(&mut self, open: &str, versions: &[&Comp]) -> Result<i32, String> {
+        if versions.len() < 2 {
+            return Ok(0);
+        }
+        let (mut x, mut y) = (13, 92);
+        for c in versions {
+            let w = (self.measure_text(&c.name, 13, true)? + 38).min(400);
+            if x > 13 && x + w > 413 {
+                x = 13;
+                y += 32;
+            }
+            let b = [x, y, w, 28];
+            let on = c.id == open;
+            self.slab(b, 4, if on { 0x26ffffff } else { 0x0cffffff }, None)?;
+            let hot = self.control(b, CompDetail(Some(c.id.clone())))?;
+            self.text([x + 8, y, 16, 28], grade(c), 13, true, tone(grade(c)), true)?;
+            self.text([x + 29, y, w - 34, 28], &c.name, 13, true, if on || hot { INK } else { MUTED }, false)?;
+            x += w + 6;
+        }
+        Ok(y + 28 - 86)
+    }
+
     fn item_start_drawer(&mut self, y: i32, width: i32, provider: Source) -> Result<i32, String> {
         let p = self.panel;
         let Some(catalog) = p.catalog.as_ref() else { return Ok(0) };
@@ -492,7 +520,7 @@ impl Canvas<'_> {
         }
         let cy = y + btn + 6;
         let ids = active.map_or(&[][..], |(_, ids)| ids.as_slice());
-        let cols = 10usize;
+        let cols = ((inner + gap) / 40).max(10) as usize;
         let cell = ((inner - gap * (cols as i32 - 1)) / cols as i32).max(24);
         let available_rows = (((self.height - cy - 3 * 68) / (cell + gap)).max(1) as usize).min(4);
         let total_rows = ids.len().div_ceil(cols);
@@ -563,16 +591,17 @@ impl Canvas<'_> {
         if p.comp_loading(provider) && rows.is_empty() {
             return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
         }
+        let versions = Versions::new(&rows);
         order_comp_rows(&mut rows, provider, p.catalog.as_ref(), &p.held_items);
         // Every tier is on screen in the overview, so its chips pick a plan instead. Sources
         // without plans keep the tier chips.
         let plans = if p.overview { plans(&rows) } else { Vec::new() };
         let plan = p.comp_plan.as_deref().filter(|plan| plans.iter().any(|(label, _)| label == plan));
-        let total = rows.len();
         // A search is one list in relevance order, so each row carries its own tier.
         let ranked = search_comps(p, &mut rows, tiered);
+        versions.fold(&mut rows);
         let chips_end = if !plans.is_empty() {
-            self.plan_chips(&plans, plan, total, &rows)?
+            self.plan_chips(&plans, plan, &rows, &versions)?
         } else if tiered {
             467
         } else {
@@ -586,25 +615,26 @@ impl Canvas<'_> {
             self.filters(rows.iter().map(|c| grade(c).to_owned()), active)?;
             rows.retain(|c| active.is_none_or(|t| grade(c) == t));
         }
-        let mut list_top = if tiered { 168 } else { 134 };
+        let mut list_top = if p.overview { GRID_TOP } else if tiered { 168 } else { 134 };
         if !p.overview {
             if let Some((note, color)) = &status_note {
                 self.label([13, list_top, width - 26, 20], note, 12, *color, false)?;
                 list_top += 20;
             }
         }
-        if p.item_start_open && !p.overview && p.comp_detail.is_none() {
+        if p.item_start_open {
+            list_top += if p.overview { 6 } else { 0 };
             list_top += self.item_start_drawer(list_top, width, provider)?;
         }
         if rows.is_empty() {
-            return self.empty(184);
+            return self.empty(list_top + 16);
         }
         if p.overview {
             if let Some((note, color)) = &status_note {
                 self.label([76, 45, (width - 224).max(40), 40], note, 12, *color, false)?;
             }
             let grouped = tiered && !ranked && !item_filtered;
-            return self.comp_overview(&rows, grouped, tiered, plan, provider == Source::Bamboo);
+            return self.comp_overview(list_top, &rows, &versions, grouped, tiered, plan, provider == Source::Bamboo);
         } else {
             let footer = if provider == Source::Bamboo { 34 } else { 0 };
             let per = ((self.height - list_top - footer) / 68).max(1) as usize;
@@ -617,7 +647,7 @@ impl Canvas<'_> {
                     self.tier_edge(y, 68, tier, ranked || last != Some(tier))?;
                     last = Some(tier);
                 }
-                self.comp_row(c, [2, y, 422, 68], tiered)?;
+                self.comp_row(c, [2, y, 422, 68], tiered, versions.of(&c.id))?;
             }
             if footer > 0 {
                 let foot = self.height - footer;
@@ -630,15 +660,15 @@ impl Canvas<'_> {
 
     /// Plan chips of the overview, counting the comps in `rows`. Sized for the whole list, so
     /// they hold still while typing a search. Returns where they end.
-    fn plan_chips(&mut self, plans: &[(String, usize)], active: Option<&str>, total: usize, rows: &[&Comp]) -> Result<i32, String> {
+    fn plan_chips<'a>(&mut self, plans: &[(String, usize)], active: Option<&str>, rows: &[&'a Comp], versions: &Versions<'a>) -> Result<i32, String> {
         let mut x = 13;
-        let all = std::iter::once((None, total)).chain(plans.iter().map(|(label, n)| (Some(label.as_str()), *n)));
+        let all = std::iter::once((None, 99)).chain(plans.iter().map(|(label, n)| (Some(label.as_str()), *n)));
         for (plan, n) in all {
             let on = active == plan;
             let label = plan.unwrap_or("All plans");
-            let count = rows.iter().filter(|c| plan.is_none() || plan_label(c).as_deref() == plan).count().to_string();
+            let count = rows.iter().filter(|c| plan.is_none_or(|plan| versions.with_plan(c, plan).is_some())).count().to_string();
             let label_w = self.measure_text(label, 13, true)?;
-            let count_w = self.measure_text(&n.to_string(), 13, false)?;
+            let count_w = self.measure_text(if n > 9 { "00" } else { "0" }, 13, false)?;
             let w = label_w + count_w + 25;
             self.filter_chip([x, 97, w, 30], "", CompPlan(plan.map(str::to_owned)), None, on)?;
             self.text([x + 10, 97, label_w + 2, 30], label, 13, true, INK, false)?;
@@ -650,8 +680,9 @@ impl Canvas<'_> {
 
     /// All comps on one screen. `grouped` puts them in tier bands; otherwise they keep the
     /// order of `rows` and `tiered` marks each one with its own tier. Comps outside `plan` dim.
-    fn comp_overview(
-        &mut self, rows: &[&Comp], grouped: bool, tiered: bool, plan: Option<&str>, credit_footer: bool,
+    #[allow(clippy::too_many_arguments)]
+    fn comp_overview<'a>(
+        &mut self, grid_top: i32, rows: &[&'a Comp], versions: &Versions<'a>, grouped: bool, tiered: bool, plan: Option<&str>, credit_footer: bool,
     ) -> Result<(), String> {
         let width = self.panel.width();
         let bands: Vec<&[&Comp]> = if grouped {
@@ -662,7 +693,7 @@ impl Canvas<'_> {
         let rank = |band: &[&Comp]| if grouped { tier_order(grade(band[0])).saturating_sub(1) } else { 0 };
         let groups: Vec<_> = bands.iter().map(|band| (rank(band), band.len())).collect();
         let credit_h = if credit_footer { FOOTER } else { 0 };
-        let full_room = self.height - GRID_TOP - credit_h;
+        let full_room = self.height - grid_top - credit_h;
         let fits = overview_sizes(&groups, full_room);
         let foot_h = if fits.is_none() { FOOTER } else { 0 };
         let room = full_room - foot_h;
@@ -680,14 +711,14 @@ impl Canvas<'_> {
             lines.take_while(|h| { left -= h; left >= 0 }).count()
         };
         let last_page = take(&mut lines.iter().rev().map(|line| line.3)).max(1);
-        let skip = self.scroll_start(GRID_TOP, lines.len(), last_page);
+        let skip = self.scroll_start(grid_top, lines.len(), last_page);
         let shown = take(&mut lines[skip..].iter().map(|line| line.3));
         let first: usize = lines[..skip].iter().map(|line| line.1.len()).sum();
         let count: usize = lines[skip..skip + shown].iter().map(|line| line.1.len()).sum();
 
         let start = if grouped { 53 } else { 13 };
         let room_w = if grouped { width - 55 } else { width - 26 };
-        let mut y = GRID_TOP;
+        let mut y = grid_top;
         self.fill([2, y, width - 4, 1], LINE)?;
         for band in lines[skip..skip + shown].chunk_by(|a, b| a.0 == b.0) {
             let h: i32 = band.iter().map(|line| line.3).sum();
@@ -700,8 +731,12 @@ impl Canvas<'_> {
                 for (col, c) in comps.iter().enumerate() {
                     let col = col as i32;
                     let b = [left(col), y, left(col + 1) - left(col), *line_h];
-                    let dim = plan.is_some_and(|plan| plan_label(c).as_deref() != Some(plan));
-                    self.comp_tile(c, b, *big, tiered && !grouped, dim)?;
+                    // A plan can belong to another version of this comp. That one takes the tile,
+                    // with its own tier when it differs from the band.
+                    let found = plan.map_or(Some(*c), |plan| versions.with_plan(c, plan));
+                    let shown = found.unwrap_or(*c);
+                    let graded = tiered && (!grouped || grade(shown) != grade(c));
+                    self.comp_tile(shown, versions.of(&c.id), b, *big, graded, found.is_none())?;
                 }
                 y += line_h;
             }
@@ -715,10 +750,10 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn comp_tile(&mut self, c: &Comp, b: Box2, big: bool, graded: bool, dim: bool) -> Result<(), String> {
+    fn comp_tile(&mut self, c: &Comp, versions: &[&Comp], b: Box2, big: bool, graded: bool, dim: bool) -> Result<(), String> {
         let [x, y, w, h] = b;
         let hot = self.hit(b, Pin(c.id.clone()));
-        let pinned = self.panel.pin.as_ref() == Some(&c.id);
+        let pinned = self.panel.pin.as_ref().is_some_and(|pin| *pin == c.id || versions.iter().any(|v| v.id == *pin));
         self.fill([x, y, 1, h], 0x16ffffff)?;
         self.fill([x, y + h - 1, w, 1], 0x14ffffff)?;
         if hot {
@@ -736,14 +771,18 @@ impl Canvas<'_> {
             self.text(mark, tier, 12, true, RAIL, true)?;
         }
         let tx = x + 8 + art + if big { 11 } else { 9 };
-        let tw = x + w - tx - if pinned { 16 } else { 5 };
+        let extra = versions.len().saturating_sub(1);
+        let tw = x + w - tx - if pinned { 16 } else if extra > 0 && !big { 20 } else { 5 };
         let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
         let plan = plan_label(c);
         let chip = change_chip(c.change.as_ref());
         // Text paints over the scrim below, so a dimmed tile mutes its own ink.
         let dim = dim && !hot;
         let (ink, plan_ink) = if dim { (0xff6c6c74, 0xff5c5c64) } else { (INK, 0xffd0d0d6) };
-        let has_plan = plan.is_some() || chip.is_some();
+        // Held items explain the match instead, like a comp row in the list.
+        let fit = self.panel.catalog.as_ref().filter(|_| !self.panel.held_items.is_empty())
+            .and_then(|catalog| item_start_match(c, &self.panel.held_items, catalog));
+        let has_plan = plan.is_some() || chip.is_some() || (fit.is_some() && !big) || (big && extra > 0);
         let (size, line_h, plan_h, gear) = if big { (15, 18, 18, 22) } else { (13, 15, 16, 0) };
         let mut names = if big { vec![title.to_owned()] } else { self.wrap(title, tw, size)? };
         if names.len() > 2 {
@@ -757,19 +796,26 @@ impl Canvas<'_> {
         }
         if has_plan {
             let mut left = tx;
-            if let Some(plan) = &plan {
+            if let Some(fit) = fit.as_ref().filter(|_| !big) {
+                self.comp_tile_fit(fit, [tx, ty, tw, plan_h], 15, 12, plan_ink)?;
+            } else if let Some(plan) = &plan {
                 let plan_w = self.measure_text(plan, 12, false)?.min(tw);
                 self.text([left, ty, plan_w + 2, plan_h], plan, 12, false, plan_ink, false)?;
                 left += plan_w + 6;
             }
-            if let Some(chip) = &chip {
-                self.badge([left, ty, (tx + tw - left).max(0), 16], &chip.label, chip.icon, if dim { plan_ink } else { chip.color })?;
+            if let Some(chip) = chip.as_ref().filter(|_| big || fit.is_none()) {
+                left += self.badge([left, ty, (tx + tw - left).max(0), 16], &chip.label, chip.icon, if dim { plan_ink } else { chip.color })? + 6;
+            }
+            if big && extra > 0 {
+                self.text([left, ty, (tx + tw - left).max(0), plan_h], &format!("{} versions", extra + 1), 12, false, if dim { plan_ink } else { MUTED }, false)?;
             }
             ty += plan_h;
         } else {
             ty += 4;
         }
-        if big {
+        if let Some(fit) = fit.as_ref().filter(|_| big) {
+            self.comp_tile_fit(fit, [tx, ty + 5, tw, gear], gear, 14, ink)?;
+        } else if big {
             let mut left = tx;
             for id in units.first().into_iter().flat_map(|u| u.items.iter().take(3)) {
                 self.icon([left, ty + 5, gear, gear], id)?;
@@ -786,6 +832,29 @@ impl Canvas<'_> {
         }
         if pinned {
             self.glyph([x + w - 16, y + 5, 12, 12], Glyph::Pin, SAGE)?;
+        } else if extra > 0 && !big {
+            self.text([x + w - 21, y + 4, 18, 15], &format!("+{extra}"), 12, true, if dim { plan_ink } else { MUTED }, true)?;
+        }
+        Ok(())
+    }
+
+    /// Held item, what it builds into and who holds it.
+    fn comp_tile_fit(&self, fit: &crate::tft::items::ItemStartMatch, b: Box2, icon: i32, size: i32, ink: u32) -> Result<(), String> {
+        let [x, y, w, h] = b;
+        let top = y + (h - icon) / 2;
+        self.icon([x, top, icon, icon], &fit.item)?;
+        let mut left = x + icon + 5;
+        if fit.target != fit.item {
+            self.text([left, y, 14, h], "→", 12, true, SAGE, true)?;
+            self.icon([left + 18, top, icon, icon], &fit.target)?;
+            left += 18 + icon + 6;
+        }
+        let (holder, alt) = item_start_holder(name(self.panel, &fit.unit), fit.alt);
+        let holder_w = self.measure_text(&holder, size, false)?.min((x + w - left).max(0));
+        self.text([left, y, holder_w + 2, h], &holder, size, false, ink, false)?;
+        left += holder_w + 6;
+        if let Some(alt) = alt.filter(|_| x + w - left >= 28) {
+            self.badge([left, y + (h - 16) / 2, x + w - left, 16], alt, None, GOLD)?;
         }
         Ok(())
     }
@@ -894,7 +963,7 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn comp_row(&mut self, c: &Comp, b: Box2, tiered: bool) -> Result<(), String> {
+    fn comp_row(&mut self, c: &Comp, b: Box2, tiered: bool, versions: &[&Comp]) -> Result<(), String> {
         let [x, y, w, h] = b;
         let hot = self.hit(b, Pin(c.id.clone()));
         let p = self.panel;
@@ -943,7 +1012,11 @@ impl Canvas<'_> {
         } else {
             self.text([text_x, y+6, text_w, 20], &c.name, 14, true, name_color, false)?;
         }
-        self.comp_badge([text_x, y+25, text_w, 18], c)?;
+        let badge_w = self.comp_badge([text_x, y+25, text_w, 18], c)?;
+        if versions.len() > 1 {
+            let label = format!("{} versions", versions.len());
+            self.text([text_x + badge_w + 8, y+25, (text_w - badge_w - 8).max(0), 18], &label, 12, false, MUTED, false)?;
+        }
         if let Some(hit) = fit_hit {
             let indirect = hit.target != hit.item;
             let fit = comp_row_fit_layout(y, text_x, text_w, indirect);
@@ -982,16 +1055,24 @@ impl Canvas<'_> {
 }
 
 #[test]
-fn entering_overview_closes_item_start_drawer() {
-    let mut p = Panel::default();
-    p.tab = Tab::Comps;
-    p.act(ItemStart(true), None, false);
-    assert!(p.item_start_open && !p.overview);
+fn item_opener_stays_open_in_both_views() {
+    let mut p = Panel { tab: Tab::Comps, ..Default::default() };
     p.act(Overview(true), None, false);
-    assert!(p.overview);
-    assert!(!p.item_start_open);
+    p.act(ItemStart(true), None, false);
+    assert!(p.item_start_open && p.overview);
     p.act(Overview(false), None, false);
-    assert!(!p.item_start_open);
+    assert!(p.item_start_open && !p.overview);
+}
+
+#[test]
+fn switching_versions_keeps_the_way_back_to_the_list() {
+    let mut p = Panel { tab: Tab::Explorer, ..Default::default() };
+    p.act(CompDetail(Some("a".into())), None, false);
+    p.list_offset = 4;
+    p.act(CompDetail(Some("b".into())), None, false);
+    assert_eq!((p.comp_detail.as_deref(), p.list_offset), (Some("b"), 4));
+    p.act(CompDetail(None), None, false);
+    assert!(p.tab == Tab::Explorer && p.comp_detail.is_none());
 }
 
 #[test]

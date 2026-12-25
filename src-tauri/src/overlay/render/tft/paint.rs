@@ -13,6 +13,7 @@ mod explorer;
 mod item;
 mod reference;
 mod sheets;
+mod versions;
 
 #[cfg(feature = "d2d")]
 pub(super) const MISO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/miso.bgra"));

@@ -326,14 +326,13 @@ impl<'a> Canvas<'a> {
         Ok(w)
     }
 
-    pub(super) fn comp_badge(&self, b: Box2, comp: &Comp) -> Result<(), String> {
+    pub(super) fn comp_badge(&self, b: Box2, comp: &Comp) -> Result<i32, String> {
         let color = reference::tone(comp.tier.as_deref().unwrap_or("X"));
         if let Some(style) = comp.style.as_deref().filter(|s| !s.trim().is_empty()) {
-            self.badge(b, style, Some(Glyph::Chart), color)?;
+            self.badge(b, style, Some(Glyph::Chart), color)
         } else {
-            self.badge(b, &format!("{} units", comp.units.iter().filter(|u| self.panel.playable(&u.api_name)).count()), Some(Glyph::Group), color)?;
+            self.badge(b, &format!("{} units", comp.units.iter().filter(|u| self.panel.playable(&u.api_name)).count()), Some(Glyph::Group), color)
         }
-        Ok(())
     }
 
     pub(super) fn gold_badge(&self, x: i32, y: i32, cost: u8) -> Result<i32, String> {
@@ -722,7 +721,7 @@ impl<'a> Canvas<'a> {
         self.fill(b, from)
     }
 
-    fn control(&mut self, b: Box2, a: Action) -> Result<bool, String> {
+    pub(super) fn control(&mut self, b: Box2, a: Action) -> Result<bool, String> {
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
             g.feedback(self.rect(b), &a)?;

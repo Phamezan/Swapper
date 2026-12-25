@@ -1146,7 +1146,7 @@ impl Input {
                     if let Some((_, a)) = self.hits.get(i) {
                         let action = a.clone();
                         let comp_back = matches!(&action, Action::CompDetail(None));
-                        let origin = matches!(&action, Action::CompDetail(Some(_))).then(|| (i, action.clone()));
+                        let origin = (matches!(&action, Action::CompDetail(Some(_))) && p.comp_detail.is_none()).then(|| (i, action.clone()));
                         p.act(action, None, k == KEY_DELETE);
                         if p.search {
                             p.search = self.mode(p);
