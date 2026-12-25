@@ -202,12 +202,9 @@ pub fn executable_path_for_pid(pid: u32) -> Option<std::path::PathBuf> {
 /// `Some(None)` when no live process has this pid, `Some(Some(path))` for a
 /// live one, and `None` when Windows refused to open it.
 fn executable_path_for_pid_direct(pid: u32) -> Option<Option<std::path::PathBuf>> {
-    use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, STILL_ACTIVE,
-    };
+    use windows_sys::Win32::Foundation::{ERROR_INVALID_PARAMETER, STILL_ACTIVE};
     use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, OpenProcess, QueryFullProcessImageNameW,
-        PROCESS_QUERY_LIMITED_INFORMATION,
+        GetExitCodeProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);

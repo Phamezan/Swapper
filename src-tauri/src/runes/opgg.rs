@@ -423,7 +423,6 @@ pub fn keystone_presets(groups: &[RunePageGroup]) -> Vec<Preset> {
 
 pub struct OpggClient {
     client: reqwest::Client,
-    base_url: String,
 }
 
 impl OpggClient {
@@ -433,18 +432,7 @@ impl OpggClient {
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(|_| ProviderError::Unavailable)?;
-        Ok(Self {
-            client,
-            base_url: BASE_URL.to_string(),
-        })
-    }
-
-    pub fn url(&self, region: &str, mode: &str, champion_id: i64, position: &str, tier: &str) -> String {
-        format!(
-            "{}{}",
-            self.base_url,
-            path(region, mode, champion_id, position, tier)
-        )
+        Ok(Self { client })
     }
 
     /// [`Self::fetch`] with its outcome recorded for Swapper Doctor.
@@ -473,7 +461,7 @@ impl OpggClient {
         tier: &str,
         version: Option<&str>,
     ) -> Result<ChampionData, ProviderError> {
-        let mut url = self.url(region, mode, champion_id, position, tier);
+        let mut url = format!("{BASE_URL}{}", path(region, mode, champion_id, position, tier));
         if let Some(version) = version {
             url.push_str(&format!("&version={version}"));
         }

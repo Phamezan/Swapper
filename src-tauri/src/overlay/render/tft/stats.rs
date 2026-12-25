@@ -101,27 +101,12 @@ impl Rank {
     }
 
     pub fn order(self) -> u8 {
-        match self {
-            Self::All => 0,
-            Self::GoldPlus => 1,
-            Self::PlatinumPlus => 2,
-            Self::EmeraldPlus => 3,
-            Self::DiamondPlus => 4,
-            Self::MasterPlus => 5,
-            Self::Challenger => 6,
-        }
+        self as u8
     }
 }
 
 pub(super) fn format_ranks_used(raw: &str) -> String {
-    let mut given: Vec<String> = raw
-        .split(',')
-        .map(|part| part.trim().to_ascii_uppercase())
-        .filter(|part| !part.is_empty())
-        .collect();
-    given.sort();
-    given.dedup();
-    let expected = |param: &str| {
+    let codes = |param: &str| {
         let mut codes: Vec<String> = param
             .split(',')
             .map(|part| part.trim().to_ascii_uppercase())
@@ -131,8 +116,9 @@ pub(super) fn format_ranks_used(raw: &str) -> String {
         codes.dedup();
         codes
     };
+    let given = codes(raw);
     if !given.is_empty() {
-        if let Some(rank) = Rank::ALL.into_iter().find(|r| expected(r.param()) == given) {
+        if let Some(rank) = Rank::ALL.into_iter().find(|r| codes(r.param()) == given) {
             return rank.label().to_owned();
         }
     }
@@ -1673,7 +1659,7 @@ pub(super) fn row_height(row: &Entry, expanded: Option<&str>) -> i32 {
 }
 
 /// Row's share of all games in the question.
-/// Mirrors `frequencyShare` in `src/full-app/tft/explorerQuery.ts`.
+/// Matches the share of total games shown in `src/full-app/tft/TftExplorerAnswer.tsx`.
 pub(super) fn frequency_share(games: u64, total_games: u64) -> f64 {
     if total_games == 0 {
         0.
@@ -1683,7 +1669,7 @@ pub(super) fn frequency_share(games: u64, total_games: u64) -> f64 {
 }
 
 /// Row's bar length relative to the most frequent result.
-/// Mirrors `frequencyBar` in `src/full-app/tft/explorerQuery.ts`.
+/// Mirrors `frequencyShare` in `src/full-app/tft/explorerStats.ts`.
 pub(super) fn frequency_bar(games: u64, peak: u64) -> f64 {
     if peak == 0 {
         0.
@@ -1803,17 +1789,12 @@ fn source_label(source: Source) -> &'static str {
     }
 }
 
-fn norm_contains(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    let clean = |s: &str| {
-        s.chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_lowercase())
-            .collect::<String>()
-    };
-    clean(haystack).contains(&clean(needle))
+pub(super) fn normalize_search(value: &str) -> String {
+    value.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+pub(super) fn matches_query(value: &str, query: &str) -> bool {
+    query.is_empty() || normalize_search(value).contains(&normalize_search(query))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -2343,11 +2324,11 @@ pub(super) fn unit_teams<'a>(
         })
         .filter(|c| {
             query.is_empty()
-                || norm_contains(&c.name, query)
-                || norm_contains(source_label(c.source), query)
+                || matches_query(&c.name, query)
+                || matches_query(source_label(c.source), query)
                 || c.units
                     .iter()
-                    .any(|u| norm_contains(name_of(&u.api_name), query))
+                    .any(|u| matches_query(name_of(&u.api_name), query))
         })
         .collect();
     rows.sort_by(|a, b| {

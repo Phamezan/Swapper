@@ -52,6 +52,7 @@ fn miso_skips_blank_atlas_cells() {
     }
 }
 
+use super::stats::matches_query;
 use super::{
     native::Glyph,
     plan::{Action::*, RetryTarget, Tab},
@@ -164,6 +165,27 @@ pub(super) struct Canvas<'a> {
     pub flyout: Option<Flyout>,
 }
 
+impl<'a> Canvas<'a> {
+    pub(super) fn new(surface: Target<'a>, panel: &'a Panel, height: i32) -> Self {
+        Self {
+            surface,
+            panel,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: 0,
+            height,
+            focus: None,
+            hover_index: None,
+            scrollbar: None, picker_hits: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+            flyout: None,
+        }
+    }
+}
+
 fn active_sheet<'a>(_p: &'a Panel, i: usize) -> &'a tools::Sheet {
     #[cfg(test)]
     if let Some(s) = &_p.tools.fixture {
@@ -183,19 +205,6 @@ fn asset<'a>(p: &'a Panel, id: &str) -> Option<&'a Asset> {
 
 fn name<'a>(p: &'a Panel, id: &'a str) -> &'a str {
     asset(p, id).map_or(id, |a| a.name.as_str())
-}
-
-fn matches_query(value: &str, query: &str) -> bool {
-    if query.is_empty() {
-        return true;
-    }
-    let normalize = |s: &str| {
-        s.chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_lowercase())
-            .collect::<String>()
-    };
-    normalize(value).contains(&normalize(query))
 }
 
 fn cost_color(cost: usize) -> u32 {
@@ -220,25 +229,14 @@ fn cost_color(cost: usize) -> u32 {
     }
 }
 
+/// Provider art id for each guide source, loaded from the bundled PNGs in `data.rs`.
+/// Mirrors `SOURCE_ICONS` in `src/full-app/tft/model.ts`.
 fn source(s: Source) -> &'static str {
     match s {
         Source::MetaTft => "MetaTFT",
         Source::TftAcademy => "TFTAcademy",
         Source::TftHandbook => "TFT Handbook",
         Source::LaCasita => "La Casita",
-        Source::Experimental => "Experimental",
-        Source::Bamboo => "Bamboo",
-    }
-}
-
-/// Provider art id for each guide source, loaded from the bundled PNGs in `data.rs`.
-/// Mirrors `SOURCE_ICONS` in `src/full-app/tft/model.ts`.
-pub(super) fn source_icon(s: Source) -> &'static str {
-    match s {
-        Source::TftAcademy => "TFTAcademy",
-        Source::LaCasita => "La Casita",
-        Source::MetaTft => "MetaTFT",
-        Source::TftHandbook => "TFT Handbook",
         Source::Experimental => "Experimental",
         Source::Bamboo => "Bamboo",
     }
@@ -256,12 +254,12 @@ fn source_icon_covers_every_source() {
     ];
     let mut ids = std::collections::BTreeSet::new();
     for s in all {
-        let id = source_icon(s);
+        let id = source(s);
         assert!(!id.is_empty());
         assert!(ids.insert(id), "duplicate source icon id for {s:?}");
     }
-    assert_eq!(source_icon(Source::TftAcademy), "TFTAcademy");
-    assert_eq!(source_icon(Source::Experimental), "Experimental");
+    assert_eq!(source(Source::TftAcademy), "TFTAcademy");
+    assert_eq!(source(Source::Experimental), "Experimental");
 }
 
 impl Canvas<'_> {
@@ -814,22 +812,7 @@ fn matte_floor_applies_only_to_surfaces() {
     let _running = Renderer::create(false).unwrap();
     let mut surface = Surface::new(200, 100).unwrap();
     surface.tft_text = Some(Type::new().unwrap());
-    let canvas = Canvas {
-        surface: Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: 1.,
-        offset: 0,
-        gutter: 0,
-        height: 100,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let canvas = Canvas::new(Target::Gdi(&surface), &p, 100);
     unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
     canvas.pane([0, 0, 200, 100], 8, BASE, Some(LINE)).unwrap();
     canvas.pane([10, 10, 40, 40], 4, WELL, None).unwrap();
@@ -878,22 +861,7 @@ fn full_colour_augment_art_renders_untinted_over_the_backdrop() {
     let _running = Renderer::create(false).unwrap();
     let mut surface = Surface::new(64, 64).unwrap();
     surface.tft_text = Some(Type::new().unwrap());
-    let canvas = Canvas {
-        surface: Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: 1.,
-        offset: 0,
-        gutter: 0,
-        height: 64,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let canvas = Canvas::new(Target::Gdi(&surface), &p, 64);
     const BACKDROP: u32 = 0xff202428;
     unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
     canvas.fill([0, 0, 64, 64], BACKDROP).unwrap();
@@ -941,21 +909,6 @@ pub(super) fn cheat_layer_with_camera(
         unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
     }
     let height = super::cheat::banner_height(view);
-    let mut canvas = Canvas {
-        surface,
-        panel,
-        hits: vec![],
-        scale,
-        offset: 0,
-        gutter: 0,
-        height,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let mut canvas = Canvas { scale, ..Canvas::new(surface, panel, height) };
     canvas.cheat_banner(view, now, reduced, camera_seconds)
 }

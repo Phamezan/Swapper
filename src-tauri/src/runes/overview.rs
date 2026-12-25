@@ -413,18 +413,7 @@ fn cached(key: &str) -> Option<Option<Sourced<Overview>>> {
 }
 
 fn stale(key: &str) -> Option<Sourced<Overview>> {
-    last_good().lookup(key).map(|cached| {
-        if cached.fresh {
-            Sourced {
-                value: cached.value,
-                provider: Provider::Lolalytics,
-                stale: false,
-                fetched_at: Some(cached.fetched_at),
-            }
-        } else {
-            Sourced::stale(cached.value, Provider::Lolalytics, cached.fetched_at)
-        }
-    })
+    last_good().lookup(key).map(|cached| cached.sourced(Provider::Lolalytics))
 }
 
 #[cfg(test)]

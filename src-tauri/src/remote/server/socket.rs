@@ -16,13 +16,16 @@ pub(super) async fn socket(
     ws.on_upgrade(move |stream| serve_socket(stream, core, session))
 }
 
+async fn send_json(stream: &mut WebSocket, value: serde_json::Value) -> bool {
+    stream.send(Message::Text(value.to_string().into())).await.is_ok()
+}
+
 async fn serve_socket(mut stream: WebSocket, core: Arc<RemoteCore>, lan_session: Option<String>) {
     let mut updates = core.subscribe();
     let mut runes = core.subscribe_runes();
     let mut items = crate::runes::subscribe_items_imported();
     let mut runes_changed = core.subscribe_runes_changed();
-    let payload = serde_json::json!({ "type": "status", "status": core.status() }).to_string();
-    if stream.send(Message::Text(payload.into())).await.is_err() {
+    if !send_json(&mut stream, serde_json::json!({ "type": "status", "status": core.status() })).await {
         return;
     }
     let mut session_check = tokio::time::interval(std::time::Duration::from_secs(1));
@@ -36,8 +39,7 @@ async fn serve_socket(mut stream: WebSocket, core: Arc<RemoteCore>, lan_session:
             },
             event = updates.recv() => match event {
                 Ok(status) => {
-                    let payload = serde_json::json!({ "type": "status", "status": status }).to_string();
-                    if stream.send(Message::Text(payload.into())).await.is_err() {
+                    if !send_json(&mut stream, serde_json::json!({ "type": "status", "status": status })).await {
                         return;
                     }
                 }
@@ -46,8 +48,7 @@ async fn serve_socket(mut stream: WebSocket, core: Arc<RemoteCore>, lan_session:
             },
             applied = runes.recv() => match applied {
                 Ok(applied) => {
-                    let payload = serde_json::json!({ "type": "runes", "applied": applied }).to_string();
-                    if stream.send(Message::Text(payload.into())).await.is_err() {
+                    if !send_json(&mut stream, serde_json::json!({ "type": "runes", "applied": applied })).await {
                         return;
                     }
                 }
@@ -56,8 +57,7 @@ async fn serve_socket(mut stream: WebSocket, core: Arc<RemoteCore>, lan_session:
             },
             imported = items.recv() => match imported {
                 Ok(imported) => {
-                    let payload = serde_json::json!({ "type": "itemsImported", "result": imported }).to_string();
-                    if stream.send(Message::Text(payload.into())).await.is_err() {
+                    if !send_json(&mut stream, serde_json::json!({ "type": "itemsImported", "result": imported })).await {
                         return;
                     }
                 }
@@ -65,8 +65,7 @@ async fn serve_socket(mut stream: WebSocket, core: Arc<RemoteCore>, lan_session:
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
             },
             _ = runes_changed.recv() => {
-                let payload = serde_json::json!({ "type": "runes" }).to_string();
-                if stream.send(Message::Text(payload.into())).await.is_err() {
+                if !send_json(&mut stream, serde_json::json!({ "type": "runes" })).await {
                     return;
                 }
             },
@@ -74,8 +73,7 @@ async fn serve_socket(mut stream: WebSocket, core: Arc<RemoteCore>, lan_session:
                 Some(Ok(Message::Text(text))) => {
                     if let Ok(value) = serde_json::from_str::<serde_json::Value>(text.as_str()) {
                         if value.get("type").and_then(|kind| kind.as_str()) == Some("ping") {
-                            let payload = serde_json::json!({ "type": "pong" }).to_string();
-                            if stream.send(Message::Text(payload.into())).await.is_err() {
+                            if !send_json(&mut stream, serde_json::json!({ "type": "pong" })).await {
                                 return;
                             }
                         }

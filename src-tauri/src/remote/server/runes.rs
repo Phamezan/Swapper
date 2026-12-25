@@ -1,7 +1,9 @@
 use super::super::{control, RemoteCore};
-use super::actions::action_allowed;
+use super::actions::{action_allowed, icon_response, invalid_action};
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
+#[cfg(test)]
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -180,11 +182,7 @@ pub(super) async fn import_item_build(
     request: Request,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let bytes = match axum::body::to_bytes(request.into_body(), MAX_ITEM_IMPORT_BYTES).await {
         Ok(bytes) => bytes,
@@ -238,11 +236,7 @@ pub(super) async fn apply_runes(
     Json(body): Json<ApplyRunesRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     use tauri::Manager;
     let (owned, apply_spells) = core
@@ -308,30 +302,44 @@ pub(super) struct AutoApplyRequest {
     enabled: bool,
 }
 
+// The vault save is blocking file I/O; keep it off the axum runtime.
+async fn save_rune_setting(
+    app: tauri::AppHandle,
+    change: impl FnOnce(&crate::AppState) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app
+            .try_state::<crate::AppState>()
+            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
+        change(&state)
+    })
+    .await
+    .unwrap_or_else(|error| Err(error.to_string()))
+}
+
+fn changed_setting(core: &RemoteCore, result: Result<(), String>, error_status: StatusCode) -> Response {
+    match result {
+        Ok(()) => {
+            core.notify_runes_changed();
+            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
+            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
+        }
+        Err(message) => (error_status, Json(control::ActionResult::error(&message))).into_response(),
+    }
+}
+
 pub(super) async fn set_auto_apply(
     State(core): State<Arc<RemoteCore>>,
     headers: HeaderMap,
     Json(body): Json<AutoApplyRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let enabled = body.enabled;
-    // The vault save is blocking file I/O; keep it off the axum runtime.
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_auto_apply_top_preset(enabled)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
+    let result = save_rune_setting(app, move |state| state.set_auto_apply_top_preset(enabled)).await;
     match result {
         Ok(()) => {
             // Turning the setting on with the champion already locked applies
@@ -363,127 +371,43 @@ pub(super) async fn set_rune_tier(
     Json(body): Json<TierRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let tier = body.tier.clone();
-    // The vault save is blocking file I/O; keep it off the axum runtime.
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_rune_tier(&tier)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
-    match result {
-        Ok(()) => {
-            // Let the desktop flyout and the phone reload with the new bracket.
-            core.notify_runes_changed();
-            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
-            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
-        }
-        Err(message) => (
-            StatusCode::BAD_REQUEST,
-            Json(control::ActionResult::error(&message)),
-        )
-            .into_response(),
-    }
+    let result = save_rune_setting(app, move |state| state.set_rune_tier(&tier)).await;
+    // Let the desktop flyout and the phone reload with the new bracket.
+    changed_setting(&core, result, StatusCode::BAD_REQUEST)
 }
 
 pub(super) async fn rune_icon(Path(id): Path<i64>) -> Response {
-    match crate::runes::icon(id).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::icon(id).await.ok(), "image/png")
 }
 
 pub(super) async fn role_icon(Path(role): Path<String>) -> Response {
-    match crate::runes::roles::icon(&role).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/svg+xml"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::roles::icon(&role).await.ok(), "image/svg+xml")
 }
 
 pub(super) async fn spell_icon(Path(id): Path<i64>) -> Response {
-    match crate::runes::spells::icon(id).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::spells::icon(id).await.ok(), "image/png")
 }
 
 /// Item icons are addressed by a numeric id only; axum rejects anything else
 /// with a 400 before this handler runs, and the module rejects non-positive ids.
 pub(super) async fn item_icon(Path(id): Path<i64>) -> Response {
-    match crate::runes::items::icon(id).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::items::icon(id).await.ok(), "image/png")
 }
 
 /// Rank crests are addressed by an op.gg bracket slug; the module whitelists the
 /// few known slugs, so no caller-supplied path reaches the client or network.
 pub(super) async fn rank_icon(Path(tier): Path<String>) -> Response {
-    match crate::runes::ranks::icon(&tier).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/svg+xml"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::ranks::icon(&tier).await.ok(), "image/svg+xml")
 }
 
 /// Team logos are addressed by the team's display name; the module slugifies it
 /// and only ever fetches from the one fixed probuildstats host.
 pub(super) async fn team_icon(Path(team): Path<String>) -> Response {
-    match crate::runes::teams::icon(&team).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::teams::icon(&team).await.ok(), "image/png")
 }
 
 #[derive(Deserialize)]
@@ -499,11 +423,7 @@ pub(super) async fn apply_spells(
     Json(body): Json<SpellRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let slot = if body.slot.eq_ignore_ascii_case("d") || body.slot == "1" {
         0
@@ -535,35 +455,12 @@ pub(super) async fn set_spells_with_runes(
     Json(body): Json<SpellsSettingRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let enabled = body.enabled;
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_apply_spells_with_runes(enabled)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
-    match result {
-        Ok(()) => {
-            core.notify_runes_changed();
-            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
-            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
-        }
-        Err(message) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(control::ActionResult::error(&message)),
-        )
-            .into_response(),
-    }
+    let result = save_rune_setting(app, move |state| state.set_apply_spells_with_runes(enabled)).await;
+    changed_setting(&core, result, StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[derive(Deserialize)]
@@ -577,35 +474,12 @@ pub(super) async fn set_import_items_with_runes(
     Json(body): Json<ImportItemsSettingRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let enabled = body.enabled;
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_import_items_with_runes(enabled)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
-    match result {
-        Ok(()) => {
-            core.notify_runes_changed();
-            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
-            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
-        }
-        Err(message) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(control::ActionResult::error(&message)),
-        )
-            .into_response(),
-    }
+    let result = save_rune_setting(app, move |state| state.set_import_items_with_runes(enabled)).await;
+    changed_setting(&core, result, StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[cfg(test)]

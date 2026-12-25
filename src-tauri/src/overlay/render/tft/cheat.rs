@@ -556,21 +556,11 @@ impl Tracker {
         if self.sim || self.manual_code || !self.has { return; }
         let Some(table) = self.table() else { return };
         let Some(index) = table.codes.iter().position(|c| c.steps.as_slice() == code) else { return };
-        if self.complete_at.is_some() {
+        if self.complete_at.is_some() || self.round_done {
             if self.complete_code == Some(index) { return; }
             self.complete_at = None;
             self.complete_code = None;
             self.round_done = false;
-            self.lost = false;
-            self.reset = None;
-            self.recent.clear();
-            self.start_code(index, now);
-            return;
-        }
-        if self.round_done {
-            if self.complete_code == Some(index) { return; }
-            self.round_done = false;
-            self.complete_code = None;
             self.lost = false;
             self.reset = None;
             self.recent.clear();
@@ -1324,6 +1314,18 @@ mod tests {
         assert!(!view.lost);
     }
 
+    fn paint_test_view(layer: &mut Renderer, view: &View, at: Instant) {
+        let height = banner_height(view);
+        let b = Bounds { x: -20000, y: -20000, width: 426, height };
+        let s = super::super::layer_surface(layer, b).unwrap();
+        super::super::paint::cheat_layer(super::super::paint::Target::Gdi(s), &super::super::plan::Panel::default(), view, 1., at, false).unwrap();
+        let mut color = 0u32;
+        unsafe {
+            windows_sys::Win32::Graphics::GdiPlus::GdipBitmapGetPixel(s.image, 20, 20, &mut color);
+        }
+        assert_ne!(color >> 24, 0);
+    }
+
     #[test]
     fn banner_paints_candidate_progress_reset_and_complete_views() {
         let now = Instant::now();
@@ -1331,46 +1333,24 @@ mod tests {
         tracker.observe(signal(3, 1), now);
         let view = tracker.view(now).unwrap();
         let mut layer = Renderer::new().unwrap();
-        let mut paint_view = |view: &View, at: Instant| {
-            let height = banner_height(view);
-            let b = Bounds { x: -20000, y: -20000, width: 426, height };
-            let s = super::super::layer_surface(&mut layer, b).unwrap();
-            super::super::paint::cheat_layer(super::super::paint::Target::Gdi(s), &super::super::plan::Panel::default(), view, 1., at, false).unwrap();
-            let mut color = 0u32;
-            unsafe {
-                windows_sys::Win32::Graphics::GdiPlus::GdipBitmapGetPixel(s.image, 20, 20, &mut color);
-            }
-            assert_ne!(color >> 24, 0);
-        };
-        paint_view(&view, now);
+        paint_test_view(&mut layer, &view, now);
         tracker.observe(act(signal(3, 1), &[Action::Roll]), now);
         let view = tracker.view(now).unwrap();
-        paint_view(&view, now);
+        paint_test_view(&mut layer, &view, now);
         tracker.observe(act(signal(3, 1), &[Action::Lvl]), now);
         let view = tracker.view(now).unwrap();
         assert!(view.reset.is_some());
-        paint_view(&view, now);
+        paint_test_view(&mut layer, &view, now);
         tracker.observe(act(signal(3, 1), &[Action::Roll, Action::Buy, Action::Roll, Action::Buy, Action::Roll, Action::Roll, Action::Sell]), now);
         let view = tracker.view(now).unwrap();
         assert!(matches!(view.mode, Mode::Complete { .. }));
-        paint_view(&view, now + Duration::from_millis(500));
+        paint_test_view(&mut layer, &view, now + Duration::from_millis(500));
     }
 
     #[test]
     fn banner_paints_lost_note_in_candidates_and_progress() {
         let now = Instant::now();
         let mut layer = Renderer::new().unwrap();
-        let mut paint_view = |view: &View, at: Instant| {
-            let height = banner_height(view);
-            let b = Bounds { x: -20000, y: -20000, width: 426, height };
-            let s = super::super::layer_surface(&mut layer, b).unwrap();
-            super::super::paint::cheat_layer(super::super::paint::Target::Gdi(s), &super::super::plan::Panel::default(), view, 1., at, false).unwrap();
-            let mut color = 0u32;
-            unsafe {
-                windows_sys::Win32::Graphics::GdiPlus::GdipBitmapGetPixel(s.image, 20, 20, &mut color);
-            }
-            assert_ne!(color >> 24, 0);
-        };
         let mut candidates = Tracker::default();
         candidates.observe(signal(3, 1), now);
         let normal = candidates.view(now).unwrap();
@@ -1382,7 +1362,7 @@ mod tests {
         assert!(matches!(&view.mode, Mode::Candidates { possible: 3, .. }));
         assert_eq!(banner_height(&view), banner_height(&normal));
         assert_eq!(banner_height(&normal), 32 + 8 + (5 + 25 * 3) + 9 + REWARD_ROW_HEIGHT + 18);
-        paint_view(&view, now);
+        paint_test_view(&mut layer, &view, now);
         let mut progress = Tracker::default();
         progress.observe(signal(3, 1), now);
         progress.observe(act(signal(3, 1), &[Action::Roll]), now);
@@ -1395,7 +1375,7 @@ mod tests {
         assert!(view.lost);
         assert_eq!(view.mode, narrowed.mode);
         assert_eq!(banner_height(&view), banner_height(&narrowed) + 18);
-        paint_view(&view, now);
+        paint_test_view(&mut layer, &view, now);
     }
 
     #[test]

@@ -14,6 +14,13 @@ enum Line<'a> {
     Payout(&'a tools::Row, Content<'a>, Vec<String>, i32),
 }
 
+fn trailing_rows(heights: impl DoubleEndedIterator<Item = i32>, mut room: i32) -> usize {
+    heights.rev().take_while(|height| {
+        room -= height;
+        room >= 0
+    }).count()
+}
+
 fn rarity_ink(tone: u8) -> u32 {
     if tone == 6 { 0xffe8a4ff } else { planner::metal(tone).1 }
 }
@@ -81,6 +88,12 @@ fn flat_bundle_heads(s: &Sheet) -> (&'static str, &'static str, &'static str) {
 }
 
 impl Canvas<'_> {
+    fn bamboo_retry(&mut self, bounds: Box2, pad: i32) -> Result<(), String> {
+        let hot = self.hit(bounds, Action::BambooGuideRetry);
+        self.slab(bounds, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
+        self.glyph(inset(bounds, pad), Glyph::Retry, MUTED)
+    }
+
     pub(super) fn sheets(&mut self) -> Result<(), String> {
         let p = self.panel;
         if p.tools.calculator {
@@ -136,11 +149,7 @@ impl Canvas<'_> {
         if rows.is_empty() {
             return self.empty(150);
         }
-        let mut room = self.height - 142;
-        let visible = rows.iter().rev().take_while(|(_, heading)| {
-            room -= if *heading { 28 } else { 40 };
-            room >= 0
-        }).count();
+        let visible = trailing_rows(rows.iter().map(|(_, heading)| if *heading { 28 } else { 40 }), self.height - 142);
         let start = self.scroll_start(136, rows.len(), visible);
         let mut y = 136;
         for (j, &(i, heading)) in rows.iter().enumerate().skip(start) {
@@ -200,9 +209,7 @@ impl Canvas<'_> {
                     let msg = super::comps::failure_copy("Bamboo", p.bamboo.failure);
                     self.text([12, y, 350, 26], &msg, 13, false, MUTED, false)?;
                     let retry = [385, y + 1, 28, 24];
-                    let hot = self.hit(retry, Action::BambooGuideRetry);
-                    self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
-                    self.glyph(inset(retry, 6), Glyph::Retry, MUTED)?;
+                    self.bamboo_retry(retry, 6)?;
                 }
                 bamboo::GuideStatus::Loading | bamboo::GuideStatus::Idle => {
                     self.text([12, y, 400, 26], "Loading Tech Vault tips.", 13, false, MUTED, false)?;
@@ -217,9 +224,7 @@ impl Canvas<'_> {
                     };
                     self.text([12, y, 350, 26], &msg, 13, false, GOLD, false)?;
                     let retry = [385, y + 1, 28, 24];
-                    let hot = self.hit(retry, Action::BambooGuideRetry);
-                    self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
-                    self.glyph(inset(retry, 6), Glyph::Retry, MUTED)?;
+                    self.bamboo_retry(retry, 6)?;
                 }
                 bamboo::GuideStatus::Ready => {
                     let message = if p.query.trim().is_empty() {
@@ -253,9 +258,7 @@ impl Canvas<'_> {
             let note = format!("{lead}. Saved {}", super::comps::data_age(guide.fetched_at));
             self.text([12, TOP, 366, 20], &note, 12, false, GOLD, false)?;
             let retry = [385, TOP - 1, 28, 22];
-            let hot = self.hit(retry, Action::BambooGuideRetry);
-            self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
-            self.glyph(inset(retry, 5), Glyph::Retry, MUTED)?;
+            self.bamboo_retry(retry, 5)?;
             list_top += 24;
         }
 
@@ -712,15 +715,7 @@ impl Canvas<'_> {
                 ));
             }
         }
-        let mut room = self.height - y - 8;
-        let visible = lines
-            .iter()
-            .rev()
-            .take_while(|(_, h)| {
-                room -= h;
-                room >= 0
-            })
-            .count();
+        let visible = trailing_rows(lines.iter().map(|(_, h)| *h), self.height - y - 8);
         let start = self.scroll_start(y, lines.len(), visible);
         for (index, (line, h)) in lines.into_iter().enumerate().skip(start) {
             if y + h > self.height - 8 {
@@ -1072,15 +1067,7 @@ impl Canvas<'_> {
         }
 
         let top_y = 115;
-        let mut room = self.height - top_y - 6;
-        let visible = rows
-            .iter()
-            .rev()
-            .take_while(|row| {
-                room -= row.h;
-                room >= 0
-            })
-            .count();
+        let visible = trailing_rows(rows.iter().map(|row| row.h), self.height - top_y - 6);
         let start = self.scroll_start(top_y, rows.len(), visible);
         let mut y = top_y;
         let last_idx = rows.len().saturating_sub(1);
@@ -1171,9 +1158,7 @@ impl Canvas<'_> {
         if need_retry {
             self.text([12, 118, 350, 24], "Couldn't load Tech Vault notes.", 12, false, MUTED, false)?;
             let retry = [385, 118, 28, 24];
-            let hot = self.hit(retry, Action::BambooGuideRetry);
-            self.slab(retry, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE }))?;
-            self.glyph(inset(retry, 6), Glyph::Retry, MUTED)?;
+            self.bamboo_retry(retry, 6)?;
             self.fill([2, 144, 422, 1], LINE)?;
         }
 
@@ -1592,15 +1577,7 @@ impl Canvas<'_> {
             }
         }
 
-        let mut room = self.height - y - 6;
-        let visible = items
-            .iter()
-            .rev()
-            .take_while(|(_, _, h)| {
-                room -= h;
-                room >= 0
-            })
-            .count();
+        let visible = trailing_rows(items.iter().map(|(_, _, h)| *h), self.height - y - 6);
         let start = self.scroll_start(y, items.len(), visible);
         let last_idx = items.len().saturating_sub(1);
         for (idx, (r, content, h)) in items.into_iter().enumerate().skip(start) {

@@ -54,7 +54,7 @@ fn lcu_paths(name: &str) -> [String; 3] {
     ]
 }
 
-fn looks_like_svg(bytes: &[u8]) -> bool {
+pub(super) fn looks_like_svg(bytes: &[u8]) -> bool {
     bytes.windows(4).any(|window| window == b"<svg")
 }
 
@@ -76,21 +76,11 @@ pub async fn emblem(tier: &str) -> Result<Vec<u8>, RuneError> {
     if let Some(bytes) = asset_cache::read(asset_cache::Kind::Emblem, name) {
         return Ok(bytes);
     }
-    let mut found = None;
-    if let Ok(lcu) = super::lcu().await {
-        for path in [
-            format!("/fe/lol-static-assets/global/default/images/ranked-emblem/emblem-{name}.png"),
-            format!("/lol-static-assets/global/default/images/ranked-emblem/emblem-{name}.png"),
-            format!("/lol-static-assets/images/ranked-emblem/emblem-{name}.png"),
-        ] {
-            if let Ok(bytes) = super::lcu_get_bytes(&lcu, &path).await {
-                if looks_like_png(&bytes) {
-                    found = Some(bytes);
-                    break;
-                }
-            }
-        }
-    }
+    let found = first_from_lcu(|| [
+        format!("/fe/lol-static-assets/global/default/images/ranked-emblem/emblem-{name}.png"),
+        format!("/lol-static-assets/global/default/images/ranked-emblem/emblem-{name}.png"),
+        format!("/lol-static-assets/images/ranked-emblem/emblem-{name}.png"),
+    ], looks_like_png).await;
     let bytes = match found {
         Some(bytes) => bytes,
         None => fetch(&format!("{CDRAGON_EMBLEMS}/emblem-{name}.png"), looks_like_png).await?,
@@ -123,20 +113,10 @@ pub async fn level_border(level: u64) -> Result<Vec<u8>, RuneError> {
     if let Some(bytes) = asset_cache::read(asset_cache::Kind::LevelBorder, &name) {
         return Ok(bytes);
     }
-    let mut found = None;
-    if let Ok(lcu) = super::lcu().await {
-        for path in [
-            format!("/fe/lol-static-assets/global/default/images/uikit/themed-borders/{name}-border.png"),
-            format!("/lol-static-assets/global/default/images/uikit/themed-borders/{name}-border.png"),
-        ] {
-            if let Ok(bytes) = super::lcu_get_bytes(&lcu, &path).await {
-                if looks_like_png(&bytes) {
-                    found = Some(bytes);
-                    break;
-                }
-            }
-        }
-    }
+    let found = first_from_lcu(|| [
+        format!("/fe/lol-static-assets/global/default/images/uikit/themed-borders/{name}-border.png"),
+        format!("/lol-static-assets/global/default/images/uikit/themed-borders/{name}-border.png"),
+    ], looks_like_png).await;
     let bytes = match found {
         Some(bytes) => bytes,
         None => fetch(&format!("{CDRAGON_BORDERS}/{name}-border.png"), looks_like_png).await?,
@@ -163,21 +143,7 @@ pub async fn icon(tier: &str) -> Result<Vec<u8>, RuneError> {
         super::shared().rank_icons.insert(name.to_string(), bytes.clone());
         return Ok(bytes);
     }
-    let from_lcu = match super::lcu().await {
-        Ok(lcu) => {
-            let mut found = None;
-            for path in lcu_paths(name) {
-                if let Ok(bytes) = super::lcu_get_bytes(&lcu, &path).await {
-                    if looks_like_svg(&bytes) {
-                        found = Some(bytes);
-                        break;
-                    }
-                }
-            }
-            found
-        }
-        Err(_) => None,
-    };
+    let from_lcu = first_from_lcu(|| lcu_paths(name), looks_like_svg).await;
     let bytes = match from_lcu {
         Some(bytes) => bytes,
         None => from_cdragon(name).await?,
@@ -191,8 +157,23 @@ async fn from_cdragon(name: &str) -> Result<Vec<u8>, RuneError> {
     fetch(&format!("{CDRAGON_BASE}/{name}.svg"), looks_like_svg).await
 }
 
+pub(super) async fn first_from_lcu<const N: usize>(
+    paths: impl FnOnce() -> [String; N],
+    valid: fn(&[u8]) -> bool,
+) -> Option<Vec<u8>> {
+    let lcu = super::lcu().await.ok()?;
+    for path in paths() {
+        if let Ok(bytes) = super::lcu_get_bytes(&lcu, &path).await {
+            if valid(&bytes) {
+                return Some(bytes);
+            }
+        }
+    }
+    None
+}
+
 /// One CommunityDragon download, kept only when `valid` recognises the body.
-async fn fetch(url: &str, valid: fn(&[u8]) -> bool) -> Result<Vec<u8>, RuneError> {
+pub(super) async fn fetch(url: &str, valid: fn(&[u8]) -> bool) -> Result<Vec<u8>, RuneError> {
     let client = reqwest::Client::builder()
         .connect_timeout(REQUEST_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)

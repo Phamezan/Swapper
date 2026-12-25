@@ -1345,17 +1345,7 @@ impl Canvas<'_> {
             .into_iter()
             .filter(|&s| p.comp_unavailable(s))
             .count();
-        let mut notes = Vec::new();
-        if !failed.is_empty() {
-            notes.push(failed.join(". "));
-        }
-        if !partial.is_empty() {
-            notes.push(partial.join(". "));
-        }
-        if !stale.is_empty() {
-            notes.push(stale.join(". "));
-        }
-        let note_text = notes.join(". ");
+        let note_text = [failed, partial, stale].into_iter().flatten().collect::<Vec<_>>().join(". ");
         if teams.is_empty() {
             let msg = if !p.comps_loaded {
                 "Loading comps…"
@@ -1400,7 +1390,7 @@ impl Canvas<'_> {
             )?;
             self.action([RIGHT_X + 382,y+1,32,28], Glyph::Next, CompDetail(Some(comp.id.clone())))?;
             let icon = [RIGHT_X + 270,y+7,16,16];
-            self.icon(icon, source_icon(comp.source))?;
+            self.icon(icon, source(comp.source))?;
             self.label([RIGHT_X + 290, y+5, 92, 20], source(comp.source), 12, MUTED, false)?;
 
             let mut units: Vec<_> = comp.units.iter().filter(|u| p.playable(&u.api_name)).collect();

@@ -29,7 +29,7 @@ export function filterSmeech(rows: readonly SmeechRow[], query: string, assets?:
 }
 
 const plain = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-/** Same rule as the overlay's Augments tab (`matches_query` in `src-tauri/src/overlay/render/tft/paint.rs`). */
+/** Same rule as the overlay's Augments tab (`matches_query` in `src-tauri/src/overlay/render/tft/stats.rs`). */
 export const matchesAugment = (name: string, query: string) => plain(name).includes(plain(query));
 
 /** Section names that would otherwise read like the hit itself. */

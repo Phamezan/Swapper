@@ -22,9 +22,8 @@ pub struct LanInterface {
     metric: u32,
 }
 
-/// Returns the active default-route Ethernet or Wi-Fi interface, excluding
-/// tunnels, virtual adapters, loopback, link-local, and non-private addresses.
-pub fn default_interface() -> Result<Option<LanInterface>, String> {
+// The returned buffer owns the linked adapter records and must outlive traversal.
+fn adapter_storage() -> Result<Option<Vec<usize>>, String> {
     let mut size = 0u32;
     // FirstGatewayAddress is only filled in when gateways are requested.
     let flags = GAA_FLAG_INCLUDE_GATEWAYS
@@ -55,6 +54,13 @@ pub fn default_interface() -> Result<Option<LanInterface>, String> {
     if result != 0 {
         return Err({ eprintln!("Network adapter check failed: Windows error {result}"); "Couldn't read your network. Restart Swapper and retry.".to_string() });
     }
+    Ok(Some(storage))
+}
+
+/// Returns the active default-route Ethernet or Wi-Fi interface, excluding
+/// tunnels, virtual adapters, loopback, link-local, and non-private addresses.
+pub fn default_interface() -> Result<Option<LanInterface>, String> {
+    let Some(mut storage) = adapter_storage()? else { return Ok(None) };
 
     let mut candidates = Vec::new();
     let mut adapter = storage.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
@@ -119,42 +125,7 @@ pub fn settings_page() -> &'static str {
 /// Selects the most likely physical Ethernet or Wi-Fi adapter even when it
 /// cannot be used for LAN sharing (for example, if it has no private IPv4).
 fn active_physical_adapter_is_wifi() -> Result<Option<bool>, String> {
-    let mut size = 0u32;
-    // FirstGatewayAddress is only filled in when gateways are requested.
-    let flags = GAA_FLAG_INCLUDE_GATEWAYS
-        | GAA_FLAG_SKIP_ANYCAST
-        | GAA_FLAG_SKIP_MULTICAST
-        | GAA_FLAG_SKIP_DNS_SERVER;
-    let first = unsafe {
-        GetAdaptersAddresses(
-            AF_INET as u32,
-            flags,
-            std::ptr::null(),
-            std::ptr::null_mut(),
-            &mut size,
-        )
-    };
-    if size == 0 {
-        return Ok(None);
-    }
-    if first != ERROR_BUFFER_OVERFLOW {
-        return Err({ eprintln!("Network adapter check failed: Windows error {first}"); "Couldn't read your network. Restart Swapper and retry.".to_string() });
-    }
-
-    let mut storage = vec![0usize; (size as usize).div_ceil(std::mem::size_of::<usize>())];
-    let mut actual_size = size;
-    let result = unsafe {
-        GetAdaptersAddresses(
-            AF_INET as u32,
-            flags,
-            std::ptr::null(),
-            storage.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>(),
-            &mut actual_size,
-        )
-    };
-    if result != 0 {
-        return Err({ eprintln!("Network adapter check failed: Windows error {result}"); "Couldn't read your network. Restart Swapper and retry.".to_string() });
-    }
+    let Some(mut storage) = adapter_storage()? else { return Ok(None) };
 
     let mut selected: Option<(bool, u32, bool)> = None;
     let mut adapter = storage.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();

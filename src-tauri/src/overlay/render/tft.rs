@@ -427,27 +427,7 @@ fn layout_on_mode(
         let puck_h = PUCK_HEIGHT;
         let free = (game.width - px(puck_w)).max(0);
         let fall = (game.height - px(puck_h)).max(0);
-        let (x, y) = match p.settings.position {
-            Some([x, y]) => (
-                (x as i32 * game.width + PARTS / 2) / PARTS,
-                (y as i32 * game.height + PARTS / 2) / PARTS,
-            ),
-            None if p.settings.side == TftSide::Left => (14, game.height / 25),
-            None => (free - 14, game.height / 25),
-        };
-        let (x, y) = (x.min(free).max(0), y.min(fall).max(0));
-        let mut limits = [0, 0, free, fall];
-        if let Some(work) = monitor(game.x + x + px(puck_w) / 2, game.y + y + px(puck_h) / 2) {
-            let l = work.x - game.x;
-            let t = work.y - game.y;
-            let r = free.min(l + work.width - px(puck_w));
-            let b = fall.min(t + work.height - px(puck_h));
-            if l.max(0) <= r && t.max(0) <= b {
-                limits = [l.max(0), t.max(0), r, b];
-            }
-        }
-        let [l, t, r, b] = limits;
-        let (x, y) = (x.clamp(l, r), y.clamp(t, b));
+        let (x, y, l, r) = panel_position(game, p, [px(puck_w), px(puck_h)], [free, fall], monitor);
         let (gutter, offset, win_h) = if puck_expanded {
             let extra = PUCK_TIP_W - puck_w;
             let (gutter, offset) = if r - x >= px(extra) {
@@ -535,29 +515,7 @@ fn layout_on_mode(
     // An open panel never reaches the shop.
     let floor = if p.folded { 100 } else { 85 };
     let fall = game.height * floor / 100 - px(height);
-    let (x, y) = match p.settings.position {
-        Some([x, y]) => (
-            (x as i32 * game.width + PARTS / 2) / PARTS,
-            (y as i32 * game.height + PARTS / 2) / PARTS,
-        ),
-        None if p.settings.side == TftSide::Left => (14, game.height / 25),
-        None => (free - 14, game.height / 25),
-    };
-    let (x, y) = (x.min(free).max(0), y.min(fall).max(0));
-    // Select the monitor at the panel, not the primary display or the game origin.
-    // Keep the hit surface and its flyouts in the same physical coordinate space.
-    let mut limits = [0, 0, free, fall.max(0)];
-    if let Some(work) = monitor(game.x + x + px(p.width()) / 2, game.y + y + px(height) / 2) {
-        let l = work.x - game.x;
-        let t = work.y - game.y;
-        let r = free.min(l + work.width - px(p.width()));
-        let b = fall.min(t + work.height - px(height));
-        if l.max(0) <= r && t.max(0) <= b {
-            limits = [l.max(0), t.max(0), r, b];
-        }
-    }
-    let [l,t,r,b] = limits;
-    let (x, y) = (x.clamp(l, r), y.clamp(t, b));
+    let (x, y, l, r) = panel_position(game, p, [px(p.width()), px(height)], [free, fall], monitor);
     let left = r - x < px(wanted) && x - l > r - x;
     let room = if left { x - l } else { r - x };
     let gutter = wanted.min((room as f32 / scale) as i32);
@@ -578,6 +536,38 @@ fn layout_on_mode(
         hit_w: p.width(),
         hit_h: height,
     }
+}
+
+fn panel_position(
+    game: Bounds,
+    p: &Panel,
+    [width, height]: [i32; 2],
+    [free, fall]: [i32; 2],
+    monitor: impl FnOnce(i32, i32) -> Option<Bounds>,
+) -> (i32, i32, i32, i32) {
+    let (x, y) = match p.settings.position {
+        Some([x, y]) => (
+            (x as i32 * game.width + PARTS / 2) / PARTS,
+            (y as i32 * game.height + PARTS / 2) / PARTS,
+        ),
+        None if p.settings.side == TftSide::Left => (14, game.height / 25),
+        None => (free - 14, game.height / 25),
+    };
+    let (x, y) = (x.min(free).max(0), y.min(fall).max(0));
+    // Select the monitor at the panel, not the primary display or the game origin.
+    // Keep the hit surface and its flyouts in the same physical coordinate space.
+    let mut limits = [0, 0, free, fall.max(0)];
+    if let Some(work) = monitor(game.x + x + width / 2, game.y + y + height / 2) {
+        let l = work.x - game.x;
+        let t = work.y - game.y;
+        let r = free.min(l + work.width - width);
+        let b = fall.min(t + work.height - height);
+        if l.max(0) <= r && t.max(0) <= b {
+            limits = [l.max(0), t.max(0), r, b];
+        }
+    }
+    let [l, t, r, b] = limits;
+    (x.clamp(l, r), y.clamp(t, b), l, r)
 }
 
 /// The setting that puts the visible panel at this screen position.
@@ -776,6 +766,13 @@ fn apply_search_key(
     k: u32,
     paste: impl FnOnce() -> Option<String>,
 ) -> SearchKeyEffect {
+    let clear_selection = |p: &mut Panel| {
+        let selected = std::mem::take(&mut p.search_selected);
+        if selected {
+            p.query.clear();
+        }
+        selected
+    };
     let effect = match k {
         KEY_ENTER | KEY_ESC => {
             p.search = false;
@@ -787,26 +784,17 @@ fn apply_search_key(
             SearchKeyEffect::StopRepeat
         }
         KEY_BACK => {
-            if p.search_selected {
-                p.query.clear();
-                p.search_selected = false;
-            } else {
+            if !clear_selection(p) {
                 p.query.pop();
             }
             SearchKeyEffect::Repeatable
         }
         KEY_DELETE => {
-            if p.search_selected {
-                p.query.clear();
-                p.search_selected = false;
-            }
+            clear_selection(p);
             SearchKeyEffect::Repeatable
         }
         KEY_CTRL_BACK => {
-            if p.search_selected {
-                p.query.clear();
-                p.search_selected = false;
-            } else {
+            if !clear_selection(p) {
                 delete_prev_word(&mut p.query);
             }
             SearchKeyEffect::Repeatable
@@ -831,10 +819,7 @@ fn apply_search_key(
             SearchKeyEffect::StopRepeat
         }
         KEY_SPACE | 48..=57 | 65..=90 | 0x220..=0x27e | 0x620..=0x67e => {
-            if p.search_selected {
-                p.query.clear();
-                p.search_selected = false;
-            }
+            clear_selection(p);
             if p.query.chars().count() < QUERY_MAX {
                 let ch = k as u8 as char;
                 p.query.push(if k & TEXT_KEY != 0 { ch } else { ch.to_ascii_lowercase() });
@@ -1624,44 +1609,8 @@ fn show_layer(r: &mut Renderer, b: Bounds) -> Result<(), String> {
 }
 
 fn show_layer_alpha(r: &mut Renderer, b: Bounds, opacity: u8) -> Result<(), String> {
-    let surface = r.surface.as_ref().unwrap();
-    unsafe {
-        let alpha = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            BlendFlags: 0,
-            SourceConstantAlpha: opacity,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-        };
-        if UpdateLayeredWindow(
-            r.hwnd,
-            null_mut(),
-            &POINT { x: b.x, y: b.y },
-            &SIZE {
-                cx: b.width,
-                cy: b.height,
-            },
-            surface.dc,
-            &POINT::default(),
-            0,
-            &alpha,
-            ULW_ALPHA,
-        ) == 0
-        {
-            return Err("TFT panel update failed".into());
-        }
-        if !r.visible {
-            SetWindowPos(
-                r.hwnd,
-                HWND_TOPMOST,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-            );
-            r.visible = true;
-        }
-    }
+    r.update_layer(b, opacity, "TFT panel update failed")?;
+    r.show_if_hidden();
     Ok(())
 }
 

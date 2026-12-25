@@ -192,7 +192,7 @@ pub(crate) fn score(rank: &Rank) -> i64 {
 }
 
 const DIVISIONS: [&str; 4] = ["IV", "III", "II", "I"];
-const APEX: [&str; 3] = ["MASTER", "GRANDMASTER", "CHALLENGER"];
+pub(super) const APEX: [&str; 3] = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 
 /// The rank at a ladder score, inverse of `score`. Apex scores keep `apex_tier`
 /// (the score cannot tell Master from Grandmaster), defaulting to Master.

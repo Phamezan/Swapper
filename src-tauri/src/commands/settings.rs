@@ -3,9 +3,19 @@ use crate::{hotkey, mods, riot, vault, AppState};
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, State};
 
+fn settings_view(state: &AppState, config: &vault::Config) -> AppView {
+    view(
+        config,
+        &state.bundled_deceive,
+        &state.remote.status(),
+        false,
+        state.hotkey_active.load(Ordering::SeqCst),
+    )
+}
+
 #[tauri::command]
 pub(crate) fn get_state(state: State<'_, AppState>) -> Result<AppView, String> {
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+    let config = state.lock_config()?;
     Ok(view(
         &config,
         &state.bundled_deceive,
@@ -21,15 +31,9 @@ pub(crate) fn save_settings(
     use_deceive: bool,
     riot_exe: Option<String>,
 ) -> Result<AppView, String> {
-    let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+    let mut config = state.lock_config()?;
     riot::save_settings(&mut config, use_deceive, riot_exe, &state.bundled_deceive)?;
-    Ok(view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    Ok(settings_view(&state, &config))
 }
 
 /// Sets what opens after a switch: the global setting when `id` is `None`,
@@ -41,7 +45,7 @@ pub(crate) fn set_launch_target(
     id: Option<uuid::Uuid>,
     target: Option<vault::LaunchTarget>,
 ) -> Result<AppView, String> {
-    let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+    let mut config = state.lock_config()?;
     let mut next = config.clone();
     match id {
         None => next.launch_target = target.unwrap_or_default(),
@@ -53,13 +57,7 @@ pub(crate) fn set_launch_target(
     }
     vault::save(&next)?;
     *config = next;
-    let updated = view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    );
+    let updated = settings_view(&state, &config);
     drop(config);
     let _ = app.emit("accounts_changed", ());
     Ok(updated)
@@ -87,24 +85,15 @@ pub(crate) fn set_hotkey(
     // An inactive saved hotkey (another app held it at startup) is retried
     // even when the same combination is recorded again.
     let unchanged = {
-        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let config = state.lock_config()?;
         config.hotkey.as_deref() == incoming.as_ref().map(|(_, text)| text.as_str())
             && (incoming.is_none() || state.hotkey_active.load(Ordering::SeqCst))
     };
     if unchanged {
-        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-        return Ok(view(
-            &config,
-            &state.bundled_deceive,
-            &state.remote.status(),
-            false,
-            state.hotkey_active.load(Ordering::SeqCst),
-        ));
+        let config = state.lock_config()?;
+        return Ok(settings_view(&state, &config));
     }
-    let previous = state
-        .config
-        .lock()
-        .map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?
+    let previous = state.lock_config()?
         .hotkey
         .clone();
     let registered = previous
@@ -113,7 +102,7 @@ pub(crate) fn set_hotkey(
     let wanted = incoming.as_ref().map(|(parsed, _)| *parsed);
     hotkey::swap(&app, registered, wanted)?;
     let saved = {
-        let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = state.lock_config()?;
         let mut next = config.clone();
         next.hotkey = incoming.map(|(_, text)| text);
         crate::state::save_config(&mut config, next)
@@ -130,14 +119,8 @@ pub(crate) fn set_hotkey(
     state
         .hotkey_active
         .store(wanted.is_some(), Ordering::SeqCst);
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    Ok(view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    let config = state.lock_config()?;
+    Ok(settings_view(&state, &config))
 }
 
 #[tauri::command]
@@ -146,14 +129,8 @@ pub(crate) fn set_notifications_enabled(
     enabled: bool,
 ) -> Result<AppView, String> {
     state.set_notifications_enabled(enabled)?;
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    Ok(view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    let config = state.lock_config()?;
+    Ok(settings_view(&state, &config))
 }
 
 #[tauri::command]
@@ -162,14 +139,8 @@ pub(crate) fn set_ready_check_notifications(
     enabled: bool,
 ) -> Result<AppView, String> {
     state.set_ready_check_notifications(enabled)?;
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    Ok(view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    let config = state.lock_config()?;
+    Ok(settings_view(&state, &config))
 }
 
 /// Persists whether Ranked 5s enemies are looked up on OP.GG and u.gg.
@@ -179,30 +150,21 @@ pub(crate) fn set_ranked5s_lookup(
     enabled: bool,
 ) -> Result<AppView, String> {
     state.set_ranked5s_lookup(enabled)?;
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    Ok(view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    let config = state.lock_config()?;
+    Ok(settings_view(&state, &config))
 }
 
 /// Whether the first-run setup should open: true only for a new install.
 #[tauri::command]
 pub(crate) fn onboarding_pending(state: State<'_, AppState>) -> Result<bool, String> {
-    Ok(state
-        .config
-        .lock()
-        .map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?
+    Ok(state.lock_config()?
         .onboarding_pending())
 }
 
 /// Marks the first-run setup finished or skipped, so it never opens by itself again.
 #[tauri::command]
 pub(crate) fn set_onboarded(state: State<'_, AppState>) -> Result<(), String> {
-    let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+    let mut config = state.lock_config()?;
     let mut saved = config.clone();
     saved.onboarded = Some(true);
     vault::save(&saved)?;
@@ -224,14 +186,8 @@ pub(crate) fn set_korean_font(
             eprintln!("Korean font: {error}");
         }
     });
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    Ok(view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    let config = state.lock_config()?;
+    Ok(settings_view(&state, &config))
 }
 
 /// Persists the Custom mods toggle, which shows the Custom mods page.
@@ -242,12 +198,6 @@ pub(crate) fn set_custom_mods(
     risk_ack: bool,
 ) -> Result<AppView, String> {
     state.set_custom_mods_enabled(enabled, risk_ack)?;
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    Ok(view(
-        &config,
-        &state.bundled_deceive,
-        &state.remote.status(),
-        false,
-        state.hotkey_active.load(Ordering::SeqCst),
-    ))
+    let config = state.lock_config()?;
+    Ok(settings_view(&state, &config))
 }

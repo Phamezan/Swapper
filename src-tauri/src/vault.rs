@@ -292,7 +292,7 @@ pub fn save_profile_icon(account_id: Uuid, data_url: &str) -> Result<(), String>
         return Err("That profile picture couldn't be saved.".into());
     }
     let root = data_root()?.join("icons");
-    fs::create_dir_all(&root).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
+    fs::create_dir_all(&root).map_err(io_error)?;
     fs::write(root.join(format!("{account_id}.data-url")), value.as_bytes())
         .map_err(|e| { eprintln!("Profile icon cache failed: {e}"); "That profile picture couldn't be saved.".to_string() })
 }
@@ -312,7 +312,7 @@ pub fn profile_icon_data_url(account_id: Uuid) -> Option<String> {
 pub fn remove_profile_icon(account_id: Uuid) -> Result<(), String> {
     let path = data_root()?.join("icons").join(format!("{account_id}.data-url"));
     if path.exists() {
-        fs::remove_file(path).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
+        fs::remove_file(path).map_err(io_error)?;
     }
     Ok(())
 }
@@ -382,13 +382,13 @@ fn recover_settings(path: &Path, reason: &str) -> Result<Config, String> {
 
 pub fn save(config: &Config) -> Result<(), String> {
     let root = data_root()?;
-    fs::create_dir_all(&root).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
+    fs::create_dir_all(&root).map_err(io_error)?;
     let pending = root.join(format!("state-{}.tmp", Uuid::new_v4()));
     fs::write(
         &pending,
         serde_json::to_vec_pretty(config).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?,
     )
-    .map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
+    .map_err(io_error)?;
     if let Err(e) = fs::rename(&pending, root.join("state.json")) {
         let _ = fs::remove_file(&pending);
         eprintln!("Settings save failed: {e}"); return Err("Couldn't save. Try again.".into());
@@ -406,8 +406,8 @@ pub fn save_snapshot(snapshot: &Snapshot) -> Result<Uuid, String> {
     let encrypted = protect(&bytes)?;
     let id = Uuid::new_v4();
     let root = data_root()?.join("vault");
-    fs::create_dir_all(&root).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
-    fs::write(root.join(format!("{id}.bin")), encrypted).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
+    fs::create_dir_all(&root).map_err(io_error)?;
+    fs::write(root.join(format!("{id}.bin")), encrypted).map_err(io_error)?;
     Ok(id)
 }
 
@@ -454,7 +454,7 @@ pub fn replace_account_snapshot(
 pub fn remove_snapshot(id: Uuid) -> Result<(), String> {
     let path = data_root()?.join("vault").join(format!("{id}.bin"));
     if path.exists() {
-        fs::remove_file(path).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
+        fs::remove_file(path).map_err(io_error)?;
     }
     Ok(())
 }
@@ -633,7 +633,7 @@ pub fn live_session_exists() -> Result<bool, String> {
     let root = local_riot_root()?;
     for (path, _) in &FILES[..2] {
         let source = root.join(path);
-        if source.is_file() && has_persistent_auth(&fs::read(source).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?) {
+        if source.is_file() && has_persistent_auth(&fs::read(source).map_err(io_error)?) {
             return Ok(true);
         }
     }
@@ -728,9 +728,9 @@ fn visit_dir(
     out: &mut Vec<Entry>,
     total: &mut usize,
 ) -> Result<(), String> {
-    for item in fs::read_dir(dir).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })? {
-        let item = item.map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
-        let ty = item.file_type().map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?;
+    for item in fs::read_dir(dir).map_err(io_error)? {
+        let item = item.map_err(io_error)?;
+        let ty = item.file_type().map_err(io_error)?;
         if ty.is_symlink() {
             continue;
         }
@@ -752,7 +752,7 @@ fn push_file(
     out: &mut Vec<Entry>,
     total: &mut usize,
 ) -> Result<(), String> {
-    let size = source.metadata().map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?.len();
+    let size = source.metadata().map_err(io_error)?.len();
     if size > MAX_FILE_BYTES {
         return Err("That sign-in is too large to save. Sign in again and retry.".into());
     }
@@ -762,7 +762,7 @@ fn push_file(
     }
     out.push(Entry {
         relative,
-        bytes: fs::read(source).map_err(|e| { eprintln!("Swapper data failed: {e}"); "Couldn't read or save your data. Restart Swapper and retry.".to_string() })?,
+        bytes: fs::read(source).map_err(io_error)?,
     });
     Ok(())
 }

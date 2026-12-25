@@ -74,6 +74,21 @@ fn cache_root() -> Result<PathBuf, String> {
     Ok(crate::vault::data_root()?.join("tft-cache"))
 }
 
+fn failure_root() -> Result<PathBuf, TftFailure> {
+    cache_root().map_err(|message| TftFailure {
+        kind: FailureKind::BadData,
+        message,
+        retry_after: None,
+    })
+}
+
+pub(crate) fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -529,10 +544,7 @@ async fn cached_catalog(root: &Path, refresh: bool, set: Option<u32>) -> Result<
     }
     // Keep saved assets usable offline until the catalog with hover card details loads.
     result.or_else(|error| {
-        ["tftacademy-assets-v3.json", "tftacademy-assets-v2.json"].iter()
-            .find_map(|file| fs::read(root.join(file)).ok())
-            .and_then(|bytes| serde_json::from_slice::<Entry<Catalog>>(&bytes).ok())
-            .map(|entry| entry.data)
+        legacy_catalog(root)
             .filter(|catalog| set.is_none_or(|set| set == catalog.assets.set))
             .ok_or(error)
     })
@@ -577,13 +589,14 @@ fn peek_catalog(root: &Path) -> Option<Catalog> {
     CATALOG
         .peek::<Catalog>(root)
         .map(|entry| entry.data)
-        .or_else(|| {
-            ["tftacademy-assets-v3.json", "tftacademy-assets-v2.json"]
-                .iter()
-                .find_map(|file| fs::read(root.join(file)).ok())
-                .and_then(|bytes| serde_json::from_slice::<Entry<Catalog>>(&bytes).ok())
-                .map(|entry| entry.data)
-        })
+        .or_else(|| legacy_catalog(root))
+}
+
+fn legacy_catalog(root: &Path) -> Option<Catalog> {
+    ["tftacademy-assets-v3.json", "tftacademy-assets-v2.json"].iter()
+        .find_map(|file| fs::read(root.join(file)).ok())
+        .and_then(|bytes| serde_json::from_slice::<Entry<Catalog>>(&bytes).ok())
+        .map(|entry| entry.data)
 }
 
 async fn academy_comps(
@@ -717,10 +730,7 @@ where
 }
 
 fn read_positions_cache(root: &Path) -> MetaPositionsCache {
-    fs::read(root.join(META_POSITIONS_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    cache::read_json(&root.join(META_POSITIONS_FILE))
 }
 
 fn apply_positions(comp: &mut Comp, positions: &BTreeMap<String, u8>) {
@@ -837,17 +847,11 @@ fn casita_detail_incomplete(
 }
 
 fn read_casita_details(root: &Path) -> CasitaDetails {
-    fs::read(root.join(CASITA_DETAILS_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    cache::read_json(&root.join(CASITA_DETAILS_FILE))
 }
 
 fn read_casita_unit_counts(root: &Path) -> BTreeMap<String, usize> {
-    fs::read(root.join(CASITA_UNIT_COUNTS_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    cache::read_json(&root.join(CASITA_UNIT_COUNTS_FILE))
 }
 
 fn save_casita_unit_counts(
@@ -1032,19 +1036,23 @@ async fn bamboo_comps(
 ) -> Result<Entry<BambooData>, TftError> {
     Box::pin(async {
         let expected_set = known_set(root, loaded);
-        bamboo_comps_with(root, refresh, now(), expected_set, async {
-            let (html, lookup) = tokio::join!(
-                Box::pin(get_html(BAMBOO_COMPS)),
-                Box::pin(optional_catalog(root, refresh)),
-            );
-            let data = parse::bamboo_data(&html?)?;
-            let catalog = loaded
-                .or(lookup.as_ref())
-                .ok_or("Bamboo comps need TFTAcademy assets")?;
-            Ok::<_, TftError>(parse::bamboo(&data, catalog)?)
-        })
+        bamboo_comps_with(root, refresh, now(), expected_set, fetch_bamboo(root, refresh, loaded))
         .await
     }).await
+}
+
+async fn fetch_bamboo(
+    root: &Path,
+    refresh: bool,
+    loaded: Option<&Catalog>,
+) -> Result<(Vec<Comp>, Vec<BambooTip>, BTreeMap<String, BambooChampionItems>), TftError> {
+    let (html, lookup) = tokio::join!(
+        Box::pin(get_html(BAMBOO_COMPS)),
+        Box::pin(optional_catalog(root, refresh)),
+    );
+    let data = parse::bamboo_data(&html?)?;
+    let catalog = loaded.or(lookup.as_ref()).ok_or("Bamboo comps need TFTAcademy assets")?;
+    Ok(parse::bamboo(&data, catalog)?)
 }
 
 async fn bamboo_comps_with<F, E>(
@@ -1634,11 +1642,7 @@ pub(crate) async fn tft_comp_detail(
     let Some(slug) = id.strip_prefix("lacasita:") else {
         return Ok(None);
     };
-    let root = cache_root().map_err(|message| TftFailure {
-        kind: FailureKind::BadData,
-        message,
-        retry_after: None,
-    })?;
+    let root = failure_root()?;
     let entry = casita_detail(&root, slug, set)
         .await
         .map_err(|error| error.to_failure())?;
@@ -1648,11 +1652,7 @@ pub(crate) async fn tft_comp_detail(
 
 #[tauri::command]
 pub(crate) async fn tft_comp_list(source: Source) -> Result<Entry<Vec<Comp>>, TftFailure> {
-    let root = cache_root().map_err(|message| TftFailure {
-        kind: FailureKind::BadData,
-        message,
-        retry_after: None,
-    })?;
+    let root = failure_root()?;
     comp_entry_for(&root, source).await.map_err(|error| error.to_failure())
 }
 
@@ -1708,22 +1708,10 @@ where
 #[tauri::command]
 pub(crate) async fn tft_bamboo_tips(refresh: Option<bool>) -> Result<BambooGuide, TftFailure> {
     Box::pin(async {
-        let root = cache_root().map_err(|message| TftFailure {
-            kind: FailureKind::BadData,
-            message,
-            retry_after: None,
-        })?;
+        let root = failure_root()?;
         let force = refresh.unwrap_or(false);
         let expected_set = known_set(&root, None);
-        bamboo_tips_with(&root, force, now(), expected_set, async {
-            let (html, lookup) = tokio::join!(
-                Box::pin(get_html(BAMBOO_COMPS)),
-                Box::pin(optional_catalog(&root, false)),
-            );
-            let data = parse::bamboo_data(&html?)?;
-            let catalog = lookup.as_ref().ok_or("Bamboo comps need TFTAcademy assets")?;
-            Ok::<_, TftError>(parse::bamboo(&data, catalog)?)
-        })
+        bamboo_tips_with(&root, force, now(), expected_set, fetch_bamboo(&root, false, None))
         .await
         .map_err(|error| error.to_failure())
     }).await

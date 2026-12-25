@@ -1,6 +1,6 @@
 use super::super::pairing::LAN_SESSION_IDLE_LIMIT;
-use super::super::{control, mdns, RemoteCore};
-use super::actions::action_allowed;
+use super::super::{mdns, RemoteCore};
+use super::actions::{action_allowed, invalid_action};
 use axum::extract::{Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
@@ -125,11 +125,7 @@ pub(super) async fn mint_handoff(
     Extension(LanSession(session)): Extension<LanSession>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     match core.mint_lan_handoff(&session) {
         Ok(token) => (StatusCode::OK, Json(serde_json::json!({ "token": token }))).into_response(),

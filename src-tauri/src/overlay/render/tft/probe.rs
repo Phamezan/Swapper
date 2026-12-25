@@ -1020,22 +1020,7 @@ fn item_row_pixel_boundaries_match_drawing_at_scale_80() {
         assert!(l.scale < 1.0);
         let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
         surface.tft_text = Some(Type::new().unwrap());
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: l.scale,
-            offset: l.offset,
-            gutter: l.gutter,
-            height: l.height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = paint::Canvas { scale: l.scale, offset: l.offset, gutter: l.gutter, ..probe_canvas(&surface, &p, l.height) };
         canvas.draw().unwrap();
         let mut input = Input::default();
         input.hits = canvas.hits;
@@ -1402,6 +1387,10 @@ fn click_dispatch_uses_the_painted_layout_snapshot() {
     assert_eq!(input.click_at(&snapshot.layout, 140, 55), (false, Some(Action::Detail("x".into()))));
     clear_painted(fake);
     assert!(painted_for(fake).is_none());
+}
+
+fn probe_canvas<'a>(surface: &'a Surface, panel: &'a Panel, height: i32) -> paint::Canvas<'a> {
+    paint::Canvas { gutter: CARD, ..paint::Canvas::new(paint::Target::Gdi(surface), panel, height) }
 }
 
 const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
@@ -2451,30 +2440,19 @@ fn input_probe() {
             .join("overlay-input");
         std::fs::create_dir_all(&out_dir).unwrap();
         let b = layout(game, &p).window;
-        let mut pixels = {
-            #[cfg(feature = "d2d")]
-            if let Some(g) = &r.gpu {
-                g.pixels().unwrap()
-            } else {
-                let mut bytes = vec![0; (b.width * b.height * 4) as usize];
-                GdiFlush();
-                assert_ne!(
-                    GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
-                    0
-                );
-                bytes
-            }
-            #[cfg(not(feature = "d2d"))]
-            {
-                let mut bytes = vec![0; (b.width * b.height * 4) as usize];
-                GdiFlush();
-                assert_ne!(
-                    GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
-                    0
-                );
-                bytes
-            }
+        let gdi_pixels = || {
+            let mut bytes = vec![0; (b.width * b.height * 4) as usize];
+            GdiFlush();
+            assert_ne!(
+                GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
+                0
+            );
+            bytes
         };
+        #[cfg(feature = "d2d")]
+        let mut pixels = r.gpu.as_ref().map_or_else(gdi_pixels, |g| g.pixels().unwrap());
+        #[cfg(not(feature = "d2d"))]
+        let mut pixels = gdi_pixels();
         for px in pixels.chunks_exact_mut(4) {
             px.swap(0, 2);
             for i in 0..3 {
@@ -2610,22 +2588,7 @@ fn plan_item_picker_fits_the_narrow_panel() {
     let l = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
     let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
     surface.tft_text = Some(Type::new().unwrap());
-    let mut canvas = paint::Canvas {
-        surface: paint::Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: l.scale,
-        offset: l.offset,
-        gutter: l.gutter,
-        height: l.height,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let mut canvas = paint::Canvas { scale: l.scale, offset: l.offset, gutter: l.gutter, ..probe_canvas(&surface, &p, l.height) };
     canvas.draw().unwrap();
     assert_eq!(p.width(), WIDTH);
     let rows: Vec<_> = canvas.hits.iter()
@@ -2742,22 +2705,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         let idx = tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
         p.act(Action::Open(Tab::Tools), None, false);
         p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(&surface, &p, 796);
         canvas.draw().unwrap();
 
         for ([x, y, w, h], action) in &canvas.hits {
@@ -2812,22 +2760,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
     p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
     p.tools.fixture = Some(prismatic_fallback_fixture());
     p.tools.expanded.insert(1);
-    let mut canvas = paint::Canvas {
-        surface: paint::Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: 1.,
-        offset: 0,
-        gutter: CARD,
-        height: 796,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let mut canvas = probe_canvas(&surface, &p, 796);
     canvas.draw().unwrap();
     for ([x, y, w, h], action) in &canvas.hits {
         assert!(
@@ -2863,22 +2796,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
         surface.tft_text = Some(Type::new().unwrap());
         p.offsets[Tab::Tools as usize] = 0;
 
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(&surface, &p, height);
         let (heights, content_h) = canvas.prismatic_measure(sheet).unwrap();
         assert_eq!(heights.len(), 5);
         let sum_h: i32 = heights.iter().sum();
@@ -2902,22 +2820,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
         // Scroll all the way to the bottom and verify Pentakill + True Damage + last card bottom.
         p.scroll(999, limit);
         assert_eq!(p.offsets[Tab::Tools as usize], limit);
-        let mut bottom_canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut bottom_canvas = probe_canvas(&surface, &p, height);
         bottom_canvas.draw().unwrap();
         let (thumb, bottom_limit) = bottom_canvas.scrollbar.expect("scrollbar at bottom");
         assert_eq!(bottom_limit, limit);
@@ -2979,42 +2882,12 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             }
         }
         p.offsets[Tab::Tools as usize] = 0;
-        let mut c0 = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut c0 = probe_canvas(&surface, &p, 796);
         let (heights, content_h) = c0.prismatic_measure(sheet).unwrap();
         c0.draw().unwrap();
         let limit = c0.scrollbar.map_or(0, |(_, l)| l);
         p.offsets[Tab::Tools as usize] = limit;
-        let mut c1 = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut c1 = probe_canvas(&surface, &p, 796);
         c1.draw().unwrap();
         let last_hdr = c1
             .hits
@@ -3091,22 +2964,7 @@ fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
 
     let sheet_idx = |id: &str| tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
     let draw = |p: &Panel, surface: &Surface| -> Vec<Hit> {
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(surface),
-            panel: p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            hover: None,
-            drag: None,
-            clip_y: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(surface, p, 796);
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
             assert!(
@@ -3241,22 +3099,7 @@ fn encounters_scroll_clips_rows_keeps_selection_visible_and_reflows_retry_strip(
     }))
     .unwrap();
     let draw = |p: &Panel, surface: &Surface| -> (Vec<Hit>, Option<([i32; 4], usize)>) {
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(surface),
-            panel: p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(surface, p, height);
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
             assert!(
@@ -3335,22 +3178,7 @@ fn r15_obsidian_socket_renders_tools_index_and_sheet_headers() {
     surface.tft_text = Some(Type::new().unwrap());
 
     let draw = |p: &Panel, surface: &Surface| -> (Vec<Hit>, usize) {
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(surface),
-            panel: p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            hover: None,
-            drag: None,
-            clip_y: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(surface, p, 796);
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
             assert!(
@@ -3562,19 +3390,7 @@ fn comp_row_fit_preview_probe() {
         let win_w = l.window.width as usize;
         let win_h = l.window.height as usize;
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11u16, 0x19u16];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         image::save_buffer(
             out.join(format!("comps-held-{scale}.png")),
             &rgba,
@@ -3610,19 +3426,7 @@ fn item_tiers_filter_preview_probe() {
         let win_w = l.window.width as usize;
         let win_h = l.window.height as usize;
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11u16, 0x19u16];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         image::save_buffer(
             out.join(format!("items-tiers-{scale}.png")),
             &rgba,
@@ -3675,16 +3479,7 @@ fn item_tooltip_stats_preview_probe() {
         let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
         let win_w = l.window.width as usize;
         let win_h = l.window.height as usize;
-        let mut rgba = vec![0u8; win_w * win_h * 4];
-        for i in 0..(win_w * win_h) {
-            let src = i * 4;
-            let a = pixels[src + 3] as u16;
-            let bg = [0x10u16, 0x11u16, 0x19u16];
-            rgba[src] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-            rgba[src + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-            rgba[src + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-            rgba[src + 3] = 255;
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, 0, win_w);
         image::save_buffer(
             out.join(format!("item-tooltip-{slug}-100.png")),
             &rgba,
@@ -3727,16 +3522,7 @@ fn item_users_preview_probe() {
         let l = layout(game, p);
         let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
-        let mut rgba = vec![0u8; win_w * win_h * 4];
-        for i in 0..(win_w * win_h) {
-            let src = i * 4;
-            let a = pixels[src + 3] as u16;
-            let bg = [0x10u16, 0x11, 0x19];
-            rgba[src] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-            rgba[src + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-            rgba[src + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-            rgba[src + 3] = 255;
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, 0, win_w);
         let path = out.join(format!("{name}-100.png"));
         image::save_buffer(&path, &rgba, win_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -3748,19 +3534,7 @@ fn item_users_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11, 0x19];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -3848,19 +3622,7 @@ fn comp_items_tips_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11, 0x19];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         for ([x, y, w, h], action) in &input.hits {
             assert!(
                 *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
@@ -4032,18 +3794,7 @@ fn planner_augments_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
-                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
-                }
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -4097,18 +3848,7 @@ fn planner_traits_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
-                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
-                }
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -4239,18 +3979,7 @@ fn smeech_planner_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
-                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
-                }
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());

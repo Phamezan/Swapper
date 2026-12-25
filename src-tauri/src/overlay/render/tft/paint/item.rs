@@ -82,21 +82,7 @@ impl Canvas<'_> {
         }
         let lines = match &asset.description {
             Some(desc) => {
-                let mut in_tag = false;
-                let plain: String = desc
-                    .chars()
-                    .filter(|&ch| match ch {
-                        '<' => {
-                            in_tag = true;
-                            false
-                        }
-                        '>' => {
-                            in_tag = false;
-                            false
-                        }
-                        _ => !in_tag,
-                    })
-                    .collect();
+                let plain = crate::runes::patch_notes::strip_tags(desc);
                 self.wrap(&plain, inner_w - 12, 14)?
             }
             None => vec![],

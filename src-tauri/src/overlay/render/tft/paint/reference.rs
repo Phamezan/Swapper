@@ -135,7 +135,7 @@ impl Ranked<'_> {
     }
 }
 
-fn augment_rarity(p: &Panel, id: &str) -> u8 {
+pub(super) fn augment_rarity(p: &Panel, id: &str) -> u8 {
     p.catalog
         .as_ref()
         .and_then(|catalog| {
@@ -148,16 +148,7 @@ fn augment_rarity(p: &Panel, id: &str) -> u8 {
 
 fn augment_effect(asset: Option<&crate::tft::model::Asset>) -> String {
     let raw = asset.and_then(|asset| asset.description.as_deref()).unwrap_or("");
-    let mut plain = String::new();
-    let mut in_tag = false;
-    for ch in raw.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => plain.push(ch),
-            _ => {}
-        }
-    }
+    let plain = crate::runes::patch_notes::strip_tags(raw);
     plain.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
@@ -276,7 +267,7 @@ impl Canvas<'_> {
         for s in source_list(p.tab) {
             let b = [x, 51, 30, 28];
             self.switch_cell(b, Provider(s), current == s)?;
-            self.icon([x + 7, 57, 16, 16], source_icon(s))?;
+            self.icon([x + 7, 57, 16, 16], source(s))?;
             x += 30;
         }
         Ok(())

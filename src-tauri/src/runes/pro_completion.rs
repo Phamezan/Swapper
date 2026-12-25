@@ -69,7 +69,7 @@ pub fn finished_non_boots(matched: &probuilds::ProMatch, catalog: &items::Catalo
     out
 }
 
-fn is_support_quest(id: i64) -> bool {
+pub(super) fn is_support_quest(id: i64) -> bool {
     SUPPORT_QUEST_ITEMS.contains(&id)
 }
 

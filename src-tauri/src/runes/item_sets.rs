@@ -1,5 +1,6 @@
 //! Creates champion-specific item sets in the League Client's in-game shop.
 
+use super::provider::now_ms;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -406,13 +407,6 @@ fn without_swapper_item_sets(existing: Value, now_ms: i64) -> Option<Value> {
     }
     updated["timestamp"] = json!(now_ms);
     Some(updated)
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 async fn item_sets_path(lcu: &super::Lcu) -> Result<String, RuneError> {

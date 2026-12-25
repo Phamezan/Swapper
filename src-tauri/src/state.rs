@@ -90,6 +90,13 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
+    pub(crate) fn lock_config(&self) -> Result<std::sync::MutexGuard<'_, vault::Config>, String> {
+        self.config.lock().map_err(|error| {
+            eprintln!("Settings lock poisoned: {error}");
+            "Couldn't read your settings. Restart Swapper.".to_string()
+        })
+    }
+
     /// Whether an account action is running. The updater stays out of the way
     /// while it is.
     pub(crate) fn is_switching(&self) -> bool {
@@ -104,7 +111,7 @@ impl AppState {
     }
 
     pub(crate) fn set_auto_apply_top_preset(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         let mut next = config.clone();
         next.auto_apply_top_preset = enabled;
         save_config(&mut config, next)
@@ -112,19 +119,15 @@ impl AppState {
 
     /// The op.gg rank bracket, defaulting to Emerald+ when unset or unknown.
     pub(crate) fn rune_tier(&self) -> String {
-        self.config
-            .lock()
-            .ok()
-            .and_then(|config| config.rune_tier.clone())
-            .map(|tier| runes::normalize_tier(&tier).to_string())
-            .unwrap_or_else(|| runes::DEFAULT_TIER.to_string())
+        let tier = self.config.lock().ok().and_then(|config| config.rune_tier.clone());
+        configured_rune_tier(tier.as_deref())
     }
 
     pub(crate) fn set_rune_tier(&self, tier: &str) -> Result<(), String> {
         let Some(slug) = runes::tier_slug(tier) else {
             return Err("That rank isn't available. Pick another rank.".into());
         };
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         if config.rune_tier.as_deref() == Some(slug) {
             return Ok(());
         }
@@ -142,7 +145,7 @@ impl AppState {
     }
 
     pub(crate) fn set_rune_page_id(&self, id: i64) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         if config.rune_page_id == Some(id) {
             return Ok(());
         }
@@ -162,7 +165,7 @@ impl AppState {
     }
 
     pub(crate) fn set_apply_spells_with_runes(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         if config.apply_spells_with_runes == Some(enabled) {
             return Ok(());
         }
@@ -177,7 +180,7 @@ impl AppState {
 
     /// Applies `change` to the config and saves it, keeping the old config if saving fails.
     pub(crate) fn change_rune_presets(&self, champion_id: i64, change: impl FnOnce(&mut vault::Config) -> Result<(), String>) -> Result<Vec<vault::SavedRunes>, String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         let mut next = config.clone();
         change(&mut next)?;
         save_config(&mut config, next)?;
@@ -195,7 +198,7 @@ impl AppState {
             "keep" => None,
             _ => return Err("Pick D, F, or Keep for Flash.".into()),
         };
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         let mut next = config.clone();
         next.flash_key = value;
         save_config(&mut config, next)?;
@@ -214,7 +217,7 @@ impl AppState {
     }
 
     pub(crate) fn set_import_items_with_runes(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         if config.import_items_with_runes == Some(enabled) {
             return Ok(());
         }
@@ -234,7 +237,7 @@ impl AppState {
     }
 
     pub(crate) fn set_notifications_enabled(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         if config.notifications_enabled == Some(enabled) {
             return Ok(());
         }
@@ -254,7 +257,7 @@ impl AppState {
     }
 
     pub(crate) fn set_ready_check_notifications(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         if config.ready_check_notifications == Some(enabled) {
             return Ok(());
         }
@@ -269,7 +272,7 @@ impl AppState {
     }
 
     pub(crate) fn set_ranked5s_lookup(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         let mut next = config.clone();
         next.ranked5s_lookup = Some(enabled);
         save_config(&mut config, next)?;
@@ -277,7 +280,7 @@ impl AppState {
     }
 
     pub(crate) fn set_korean_font_enabled(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         if config.korean_font == enabled {
             return Ok(());
         }
@@ -293,7 +296,7 @@ impl AppState {
 
     pub(crate) fn set_custom_mods_enabled(&self, enabled: bool, risk_ack: bool) -> Result<(), String> {
         check_custom_mods_change(enabled)?;
-        let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = self.lock_config()?;
         let mut next = config.clone();
         next.custom_mods = enabled;
         if risk_ack {
@@ -301,6 +304,10 @@ impl AppState {
         }
         save_config(&mut config, next)
     }
+}
+
+fn configured_rune_tier(tier: Option<&str>) -> String {
+    tier.map_or(runes::DEFAULT_TIER, runes::normalize_tier).to_string()
 }
 
 pub(crate) fn save_config(current: &mut vault::Config, next: vault::Config) -> Result<(), String> {
@@ -394,11 +401,7 @@ pub(crate) fn view(
         riot_detected: riot::riot_path(config).is_some(),
         deceive_detected: riot::deceive_path(config, bundled_deceive).is_some(),
         auto_apply_top_preset: config.auto_apply_top_preset,
-        rune_tier: config
-            .rune_tier
-            .clone()
-            .map(|tier| runes::normalize_tier(&tier).to_string())
-            .unwrap_or_else(|| runes::DEFAULT_TIER.to_string()),
+        rune_tier: configured_rune_tier(config.rune_tier.as_deref()),
         apply_spells_with_runes: config.apply_spells_with_runes.unwrap_or(true),
         import_items_with_runes: config.import_items_with_runes.unwrap_or(true),
         hotkey: config.hotkey.clone(),

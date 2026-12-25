@@ -159,9 +159,7 @@ pub fn save_runeforge(data_root: &Path, sha256: &str, meta: RuneForgeMeta) -> Re
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    format!("{:x}", Sha256::digest(bytes))
 }
 
 /// Validates a package file by parsing it with the LTK crates. Only real

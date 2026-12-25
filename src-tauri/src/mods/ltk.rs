@@ -350,8 +350,7 @@ fn remove_files(storage: &Path, entry: &LtkMod) -> Result<(), String> {
         "Couldn't remove that mod. Try again.".to_string()
     };
     // The names come from LTK's library.json: only delete inside `mods/`/`archives/` under a plain file name.
-    let plain = |name: &str| !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':']);
-    if !plain(entry.slug.as_deref().unwrap_or(&entry.id)) || !plain(&entry.id) || !plain(&entry.format) {
+    if !safe_name(entry.slug.as_deref().unwrap_or(&entry.id)) || !safe_name(&entry.id) || !safe_name(&entry.format) {
         eprintln!("LTK mod removal refused: unsafe name in library.json");
         return Err("Couldn't remove that mod. Remove it in LTK Manager.".to_string());
     }

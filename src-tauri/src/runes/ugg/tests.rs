@@ -294,11 +294,11 @@ async fn prints_live_ugg_audit() {
         ("bottom", vec![]),
         ("support", vec![]),
     ] {
-        let raw = raw_list(&versions, &patches.current, lane, "emerald_plus", false)
+        let raw = raw_list(&versions, &patches.current, lane, "emerald_plus", false, parse_tierlist)
             .await
             .unwrap();
         let current =
-            raw_lane_tierlist(&versions, &patches.current, lane, "emerald_plus", false)
+            raw_list(&versions, &patches.current, lane, "emerald_plus", false, parse_lane_tierlist)
                 .await
                 .unwrap();
         let current_kept =

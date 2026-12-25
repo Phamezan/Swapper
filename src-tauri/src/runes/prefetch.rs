@@ -194,10 +194,7 @@ async fn run(context: ChampSelectContext, tier: String, generation: u64) {
 fn collect_selection(selection: &RuneSelection, runes: &mut Vec<i64>) {
     runes.push(selection.primary_page_id);
     runes.push(selection.secondary_page_id);
-    runes.push(selection.keystone);
-    runes.extend(selection.primary_runes.iter().copied());
-    runes.extend(selection.secondary_runes.iter().copied());
-    runes.extend(selection.shards.iter().copied());
+    runes.extend(selection.perk_ids());
 }
 
 /// The icon fetches themselves, bounded by [`ICON_CONCURRENCY`]. The backend's

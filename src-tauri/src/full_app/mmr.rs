@@ -6,6 +6,7 @@
 
 use super::lp;
 use super::model::{Game, Rank};
+use super::search::valid_puuid;
 use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -203,11 +204,6 @@ async fn estimate_from(games: &[Game], recorded: &Lobbies) -> Option<Mmr> {
     }
     let lobbies: Vec<Vec<i64>> = by_id.into_values().rev().collect();
     estimate(&lobbies)
-}
-
-/// Only plain PUUIDs reach the client's API path.
-fn valid_puuid(puuid: &str) -> bool {
-    !puuid.is_empty() && puuid.len() <= 128 && puuid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 #[cfg(test)]

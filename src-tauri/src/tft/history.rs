@@ -3,7 +3,6 @@ use super::model::{Comp, CompChange, CompChangeKind, Source};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    fs,
     path::Path,
     sync::Mutex,
 };
@@ -29,10 +28,7 @@ pub(super) struct HistoryEntry {
 type History = BTreeMap<Source, BTreeMap<String, HistoryEntry>>;
 
 fn read_history(root: &Path) -> History {
-    fs::read(root.join(HISTORY_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    super::cache::read_json(&root.join(HISTORY_FILE))
 }
 
 fn tier_name(tier: Option<&str>) -> String {
@@ -195,6 +191,7 @@ pub(super) fn apply(root: &Path, source: Source, comps: &mut [Comp], now: u64) {
 mod tests {
     use super::super::model::{Comp, CompChangeKind, Source};
     use super::*;
+    use std::fs;
 
     fn comp(id: &str, tier: Option<&str>) -> Comp {
         Comp {

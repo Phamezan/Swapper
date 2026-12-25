@@ -276,11 +276,9 @@ pub fn apply_identity(account: &mut Account, identity: &DetectedIdentity) -> boo
     let profile_icon_changed = identity
         .profile_icon_id
         .is_some_and(|profile_icon_id| account.profile_icon_id != Some(profile_icon_id));
-    if let Some(profile_icon_id) = identity.profile_icon_id {
-        if account.profile_icon_id != Some(profile_icon_id) {
-            account.profile_icon_id = Some(profile_icon_id);
-            changed = true;
-        }
+    if profile_icon_changed {
+        account.profile_icon_id = identity.profile_icon_id;
+        changed = true;
     }
     if let Some(icon_data_url) = identity.icon_data_url.as_deref() {
         // Presentation cache failures must not make identity detection or account

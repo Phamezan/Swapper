@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
-use super::provider::{now_ms, DataKind};
+use super::provider::{now_ms, DataKind, Provider, Sourced};
 
 /// A cache file larger than this (or the cache's own byte cap) is ignored rather than loaded.
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
@@ -85,6 +85,17 @@ pub struct Cached<T> {
     pub fetched_at: i64,
     /// False once the entry is older than the cache TTL.
     pub fresh: bool,
+}
+
+impl<T> Cached<T> {
+    pub(super) fn sourced(self, provider: Provider) -> Sourced<T> {
+        Sourced {
+            value: self.value,
+            provider,
+            stale: !self.fresh,
+            fetched_at: Some(self.fetched_at),
+        }
+    }
 }
 
 /// The state shared with the background writer thread. It is independent of

@@ -143,11 +143,11 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|_| "Could not build the patch notes client.".to_string())
 }
 
-async fn get_text(client: &reqwest::Client, url: &str, max_bytes: usize) -> Result<String, String> {
+pub(crate) async fn get_text(client: &reqwest::Client, url: &str, max_bytes: usize) -> Result<String, String> {
     String::from_utf8(get_bytes(client, url, max_bytes).await?).map_err(|_| "Patch notes look different than expected. Try again later.".to_string())
 }
 
-async fn get_bytes(client: &reqwest::Client, url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+pub(crate) async fn get_bytes(client: &reqwest::Client, url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let mut response = client
         .get(url)
         .send()
@@ -819,7 +819,7 @@ fn split_label(text: &str) -> (Option<String>, &str) {
 // Text cleanup
 // ---------------------------------------------------------------------------
 
-fn strip_tags(html: &str) -> String {
+pub(crate) fn strip_tags(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut in_tag = false;
     for ch in html.chars() {
@@ -911,7 +911,7 @@ fn decode_entities(text: &str) -> String {
     out
 }
 
-fn cap(text: &str, max: usize) -> String {
+pub(crate) fn cap(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_string();
     }

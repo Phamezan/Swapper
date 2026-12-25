@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use super::items::Catalog;
 use super::matchup::MatchupRunes;
 use super::page::RuneSelection;
-use super::pro_completion::SUPPORT_QUEST_ITEMS;
+use super::pro_completion::is_support_quest;
 use super::probuilds::{self, ItemPathEntry, ProMatch};
 
 const TIER1_BOOTS: i64 = 1001;
@@ -64,7 +64,7 @@ pub fn for_pro_build(
     catalog: &Catalog,
 ) -> ProBuys {
     let role_pool = same_role_pool(Some(target), pool, &target.calculated_role);
-    let first_item = first_item_of_match(target, catalog)
+    let first_item = first_item_in_purchases(&purchases_in_order(target), catalog)
         .map(|(_, id)| id)
         .filter(|id| built.contains(id))
         .or_else(|| first_non_boot_item(built, catalog));
@@ -105,10 +105,6 @@ pub fn for_stats_build(
         buy_first,
         boots_after: boots_after_for(&role_pool, catalog),
     }
-}
-
-fn is_support_quest(id: i64) -> bool {
-    SUPPORT_QUEST_ITEMS.contains(&id)
 }
 
 fn is_finished_non_boot(id: i64, finished: &HashSet<i64>, catalog: &Catalog) -> bool {
@@ -152,17 +148,6 @@ fn purchases_in_order(matched: &ProMatch) -> Vec<&ItemPathEntry> {
         .collect();
     purchases.sort_by_key(|entry| entry.timestamp);
     purchases
-}
-
-/// Index in `purchases_in_order` and item id of a game's first finished non-boot item.
-fn first_item_of_match(matched: &ProMatch, catalog: &Catalog) -> Option<(usize, i64)> {
-    let finished = catalog.finished();
-    let purchases = purchases_in_order(matched);
-    purchases
-        .iter()
-        .enumerate()
-        .find(|(_, entry)| is_finished_non_boot(entry.item_id, &finished, catalog))
-        .map(|(index, entry)| (index, entry.item_id))
 }
 
 fn first_non_boot_item(items: &[i64], catalog: &Catalog) -> Option<i64> {
@@ -210,6 +195,7 @@ fn buy_first_for(
     }
 }
 
+/// Index in `purchases_in_order` and item id of a game's first finished non-boot item.
 fn first_item_in_purchases(purchases: &[&ItemPathEntry], catalog: &Catalog) -> Option<(usize, i64)> {
     let finished = catalog.finished();
     purchases

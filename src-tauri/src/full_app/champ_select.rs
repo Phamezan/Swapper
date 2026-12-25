@@ -12,10 +12,7 @@ pub async fn full_app_hover_champion(champion_id: i64) -> Result<(), String> {
 /// the page confirmed, so a stale button can never lock a ban or another pick.
 #[tauri::command]
 pub async fn full_app_lock_in(champion_id: i64) -> Result<(), String> {
-    let client = crate::runes::lcu().await.map_err(|e| e.to_string())?;
-    let session: Value = crate::runes::lcu_get(&client, "/lol-champ-select/v1/session")
-        .await
-        .map_err(|e| e.to_string())?;
+    let session = current_session().await?;
     let expected = lock_ready(&session, champion_id, "pick")?;
     crate::remote::lock_confirmed_pick(expected).await
 }
@@ -23,10 +20,7 @@ pub async fn full_app_lock_in(champion_id: i64) -> Result<(), String> {
 /// Hovers a champion as your ban, only on your ban turn.
 #[tauri::command]
 pub async fn full_app_hover_ban(champion_id: i64) -> Result<(), String> {
-    let client = crate::runes::lcu().await.map_err(|e| e.to_string())?;
-    let session: Value = crate::runes::lcu_get(&client, "/lol-champ-select/v1/session")
-        .await
-        .map_err(|e| e.to_string())?;
+    let session = current_session().await?;
     if !turn_action(&session).is_ok_and(|action| action["type"] == "ban") {
         return Err("It is not your ban turn.".into());
     }
@@ -36,12 +30,16 @@ pub async fn full_app_hover_ban(champion_id: i64) -> Result<(), String> {
 /// Bans only when it is your ban turn and the hovered ban is the one the page confirmed.
 #[tauri::command]
 pub async fn full_app_ban(champion_id: i64) -> Result<(), String> {
-    let client = crate::runes::lcu().await.map_err(|e| e.to_string())?;
-    let session: Value = crate::runes::lcu_get(&client, "/lol-champ-select/v1/session")
-        .await
-        .map_err(|e| e.to_string())?;
+    let session = current_session().await?;
     let expected = lock_ready(&session, champion_id, "ban")?;
     crate::remote::lock_confirmed_pick(expected).await
+}
+
+async fn current_session() -> Result<Value, String> {
+    let client = crate::runes::lcu().await.map_err(|e| e.to_string())?;
+    crate::runes::lcu_get(&client, "/lol-champ-select/v1/session")
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Your in-progress pick or ban action.
