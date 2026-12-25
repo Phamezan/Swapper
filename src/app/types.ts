@@ -34,7 +34,7 @@ export type DetectState =
   | { phase: "idle" }
   | { phase: "waiting"; reason: "noClient" | "signingIn" }
   | { phase: "found"; identity: DetectedIdentity; savedAccountId: string | null }
-  | { phase: "failed" };
+  | { phase: "failed"; problem?: string };
 type RemoteState =
   | "disabled"
   | "starting"

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { LoaderCircle, RefreshCw, Wrench } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
+import { errorMessage } from "../lib/errorMessage";
 import { detectRetry } from "./detectRetry";
 import type { Account, AppState, DetectOutcome } from "../App";
 
@@ -39,8 +40,9 @@ export function RepairPanel({ account, onDone, onCancel }: RepairPanelProps) {
         let outcome: DetectOutcome;
         try {
           outcome = await invoke<DetectOutcome>("detect_account_identity");
-        } catch {
-          outcome = { state: "unavailable" };
+        } catch (reason) {
+          if (!cancelled) setPhase({ kind: "failed", problem: errorMessage(reason) });
+          return;
         }
         if (cancelled) return;
         if (exhausted(outcome.state)) {

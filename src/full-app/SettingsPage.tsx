@@ -57,7 +57,7 @@ type Props = {
   remoteTransport: "lan" | "tailscale";
   onRemoteTransportChange: (transport: "lan" | "tailscale") => void;
   onRemoteToggle: (enabled: boolean) => void;
-  /** Bumped to ask the Remote tab to open its QR panel. */
+  /** Pending request to open the Remote tab’s QR panel. */
   qrRequest: boolean;
   onConsumeQrRequest: () => void;
   onError: (reason: unknown) => void;

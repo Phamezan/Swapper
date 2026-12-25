@@ -13,6 +13,7 @@ import type { AppState, RemoteStatus, DetectOutcome, DetectState, DetectedIdenti
 import type { RunningClients } from "../full-app/clientDockModel";
 import type { DeceivePrompt } from "../settings/DeceiveRestartNotice";
 import { riotIdOf } from "./IdentityCard";
+import { errorMessage } from "../lib/errorMessage";
 import { detectRetry } from "../accounts/detectRetry";
 import { useToast } from "../full-app/ui/Toast";
 
@@ -277,8 +278,9 @@ export function useAppController(fullApp?: FullAppBridge) {
         let outcome: DetectOutcome;
         try {
           outcome = await invoke<DetectOutcome>("detect_account_identity");
-        } catch {
-          outcome = { state: "unavailable" };
+        } catch (reason) {
+          if (!cancelled) setDetect({ phase: "failed", problem: errorMessage(reason) });
+          return;
         }
         if (cancelled) return;
         if (outcome.state === "identified") {
