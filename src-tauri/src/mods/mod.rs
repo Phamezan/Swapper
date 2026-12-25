@@ -106,14 +106,14 @@ fn handed_path(root: &Path) -> PathBuf {
     root.join("mods").join("handed.json")
 }
 
-pub fn load_handed(root: &Path) -> Handed {
-    std::fs::read_to_string(handed_path(root)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+static HANDED_WRITE: Mutex<()> = Mutex::new(());
+
+fn load_handed(root: &Path) -> Result<Handed, String> {
+    library::load_record(&handed_path(root))
 }
 
-pub fn save_handed(root: &Path, handed: &Handed) -> Result<(), String> {
-    let path = handed_path(root);
-    let text = serde_json::to_string_pretty(handed).map_err(|e| e.to_string())?;
-    path.parent().map(std::fs::create_dir_all).transpose().and_then(|_| std::fs::write(&path, text)).map_err(|e| e.to_string())
+fn save_handed(root: &Path, handed: &Handed) -> Result<(), String> {
+    library::save_record(&handed_path(root), handed)
 }
 
 /// What Custom mods being `allowed` or not means for Swapper's mods: the
@@ -150,7 +150,9 @@ pub fn sync_custom(app: &AppHandle) {
         return;
     }
     let Ok(root) = crate::vault::data_root() else { return };
-    if let Some((next, ops)) = custom_sync(&load_handed(&root), &ltk::planned_mods(), allowed) {
+    let _write = HANDED_WRITE.lock().unwrap_or_else(|error| error.into_inner());
+    let Ok(handed) = load_handed(&root) else { return };
+    if let Some((next, ops)) = custom_sync(&handed, &ltk::planned_mods(), allowed) {
         if let Err(error) = save_handed(&root, &next) {
             // Tried again next tick.
             eprintln!("Custom mods record: {error}");
@@ -200,7 +202,7 @@ pub struct ModsView {
 /// will be once queued changes apply.
 fn view(app: &AppHandle) -> Result<ModsView, String> {
     let root = crate::vault::data_root()?;
-    let sources = library::load_runeforge(&root);
+    let sources = library::load_runeforge(&root).unwrap_or_default();
     let font = korean_font(app);
     let health = ltk::health();
     let mods = ltk::planned_mods()
@@ -279,19 +281,33 @@ fn import_validated(app: &AppHandle, path: &Path, info: library::PackageInfo) ->
     let sha256 = library::sha256_hex(&bytes);
     let incoming = ltk::incoming_dir()?;
     let file = incoming.join(format!("{sha256}.{}", info.format));
-    std::fs::create_dir_all(&incoming).and_then(|()| std::fs::write(&file, &bytes)).map_err(|e| {
-        eprintln!("Mod copy failed: {e}");
-        "Couldn't add that mod. Check disk space and try again.".to_string()
-    })?;
     let id = uuid::Uuid::new_v4().to_string();
-    // One LTK already holds is the user's (or already recorded), so it isn't recorded as ours.
-    if !ltk::planned_mods().iter().any(|m| m.sha256.as_deref() == Some(sha256.as_str())) {
-        let root = crate::vault::data_root()?;
-        let mut handed = load_handed(&root);
-        handed.mods.push(HandedMod { id: id.clone(), sha256: sha256.clone() });
-        save_handed(&root, &handed)?;
+    {
+        let _write = HANDED_WRITE.lock().unwrap_or_else(|error| error.into_inner());
+        // One LTK already holds is the user's (or already recorded), so it isn't recorded as ours.
+        let owned_record = if ltk::planned_mods().iter().any(|m| m.sha256.as_deref() == Some(sha256.as_str())) {
+            None
+        } else {
+            let root = crate::vault::data_root()?;
+            let mut handed = load_handed(&root)?;
+            handed.mods.push(HandedMod { id: id.clone(), sha256: sha256.clone() });
+            Some((root, handed))
+        };
+        let existed = file.exists();
+        std::fs::create_dir_all(&incoming).and_then(|()| std::fs::write(&file, &bytes)).map_err(|e| {
+            eprintln!("Mod copy failed: {e}");
+            "Couldn't add that mod. Check disk space and try again.".to_string()
+        })?;
+        if let Some((root, handed)) = owned_record {
+            if let Err(error) = save_handed(&root, &handed) {
+                if !existed {
+                    let _ = std::fs::remove_file(&file);
+                }
+                return Err(error);
+            }
+        }
+        ltk::queue(Op::Import(Box::new(ltk::Import { id, sha256, file, info })));
     }
-    ltk::queue(Op::Import(Box::new(ltk::Import { id, sha256, file, info })));
     ltk::apply(app)?;
     view(app)
 }
@@ -349,7 +365,7 @@ pub async fn mods_thumbnail(id: String) -> Result<Option<String>, String> {
     let (own, url) = tokio::task::spawn_blocking(move || match ltk::thumbnail(&id) {
         Some(bytes) => (Some(bytes), None),
         None => {
-            let sources = library::load_runeforge(&lookup);
+            let sources = library::load_runeforge(&lookup).unwrap_or_default();
             let sha = ltk::planned_mods().into_iter().find(|m| m.id == id).and_then(|m| m.sha256);
             (None, sha.and_then(|sha| sources.get(&sha)?.thumbnail_url.clone()))
         }
@@ -457,6 +473,18 @@ pub async fn mods_disable_all(app: AppHandle) -> Result<ModsView, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn corrupt_ownership_record_cannot_load_as_empty() {
+        crate::vault::with_test_data(|root| {
+            let path = handed_path(root);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "{").unwrap();
+            assert!(load_handed(root).is_err());
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "{");
+        });
+    }
+
     use super::*;
     use library::Slot;
 
@@ -489,13 +517,13 @@ mod tests {
     fn the_handed_record_round_trips_and_owns_by_id_or_hash() {
         let root = std::env::temp_dir().join(format!("swapper-handed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(load_handed(&root), Handed::default(), "no record yet");
+        assert_eq!(load_handed(&root).unwrap(), Handed::default(), "no record yet");
         let handed = Handed {
             mods: vec![HandedMod { id: "a".into(), sha256: "sha-a".into() }],
             suspended: Some(vec!["a".into()]),
         };
         save_handed(&root, &handed).unwrap();
-        assert_eq!(load_handed(&root), handed);
+        assert_eq!(load_handed(&root).unwrap(), handed);
         assert!(handed.owns(&entry("a", "A", None)));
         assert!(handed.owns(&entry("re-adopted", "A", Some("sha-a"))));
         assert!(!handed.owns(&entry("users", "Theirs", Some("sha-x"))));

@@ -122,17 +122,26 @@ pub fn cached_latest_version() -> Option<String> {
 /// Fetches the latest LTK Manager version from GitHub, cached for an hour.
 /// Failure-tolerant: any error keeps the cached value and is only logged.
 pub async fn refresh_latest_version() -> Option<String> {
+    refresh_latest_with(&LATEST_CACHE, Duration::from_secs(3600), fetch_latest_version()).await
+}
+
+async fn refresh_latest_with(
+    cache: &Mutex<Option<(Instant, Option<String>)>>,
+    ttl: Duration,
+    fetch: impl std::future::Future<Output = Option<String>>,
+) -> Option<String> {
     {
-        let cache = LATEST_CACHE.lock().unwrap_or_else(|error| error.into_inner());
+        let cache = cache.lock().unwrap_or_else(|error| error.into_inner());
         if let Some((fetched, version)) = cache.as_ref() {
-            if fetched.elapsed() < Duration::from_secs(3600) {
+            if fetched.elapsed() < ttl {
                 return version.clone();
             }
         }
     }
-    let fetched = fetch_latest_version().await;
-    let version = fetched.clone().or_else(cached_latest_version);
-    *LATEST_CACHE.lock().unwrap_or_else(|error| error.into_inner()) = Some((Instant::now(), fetched));
+    let fetched = fetch.await;
+    let mut cache = cache.lock().unwrap_or_else(|error| error.into_inner());
+    let version = fetched.or_else(|| cache.as_ref().and_then(|(_, version)| version.clone()));
+    *cache = Some((Instant::now(), version.clone()));
     version
 }
 
@@ -340,6 +349,17 @@ async fn install() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[tokio::test]
+    async fn failed_release_refresh_keeps_the_last_version_for_later_reads() {
+        let cache = Mutex::new(Some((Instant::now(), Some("1.2.3".into()))));
+        assert_eq!(refresh_latest_with(&cache, Duration::ZERO, async { None }).await.as_deref(), Some("1.2.3"));
+        assert_eq!(
+            refresh_latest_with(&cache, Duration::from_secs(3600), async { panic!("fresh cache should skip fetch") }).await.as_deref(),
+            Some("1.2.3"),
+        );
+    }
+
     use super::*;
 
     #[test]

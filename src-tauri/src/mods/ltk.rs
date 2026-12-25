@@ -570,10 +570,10 @@ pub enum Access {
     Blocked,
 }
 
-pub fn access(running: &[u32], window_visible: bool) -> Access {
+fn access(running: &[u32], window_visible: bool, restart_blocked: bool) -> Access {
     match running {
         [] => Access::Free,
-        [pid] if !window_visible => Access::Restart(*pid),
+        [pid] if !window_visible && !restart_blocked => Access::Restart(*pid),
         _ => Access::Blocked,
     }
 }
@@ -592,7 +592,7 @@ static SETUP_PENDING: AtomicBool = AtomicBool::new(false);
 static SETUP_LAUNCHED: AtomicBool = AtomicBool::new(false);
 static STATUS: Mutex<Status> = Mutex::new(Status::Idle);
 /// One apply at a time (the worker and commands).
-static APPLYING: Mutex<()> = Mutex::new(());
+static APPLYING: Mutex<bool> = Mutex::new(false);
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
@@ -739,9 +739,9 @@ pub fn request_setup(app: &AppHandle) -> Result<(), String> {
 
 /// Applies queued changes and setup if LTK Manager can be edited now.
 pub fn apply(app: &AppHandle) -> Result<(), String> {
-    let _guard = lock(&APPLYING);
+    let mut restart_blocked = lock(&APPLYING);
     let before = status();
-    let result = apply_locked();
+    let result = apply_locked(&mut restart_blocked);
     let (after, wrote) = match &result {
         Ok((status, wrote, turned_off)) => {
             if !turned_off.is_empty() {
@@ -781,7 +781,7 @@ pub(super) fn in_game() -> bool {
 
 /// The status after one attempt, whether LTK's files were written, and the
 /// mods the slot rules turned off.
-fn apply_locked() -> Result<(Status, bool, Vec<String>), String> {
+fn apply_locked(restart_blocked: &mut bool) -> Result<(Status, bool, Vec<String>), String> {
     let setup = SETUP_PENDING.load(Ordering::SeqCst);
     let ops = lock(&PENDING).clone();
     if let Some(status) = gate(setup || !ops.is_empty(), in_game()) {
@@ -820,9 +820,11 @@ fn apply_locked() -> Result<(Status, bool, Vec<String>), String> {
         return Ok((Status::Idle, false, Vec::new()));
     }
     let visible = matches!(running.as_slice(), [pid] if main_windows(*pid).1);
-    let restarted = match access(&running, visible) {
+    let restarted = match access(&running, visible, *restart_blocked) {
         Access::Blocked => return Ok((Status::NeedsClose, false, Vec::new())),
         Access::Restart(pid) => {
+            // A failed attempt can retry once the user closes LTK Manager.
+            *restart_blocked = true;
             close(pid)?;
             true
         }
@@ -861,6 +863,7 @@ fn apply_locked() -> Result<(Status, bool, Vec<String>), String> {
         }
         return Err(error);
     }
+    *restart_blocked = false;
     finish(&ops);
     SETUP_PENDING.store(false, Ordering::SeqCst);
     if restarted || write_settings || (is_set_up() && planned.mods.iter().any(|m| m.enabled)) {
@@ -1292,10 +1295,12 @@ mod tests {
 
     #[test]
     fn a_tray_only_ltk_manager_is_restarted_and_an_open_window_waits() {
-        assert_eq!(access(&[], false), Access::Free);
-        assert_eq!(access(&[7], false), Access::Restart(7), "tray only, whoever started it");
-        assert_eq!(access(&[7], true), Access::Blocked, "its window is open");
-        assert_eq!(access(&[7, 8], false), Access::Blocked, "mid-relaunch");
+        assert_eq!(access(&[], false, false), Access::Free);
+        assert_eq!(access(&[7], false, false), Access::Restart(7), "tray only, whoever started it");
+        assert_eq!(access(&[7], true, false), Access::Blocked, "its window is open");
+        assert_eq!(access(&[7], false, true), Access::Blocked, "a prior restart failed");
+        assert_eq!(access(&[], false, true), Access::Free, "closing LTK permits a retry");
+        assert_eq!(access(&[7, 8], false, false), Access::Blocked, "mid-relaunch");
     }
 
     /// Waits for LTK Manager to be back in the tray after a restart.
@@ -1328,7 +1333,7 @@ mod tests {
         let id = import.id.clone();
 
         queue(Op::Import(Box::new(import)));
-        assert_eq!(apply_locked().unwrap().0, Status::Idle);
+        assert_eq!(apply_locked(&mut false).unwrap().0, Status::Idle);
         tray_pid();
         let listed = read_json(&library_path(&storage)).unwrap();
         let found = read_mods(&storage, &listed).into_iter().find(|m| m.id == id).expect("LTK kept the import");
@@ -1336,7 +1341,7 @@ mod tests {
         assert!(found.enabled);
 
         queue(Op::Remove(id.clone()));
-        assert_eq!(apply_locked().unwrap().0, Status::Idle);
+        assert_eq!(apply_locked(&mut false).unwrap().0, Status::Idle);
         tray_pid();
         let after = read_json(&library_path(&storage)).unwrap();
         assert!(read_mods(&storage, &after).iter().all(|m| m.id != id));
