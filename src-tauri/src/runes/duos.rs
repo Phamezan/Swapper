@@ -251,6 +251,10 @@ where
         None => None,
     };
     let found = blend(now, prev.as_ref());
+    if found.duos.is_empty() {
+        failures.lock().unwrap_or_else(|e| e.into_inner()).fail(key);
+        return stale();
+    }
     cache.store(key, found.clone());
     Some(Sourced::fresh(found, Provider::Lolalytics))
 }
@@ -289,17 +293,16 @@ async fn fetch_lolalytics(patch: &str, tier: &str) -> Option<(DuoList, bool)> {
         .rows
         .iter()
         .filter(|row| row.games >= super::tierlist::MIN_TIER_GAMES)
-        .map(|row| {
+        .filter_map(|row| {
             Some((
                 row.champion_id,
                 super::lolalytics::champion_slug(names.get(&row.champion_id)?)?,
             ))
         })
         .collect();
-    let rows = stream::iter(slugs).map(|row| {
+    let rows = stream::iter(slugs).map(|(id, slug)| {
         let client = &client;
         async move {
-            let (id, slug) = row?;
             let _permit = super::data::keystone_fetches().acquire().await.ok()?;
             let body = client.page(format!("https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch={patch}&c={slug}&lane=bottom&tier={}&queue=ranked&region=all", super::lolalytics::tier_slug(tier))).await.ok()?;
             let rows = serde_json::from_str::<Value>(&body).ok().and_then(|root| parse_lolalytics(&root, id));
@@ -334,6 +337,13 @@ mod tests {
         }).await.unwrap();
         assert!(!empty.stale);
         assert_eq!(empty.value.duos.len(), 1);
+
+        cache.store_at("saved".into(), row(), 1);
+        let saved = load_lolalytics_with(&cache, &failures, "saved".into(), patches(), |patch| async move {
+            if patch == "16.23" { Some((DuoList { duos: vec![] }, true)) } else { Some((row(), false)) }
+        }).await.unwrap();
+        assert!(saved.stale);
+        assert_eq!(cache.lookup("saved").unwrap().value.duos.len(), 1);
     }
 
 

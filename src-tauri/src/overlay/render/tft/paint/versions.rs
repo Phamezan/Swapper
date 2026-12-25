@@ -109,7 +109,7 @@ mod tests {
         a.variant_group = Some("explicit".into());
         b.variant_group = a.variant_group.clone();
         let versions = Versions::new(&[&inferred, &a, &b]);
-        assert_eq!(versions.groups.len(), 2);
+        assert_eq!(versions.groups.iter().map(Vec::len).collect::<Vec<_>>(), [1, 2]);
         assert_eq!(versions.groups[0][0].id, "first");
         assert_eq!(versions.of("second").iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["third", "second"]);
     }

@@ -22,7 +22,7 @@ export function useDraftMatchups(tier: string, requests: readonly MatchupRequest
   const queue = useRef<{ fullKey: string; req: MatchupRequest; tier: string }[]>([]);
   const mounted = useRef(true);
   const [version, setVersion] = useState(0);
-  const retry = useRetry(true);
+  const retry = useRetry();
   const activeKeys = useRef(new Set<string>());
   const failedAt = useRef(new Map<string, number>());
   const retryTick = useRef(retry.tick);

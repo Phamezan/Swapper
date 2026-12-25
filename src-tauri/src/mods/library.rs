@@ -109,8 +109,8 @@ static RECORD_FILES: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub(super) fn load_record<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
     let _files = RECORD_FILES.lock().unwrap_or_else(|error| error.into_inner());
-    match fs::read_to_string(path) {
-        Ok(text) => match serde_json::from_str(&text) {
+    match fs::read(path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
             Ok(record) => Ok(record),
             Err(error) => {
                 let damaged = path.with_extension(format!("json.damaged-{}", uuid::Uuid::new_v4()));
@@ -341,12 +341,12 @@ mod tests {
             let path = runeforge_path(root);
             assert!(load_runeforge(root).unwrap().is_empty());
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(&path, "{").unwrap();
+            fs::write(&path, b"{\xff").unwrap();
             let meta = serde_json::from_str(r#"{"modId":"example"}"#).unwrap();
             save_runeforge(root, "hash", meta).unwrap();
             let backup = fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().path())
                 .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("runeforge.json.damaged-")).unwrap();
-            assert_eq!(fs::read_to_string(backup).unwrap(), "{");
+            assert_eq!(fs::read(backup).unwrap(), b"{\xff");
             assert!(load_runeforge(root).unwrap().contains_key("hash"));
             fs::remove_file(&path).unwrap();
             fs::create_dir(&path).unwrap();

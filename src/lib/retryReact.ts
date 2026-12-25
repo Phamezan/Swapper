@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  createRetryGate, MAX_RETRIES, retryDelayMs, retryImageUrl, subscribeOnlineRetry,
+  createRetryGate, retryDelayMs, retryImageUrl, subscribeOnlineRetry,
 } from "./retry";
 
 /** Per-request bounded retry: schedules its own backoff, stops after success,
  *  and wakes once on the browser `online` event if still failing. */
-export function useRetry(keepRetrying = false) {
+export function useRetry() {
   const gate = useRef(createRetryGate());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [tick, setTick] = useState(0);
@@ -31,11 +31,11 @@ export function useRetry(keepRetrying = false) {
       timer.current = undefined;
     }
     const attempt = gate.current.failure();
-    if (attempt === null && !keepRetrying) return;
+    if (attempt === null) return;
     timer.current = setTimeout(() => {
       timer.current = undefined;
       setTick(value => value + 1);
-    }, retryDelayMs(attempt ?? MAX_RETRIES - 1, key));
+    }, retryDelayMs(attempt, key));
   };
 
   const settled = () => {

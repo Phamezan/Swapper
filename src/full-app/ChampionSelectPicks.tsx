@@ -277,8 +277,7 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
 
     <div className="cs-status-strip">
       <span className="cs-status-summary">
-        {summary}
-        {[...tables.values()].some(table => table.stale) && " · Saved matchup data"}
+        {[summary, [...tables.values()].some(table => table.stale) && "Using saved matchup data"].filter(Boolean).join(". ")}
       </span>
       <div className="cs-status-right">
         {pendingUpdate ? (

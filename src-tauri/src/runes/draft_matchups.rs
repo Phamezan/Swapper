@@ -260,9 +260,17 @@ where
         Err(_) => saved.is_none(),
         Ok(table) => table.as_ref().is_none_or(|table| total_games(table) < MIN_TABLE_GAMES),
     };
+    let mut previous_failed = false;
     let previous = if need_prev {
         match (&patches.previous, &previous_key) {
-            (Some(patch), Some(key)) => patch::prior(disk, key, fetch_patch(patch.clone())).await,
+            (Some(patch), Some(key)) => {
+                let fetch = fetch_patch(patch.clone());
+                patch::prior(disk, key, async {
+                    let found = fetch.await;
+                    previous_failed = found.is_err();
+                    found
+                }).await
+            }
             _ => None,
         }
     } else {
@@ -275,6 +283,12 @@ where
         return Ok(Some(table));
     };
     let chosen = choose_patch_table(current, previous);
+    if chosen.is_none() && previous_failed {
+        // An empty new patch with a failed fallback is a failure, not "no data".
+        let mut table = saved.map(|hit| hit.value).ok_or("Matchup data is temporarily unavailable.")?;
+        table.stale = true;
+        return Ok(Some(table));
+    }
     if let Some(table) = &chosen {
         mem.lock().unwrap_or_else(|e| e.into_inner()).store(key.to_string(), table.clone());
         disk.store(key.to_string(), table.clone());
@@ -473,6 +487,11 @@ mod tests {
         assert!(previous.stale);
         assert_eq!(previous.rows[0].games, 25_000);
         assert!(disk.lookup("prior-key").is_none());
+
+        let failed_fallback = load_with("empty-key", "empty-base", &patches, &mem, &disk, |p| async move {
+            if p == "16.23" { Ok(None) } else { Err(ProviderError::Format) }
+        }).await;
+        assert!(failed_fallback.is_err());
 
         // Small current patch falls back to previous patch, caches both, and second call skips network.
         let calls = AtomicUsize::new(0);

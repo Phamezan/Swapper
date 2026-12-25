@@ -1095,6 +1095,9 @@ fn assemble_dak(profile: Result<Value, String>, logs: Result<Value, String>) -> 
     }
     let mut remote = parse_profile(&profile);
     remote.lp = parse_lp(&logs);
+    if !useful(&remote) {
+        return Err("Rank profile had no rank".into());
+    }
     Ok(remote)
 }
 
@@ -1386,7 +1389,11 @@ mod tests {
         let logs = serde_json::json!({"summonerLeagueLogs": []});
         assert!(assemble_dak(Ok(profile.clone()), Ok(serde_json::json!({}))).is_err());
         assert!(assemble_dak(Ok(serde_json::json!({})), Ok(logs.clone())).is_err());
-        assert!(assemble_dak(Ok(profile), Ok(logs)).is_ok());
+        // An empty answer is left to MetaTFT, then to the saved profile.
+        assert!(assemble_dak(Ok(profile), Ok(logs.clone())).is_err());
+        assert!(assemble_dak(Ok(serde_json::json!({"summonerLeagues": [null]})), Ok(logs.clone())).is_err());
+        let ranked = serde_json::json!({"summonerLeagues": [{"queueId": 1100, "tier": "GOLD", "rank": "II", "leaguePoints": 44}]});
+        assert!(assemble_dak(Ok(ranked), Ok(logs)).is_ok());
     }
 
     use super::*;
