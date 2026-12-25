@@ -792,3 +792,11 @@ test("a pinned comp resolves to its exact variant even when another version lead
   assert.equal(pinnedVariant(group, juggs.id), juggs);
   assert.equal(pinnedVariant(group, "elsewhere"), undefined);
 });
+
+test("explicit families own their members even when an inferred board leads the feed", () => {
+  const members = [graves, juggs].map(row => ({ ...row, variant_group: "named" }));
+  const feed = [jazz, ...members];
+  assert.deepEqual(compGroups(feed).map(group => group.variants.map(row => row.id)), [["c"], ["a", "b"]]);
+  assert.deepEqual(relatedComps(members[0], feed).map(row => row.id), ["a", "b"]);
+  assert.deepEqual(relatedComps(jazz, feed), []);
+});

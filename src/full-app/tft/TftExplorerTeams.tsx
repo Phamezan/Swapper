@@ -9,7 +9,7 @@ import { Art } from "./TftBoard";
 import { PinButton, TftCompDetail } from "./TftCompDetail";
 import { level10Exclude, pickLevelAdd, type LevelAddMeta, type LevelPick } from "./levelAdds";
 import {
-  assetName, buildItems, compGroups, dataAge, failureCopy, fillDetails, isBoardChampion, pinnedVariant, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
+  assetName, buildItems, compGroups, dataAge, failureCopy, fillDetails, isBoardChampion, pinnedVariant, planLabel, pickGroupLead, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
   type Assets, type Comp, type Unit, type Source,
 } from "./model";
 import { invalidateCompListCache, loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
@@ -150,7 +150,6 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
 
   useEffect(() => {
     let active = true;
-    setError("");
     setLoading(true);
     setFailedSources([]);
     setStaleSources([]);
@@ -206,7 +205,13 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   const merged = useMemo(() => comps.map(comp => (
     comp.source === "La Casita" ? details[casitaDetailKey(comp, casitaVersion)] ?? comp : comp
   )), [comps, details, casitaVersion]);
-  const groups = useMemo(() => compGroups(unitTeams(merged, units, "", assets)), [merged, units, assets]);
+  const groups = useMemo(() => {
+    const matching = new Map(unitTeams(merged, units, "", assets).map((comp, index) => [comp.id, index]));
+    return compGroups(merged).flatMap(group => {
+      const matches = group.variants.filter(comp => matching.has(comp.id));
+      return matches.length ? [{ ...group, comp: pickGroupLead(matches) }] : [];
+    }).sort((a, b) => matching.get(a.comp.id)! - matching.get(b.comp.id)!);
+  }, [merged, units, assets]);
   const assetsFor = (comp: Comp) => assets && (comp.set == null || assets.set === comp.set) ? assets : undefined;
   const names = units.map(id => assetName(id, assets?.champions[id]));
   const selectedNames = names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -236,29 +241,27 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     }}>Retry</Button>}
   >{noticeParts.join(" ")}</Notice> : null;
 
-  function openDetail(comp: Comp) {
-    setError("");
-    setDetail(comp);
-  }
+  const errors = <>
+    {error && <Notice tone="error">{error}</Notice>}
+    {pin.error && <Notice tone="error">{pin.error}</Notice>}
+  </>;
 
-  if (loading && !comps.length) return <Skeleton label="Loading guide comps" rows={5} height={84} />;
-  if (!comps.length && failedNotice) return failedNotice;
-  if (!units.length) return <EmptyState title="Pick a unit to match guide comps">Add a unit to the question to see comps whose final board includes it.</EmptyState>;
+  if (loading && !comps.length) return <>{errors}<Skeleton label="Loading guide comps" rows={5} height={84} /></>;
+  if (!comps.length && failedNotice) return <>{errors}{failedNotice}</>;
+  if (!units.length) return <>{errors}<EmptyState title="Pick a unit to match guide comps">Add a unit to the question to see comps whose final board includes it.</EmptyState></>;
   if (!groups.length) return <>
+    {errors}
     {failedNotice}
     <EmptyState title="No guide comps include these units">Try removing a unit or adding another.</EmptyState>
   </>;
 
   if (detail) {
     const open = (detail.source === "La Casita" ? details[casitaDetailKey(detail, casitaVersion)] : undefined) ?? detail;
-    const variants = relatedComps(open, merged);
+    const variants = groups.find(group => group.variants.some(member => member.id === open.id))?.variants ?? [open];
     return <TftCompDetail comp={open} assets={assetsFor(open)} traits={traitRows(open, assetsFor(open))} variants={variants}
-      onOpen={openDetail} onBack={() => setDetail(null)} onError={setError}
+      onOpen={setDetail} onBack={() => setDetail(null)} onError={setError}
       pin={<PinButton pinned={pin.pinned === detail.id} busy={pin.busy} onPin={() => void pin.togglePin(detail.id)} />}
-      detailNotice={<>
-        {error && <Notice tone="error">{error}</Notice>}
-        {pin.error && <Notice tone="error">{pin.error}</Notice>}
-      </>}
+      detailNotice={errors}
       backLabel="Teams" hideLevelPlan />;
   }
 
@@ -269,17 +272,17 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     </div>
     <div className="xp-team-main">
       {failedNotice}
-      {pin.error && <Notice tone="error">{pin.error}</Notice>}
+      {errors}
       <div className="xp-team-columns" aria-hidden="true">
         <div className="xp-team-columns-inner"><span>Lv 9</span><span>Lv 10</span></div>
       </div>
       <ul className="xp-team-list" aria-label="Guide comps with these units">
         {groups.map(group => {
           const comp = group.comp;
-          const extra = Math.max(0, relatedComps(comp, merged).length - 1);
+          const extra = group.variants.length - 1;
           const pinnedComp = pinnedVariant(group, pin.pinned);
           return <TeamRow key={comp.id} comp={comp} assets={assetsFor(comp)} question={question} extra={extra}
-            pinned={Boolean(pinnedComp)} busy={pin.busy} onOpen={() => openDetail(comp)} onPin={() => void pin.togglePin(pinnedComp?.id ?? comp.id)} />;
+            pinned={Boolean(pinnedComp)} busy={pin.busy} onOpen={() => setDetail(comp)} onPin={() => void pin.togglePin(pinnedComp?.id ?? comp.id)} />;
         })}
       </ul>
     </div>

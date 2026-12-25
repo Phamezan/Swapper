@@ -22,7 +22,7 @@ import { TftCompList, type CompListRow } from "./TftCompList";
 import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, mainVersion, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, pickGroupLead, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   pinnedVariant, type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -424,11 +424,13 @@ export default function TftComps({
       returnFocus.current = null;
     }
   }, [activeSelectedId]);
-  // Filter before grouping so a search still hits every variant name, then collapse the matches.
-  const groups = useMemo(() => compGroups(placed.filter(comp => {
-    if (!matchesPlayStyle(comp, playStyle)) return false;
-    return !search || searchRank(comp, search, assetsFor(comp, assets)) !== null;
-  })), [placed, playStyle, search, assets]);
+  const families = useMemo(() => compGroups(placed), [placed]);
+  const groups = useMemo(() => families.flatMap(group => {
+    const matches = group.variants.filter(comp => matchesPlayStyle(comp, playStyle)
+      && (!search || searchRank(comp, search, assetsFor(comp, assets)) !== null));
+    return matches.length ? [{ comp: pickGroupLead(matches), variants: matches }] : [];
+  }), [families, playStyle, search, assets]);
+  const familyOf = (id: string) => families.find(group => group.variants.some(member => member.id === id));
   const selectedBase = selected ? details[selected.id] ?? selected : null;
   const selectedComp = selectedBase && selectedBase.source === "MetaTFT"
     ? applyBoardPositions(selectedBase, metaPositions[selectedBase.id])
@@ -449,10 +451,11 @@ export default function TftComps({
   );
   const matchedGroups = startFilter ? startFilter.groups : orderedGroups;
   // A search is one list in relevance order; each row then carries its own tier.
-  const visibleGroups = useMemo(
-    () => search ? rankGroups(matchedGroups, search, comp => assetsFor(comp, assets), holding) : matchedGroups,
-    [matchedGroups, search, assets, holding],
-  );
+  const visibleGroups = useMemo(() => {
+    const ranked = search ? rankGroups(matchedGroups, search, comp => assetsFor(comp, assets), holding) : matchedGroups;
+    const versions = new Map(families.flatMap(group => group.variants.map(member => [member.id, group.variants] as const)));
+    return ranked.map(group => ({ ...group, variants: versions.get(group.comp.id) ?? group.variants }));
+  }, [families, matchedGroups, search, assets, holding]);
   const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(visibleGroups, tier) })) : [], [visibleGroups, tiered]);
   const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
   const showRail = tiered && tiers.length > 0 && view === "cards";
@@ -685,7 +688,7 @@ export default function TftComps({
       : { fit: fits?.get(group.comp.id), match: startFilter?.matches.get(group.comp.id) };
     return <TftStripRow key={group.comp.id} group={group}
       activeComp={activeComp}
-      main={activeComp && mainVersion(activeComp, placed)}
+      main={activeComp && familyOf(activeComp.id)?.comp}
       assets={shownCatalog}
       fit={shownFit.fit}
       fitNote={shownFit.match ? itemStartNote(shownFit.match, shownCatalog) : undefined}
@@ -743,7 +746,7 @@ export default function TftComps({
     {assets === null && !!result?.data.length && <Notice tone="warn">TFT art and trait data are unavailable.</Notice>}
     {error && <Notice tone="error">{error}</Notice>}
     {selectedComp ? <TftCompDetail comp={selectedComp} assets={selectedAssets}
-      traits={traitRows(selectedComp, selectedAssets)} variants={relatedComps(selectedComp, placed)}
+      traits={traitRows(selectedComp, selectedAssets)} variants={familyOf(selectedComp.id)?.variants ?? [selectedComp]}
       detailNotice={selectedComp.source === "La Casita" && (selectedDetailMeta?.stale || selectedDetailError)
         ? <Notice tone="warn" action={
           <Button type="button" variant="outline" className="tft-button" onClick={() => {

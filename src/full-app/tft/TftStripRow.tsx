@@ -90,8 +90,8 @@ export function TftStripRow({
   const bodyId = `${baseId}-body`;
   const planHintId = `${baseId}-plan-hint`;
   const comp = expanded && activeComp ? activeComp : group.comp;
-  const pinnedComp = pinnedVariant(group, pinnedId);
-  const pinned = Boolean(pinnedComp);
+  const pinTarget = expanded ? comp : pinnedVariant(group, pinnedId) ?? comp;
+  const pinned = pinnedId === pinTarget.id;
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
   const versions = orderedVersions(main, group.variants);
@@ -160,7 +160,7 @@ export function TftStripRow({
           <Button type="button" variant="ghost"
             className={`tft-button tft-strip-pin ${pinned ? "is-pinned" : ""}`}
             aria-pressed={pinned} aria-disabled={busy} aria-label={pinned ? "Unpin comp" : "Pin comp"}
-            onClick={event => { event.stopPropagation(); if (!busy) onPin(pinnedComp?.id ?? comp.id); }}>
+            onClick={event => { event.stopPropagation(); if (!busy) onPin(pinTarget.id); }}>
             <Pin size={14} aria-hidden />
           </Button>
         </Tooltip>

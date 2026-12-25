@@ -431,14 +431,8 @@ function sharesBoard(comp: Comp, other: Comp) {
   return shared >= 3 && shared * 2 >= smaller;
 }
 
-/** Connected cluster for this comp, in source order. Empty when it has no variants. */
-export function relatedComps(comp: Comp, comps: Comp[]) {
-  if (comp.variant_group) {
-    const rows = comps.filter(other => other.source === comp.source && other.variant_group === comp.variant_group);
-    if (rows.length > 1) {
-      return rows.sort((a, b) => (a.variant_order ?? 0) - (b.variant_order ?? 0));
-    }
-  }
+/** Connected cluster inferred from boards that are still available. */
+function inferredComps(comp: Comp, comps: Comp[]) {
   if (!comp.main_champion) return [];
   const pool = comps.filter(other => other.source === comp.source && other.main_champion === comp.main_champion);
   const rows = pool.some(other => other.id === comp.id) ? pool : [comp, ...pool];
@@ -510,18 +504,39 @@ export function mainVersion(comp: Comp, comps: Comp[]): Comp {
 
 /** One overview row per variant cluster. Best tier wins. A tie keeps source order. */
 export function compGroups(comps: Comp[]): CompGroup[] {
-  const claimed = new Set<string>();
-  const groups: CompGroup[] = [];
+  // Like versions.rs, claim explicit families first, infer from the remaining boards, then emit in feed order.
+  const explicit = new Map<string, Comp[]>();
   for (const comp of comps) {
-    if (claimed.has(comp.id)) continue;
-    // The overlay equivalent is Versions::new in src-tauri/src/overlay/render/tft/paint/versions.rs.
-    const variants = relatedComps(comp, comps).filter(member => !claimed.has(member.id));
-    const members = variants.length > 0 ? variants : [comp];
-    for (const member of members) claimed.add(member.id);
-    const best = pickGroupLead(members);
-    groups.push({ comp: best, variants: members });
+    if (!comp.variant_group) continue;
+    const key = JSON.stringify([comp.source, comp.variant_group]);
+    const family = explicit.get(key);
+    if (family) family.push(comp);
+    else explicit.set(key, [comp]);
   }
-  return groups;
+
+  const byMember = new Map<string, CompGroup>();
+  function claim(variants: Comp[]) {
+    const group = { comp: pickGroupLead(variants), variants };
+    for (const member of variants) byMember.set(member.id, group);
+  }
+  for (const family of explicit.values()) {
+    if (family.length > 1) claim(family.sort((a, b) => (a.variant_order ?? 0) - (b.variant_order ?? 0)));
+  }
+
+  const remaining = comps.filter(comp => !byMember.has(comp.id));
+  for (const comp of remaining) {
+    if (byMember.has(comp.id)) continue;
+    const members = inferredComps(comp, remaining);
+    claim(members.length ? members : [comp]);
+  }
+
+  return [...new Set(comps.map(comp => byMember.get(comp.id)!))];
+}
+
+/** Versions from the same partition used by overview rows. */
+export function relatedComps(comp: Comp, comps: Comp[]): Comp[] {
+  const members = compGroups(comps).find(group => group.variants.some(member => member.id === comp.id))?.variants;
+  return members && members.length > 1 ? members : [];
 }
 
 /** All comp groups for a tier, without default truncation. */
