@@ -178,7 +178,7 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
   };
   useEffect(() => {
     if (!vodUrl(vod)) return;
-    const stopHandshake = startHandshake(() => send({ event: 'listening', id: 1 }), () => setFailed(true));
+    const stopHandshake = startHandshake(() => send({ event: 'listening', id: 1 }), () => setFailed(true), 500, 20000, window);
     const receive = (event: MessageEvent) => {
       const next = playerMessage(event, frame.current?.contentWindow ?? null);
       if (next === 'error') setFailed(true);

@@ -21,7 +21,7 @@ import {
   bambooColumns, bambooRows, bambooTipSubject, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
 } from "./bambooModel";
 import {
-  assetName, buildItems, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
+  assetName, buildItems, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, compBoard, tierGroup, tierLabel, unitAltBuild,
   type Asset, type Assets, type BambooChampionItems, type BambooGuide, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
@@ -410,8 +410,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
 }) {
   const tier = tierGroup(comp);
   const tierText = comp.tier ? tierLabel(tier, comp.source) : null;
-  const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
-  const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
+  const { hasPositions, boardUnits } = compBoard(comp.units, assets);
   const carryBuilds = carryBuildOptions(comp);
   const description = comp.description?.trim();
   const [tab, setTab] = useState<"plan" | "augments" | "items">("plan");

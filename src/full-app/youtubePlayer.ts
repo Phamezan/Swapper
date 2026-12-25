@@ -26,11 +26,24 @@ export function embedUrl(videoId: string, origin: string, segment?: { start?: nu
   return `${YOUTUBE_ORIGIN}/embed/${videoId}?${params}`;
 }
 
-/** Pings the player now and every 500 ms until its first answer, cleanup, or a 20-second timeout. */
-export function startHandshake(ping: () => void, onTimeout: () => void): () => void {
-  const timer = setInterval(ping, 500);
-  const timeout = setTimeout(() => { stop(); onTimeout(); }, 20000);
-  function stop() { clearInterval(timer); clearTimeout(timeout); }
+export type HandshakeTimers = {
+  setInterval: (cb: () => void, ms?: number) => unknown;
+  clearInterval: (id: any) => void;
+  setTimeout: (cb: () => void, ms?: number) => unknown;
+  clearTimeout: (id: any) => void;
+};
+
+/** Pings the player now and every `intervalMs` until `stop` (its first answer) or `timeoutMs`, which calls `onTimeout`. */
+export function startHandshake(
+  ping: () => void,
+  onTimeout: () => void,
+  intervalMs = 500,
+  timeoutMs = 20000,
+  timers: HandshakeTimers = globalThis,
+): () => void {
+  const timer = timers.setInterval(ping, intervalMs);
+  const timeout = timers.setTimeout(() => { stop(); onTimeout(); }, timeoutMs);
+  function stop() { timers.clearInterval(timer); timers.clearTimeout(timeout); }
   ping();
   return stop;
 }

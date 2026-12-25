@@ -23,7 +23,7 @@ import { TftCompList, type CompListRow } from "./TftCompList";
 import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, pickGroupLead, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, pickGroupLead, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, compBoard, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   pinnedVariant, type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -103,9 +103,7 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
   const pinned = Boolean(pinnedComp);
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
-  const boardUnits = comp.units.some(unit => unit.board_index != null && unit.board_index < 28)
-    ? syncBeachPopInstruments(comp.units, assets)
-    : comp.units;
+  const { boardUnits } = compBoard(comp.units, assets);
   const hasMeta = Boolean(comp.style || difficultyLabel(comp.difficulty) || group.variants.length > 1);
   const isExperimental = comp.source === "Experimental";
   const indirectTarget = fitMatch && fitMatch.target !== fitMatch.item ? fitMatch.target : undefined;
@@ -237,12 +235,25 @@ export default function TftComps({
     }
   };
 
+  const findBoard = (id: string) => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(id)}"]`);
+  const findCompControl = (groupId: string, boardId?: string) => {
+    const node = root.current;
+    if (!node) return null;
+    const group = node.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`)
+      ?? (boardId ? findBoard(boardId)?.closest<HTMLElement>("[data-tft-group]") : null);
+    const pick = (selector: string) => {
+      if (!group) return null;
+      return group.matches(selector) ? group : group.querySelector<HTMLElement>(selector);
+    };
+    return pickCompControl(returnFocus.current?.control, pick)
+      ?? node.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
+  };
+
   function showComp(next: Comp | null) {
     const comp = next ?? selected;
     if (!comp) return;
     const scroller = root.current?.closest("main");
     const syncedPreviewId = !next && view === "strip" ? returnPreviewId(drawnGroups, previewId, comp.id) : previewId;
-    const findBoard = (id: string) => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(id)}"]`);
     const captureReturnFocus = () => {
       const node = root.current;
       if (!node) return;
@@ -259,18 +270,6 @@ export default function TftComps({
         }
       }
       returnFocus.current = { groupId: group?.dataset.tftGroup ?? comp.id, control };
-    };
-    const findCompControl = (groupId: string) => {
-      const node = root.current;
-      if (!node) return null;
-      const group = node.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`)
-        ?? findBoard(comp.id)?.closest<HTMLElement>("[data-tft-group]");
-      const pick = (selector: string) => {
-        if (!group) return null;
-        return group.matches(selector) ? group : group.querySelector<HTMLElement>(selector);
-      };
-      return pickCompControl(returnFocus.current?.control, pick)
-        ?? node.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
     };
     const returnGroup = returnFocus.current?.groupId;
     const toBoardId = next ? next.id : view === "strip" ? syncedPreviewId ?? comp.id : returnGroup ?? comp.id;
@@ -289,7 +288,7 @@ export default function TftComps({
       });
       if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
       const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
-        : findCompControl(returnGroup ?? comp.id);
+        : findCompControl(returnGroup ?? comp.id, comp.id);
       focus?.focus({ preventScroll: true });
       if (!next) returnFocus.current = null;
     };
@@ -416,11 +415,7 @@ export default function TftComps({
     } else if (activeSelectedId == null && previous != null) {
       if (scroller) scroller.scrollTop = listScroll.current;
       const groupId = returnFocus.current?.groupId ?? previous;
-      const node = root.current;
-      const group = node?.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`);
-      const pick = (selector: string) => group ? (group.matches(selector) ? group : group.querySelector<HTMLElement>(selector)) : null;
-      const control = pickCompControl(returnFocus.current?.control, pick)
-        ?? node?.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
+      const control = findCompControl(groupId);
       control?.focus({ preventScroll: true });
       returnFocus.current = null;
     }

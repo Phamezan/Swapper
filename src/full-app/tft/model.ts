@@ -1009,6 +1009,11 @@ export function beachPopCount(units: readonly Unit[], assets?: Assets): number {
   return count;
 }
 
+export function compBoard(units: Unit[], assets?: Assets) {
+  const hasPositions = units.some(unit => unit.board_index != null && unit.board_index < 28);
+  return { hasPositions, boardUnits: hasPositions ? syncBeachPopInstruments(units, assets) : units };
+}
+
 export function syncBeachPopInstruments(units: readonly Unit[], assets?: Assets): Unit[] {
   if (assets && assets.set !== 19) return [...units];
   const target = beachPopInstrumentTarget(beachPopCount(units, assets));
