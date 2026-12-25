@@ -226,19 +226,16 @@ pub fn spawn_watch(app: tauri::AppHandle) {
                     }
                 }
             };
-            let ready = context.as_ref().is_some_and(|c| c.auto_apply_ready());
-            if ready {
-                if let Some(context) = context.as_ref() {
-                    // One apply per champion, including ARAM rerolls and bench swaps.
-                    let key = apply_key(context);
-                    if auto_apply_target(
-                        auto_apply_enabled(&app),
-                        true,
-                        &key,
-                        applied_key().as_deref(),
-                    ) {
-                        let _ = apply_and_track(&app, context, key).await;
-                    }
+            if let Some(context) = context.as_ref().filter(|c| c.auto_apply_ready()) {
+                // One apply per champion, including ARAM rerolls and bench swaps.
+                let key = apply_key(context);
+                if auto_apply_target(
+                    auto_apply_enabled(&app),
+                    true,
+                    &key,
+                    applied_key().as_deref(),
+                ) {
+                    let _ = apply_and_track(&app, context, key).await;
                 }
             }
             let retry_apply = context.as_ref().is_some_and(|context| {
@@ -382,19 +379,7 @@ async fn persist_page_id(app: &tauri::AppHandle, id: i64) {
 pub async fn current_status() -> ChampSelectEvent {
     match super::rune_context().await {
         Ok(super::RuneContext { phase, context, .. }) => {
-            let mut event = ChampSelectEvent {
-                phase,
-                champion_id: 0,
-                champion_name: String::new(),
-                position: String::new(),
-                locked: false,
-            };
-            if let Some(context) = context {
-                event.champion_id = context.champion_id;
-                event.position = context.position().unwrap_or("").to_string();
-                event.locked = context.locked;
-                event.champion_name = context.champion_name;
-            }
+            let mut event = champ_event(&phase, context.as_ref());
             if event.champion_id > 0 && event.champion_name.trim().is_empty() {
                 if let Ok(names) = super::data::champion_names().await {
                     if let Some(name) = names.get(&event.champion_id) {
@@ -404,13 +389,7 @@ pub async fn current_status() -> ChampSelectEvent {
             }
             event
         }
-        Err(_) => ChampSelectEvent {
-            phase: "Unavailable".into(),
-            champion_id: 0,
-            champion_name: String::new(),
-            position: String::new(),
-            locked: false,
-        },
+        Err(_) => champ_event("Unavailable", None),
     }
 }
 

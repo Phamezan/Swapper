@@ -52,6 +52,7 @@ fn miso_skips_blank_atlas_cells() {
     }
 }
 
+use super::stats::matches_query;
 use super::{
     native::Glyph,
     plan::{Action::*, RetryTarget, Tab},
@@ -183,19 +184,6 @@ fn asset<'a>(p: &'a Panel, id: &str) -> Option<&'a Asset> {
 
 fn name<'a>(p: &'a Panel, id: &'a str) -> &'a str {
     asset(p, id).map_or(id, |a| a.name.as_str())
-}
-
-fn matches_query(value: &str, query: &str) -> bool {
-    if query.is_empty() {
-        return true;
-    }
-    let normalize = |s: &str| {
-        s.chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_lowercase())
-            .collect::<String>()
-    };
-    normalize(value).contains(&normalize(query))
 }
 
 fn cost_color(cost: usize) -> u32 {

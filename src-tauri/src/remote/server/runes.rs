@@ -1,7 +1,9 @@
 use super::super::{control, RemoteCore};
-use super::actions::{action_allowed, invalid_action};
+use super::actions::{action_allowed, icon_response, invalid_action};
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
+#[cfg(test)]
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -381,93 +383,33 @@ pub(super) async fn set_rune_tier(
 }
 
 pub(super) async fn rune_icon(Path(id): Path<i64>) -> Response {
-    match crate::runes::icon(id).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::icon(id).await.ok(), "image/png")
 }
 
 pub(super) async fn role_icon(Path(role): Path<String>) -> Response {
-    match crate::runes::roles::icon(&role).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/svg+xml"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::roles::icon(&role).await.ok(), "image/svg+xml")
 }
 
 pub(super) async fn spell_icon(Path(id): Path<i64>) -> Response {
-    match crate::runes::spells::icon(id).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::spells::icon(id).await.ok(), "image/png")
 }
 
 /// Item icons are addressed by a numeric id only; axum rejects anything else
 /// with a 400 before this handler runs, and the module rejects non-positive ids.
 pub(super) async fn item_icon(Path(id): Path<i64>) -> Response {
-    match crate::runes::items::icon(id).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::items::icon(id).await.ok(), "image/png")
 }
 
 /// Rank crests are addressed by an op.gg bracket slug; the module whitelists the
 /// few known slugs, so no caller-supplied path reaches the client or network.
 pub(super) async fn rank_icon(Path(tier): Path<String>) -> Response {
-    match crate::runes::ranks::icon(&tier).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/svg+xml"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::ranks::icon(&tier).await.ok(), "image/svg+xml")
 }
 
 /// Team logos are addressed by the team's display name; the module slugifies it
 /// and only ever fetches from the one fixed probuildstats host.
 pub(super) async fn team_icon(Path(team): Path<String>) -> Response {
-    match crate::runes::teams::icon(&team).await {
-        Ok(bytes) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "private, max-age=86400"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    icon_response(crate::runes::teams::icon(&team).await.ok(), "image/png")
 }
 
 #[derive(Deserialize)]

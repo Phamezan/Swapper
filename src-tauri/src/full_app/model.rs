@@ -181,8 +181,8 @@ pub fn rank_with_record(value: &Value) -> Option<(Rank, bool)> {
     queue_rank(value, "RANKED_SOLO_5x5")
 }
 
-fn queue_rank(value: &Value, id: &str) -> Option<(Rank, bool)> {
-    let queue = value["queueMap"][id]
+pub(crate) fn rank_queue<'a>(value: &'a Value, id: &str) -> Option<&'a Value> {
+    value["queueMap"][id]
         .as_object()
         .map(|_| &value["queueMap"][id])
         .or_else(|| {
@@ -190,7 +190,11 @@ fn queue_rank(value: &Value, id: &str) -> Option<(Rank, bool)> {
                 .as_array()?
                 .iter()
                 .find(|q| q["queueType"] == id)
-        })?;
+        })
+}
+
+fn queue_rank(value: &Value, id: &str) -> Option<(Rank, bool)> {
+    let queue = rank_queue(value, id)?;
     let tier = queue["tier"].as_str()?.to_string();
     if tier.is_empty() || tier == "NONE" || tier == "UNRANKED" {
         return None;
@@ -484,7 +488,11 @@ pub fn role(participant: &Value) -> &'static str {
 pub fn placement(participants: &[Value], own: &Value) -> u8 {
     let Some(scores) = performance_scores(participants) else { return 0 };
     let Some(index) = participants.iter().position(|p| p["participantId"] == own["participantId"]) else { return 0 };
-    1 + scores.iter().filter(|score| **score > scores[index] + 1e-7).count() as u8
+    placement_from_score(&scores, scores[index])
+}
+
+pub(crate) fn placement_from_score(scores: &[f64], own: f64) -> u8 {
+    1 + scores.iter().filter(|score| **score > own + 1e-7).count() as u8
 }
 
 /// The same weighted score as placement, exposed on a 0–100 scale.

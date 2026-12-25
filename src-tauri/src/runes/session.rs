@@ -195,32 +195,18 @@ pub fn position_from_request(requested: &str) -> Option<&'static str> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ChampionSummary {
     pub id: i64,
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
     pub roles: Vec<String>,
 }
 
 pub fn parse_champion_summaries(body: &str) -> Result<Vec<ChampionSummary>, RuneError> {
-    #[derive(Deserialize)]
-    struct Summary {
-        id: i64,
-        #[serde(default)]
-        name: String,
-        #[serde(default)]
-        roles: Vec<String>,
-    }
-    let entries: Vec<Summary> = serde_json::from_str(body)
-        .map_err(|e| RuneError::unavailable({ eprintln!("Champion data read failed: {e}"); "Couldn't load champions. Try again.".to_string() }))?;
-    Ok(entries
-        .into_iter()
-        .map(|entry| ChampionSummary {
-            id: entry.id,
-            name: entry.name,
-            roles: entry.roles,
-        })
-        .collect())
+    serde_json::from_str(body)
+        .map_err(|e| RuneError::unavailable({ eprintln!("Champion data read failed: {e}"); "Couldn't load champions. Try again.".to_string() }))
 }
 
 /// The revealed enemy in the local player's lane. With a known position the

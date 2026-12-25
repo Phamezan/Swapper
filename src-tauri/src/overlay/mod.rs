@@ -281,7 +281,7 @@ pub fn init(app: &tauri::AppHandle) -> Result<(), String> {
     let _ = APP.set(app.clone());
     let state = app.state::<crate::AppState>();
     let (settings, tier) = {
-        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let config = state.lock_config()?;
         (config.overlay, config.rune_tier.clone())
     };
     let mut worker = None;
@@ -321,7 +321,7 @@ pub fn simulate_tft_cheat_code(tier: Option<u8>, stage: Option<u8>, action: Opti
 
 #[tauri::command]
 pub fn get_overlay_settings(state: State<'_, crate::AppState>) -> Result<Settings, String> {
-    Ok(state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?.overlay)
+    Ok(state.lock_config()?.overlay)
 }
 
 #[tauri::command]
@@ -336,14 +336,14 @@ pub fn set_overlay_settings(
     let mut worker = overlay.0.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
     // The controller lock serializes overlay saves without blocking the worker's config reads.
     let (previous, tier) = {
-        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let config = state.lock_config()?;
         (config.overlay, config.rune_tier.clone())
     };
     settings.tft = settings.tft.with_position(previous.tft, reset_position == Some(true));
     let tier = tier.as_deref().unwrap_or("emerald_plus");
     Controller::apply(&mut worker, settings, tier)?;
     let result = tft.apply(settings.tft).and_then(|()| {
-        let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut config = state.lock_config()?;
         let mut saved = config.clone();
         saved.overlay = settings;
         crate::state::save_config(&mut config, saved)
@@ -462,19 +462,8 @@ fn display(
     priority: Option<&str>,
     held: bool,
 ) -> model::DisplayData {
-    let ranks = ['Q', 'W', 'E', 'R']
-        .map(|key| data["activePlayer"]["abilities"][key.to_string()]["abilityLevel"].as_u64());
     let skill = if settings.skills {
-        ranks
-            .into_iter()
-            .collect::<Option<Vec<_>>>()
-            .and_then(|ranks| {
-                model::next_skill(
-                    data["activePlayer"]["level"].as_u64()?,
-                    ranks.try_into().ok()?,
-                    priority?,
-                )
-            })
+        skill_ranks(data).and_then(|(level, ranks)| model::next_skill(level, ranks, priority?))
     } else {
         None
     };

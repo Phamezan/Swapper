@@ -4,6 +4,10 @@ use base64::Engine;
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager, State};
 
+fn icon_data_url(mime: &str, bytes: &[u8]) -> String {
+    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
 #[tauri::command]
 pub(crate) fn set_auto_apply_top_preset(
     app: tauri::AppHandle,
@@ -18,7 +22,7 @@ pub(crate) fn set_auto_apply_top_preset(
             let _ = runes::auto_apply_current(&app).await;
         });
     }
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+    let config = state.lock_config()?;
     Ok(view(
         &config,
         &state.bundled_deceive,
@@ -52,7 +56,7 @@ pub(crate) fn set_apply_spells_with_runes(
 ) -> Result<AppView, String> {
     state.set_apply_spells_with_runes(enabled)?;
     let view = {
-        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let config = state.lock_config()?;
         view(
             &config,
             &state.bundled_deceive,
@@ -104,7 +108,7 @@ pub(crate) fn set_import_items_with_runes(
 ) -> Result<AppView, String> {
     state.set_import_items_with_runes(enabled)?;
     let view = {
-        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let config = state.lock_config()?;
         view(
             &config,
             &state.bundled_deceive,
@@ -146,7 +150,7 @@ pub(crate) fn set_rune_tier(
 ) -> Result<AppView, String> {
     state.set_rune_tier(&tier)?;
     let view = {
-        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let config = state.lock_config()?;
         view(
             &config,
             &state.bundled_deceive,
@@ -173,10 +177,7 @@ pub(crate) async fn champ_select_status() -> runes::ChampSelectEvent {
 #[tauri::command]
 pub(crate) async fn rune_icon(id: i64) -> Result<String, String> {
     let bytes = runes::icon(id).await.map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 #[tauri::command]
@@ -184,10 +185,7 @@ pub(crate) async fn role_icon(role: String) -> Result<String, String> {
     let bytes = runes::roles::icon(&role)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/svg+xml;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/svg+xml", &bytes))
 }
 
 #[tauri::command]
@@ -195,10 +193,7 @@ pub(crate) async fn spell_icon(id: i64) -> Result<String, String> {
     let bytes = runes::spells::icon(id)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 #[tauri::command]
@@ -206,10 +201,7 @@ pub(crate) async fn item_icon(id: i64) -> Result<String, String> {
     let bytes = runes::items::icon(id)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 /// A match-history objective icon (dragon, baron, ...) as a data URL; only listed names are served.
@@ -218,10 +210,7 @@ pub(crate) async fn objective_icon(name: String) -> Result<String, String> {
     let bytes = runes::objectives::icon(&name)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 #[tauri::command]
@@ -229,17 +218,14 @@ pub(crate) async fn rank_icon(tier: String) -> Result<String, String> {
     let bytes = runes::ranks::icon(&tier)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/svg+xml;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/svg+xml", &bytes))
 }
 
 /// League's level frame for a summoner level, as a data URL.
 #[tauri::command]
 pub(crate) async fn level_border(level: u64) -> Result<String, String> {
     let bytes = runes::ranks::level_border(level).await.map_err(|e| e.message().to_string())?;
-    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 /// The full ranked emblem behind the dashboard's rank card, as a data URL.
@@ -248,10 +234,7 @@ pub(crate) async fn rank_emblem(tier: String) -> Result<String, String> {
     let bytes = runes::ranks::emblem(&tier)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 #[tauri::command]
@@ -276,10 +259,7 @@ pub(crate) async fn team_icon(team: String) -> Result<String, String> {
     let bytes = runes::teams::icon(&team)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 /// The PNG headshot of a pro player, addressed by the name a VOD gives.
@@ -288,10 +268,7 @@ pub(crate) async fn player_photo(player: String) -> Result<String, String> {
     let bytes = runes::teams::player_photo(&player)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 /// The 6-item build people build with one preset's keystone, from lolalytics.
@@ -408,10 +385,7 @@ pub(crate) async fn champion_icon(id: i64) -> Result<String, String> {
     let bytes = runes::champion_icon::icon(id)
         .await
         .map_err(|e| e.message().to_string())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(icon_data_url("image/png", &bytes))
 }
 
 /// Imports a whole build as starter, build and alternatives blocks, like auto-apply does.

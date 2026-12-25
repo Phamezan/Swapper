@@ -951,21 +951,7 @@ impl Canvas<'_> {
             meta_height = 22 + values.len().div_ceil(8) as i32 * 28;
         } else if let Some(desc) = &asset.description {
             if item_header.is_none() {
-                let mut in_tag = false;
-                let plain: String = desc
-                    .chars()
-                    .filter(|&ch| match ch {
-                        '<' => {
-                            in_tag = true;
-                            false
-                        }
-                        '>' => {
-                            in_tag = false;
-                            false
-                        }
-                        _ => !in_tag,
-                    })
-                    .collect();
+                let plain = crate::runes::patch_notes::strip_tags(desc);
                 lines = self.wrap(&plain, 284, 14)?;
             }
         }

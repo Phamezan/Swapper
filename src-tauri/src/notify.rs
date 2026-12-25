@@ -3,13 +3,12 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::riot::{SwitchFailure, SwitchFailureKind};
 
+fn show(app: &AppHandle, title: &str, body: impl Into<String>) {
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
 pub fn switch_started(app: &AppHandle, account: &str) {
-    let _ = app
-        .notification()
-        .builder()
-        .title("Switching account")
-        .body(format!("Switching to {account}…"))
-        .show();
+    show(app, "Switching account", format!("Switching to {account}…"));
 }
 
 pub fn switch_succeeded(app: &AppHandle, account: &str, use_deceive: bool) {
@@ -18,71 +17,36 @@ pub fn switch_succeeded(app: &AppHandle, account: &str, use_deceive: bool) {
     } else {
         "Account switched"
     };
-    let _ = app
-        .notification()
-        .builder()
-        .title(title)
-        .body(format!("{account} is ready."))
-        .show();
+    show(app, title, format!("{account} is ready."));
 }
 
 pub fn switch_failed(app: &AppHandle, account: &str, use_deceive: bool, failure: &SwitchFailure) {
     let body = human_reason(failure, account, use_deceive)
         .unwrap_or_else(|| format!("Couldn't switch to {account}. Try again."));
-    let _ = app
-        .notification()
-        .builder()
-        .title("Switch failed")
-        .body(body)
-        .show();
+    show(app, "Switch failed", body);
 }
 
 pub fn update_available(app: &AppHandle, version: &str) {
-    let _ = app
-        .notification()
-        .builder()
-        .title("Swapper update available")
-        .body(format!("Version {version} is ready. Open Swapper to install it."))
-        .show();
+    show(app, "Swapper update available", format!("Version {version} is ready. Open Swapper to install it."));
 }
 
 pub fn restart_skipped(app: &AppHandle, reason: &str) {
-    let _ = app
-        .notification()
-        .builder()
-        .title("Restart client")
-        .body(reason)
-        .show();
+    show(app, "Restart client", reason);
 }
 
 // Both lifecycle notifications use the notification's default sound.
 pub fn ready_check_started(app: &AppHandle) {
-    let _ = app
-        .notification()
-        .builder()
-        .title("Match found")
-        .body("A ready check started. Accept it in the League client.")
-        .show();
+    show(app, "Match found", "A ready check started. Accept it in the League client.");
 }
 
 pub fn champ_select_started(app: &AppHandle) {
-    let _ = app
-        .notification()
-        .builder()
-        .title("Champion select")
-        .body("Champion select has begun.")
-        .show();
+    show(app, "Champion select", "Champion select has begun.");
 }
 
 /// Fired once per LAN address change while a phone is paired. The notification
 /// plugin has no cheap click action on Windows, so there is no click handler.
 pub fn lan_reconnect_needed(app: &AppHandle) {
-    let _ = app
-        .notification()
-        .builder()
-        .title("Phone needs to reconnect")
-        .body("Your PC address changed. Scan the new QR code in Swapper.")
-        .show();
+    show(app, "Phone needs to reconnect", "Your PC address changed. Scan the new QR code in Swapper.");
 }
 
 pub(crate) fn human_reason(failure: &SwitchFailure, account: &str, use_deceive: bool) -> Option<String> {

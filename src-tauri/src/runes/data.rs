@@ -323,17 +323,7 @@ fn group_stale_or_error(
     error: ProviderError,
 ) -> Result<Sourced<opgg::ChampionData>, RuneError> {
     match rune_last_good().lookup(key) {
-        Some(cached) if !cached.fresh => Ok(Sourced::stale(
-            cached.value,
-            Provider::Opgg,
-            cached.fetched_at,
-        )),
-        Some(cached) => Ok(Sourced {
-            value: cached.value,
-            provider: Provider::Opgg,
-            stale: false,
-            fetched_at: Some(cached.fetched_at),
-        }),
+        Some(cached) => Ok(cached.sourced(Provider::Opgg)),
         None => Err(RuneError::provider(error, DataKind::RuneRecommendations)),
     }
 }
@@ -419,17 +409,7 @@ fn pro_stale_or_error(
     error: ProviderError,
 ) -> Result<Sourced<Vec<probuilds::ProMatch>>, RuneError> {
     match pro_last_good().lookup(key) {
-        Some(cached) if !cached.fresh => Ok(Sourced::stale(
-            cached.value,
-            Provider::Ugg,
-            cached.fetched_at,
-        )),
-        Some(cached) => Ok(Sourced {
-            value: cached.value,
-            provider: Provider::Ugg,
-            stale: false,
-            fetched_at: Some(cached.fetched_at),
-        }),
+        Some(cached) => Ok(cached.sourced(Provider::Ugg)),
         None => Err(RuneError::provider(error, DataKind::ProBuilds)),
     }
 }
@@ -526,18 +506,7 @@ fn cached_keystone_build(
 /// The persisted last-good build for a key, marked stale. `None` when there is
 /// nothing cached, so the card hides rather than showing an error.
 fn keystone_stale(key: &str) -> Option<Sourced<lolalytics::KeystoneBuilds>> {
-    build_last_good().lookup(key).map(|cached| {
-        if cached.fresh {
-            Sourced {
-                value: cached.value,
-                provider: Provider::Lolalytics,
-                stale: false,
-                fetched_at: Some(cached.fetched_at),
-            }
-        } else {
-            Sourced::stale(cached.value, Provider::Lolalytics, cached.fetched_at)
-        }
-    })
+    build_last_good().lookup(key).map(|cached| cached.sourced(Provider::Lolalytics))
 }
 
 /// The lane matchup build for a champion against one enemy, cached for the
@@ -670,18 +639,7 @@ fn cached_matchup(key: &str) -> Option<Result<Option<Sourced<Matchup>>, RuneErro
 
 /// The persisted last-good matchup for a key, marked stale.
 fn matchup_stale(key: &str) -> Option<Sourced<Matchup>> {
-    matchup_last_good().lookup(key).map(|cached| {
-        if cached.fresh {
-            Sourced {
-                value: cached.value,
-                provider: Provider::Lolalytics,
-                stale: false,
-                fetched_at: Some(cached.fetched_at),
-            }
-        } else {
-            Sourced::stale(cached.value, Provider::Lolalytics, cached.fetched_at)
-        }
-    })
+    matchup_last_good().lookup(key).map(|cached| cached.sourced(Provider::Lolalytics))
 }
 
 async fn lcu_recommended(

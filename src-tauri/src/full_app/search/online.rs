@@ -37,13 +37,7 @@ impl<T: Clone> Cache<T> {
 }
 
 pub(super) fn region_slug(region: &str) -> Option<&'static str> {
-    Some(match crate::runes::ugg_record::region_id(region)? {
-        "euw1" => "euw", "eun1" => "eune", "na1" => "na", "br1" => "br",
-        "la1" => "lan", "la2" => "las", "oc1" => "oce", "tr1" => "tr",
-        "jp1" => "jp", "ph2" => "ph", "sg2" => "sg", "th2" => "th",
-        "tw2" => "tw", "vn2" => "vn", "me1" => "me", "kr" => "kr", "ru" => "ru",
-        _ => return None,
-    })
+    crate::runes::region_slug(crate::runes::ugg_record::region_id(region)?)
 }
 
 pub(super) fn identity(name: &str, tag: &str) -> Option<String> {

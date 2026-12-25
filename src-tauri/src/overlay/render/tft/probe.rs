@@ -1020,22 +1020,7 @@ fn item_row_pixel_boundaries_match_drawing_at_scale_80() {
         assert!(l.scale < 1.0);
         let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
         surface.tft_text = Some(Type::new().unwrap());
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: l.scale,
-            offset: l.offset,
-            gutter: l.gutter,
-            height: l.height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = paint::Canvas { scale: l.scale, offset: l.offset, gutter: l.gutter, ..probe_canvas(&surface, &p, l.height) };
         canvas.draw().unwrap();
         let mut input = Input::default();
         input.hits = canvas.hits;
@@ -1402,6 +1387,25 @@ fn click_dispatch_uses_the_painted_layout_snapshot() {
     assert_eq!(input.click_at(&snapshot.layout, 140, 55), (false, Some(Action::Detail("x".into()))));
     clear_painted(fake);
     assert!(painted_for(fake).is_none());
+}
+
+fn probe_canvas<'a>(surface: &'a Surface, panel: &'a Panel, height: i32) -> paint::Canvas<'a> {
+    paint::Canvas {
+        surface: paint::Target::Gdi(surface),
+        panel,
+        hits: vec![],
+        scale: 1.,
+        offset: 0,
+        gutter: CARD,
+        height,
+        focus: None,
+        hover_index: None,
+        scrollbar: None, picker_hits: None,
+        clip_y: None,
+        hover: None,
+        drag: None,
+        flyout: None,
+    }
 }
 
 const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
@@ -2610,22 +2614,7 @@ fn plan_item_picker_fits_the_narrow_panel() {
     let l = layout_on_mode(GAME, &p, false, |_, _| Some(GAME));
     let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
     surface.tft_text = Some(Type::new().unwrap());
-    let mut canvas = paint::Canvas {
-        surface: paint::Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: l.scale,
-        offset: l.offset,
-        gutter: l.gutter,
-        height: l.height,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let mut canvas = paint::Canvas { scale: l.scale, offset: l.offset, gutter: l.gutter, ..probe_canvas(&surface, &p, l.height) };
     canvas.draw().unwrap();
     assert_eq!(p.width(), WIDTH);
     let rows: Vec<_> = canvas.hits.iter()
@@ -2742,22 +2731,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
         let idx = tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
         p.act(Action::Open(Tab::Tools), None, false);
         p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(&surface, &p, 796);
         canvas.draw().unwrap();
 
         for ([x, y, w, h], action) in &canvas.hits {
@@ -2812,22 +2786,7 @@ fn reward_tokens_render_real_data_and_register_hover_hits() {
     p.act(Action::Tool(tools::Edit::Open(Some(idx))), None, false);
     p.tools.fixture = Some(prismatic_fallback_fixture());
     p.tools.expanded.insert(1);
-    let mut canvas = paint::Canvas {
-        surface: paint::Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: 1.,
-        offset: 0,
-        gutter: CARD,
-        height: 796,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let mut canvas = probe_canvas(&surface, &p, 796);
     canvas.draw().unwrap();
     for ([x, y, w, h], action) in &canvas.hits {
         assert!(
@@ -2863,22 +2822,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
         surface.tft_text = Some(Type::new().unwrap());
         p.offsets[Tab::Tools as usize] = 0;
 
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(&surface, &p, height);
         let (heights, content_h) = canvas.prismatic_measure(sheet).unwrap();
         assert_eq!(heights.len(), 5);
         let sum_h: i32 = heights.iter().sum();
@@ -2902,22 +2846,7 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
         // Scroll all the way to the bottom and verify Pentakill + True Damage + last card bottom.
         p.scroll(999, limit);
         assert_eq!(p.offsets[Tab::Tools as usize], limit);
-        let mut bottom_canvas = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut bottom_canvas = probe_canvas(&surface, &p, height);
         bottom_canvas.draw().unwrap();
         let (thumb, bottom_limit) = bottom_canvas.scrollbar.expect("scrollbar at bottom");
         assert_eq!(bottom_limit, limit);
@@ -2979,42 +2908,12 @@ fn prismatic_all_five_expanded_scrolls_to_bottom_without_dead_space() {
             }
         }
         p.offsets[Tab::Tools as usize] = 0;
-        let mut c0 = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut c0 = probe_canvas(&surface, &p, 796);
         let (heights, content_h) = c0.prismatic_measure(sheet).unwrap();
         c0.draw().unwrap();
         let limit = c0.scrollbar.map_or(0, |(_, l)| l);
         p.offsets[Tab::Tools as usize] = limit;
-        let mut c1 = paint::Canvas {
-            surface: paint::Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut c1 = probe_canvas(&surface, &p, 796);
         c1.draw().unwrap();
         let last_hdr = c1
             .hits
@@ -3091,22 +2990,7 @@ fn r14_pattern_a_and_b_sheets_flatten_and_persist_selection() {
 
     let sheet_idx = |id: &str| tools::DATA.sheets.iter().position(|s| s.id == id).unwrap();
     let draw = |p: &Panel, surface: &Surface| -> Vec<Hit> {
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(surface),
-            panel: p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            hover: None,
-            drag: None,
-            clip_y: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(surface, p, 796);
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
             assert!(
@@ -3241,22 +3125,7 @@ fn encounters_scroll_clips_rows_keeps_selection_visible_and_reflows_retry_strip(
     }))
     .unwrap();
     let draw = |p: &Panel, surface: &Surface| -> (Vec<Hit>, Option<([i32; 4], usize)>) {
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(surface),
-            panel: p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(surface, p, height);
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
             assert!(
@@ -3335,22 +3204,7 @@ fn r15_obsidian_socket_renders_tools_index_and_sheet_headers() {
     surface.tft_text = Some(Type::new().unwrap());
 
     let draw = |p: &Panel, surface: &Surface| -> (Vec<Hit>, usize) {
-        let mut canvas = paint::Canvas {
-            surface: paint::Target::Gdi(surface),
-            panel: p,
-            hits: vec![],
-            scale: 1.,
-            offset: 0,
-            gutter: CARD,
-            height: 796,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            hover: None,
-            drag: None,
-            clip_y: None,
-            flyout: None,
-        };
+        let mut canvas = probe_canvas(surface, p, 796);
         canvas.draw().unwrap();
         for ([x, y, w, h], action) in &canvas.hits {
             assert!(

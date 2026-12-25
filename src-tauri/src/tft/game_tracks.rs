@@ -1,5 +1,5 @@
 //! Per-game gold, roll and shop economy tracks recorded by the TFT overlay.
-use super::cache;
+use super::{cache, now_ms};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Mutex, OnceLock,
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 const TRACKS_FILE: &str = "tft-game-tracks.json";
@@ -129,13 +129,6 @@ pub(crate) struct TrackEntry {
 }
 
 pub(crate) type TrackStore = BTreeMap<String, TrackEntry>;
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
 
 fn account_key(account: &str) -> String {
     account.trim().to_ascii_lowercase()

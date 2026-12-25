@@ -1,3 +1,5 @@
+use crate::tft::now_ms;
+use super::stats::normalize_search as normalized_unit_key;
 use crate::overlay::TftSettings;
 use crate::tft::{auto_place, items::{HeldItems, ItemFamily}, model::*};
 use serde::{Deserialize, Serialize};
@@ -50,22 +52,8 @@ fn remember_match(id: &str) -> bool {
     true
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
 pub(super) fn star_target(unit: &Unit) -> u8 {
     if unit.stars == Some(3) { 3 } else { 2 }
-}
-
-fn normalized_unit_key(value: &str) -> String {
-    value.chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
 }
 
 fn catalog_unit_key(api_name: &str) -> String {

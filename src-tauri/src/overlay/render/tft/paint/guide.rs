@@ -422,22 +422,7 @@ mod tests {
         let mut surface = Surface::new(426, 300).unwrap();
         surface.tft_text = Some(Type::new().unwrap());
         unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
-        let mut canvas = Canvas {
-            surface: Target::Gdi(&surface),
-            panel: &p,
-            hits: vec![],
-            scale: 0.82,
-            offset: 0,
-            gutter: 0,
-            height: 300,
-            focus: None,
-            hover_index: None,
-            scrollbar: None, picker_hits: None,
-            clip_y: None,
-            hover: None,
-            drag: None,
-            flyout: None,
-        };
+        let mut canvas = Canvas { scale: 0.82, ..test_canvas(&p, &surface, 300) };
         canvas.comp_tabs(88, CompTab::Items).unwrap();
         let items = canvas.hits.iter().find(|(_, a)| *a == Action::CompTabTo(CompTab::Items)).unwrap().0;
         let guide = canvas.hits.iter().find(|(_, a)| *a == Action::CompTabTo(CompTab::Guide)).unwrap().0;

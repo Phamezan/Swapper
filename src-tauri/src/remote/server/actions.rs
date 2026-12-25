@@ -20,16 +20,20 @@ pub(super) async fn champions() -> Response {
 }
 
 pub(super) async fn champion_icon(Path(id): Path<i64>) -> Response {
-    match control::icon(id).await {
-        Ok(bytes) => (
+    icon_response(control::icon(id).await.ok(), "image/png")
+}
+
+pub(super) fn icon_response(bytes: Option<Vec<u8>>, mime: &'static str) -> Response {
+    match bytes {
+        Some(bytes) => (
             [
-                (header::CONTENT_TYPE, "image/png"),
+                (header::CONTENT_TYPE, mime),
                 (header::CACHE_CONTROL, "private, max-age=86400"),
             ],
             bytes,
         )
             .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

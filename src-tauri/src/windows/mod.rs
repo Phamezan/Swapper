@@ -285,22 +285,16 @@ pub fn file_version(path: &std::path::Path) -> Option<String> {
         return None;
     }
     let build = info.dwFileVersionLS & 0xFFFF;
-    if build == 0 {
-        Some(format!(
-            "{}.{}.{}",
-            info.dwFileVersionMS >> 16,
-            info.dwFileVersionMS & 0xFFFF,
-            info.dwFileVersionLS >> 16
-        ))
-    } else {
-        Some(format!(
-            "{}.{}.{}.{}",
-            info.dwFileVersionMS >> 16,
-            info.dwFileVersionMS & 0xFFFF,
-            info.dwFileVersionLS >> 16,
-            build
-        ))
+    let mut version = format!(
+        "{}.{}.{}",
+        info.dwFileVersionMS >> 16,
+        info.dwFileVersionMS & 0xFFFF,
+        info.dwFileVersionLS >> 16
+    );
+    if build != 0 {
+        version.push_str(&format!(".{build}"));
     }
+    Some(version)
 }
 
 #[cfg(not(windows))]

@@ -197,6 +197,20 @@ impl Cache {
             }
             other => other,
         };
+        let mark_stale = |mut entry: Entry<T>| {
+            let (data_set, data_patch) = meta(&entry.data);
+            entry.set = entry.set.or(data_set);
+            entry.patch = entry.patch.or(data_patch);
+            entry.stale = true;
+            entry.old_set = expected_set.is_some_and(|want| entry.set != Some(want));
+            entry
+        };
+        let bad_data = |entry| {
+            let mut entry = mark_stale(entry);
+            entry.failure = Some(super::FailureKind::BadData);
+            entry.retry_after = None;
+            entry
+        };
         match fetched {
             Ok(data) => {
                 let (data_set, data_patch) = meta(&data);
@@ -205,18 +219,7 @@ impl Cache {
                         E::from(format!("{} response did not declare a set", self.file));
                     return if !refresh {
                         cached
-                            .map(|mut entry| {
-                                let (saved_set, saved_patch) = meta(&entry.data);
-                                let cached_set = entry.set.or(saved_set);
-                                entry.set = cached_set;
-                                entry.patch = entry.patch.or(saved_patch);
-                                entry.stale = true;
-                                entry.old_set =
-                                    expected_set.is_some_and(|want| cached_set != Some(want));
-                                entry.failure = Some(super::FailureKind::BadData);
-                                entry.retry_after = None;
-                                entry
-                            })
+                            .map(bad_data)
                             .ok_or_else(|| {
                                 missing_err.with_context(format!(
                                     "No cached {} data available.",
@@ -234,17 +237,7 @@ impl Cache {
                         ));
                         return if !refresh {
                             cached
-                                .map(|mut entry| {
-                                    let (saved_set, saved_patch) = meta(&entry.data);
-                                    let cached_set = entry.set.or(saved_set);
-                                    entry.set = cached_set;
-                                    entry.patch = entry.patch.or(saved_patch);
-                                    entry.stale = true;
-                                    entry.old_set = cached_set != Some(want);
-                                    entry.failure = Some(super::FailureKind::BadData);
-                                    entry.retry_after = None;
-                                    entry
-                                })
+                                .map(bad_data)
                                 .ok_or_else(|| {
                                     set_err.with_context(format!(
                                         "No cached {} data available.",
@@ -295,13 +288,8 @@ impl Cache {
                 Ok(entry)
             }
             Err(error) if !refresh => cached
-                .map(|mut entry| {
-                    let (data_set, data_patch) = meta(&entry.data);
-                    let cached_set = entry.set.or(data_set);
-                    entry.set = cached_set;
-                    entry.patch = entry.patch.or(data_patch);
-                    entry.stale = true;
-                    entry.old_set = expected_set.is_some_and(|want| cached_set != Some(want));
+                .map(|entry| {
+                    let mut entry = mark_stale(entry);
                     entry.failure = error.failure_kind();
                     entry.retry_after = error.retry_after_secs();
                     entry

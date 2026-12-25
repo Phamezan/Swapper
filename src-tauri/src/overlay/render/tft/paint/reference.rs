@@ -148,16 +148,7 @@ fn augment_rarity(p: &Panel, id: &str) -> u8 {
 
 fn augment_effect(asset: Option<&crate::tft::model::Asset>) -> String {
     let raw = asset.and_then(|asset| asset.description.as_deref()).unwrap_or("");
-    let mut plain = String::new();
-    let mut in_tag = false;
-    for ch in raw.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => plain.push(ch),
-            _ => {}
-        }
-    }
+    let plain = crate::runes::patch_notes::strip_tags(raw);
     plain.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 

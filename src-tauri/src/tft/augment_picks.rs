@@ -1,12 +1,11 @@
 //! Augment picks seen in the in-game overlay, keyed for the finished game.
-use super::cache;
+use super::{cache, now_ms};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs, io,
     path::Path,
     sync::{mpsc, Mutex, OnceLock},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 const PICKS_FILE: &str = "tft-augment-picks.json";
@@ -32,13 +31,6 @@ pub(crate) struct PickEntry {
 }
 
 pub(crate) type PickStore = BTreeMap<String, PickEntry>;
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
 
 fn account_key(account: &str) -> String {
     account.trim().to_ascii_lowercase()

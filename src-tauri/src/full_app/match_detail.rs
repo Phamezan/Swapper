@@ -55,15 +55,7 @@ fn rank_for_match(value: &Value, game_queue: &str) -> Option<MatchRank> {
         [solo, flex]
     };
     queues.into_iter().find_map(|(key, queue)| {
-        let ranked = value["queueMap"][key]
-            .as_object()
-            .map(|_| &value["queueMap"][key])
-            .or_else(|| {
-                value["queues"]
-                    .as_array()?
-                    .iter()
-                    .find(|q| q["queueType"] == key)
-            })?;
+        let ranked = crate::full_app::model::rank_queue(value, key)?;
         let tier = ranked["tier"].as_str()?;
         if !matches!(
             tier,
@@ -413,14 +405,7 @@ fn parse(value: &Value, summoner: &model::Summoner) -> Result<Detail, String> {
                 items: (0..7)
                     .map(|i| s[format!("item{i}")].as_i64().unwrap_or(0))
                     .collect(),
-                placement: score.map(|own| {
-                    1 + scores
-                        .as_ref()
-                        .unwrap()
-                        .iter()
-                        .filter(|s| **s > own + 1e-7)
-                        .count() as u8
-                }),
+                placement: score.map(|own| crate::full_app::model::placement_from_score(scores.as_ref().unwrap(), own)),
                 score,
                 rank: None,
                 rank_loaded: false,
@@ -960,14 +945,7 @@ fn parse_ugg_detail(body: &Value, game_id: u64, perspective: &str) -> Result<Det
                 Vec::new()
             };
             let score = scores.as_ref().map(|scores| scores[index]);
-            let placement = score.map(|own| {
-                1 + scores
-                    .as_ref()
-                    .unwrap()
-                    .iter()
-                    .filter(|s| **s > own + 1e-7)
-                    .count() as u8
-            });
+            let placement = score.map(|own| crate::full_app::model::placement_from_score(scores.as_ref().unwrap(), own));
             let (rank, rank_loaded) = match ranks_by_name.get(&riot_id.to_lowercase()) {
                 Some(found) => (found.clone(), true),
                 None => (None, false),

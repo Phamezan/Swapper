@@ -1,3 +1,4 @@
+use super::super::stats::normalize_search as plain;
 use super::{
     reference::{tier_order, tone},
     versions::Versions,
@@ -185,10 +186,6 @@ fn plans(rows: &[&Comp]) -> Vec<(String, usize)> {
 //   4. any other unit or item.
 // Equal relevance falls back to tier, then the list's usual order.
 type Relevance = (u8, u32, bool, bool);
-
-fn plain(value: &str) -> String {
-    value.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
-}
 
 fn name_relevance(name: &str, query: &str) -> u8 {
     let words: Vec<String> = name.split(|c: char| c.is_whitespace() || c == '-').map(plain).collect();
