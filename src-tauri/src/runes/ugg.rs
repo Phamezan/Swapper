@@ -462,26 +462,11 @@ async fn raw_list(
     lane: &str,
     tier: &str,
     historical: bool,
+    parse: fn(&Value, &str) -> Option<TierList>,
 ) -> Option<Sourced<TierList>> {
     let found = dataset(versions, "champion_ranking", patch, tier, None, historical).await?;
     Some(Sourced {
-        value: parse_tierlist(&found.value, lane)?,
-        provider: Provider::Ugg,
-        stale: found.stale,
-        fetched_at: found.fetched_at,
-    })
-}
-
-async fn raw_lane_tierlist(
-    versions: &Sourced<Value>,
-    patch: &str,
-    lane: &str,
-    tier: &str,
-    historical: bool,
-) -> Option<Sourced<TierList>> {
-    let found = dataset(versions, "champion_ranking", patch, tier, None, historical).await?;
-    Some(Sourced {
-        value: parse_lane_tierlist(&found.value, lane)?,
+        value: parse(&found.value, lane)?,
         provider: Provider::Ugg,
         stale: found.stale,
         fetched_at: found.fetched_at,
@@ -492,9 +477,9 @@ pub async fn tier_list(lane: &str, tier: &str) -> Option<Sourced<TierList>> {
     role(lane)?;
     let versions = versions().await?;
     let patches = patch_names(&versions.value)?;
-    let now = raw_lane_tierlist(&versions, &patches.current, lane, tier, false).await;
+    let now = raw_list(&versions, &patches.current, lane, tier, false, parse_lane_tierlist).await;
     let prev = match &patches.previous {
-        Some(patch) => raw_lane_tierlist(&versions, patch, lane, tier, true).await,
+        Some(patch) => raw_list(&versions, patch, lane, tier, true, parse_lane_tierlist).await,
         None => None,
     };
     let source = now.as_ref().or(prev.as_ref())?;
@@ -565,10 +550,10 @@ pub async fn overview(champion: i64, lane: Option<&str>, tier: &str) -> Option<S
     let versions = versions().await?;
     let patches = patch_names(&versions.value)?;
     let (now, prev) = tokio::join!(
-        raw_list(&versions, &patches.current, lane, tier, false),
+        raw_list(&versions, &patches.current, lane, tier, false, parse_tierlist),
         async {
             match &patches.previous {
-                Some(patch) => raw_list(&versions, patch, lane, tier, true).await,
+                Some(patch) => raw_list(&versions, patch, lane, tier, true, parse_tierlist).await,
                 None => None,
             }
         }
@@ -637,7 +622,7 @@ async fn raw_counters(
     historical: bool,
 ) -> Option<Sourced<Counters>> {
     let (list, found) = tokio::join!(
-        raw_list(versions, patch, lane, tier, historical),
+        raw_list(versions, patch, lane, tier, historical, parse_tierlist),
         dataset(versions, "matchups", patch, tier, Some(champion), historical),
     );
     let (list, found) = (list?, found?);

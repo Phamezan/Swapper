@@ -177,10 +177,7 @@ pub(in crate::runes) fn keystone_build_view(
             .iter()
             .map(|stack| ItemStackView {
                 id: stack.id,
-                name: item_names
-                    .get(&stack.id)
-                    .cloned()
-                    .unwrap_or_else(|| format!("Item {}", stack.id)),
+                name: item_name(item_names, stack.id),
                 count: stack.count,
             })
             .collect(),
@@ -189,10 +186,7 @@ pub(in crate::runes) fn keystone_build_view(
             .options
             .iter()
             .map(|candidate| {
-                let name = item_names
-                    .get(&candidate.id)
-                    .cloned()
-                    .unwrap_or_else(|| format!("Item {}", candidate.id));
+                let name = item_name(item_names, candidate.id);
                 ItemOptionView {
                     id: candidate.id,
                     name,

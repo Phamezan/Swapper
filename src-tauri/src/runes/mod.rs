@@ -559,6 +559,7 @@ enum GroupMiss {
     Failed,
 }
 
+#[derive(Default)]
 struct Shared {
     groups: HashMap<String, (Instant, opgg::ChampionData)>,
     /// Failed or empty op.gg lookups, so a locked champion select does not
@@ -600,31 +601,7 @@ struct Shared {
 fn shared() -> MutexGuard<'static, Shared> {
     static STATE: OnceLock<Mutex<Shared>> = OnceLock::new();
     STATE
-        .get_or_init(|| {
-            Mutex::new(Shared {
-                groups: HashMap::new(),
-                group_failures: HashMap::new(),
-                catalog: None,
-                champions: None,
-                icons: HashMap::new(),
-                role_icons: HashMap::new(),
-                rank_icons: HashMap::new(),
-                team_icons: HashMap::new(),
-                team_icon_misses: HashSet::new(),
-                items: None,
-                item_icons: HashMap::new(),
-                spells: None,
-                spell_icons: HashMap::new(),
-                applied: None,
-                pro_builds: probuilds::MatchCache::default(),
-                lolalytics: lolalytics::BuildCache::default(),
-                matchups: lolalytics::BuildCache::default(),
-                counters: lolalytics::BuildCache::default(),
-                overviews: lolalytics::BuildCache::default(),
-                tierlists: lolalytics::BuildCache::default(),
-                champion_icons: HashMap::new(),
-            })
-        })
+        .get_or_init(Mutex::default)
         .lock()
         .unwrap_or_else(|error| error.into_inner())
 }

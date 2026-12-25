@@ -6,14 +6,12 @@
 //! no caller-supplied path reaches the client or the network.
 
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
-use super::asset_cache;
+use super::{asset_cache, ranks::{fetch, looks_like_svg}};
 use super::RuneError;
 
 const CDRAGON_BASE: &str =
     "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/svg";
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// One gate per asset name so concurrent requests for a role share a fetch.
 static ROLE_FLIGHTS: OnceLock<super::Flights<String>> = OnceLock::new();
@@ -44,10 +42,6 @@ fn lcu_paths(name: &str) -> [String; 3] {
         format!("/lol-static-assets/svg/position-{name}.svg"),
         format!("/lol-static-assets/global/default/svg/position-{name}.svg"),
     ]
-}
-
-fn looks_like_svg(bytes: &[u8]) -> bool {
-    bytes.windows(4).any(|window| window == b"<svg")
 }
 
 /// Returns the SVG bytes for a role, cached in memory. `role` must be one of
@@ -93,28 +87,7 @@ pub async fn icon(role: &str) -> Result<Vec<u8>, RuneError> {
 }
 
 async fn from_cdragon(name: &str) -> Result<Vec<u8>, RuneError> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(REQUEST_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-        .map_err(|_| RuneError::unavailable("Couldn't load images. Check your connection and try again."))?;
-    let url = format!("{CDRAGON_BASE}/position-{name}.svg");
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|_| RuneError::unavailable("Couldn't load that image. Try again."))?;
-    if !response.status().is_success() {
-        return Err(RuneError::not_found("That image couldn't be loaded. Try again."));
-    }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|_| RuneError::unavailable("Couldn't load that image. Try again."))?;
-    if !looks_like_svg(&bytes) {
-        return Err(RuneError::not_found("That image couldn't be loaded. Try again."));
-    }
-    Ok(bytes.to_vec())
+    fetch(&format!("{CDRAGON_BASE}/position-{name}.svg"), looks_like_svg).await
 }
 
 #[cfg(test)]

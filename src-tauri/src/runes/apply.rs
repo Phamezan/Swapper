@@ -175,13 +175,7 @@ pub async fn apply_top(
 ) -> Result<Option<AppliedView>, RuneError> {
     let catalog = data::catalog().await?;
     let mut context = context.clone();
-    if context.champion_name.trim().is_empty() {
-        if let Ok(names) = data::champion_names().await {
-            if let Some(name) = names.get(&context.champion_id) {
-                context.champion_name = name.clone();
-            }
-        }
-    }
+    fill_champion_name(&mut context).await;
     let lcu = super::lcu().await?;
     let position = super::position_for(&context, tier).await;
     if let Some(applied) =
@@ -281,20 +275,10 @@ pub async fn apply_selection(
     spells: Option<[i64; 2]>,
     apply_spells: bool,
 ) -> Result<AppliedView, RuneError> {
-    let (_, context) = match super::rune_context().await {
-        Ok(super::RuneContext { phase, context, .. }) => (phase, context),
-        Err(error) => return Err(error),
-    };
-    let Some(mut context) = context else {
+    let Some(mut context) = super::rune_context().await?.context else {
         return Err(RuneError::conflict("You're not in champion select. Join a lobby and try again."));
     };
-    if context.champion_name.trim().is_empty() {
-        if let Ok(names) = data::champion_names().await {
-            if let Some(name) = names.get(&context.champion_id) {
-                context.champion_name = name.clone();
-            }
-        }
-    }
+    fill_champion_name(&mut context).await;
     apply(
         selection,
         context.champion_id,
@@ -322,20 +306,10 @@ pub async fn import_preset_items(
     enemy_champion_id: Option<i64>,
     highest_win: bool,
 ) -> Result<Option<String>, RuneError> {
-    let (_, context) = match super::rune_context().await {
-        Ok(super::RuneContext { phase, context, .. }) => (phase, context),
-        Err(error) => return Err(error),
-    };
-    let Some(mut context) = context else {
+    let Some(mut context) = super::rune_context().await?.context else {
         return Err(RuneError::conflict("You're not in champion select. Join a lobby and try again."));
     };
-    if context.champion_name.trim().is_empty() {
-        if let Ok(names) = data::champion_names().await {
-            if let Some(name) = names.get(&context.champion_id) {
-                context.champion_name = name.clone();
-            }
-        }
-    }
+    fill_champion_name(&mut context).await;
     let position = match position.and_then(session::position_from_request) {
         Some(position) => position,
         None => {
@@ -366,6 +340,16 @@ pub async fn import_preset_items(
     super::item_sets::import_keystone_build(context.champion_id, &context.champion_name, &build)
         .await
         .map(Some)
+}
+
+pub(super) async fn fill_champion_name(context: &mut session::ChampSelectContext) {
+    if context.champion_name.trim().is_empty() {
+        if let Ok(names) = data::champion_names().await {
+            if let Some(name) = names.get(&context.champion_id) {
+                context.champion_name = name.clone();
+            }
+        }
+    }
 }
 
 /// The requested enemy, only if it is actually revealed on the enemy team in

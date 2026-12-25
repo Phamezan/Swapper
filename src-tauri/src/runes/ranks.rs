@@ -54,7 +54,7 @@ fn lcu_paths(name: &str) -> [String; 3] {
     ]
 }
 
-fn looks_like_svg(bytes: &[u8]) -> bool {
+pub(super) fn looks_like_svg(bytes: &[u8]) -> bool {
     bytes.windows(4).any(|window| window == b"<svg")
 }
 
@@ -192,7 +192,7 @@ async fn from_cdragon(name: &str) -> Result<Vec<u8>, RuneError> {
 }
 
 /// One CommunityDragon download, kept only when `valid` recognises the body.
-async fn fetch(url: &str, valid: fn(&[u8]) -> bool) -> Result<Vec<u8>, RuneError> {
+pub(super) async fn fetch(url: &str, valid: fn(&[u8]) -> bool) -> Result<Vec<u8>, RuneError> {
     let client = reqwest::Client::builder()
         .connect_timeout(REQUEST_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)

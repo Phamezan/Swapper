@@ -584,13 +584,7 @@ pub async fn view(
             );
         }
     };
-    if context.champion_name.trim().is_empty() {
-        if let Ok(names) = data::champion_names().await {
-            if let Some(name) = names.get(&context.champion_id) {
-                context.champion_name = name.clone();
-            }
-        }
-    }
+    super::apply::fill_champion_name(&mut context).await;
     let current = match super::lcu().await {
         Ok(lcu) => lcu,
         Err(error) => {
