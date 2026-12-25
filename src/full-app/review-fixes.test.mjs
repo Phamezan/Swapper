@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as runeTypes from "../runes/types.ts";
 import * as model from "./champ-select-model.ts";
+import * as proRows from "./proRows.ts";
 import * as liveGameModel from "./LiveGameModel.ts";
 import * as buildLogic from "./buildLogic.ts";
 import * as championsModel from "./championsModel.ts";
@@ -198,24 +199,6 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     return typeof commands[name] === "function" ? commands[name](args) : commands[name] ?? (name === "get_rune_presets" ? [] : null);
   };
   const jsx = (type, props) => ({ type, props });
-  const pageMath = {
-    clampPage: (page, rows, total, showAll) => {
-      const limit = Math.max(0, total);
-      if (!limit) return { start: 0, end: 0 };
-      if (showAll) return { start: 0, end: limit };
-      if (!page) return { start: 0, end: Math.min(rows, limit) };
-      const start = Math.min(Math.max(0, page.start), limit - 1);
-      return { start, end: Math.min(Math.max(page.end, start + 1), limit) };
-    },
-    fitPage: (page, rows, total) => {
-      const limit = Math.max(0, total);
-      if (!limit) return { start: 0, end: 0 };
-      const start = Math.min(Math.max(0, page.start), limit - 1);
-      return { start, end: Math.min(start + Math.max(1, rows), limit) };
-    },
-    nextPage: (page, rows, total) => page.end >= Math.max(0, total) ? null : { start: page.end, end: Math.min(page.end + Math.max(1, rows), Math.max(0, total)) },
-    previousPage: (page, rows, total) => ({ start: Math.max(0, page.start - Math.max(1, rows)), end: Math.min(page.start, Math.max(0, total)) }),
-  };
   const modules = {
     react: hooks, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "motion/react": {
@@ -226,13 +209,13 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "@tauri-apps/api/core": { invoke, isTauri: () => true },
     "@tanstack/react-query": reactQuery(hooks, queryCache),
     "./AmbientArt": { useAmbientChampion: () => {} },
-    "./LiveGameModel": liveGameModel,
+    "./LiveGameModel": liveGameModel, "./RunesPanelIcons": { Spinner: "span" },
     "./Picker": { ROLES: [["top", "Top"], ["jungle", "Jungle"], ["mid", "Mid"], ["adc", "Bot"], ["support", "Support"]] },
     "./cooldownModel": cooldownModel,
     "radix-ui": { Popover: { Root: "popover", Trigger: "popover-trigger", Portal: "popover-portal", Content: "popover-content" }, HoverCard: { Root: "hover-root", Trigger: "hover-trigger", Portal: "hover-portal", Content: "hover-content" } },
     "@tauri-apps/api/event": { listen: async (name, fn) => { handlers.set(name, fn); return () => handlers.delete(name); } },
     "../runes/types": runeTypes, "./champ-select-model": model, "./buildLogic": buildLogic, "./championsModel": championsModel, "./ui/format": format,
-    "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds, "./proRows": { useProRows: () => 3, ...pageMath },
+    "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds, "./proRows": { ...proRows, useProRows: () => 3 },
     "./runesPanelModel": runesPanelModel, "../runes/runesPanelModel": runesPanelModel,
     "./ui/Toast": { useToast: () => toast => calls.push({ name: "toast", args: toast }) },
     "../full-app/ui/Toast": { useToast: () => toast => calls.push({ name: "toast", args: toast }) },

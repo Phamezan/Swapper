@@ -472,6 +472,23 @@ export function RunesPanel({
     ? <>{appliedStatusParts.map((part, i) => <span key={part}>{i > 0 && " "}{part}</span>)}</>
     : null;
 
+  const automation = [
+    { short: "Auto", long: "Auto-apply recommended runes", checked: view.autoApply, change: onToggleAutoApply,
+      chipTip: "Auto-apply recommended runes when your champion locks in", tip: "Apply the recommended runes when your champion locks in" },
+    { short: "Spells", long: "Apply summoner spells with runes", checked: view.spells.applyWithRunes, change: onToggleSpellsWithRunes,
+      chipTip: "Apply recommended summoner spells with runes", tip: "Also set the recommended summoner spells when applying a page" },
+    { short: "Items", long: "Import item build", checked: view.importItems, change: onToggleImportItems,
+      chipTip: "Import item build into the League shop (removed after the game)", tip: "Also add the preset's item build to the League shop when applying it; Swapper removes it after the game" },
+  ].map(({ short, long, checked, change, chipTip, tip }) => (
+    <Tooltip key={short} label={desktopCompact ? chipTip : tip}>
+      <label className={desktopCompact ? `runes-auto-chip${checked ? " is-on" : ""}` : "runes-auto"}>
+        <input type="checkbox" role="switch" checked={checked} disabled={busy} onChange={(event) => change(event.target.checked)} />
+        {desktopCompact && <i aria-hidden />}
+        <span>{desktopCompact ? short : long}</span>
+      </label>
+    </Tooltip>
+  ));
+
   return (
     <div className={`runes-panel runes-${mode}`}>
       <div className="runes-head">
@@ -555,88 +572,9 @@ export function RunesPanel({
                 onChange={onTierChange}
               />
             )}
-            {desktopCompact ? (
-              <div className="runes-auto-chips" role="group" aria-label="Automation options">
-                <Tooltip label="Auto-apply recommended runes when your champion locks in">
-                  <label className={`runes-auto-chip${view.autoApply ? " is-on" : ""}`}>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={view.autoApply}
-                      disabled={busy}
-                      onChange={(event) => onToggleAutoApply(event.target.checked)}
-                    />
-                    <i aria-hidden />
-                    <span>Auto</span>
-                  </label>
-                </Tooltip>
-                <Tooltip label="Apply recommended summoner spells with runes">
-                  <label className={`runes-auto-chip${view.spells.applyWithRunes ? " is-on" : ""}`}>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={view.spells.applyWithRunes}
-                      disabled={busy}
-                      onChange={(event) => onToggleSpellsWithRunes(event.target.checked)}
-                    />
-                    <i aria-hidden />
-                    <span>Spells</span>
-                  </label>
-                </Tooltip>
-                <Tooltip label="Import item build into the League shop (removed after the game)">
-                  <label className={`runes-auto-chip${view.importItems ? " is-on" : ""}`}>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={view.importItems}
-                      disabled={busy}
-                      onChange={(event) => onToggleImportItems(event.target.checked)}
-                    />
-                    <i aria-hidden />
-                    <span>Items</span>
-                  </label>
-                </Tooltip>
-              </div>
-            ) : (
-              <>
-                <Tooltip label="Apply the recommended runes when your champion locks in">
-                  <label className="runes-auto">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={view.autoApply}
-                      disabled={busy}
-                      onChange={(event) => onToggleAutoApply(event.target.checked)}
-                    />
-                    <span>Auto-apply recommended runes</span>
-                  </label>
-                </Tooltip>
-                <Tooltip label="Also set the recommended summoner spells when applying a page">
-                  <label className="runes-auto">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={view.spells.applyWithRunes}
-                      disabled={busy}
-                      onChange={(event) => onToggleSpellsWithRunes(event.target.checked)}
-                    />
-                    <span>Apply summoner spells with runes</span>
-                  </label>
-                </Tooltip>
-                <Tooltip label="Also add the preset's item build to the League shop when applying it; Swapper removes it after the game">
-                  <label className="runes-auto">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={view.importItems}
-                      disabled={busy}
-                      onChange={(event) => onToggleImportItems(event.target.checked)}
-                    />
-                    <span>Import item build</span>
-                  </label>
-                </Tooltip>
-              </>
-            )}
+            {desktopCompact
+              ? <div className="runes-auto-chips" role="group" aria-label="Automation options">{automation}</div>
+              : automation}
           </div>
         )}
 

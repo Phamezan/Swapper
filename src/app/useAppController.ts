@@ -64,10 +64,8 @@ export function useAppController(fullApp?: FullAppBridge) {
   const [switchAsk, setSwitchAsk] = useState<{ id: string; force: boolean; target?: LaunchTarget } | null>(null);
   const [repairingId, setRepairingId] = useState<string | null>(null);
   const [accountMenu, setAccountMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [useDeceive, setUseDeceive] = useState(false);
+  const { useDeceive, koreanFont, customMods } = data;
   const [deceivePrompt, setDeceivePrompt] = useState<DeceivePrompt | null>(null);
-  const [koreanFont, setKoreanFont] = useState(false);
-  const [customMods, setCustomMods] = useState(false);
   const [ltkInstalling, setLtkInstalling] = useState(false);
   const [ltkInstallError, setLtkInstallError] = useState<string | null>(null);
   const [riotExe, setRiotExe] = useState("");
@@ -235,10 +233,7 @@ export function useAppController(fullApp?: FullAppBridge) {
     if (!next.isSwitching) {
       setSwitchingAccountId(null);
     }
-    setUseDeceive(next.useDeceive);
     setRiotExe(next.riotExe ?? "");
-    setKoreanFont(next.koreanFont);
-    setCustomMods(next.customMods);
   }
 
   useEffect(() => {
@@ -466,33 +461,25 @@ export function useAppController(fullApp?: FullAppBridge) {
     }
   }
 
-  async function setImportItemsWithRunes(enabled: boolean) {
+  async function saveRuneSetting(command: string, args: { enabled: boolean } | { tier: string }, onError = showError) {
     setRunesBusy(true);
     setRunesError(null);
     try {
-      const next = await invoke<AppState>("set_import_items_with_runes", { enabled });
+      const next = await invoke<AppState>(command, args);
       sync(next);
       await loadRunes();
     } catch (reason) {
-      showError(reason);
+      onError(reason);
     } finally {
       setRunesBusy(false);
     }
   }
 
-  async function setApplySpellsWithRunes(enabled: boolean) {
-    setRunesBusy(true);
-    setRunesError(null);
-    try {
-      const next = await invoke<AppState>("set_apply_spells_with_runes", { enabled });
-      sync(next);
-      await loadRunes();
-    } catch (reason) {
-      showError(reason);
-    } finally {
-      setRunesBusy(false);
-    }
-  }
+  const setImportItemsWithRunes = (enabled: boolean) =>
+    saveRuneSetting("set_import_items_with_runes", { enabled });
+
+  const setApplySpellsWithRunes = (enabled: boolean) =>
+    saveRuneSetting("set_apply_spells_with_runes", { enabled });
 
   function loadProBuilds(
     championId: number,
@@ -538,33 +525,11 @@ export function useAppController(fullApp?: FullAppBridge) {
     duoList: (tier) => invoke("get_duo_list", { tier }),
   };
 
-  async function setAutoApply(enabled: boolean) {
-    setRunesBusy(true);
-    setRunesError(null);
-    try {
-      const next = await invoke<AppState>("set_auto_apply_top_preset", { enabled });
-      sync(next);
-      await loadRunes();
-    } catch (reason) {
-      showError(reason);
-    } finally {
-      setRunesBusy(false);
-    }
-  }
+  const setAutoApply = (enabled: boolean) =>
+    saveRuneSetting("set_auto_apply_top_preset", { enabled });
 
-  async function setRuneTier(tier: string) {
-    setRunesBusy(true);
-    setRunesError(null);
-    try {
-      const next = await invoke<AppState>("set_rune_tier", { tier });
-      sync(next);
-      await loadRunes();
-    } catch (reason) {
-      setRunesError(String(reason));
-    } finally {
-      setRunesBusy(false);
-    }
-  }
+  const setRuneTier = (tier: string) =>
+    saveRuneSetting("set_rune_tier", { tier }, reason => setRunesError(String(reason)));
 
   const setNotifications = (enabled: boolean) =>
     action("notifications", () => invoke<AppState>("set_notifications_enabled", { enabled }));

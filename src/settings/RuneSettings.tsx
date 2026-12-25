@@ -33,32 +33,23 @@ export function RuneSettings({
 
   return (
     <>
-      <div className="setting-row">
-        <div className="setting-copy">
-          <label htmlFor="auto-runes-switch">Auto-apply recommended runes</label>
-          <button className="info-button" aria-label="About Auto-apply recommended runes" aria-expanded={openInfo === "runes"} onClick={() => toggle("runes")}><Info size={13} /></button>
-          {openInfo === "runes" && <p>Applies the recommended rune page when you lock in. Off by default.</p>}
+      {[
+        { key: "runes", id: "auto-runes-switch", label: "Auto-apply recommended runes", about: "About Auto-apply recommended runes",
+          help: "Applies the recommended rune page when you lock in. Off by default.", checked: autoApply, change: onAutoApplyChange },
+        { key: "spells", id: "spells-switch", label: "Apply spells with runes", about: "About Apply summoner spells with runes",
+          help: "Sets recommended summoner spells with a preset or pro build, even with auto-apply off. Flash keeps your key.", checked: applySpells, change: onApplySpellsChange },
+        { key: "items", id: "items-switch", label: "Import item build", about: "About Import item build",
+          help: "Adds the preset's items to the League shop with runes, even with auto-apply off. Only one Swapper set is kept and removed after the game; your sets are never touched.", checked: importItems, change: onImportItemsChange },
+      ].map(({ key, id, label, about, help, checked, change }) => (
+        <div key={key} className="setting-row">
+          <div className="setting-copy">
+            <label htmlFor={id}>{label}</label>
+            <button className="info-button" aria-label={about} aria-expanded={openInfo === key} onClick={() => toggle(key)}><Info size={13} /></button>
+            {openInfo === key && <p>{help}</p>}
+          </div>
+          <Switch id={id} checked={checked} disabled={busy} onCheckedChange={change} aria-label={label} />
         </div>
-        <Switch id="auto-runes-switch" checked={autoApply} disabled={busy} onCheckedChange={onAutoApplyChange} aria-label="Auto-apply recommended runes" />
-      </div>
-
-      <div className="setting-row">
-        <div className="setting-copy">
-          <label htmlFor="spells-switch">Apply spells with runes</label>
-          <button className="info-button" aria-label="About Apply summoner spells with runes" aria-expanded={openInfo === "spells"} onClick={() => toggle("spells")}><Info size={13} /></button>
-          {openInfo === "spells" && <p>Sets recommended summoner spells with a preset or pro build, even with auto-apply off. Flash keeps your key.</p>}
-        </div>
-        <Switch id="spells-switch" checked={applySpells} disabled={busy} onCheckedChange={onApplySpellsChange} aria-label="Apply spells with runes" />
-      </div>
-
-      <div className="setting-row">
-        <div className="setting-copy">
-          <label htmlFor="items-switch">Import item build</label>
-          <button className="info-button" aria-label="About Import item build" aria-expanded={openInfo === "items"} onClick={() => toggle("items")}><Info size={13} /></button>
-          {openInfo === "items" && <p>Adds the preset's items to the League shop with runes, even with auto-apply off. Only one Swapper set is kept and removed after the game; your sets are never touched.</p>}
-        </div>
-        <Switch id="items-switch" checked={importItems} disabled={busy} onCheckedChange={onImportItemsChange} aria-label="Import item build" />
-      </div>
+      ))}
 
       <div className="setting-row">
         <div className="setting-copy">
