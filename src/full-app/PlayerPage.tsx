@@ -108,9 +108,6 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
   const queryClient = useQueryClient();
   const [showLive, setShowLive] = useState(false);
   useEffect(() => {
-    setQueue('all'); setSelectedChampion(null); setChampionQuery(''); setChampionOpen(false); setChampionActive(0); setVisible(10);
-  }, [riotId]);
-  useEffect(() => {
     if (!championOpen) return;
     const onOutside = (event: PointerEvent) => {
       if (!champFilterRef.current?.contains(event.target as Node)) setChampionOpen(false);
@@ -118,9 +115,6 @@ export default function PlayerPage({ riotId, snapshot, names, onBack, onOpenMatc
     document.addEventListener('pointerdown', onOutside);
     return () => document.removeEventListener('pointerdown', onOutside);
   }, [championOpen]);
-  useEffect(() => {
-    setShowLive(false);
-  }, [riotId]);
   const profileQuery = useQuery({
     queryKey: ['full_app_player_profile', riotId],
     queryFn: () => invoke<PlayerProfile>('full_app_player_profile', { riotId }),

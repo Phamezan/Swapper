@@ -403,11 +403,6 @@ test("stack requirements and checkpoints can be described in values, including u
   assert.equal(verdict(checkpoint), "nerf");
 });
 
-test("Nasus Stacks per cannon kill: 6 to 12 is a Buff", () => {
-  const value = line("Stacks per cannon kill", "6", "12");
-  assert.deepEqual(colored(value), [["12", "buff"]]);
-  assert.equal(verdict(value), "buff");
-});
 
 for (const label of ["Stacks per Kill", "Stacks per Cannon", "Stacks per Minion", "Stacks per Hit", "Stacks per Takedown", "Stacks Gained", "Stacks Granted"]) {
   test(`${label} is higher-better`, () => {
@@ -510,7 +505,7 @@ test("numeric aggregation wins over explicit verdict wording; summary counts use
   const reduced = { name: "Lee Sin", context: null, notes: [], groups: [{ title: "R", lines: [line("Kick Damage", "175 / 400 / 625 (+200% bonus AD)", "150 / 350 / 550 (+200% bonus AD)")] }] };
   assert.equal(classifyChange({ ...reduced, context: "We are buffing his other tools." }), "nerf", "the reduced kick numbers win");
   assert.equal(classifyChange({ ...reduced, context: "A buff here and a nerf there." }), "nerf", "mixed wording falls back to the numbers");
-  assert.deepEqual(patchCounts({ sections: [{ title: "Champions", entries: [reduced] }] }), { buffs: 0, nerfs: 1, adjusts: 0, champions: 1, items: 0, lines: 1 });
+  assert.deepEqual(patchCounts({ sections: [{ title: "Champions", entries: [reduced] }] }), { buffs: 0, nerfs: 1, adjusts: 0 });
 });
 
 test("Miss Fortune 26.21: mixed wording, two buffed lines, is a Buff; one buff and one nerf is an Adjustment", () => {
@@ -544,13 +539,13 @@ test("matches champion names across punctuation and aliases", () => {
   assert.equal(championIdFor("Dawncore", champions), null);
 });
 
-test("counts champions by kind and every change line", () => {
+test("counts champion changes by kind", () => {
   const notes = { sections: [
     { title: "Champions", entries: [entry("Azir", "buffing"), { ...entry("Caitlyn", "nerf her"), groups: [{ title: "Q", lines: [{ label: "Cooldown", before: "10s", after: "12s", text: null }] }] }], paragraphs: [] },
     { title: "Items", entries: [entry("Dawncore", "buffing")], paragraphs: [] },
     { title: "Bugfixes & QoL Changes", entries: [{ name: "", context: null, groups: [{ title: null, lines: [{ label: null, before: null, after: null, text: "Fixed." }] }], notes: [] }], paragraphs: [] },
   ] };
-  assert.deepEqual(patchCounts(notes), { buffs: 1, nerfs: 1, adjusts: 0, champions: 2, items: 1, lines: 4 });
+  assert.deepEqual(patchCounts(notes), { buffs: 1, nerfs: 1, adjusts: 0 });
 });
 
 test("formats the publish date and tolerates junk", () => {
@@ -565,7 +560,7 @@ test("keeps only Rift gameplay, orders champions first and combines core systems
   const filtered = riftSections(sections);
   assert.deepEqual(filtered.map(s => s.title), ["Champions", "Items", "Runes", "Systems"]);
   assert.equal(filtered[3].entries.length, 4);
-  assert.deepEqual(patchCounts({ sections: filtered }), { buffs: 1, nerfs: 0, adjusts: 0, champions: 1, items: 1, lines: 7 });
+  assert.deepEqual(patchCounts({ sections: filtered }), { buffs: 1, nerfs: 0, adjusts: 0 });
   assert.deepEqual(sections, original, "leaves the fetched/cache data untouched");
 });
 

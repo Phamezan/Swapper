@@ -252,7 +252,7 @@ function PatchHero({ patch, availablePatches, sections, champions, refreshing, o
         </motion.div>
       </div>
     </div>
-    <PatchOverview sections={sections} champions={champions} embedded />
+        <PatchOverview sections={sections} champions={champions} />
   </section>;
 }
 

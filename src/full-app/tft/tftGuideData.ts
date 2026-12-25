@@ -1,15 +1,12 @@
 // Shared TFT guide-data loaders for the Stats explorer, Teams tab and Tools odds.
 import { invoke } from "@tauri-apps/api/core";
 import { onRetryClear } from "../../lib/retry";
-import { SOURCES, type Assets, type BambooGuide, type Comp, type CompDetail, type CompList, type Source } from "./model.ts";
-import { loadGuideCompsProgressWith, sourceOf, type GuideCompsState, type GuideSourceFailure } from "./teamsModel.ts";
-
-export { loadGuideCompsProgressWith, sourceOf, type GuideCompsState, type GuideSourceFailure };
+import { SOURCES, type Comp, type CompDetail, type CompList, type Source } from "./model.ts";
+import { loadGuideCompsProgressWith, sourceOf, type GuideCompsState } from "./teamsModel.ts";
+export type { GuideSourceFailure } from "./teamsModel.ts";
 
 type Cache<T> = { value?: T; at?: number; pending?: Promise<T> };
-const assetsCache: Cache<Assets> = {};
 const compCaches = new Map<Source, Cache<CompList>>(SOURCES.map(source => [source, {}]));
-const bambooGuideCache: Cache<BambooGuide> = {};
 const RECHECK_MS = 60_000;
 
 function cached<T>(entry: Cache<T>, load: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
@@ -30,15 +27,12 @@ function cached<T>(entry: Cache<T>, load: () => Promise<T>, keep: (value: T) => 
 onRetryClear(() => {
   // Keep any active promise: starting a second fetch would let the older
   // response overwrite the newer one when it resolves.
-  for (const entry of [assetsCache, bambooGuideCache, ...compCaches.values()]) {
+  for (const entry of compCaches.values()) {
     entry.value = undefined;
     entry.at = undefined;
   }
 });
 
-export function loadTftAssets() {
-  return cached(assetsCache, () => invoke<Assets>("tft_assets"), value => Object.keys(value.champions).length > 0);
-}
 
 export function invalidateCompListCache(sources: readonly Source[] = SOURCES) {
   for (const source of sources) {
@@ -54,18 +48,10 @@ export function loadTftCompList(source: Source) {
   return cached(compCaches.get(source)!, () => invoke<CompList>("tft_comp_list", { source }), value => value.data.length > 0);
 }
 
-export function loadBambooGuide() {
-  return cached(bambooGuideCache, () => invoke<BambooGuide>("tft_bamboo_tips"), value => Boolean(value && (value.tips.length || Object.keys(value.champion_items ?? {}).length)));
-}
-
 export function loadGuideCompsProgress(onUpdate: (state: GuideCompsState) => void): Promise<Comp[]> {
   return loadGuideCompsProgressWith(loadTftCompList, onUpdate);
 }
 
-/** All guide sources in the same source order as the Comps page. */
-export async function loadGuideComps(): Promise<Comp[]> {
-  return loadGuideCompsProgress(() => {});
-}
 
 /** The pinned comp from `tft_pinned_comp_get`, looked up in its source list (falling back to all). */
 export async function loadPinnedComp(): Promise<Comp | null> {
@@ -77,7 +63,7 @@ export async function loadPinnedComp(): Promise<Comp | null> {
     const found = list.data.find(comp => comp.id === id);
     if (found) return found;
   } catch { /* Try the other guide sources below. */ }
-  const all = await loadGuideComps();
+  const all = await loadGuideCompsProgress(() => {});
   return all.find(comp => comp.id === id) ?? null;
 }
 

@@ -86,7 +86,6 @@
 .picker-list { flex: 1; min-height: 0; padding: 6px 0; overflow-y: auto; scrollbar-width: thin; }
 .picker-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; min-height: 70px; padding: 10px 16px; border: 0; background: transparent; color: var(--ui-text-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ui-fast); }
 .picker-meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; row-gap: 2px; margin-top: 3px; color: var(--ui-text-1); font-size: 13px; line-height: 18px; }
-.picker-meta > span { min-width: 0; overflow-wrap: anywhere; }
 .picker-tier { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-text-1); font-weight: 500; white-space: nowrap; }
 .picker-tier > :is(.rank-crest, .rank-crest-fallback) { flex: none; }
 .picker-row:hover:not(:disabled) { background: var(--ui-surface-hover); }

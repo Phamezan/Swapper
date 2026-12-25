@@ -40,11 +40,6 @@ export function artWindow(scrollLeft: number, viewport: number, step: number, co
   return [first, last];
 }
 
-/** The strip order: reliable opponents best to worst, then small-sample ones
- *  (a +60% over 3 games is noise, not the best matchup) in the same order. */
-export function stripOrder(rows: CounterRow[]): CounterRow[] {
-  return [...rows.filter(row => !row.lowSample), ...rows.filter(row => row.lowSample)];
-}
 
 export function overviewSelection(build: ChampionBuild | null | undefined, trees: RuneTree[]): Selection | null {
   const runes = build?.runes;
@@ -54,10 +49,6 @@ export function overviewSelection(build: ChampionBuild | null | undefined, trees
   return primary && secondary ? { ...runes, primaryPageId: primary.id, secondaryPageId: secondary.id } : null;
 }
 
-/** Keep reported levels in place; never invent a level order from a max priority. */
-export function skillLevels(order: string | null | undefined): { level: number; skill: string }[] {
-  return [...(order ?? "").toUpperCase()].map((skill, index) => ({ level: index + 1, skill: "QWER".includes(skill) ? skill : "?" }));
-}
 
 export function crestForTier(tier: string | undefined): string {
   const value = (tier ?? "").toLowerCase();

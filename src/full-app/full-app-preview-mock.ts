@@ -64,7 +64,6 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
   const names = Object.fromEntries(Object.entries(CHAMPIONS).map(([id, [name]]) => [id, name]));
   const now = Date.now();
   const params = new URLSearchParams(location.search);
-  const shellState = params;
   let live = params.has("live");
   let flashKey: FlashKey = "keep";
   const startsInDraft = !live && (params.has("draft") || params.has("draft-guide") || params.has("glass-draft"));
@@ -212,7 +211,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
     isSwitching: false,
     useDeceive: false, riotExe: null, riotDetected: true, deceiveDetected: true, autoApplyTopPreset: false, runeTier: "emerald_plus",
     applySpellsWithRunes: true, importItemsWithRunes: true, hotkey: initialHotkey, hotkeyActive: Boolean(initialHotkey), notificationsEnabled: true, readyCheckNotifications: true, ranked5sLookup: true,
-    koreanFont: false, customMods: shellState.has("mods"), customModsPaused: false, customModsRiskAck: shellState.has("mods"), modsRegionBlocked: false, ltkInstalled: shellState.has("mods"),
+    koreanFont: false, customMods: params.has("mods"), customModsPaused: false, customModsRiskAck: params.has("mods"), modsRegionBlocked: false, ltkInstalled: params.has("mods"),
     ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null,
     remote: {
       enabled: false, state: "disabled", address: null, tailscaleAddress: null, lanAddress: null, lanMessage: null, lanFirewallNeeded: false, message: null,
@@ -330,9 +329,9 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       if (result !== undefined) return result;
     }
     const snap = currentSnapshot();
-    if ((shellState.has("glass-draft") || shellState.has("draft-guide") || gamePhase === "ChampSelect") && (cmd === "get_runes" || cmd === "full_app_draft")) {
+    if ((params.has("glass-draft") || params.has("draft-guide") || gamePhase === "ChampSelect") && (cmd === "get_runes" || cmd === "full_app_draft")) {
       const { fixtureView, fixtureDraft } = await import("./champ-select-fixtures");
-      const fixture = shellState.has("draft-guide") ? "locked-guide" : "locked";
+      const fixture = params.has("draft-guide") ? "locked-guide" : "locked";
       return cmd === "get_runes" ? fixtureView(fixture) : { ...fixtureDraft(fixture), queueId: gameQueue, supported: gameSupported };
     }
     switch (cmd) {
@@ -401,13 +400,13 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
           message: params.has("search-partial") ? "Some profile data could not be loaded. Try again shortly." : null,
         };
       }
-      case "get_state": return shellState.has("empty-accounts") ? { ...state, accounts: [], activeId: null } : { ...state, accounts: state.accounts.map(x => ({ ...x })) };
+      case "get_state": return params.has("empty-accounts") ? { ...state, accounts: [], activeId: null } : { ...state, accounts: state.accounts.map(x => ({ ...x })) };
       case "dashboard_snapshot":
         if (params.has("slow")) await new Promise(resolve => setTimeout(resolve, 6000));
-        if (shellState.has("loading")) await new Promise(resolve => setTimeout(resolve, 600000));
-        if (shellState.has("disconnected")) return { snapshot: null, cards, stale: false, message: null };
+        if (params.has("loading")) await new Promise(resolve => setTimeout(resolve, 600000));
+        if (params.has("disconnected")) return { snapshot: null, cards, stale: false, message: null };
         if (params.has("matchup-roles")) return { snapshot: { ...snap, games: [{ ...snap.games[0], championId: 7, role: "top" }] }, cards, stale: false, message: null };
-        return { snapshot: snap, cards, stale: (shellState.has("stale") || params.has("stale")), message: (shellState.has("stale") || params.has("stale")) ? "League Client is not running." : null };
+        return { snapshot: snap, cards, stale: params.has("stale"), message: params.has("stale") ? "League Client is not running." : null };
       case "full_app_match_detail": {
         if (params.has("detail-error")) throw new Error("Preview: match details unavailable");
         const original = snap.games.find(g => g.id === a.gameId) ?? snap.games[0];
@@ -479,10 +478,6 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       }
       case "get_champion_list": return Object.entries(CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name, roles: TANK_IDS.has(Number(id)) ? ["tank"] : ["fighter"] }));
       case "champion_icon": return `${DD}/${VERSION}/img/champion/${key(a.id)}.png`;
-      case "ambient_background":
-        if (a.name !== "client") throw new Error("Unknown ambient background.");
-        if (shellState.has("art-offline")) throw new Error("Preview artwork offline.");
-        return "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/day1-background.jpg";
       case "champion_art": return `${DD}/img/champion/${a.kind === "splash" ? "splash" : a.kind === "loading" ? "loading" : "tiles"}/${key(a.id)}_0.jpg`;
       case "item_icon": return `${DD}/${VERSION}/img/item/${a.id}.png`;
       case "spell_icon": return `${DD}/${VERSION}/img/spell/${({ 1: "SummonerBoost", 3: "SummonerExhaust", 4: "SummonerFlash", 6: "SummonerHaste", 7: "SummonerHeal", 11: "SummonerSmite", 12: "SummonerTeleport", 14: "SummonerDot", 21: "SummonerBarrier" } as Record<number, string>)[a.id] ?? "SummonerFlash"}.png`;

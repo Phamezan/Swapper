@@ -249,24 +249,22 @@ export function CompDetail({
               </div>
               <div className="cp-rail-pro-list">
                 {proGames.map(g => {
-                  const teams = g.title;
-                  const sub = g.tournament;
                   const stamp = formatStartSec(g.vodStart);
-                  const meta = [sub, stamp].filter(Boolean).join(", ");
+                  const meta = [g.tournament, stamp].filter(Boolean).join(", ");
                   const play = g.vod
                     ? { videoId: g.vod, title: `${g.title}, ${g.tournament}`, rankClaim: "Pro play", patch: CURRENT_PATCH, durationSec: 0, startSec: g.vodStart, moments: [] }
                     : null;
                   return (
                     <div key={`${g.title}|${g.tournament}|${g.detail}`} className="cp-rail-pro-row">
                       <span className="cp-rail-pro-copy">
-                        <span className="cp-rail-pro-teams">{teams}</span>
-                        {meta && <small className="cp-rail-pro-meta">{sub && <span>{sub}</span>}{stamp && <span>{stamp}</span>}</small>}
+                        <span className="cp-rail-pro-teams">{g.title}</span>
+                        {meta && <small className="cp-rail-pro-meta">{g.tournament && <span>{g.tournament}</span>}{stamp && <span>{stamp}</span>}</small>}
                       </span>
                       {play && onOpenVods && (
                         <button
                           type="button"
                           className="cp-vod-btn"
-                          aria-label={`Watch ${teams}${meta ? ` (${meta})` : ""}`}
+                          aria-label={`Watch ${g.title}${meta ? ` (${meta})` : ""}`}
                           onClick={() => {
                             const scrollTop = railRef.current?.closest(".dashboard-main")?.scrollTop ?? 0;
                             onOpenVods({

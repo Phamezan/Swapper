@@ -2,7 +2,6 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { useQuery } from "@tanstack/react-query";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ChevronRight } from "@/components/icons/lucide";
-import type { Account } from "../App";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RankCrest } from "../runes/RankCrest";
 import { RoleIcon } from "../runes/RoleIcon";
@@ -11,7 +10,7 @@ import { SpellIcon } from "../runes/SpellIcon";
 import { fmtAgo } from "../runes/types";
 import { useChampionArt } from "./art";
 import { benchKey, defaultQueue, deltaText, formatStat, formPortraitWidth, gaugeArc, gaugePoint, meter, MIN_COMPARED, newestFirst, opponent, playTime, rankProgress, supportVision, tierLabel, tiles, today, tone, visionGap, wholePortraits } from "./dashboardModel";
-import type { AccountCard, Bench, Game, LpPoint, Mmr, RoleRecord, Snapshot } from "./types";
+import type { Bench, Game, LpPoint, Mmr, RoleRecord, Snapshot } from "./types";
 type ChampionRecord = Snapshot["summaries"][string]["champions"][number];
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
@@ -84,8 +83,6 @@ type Props = {
   stale?: boolean;
   /** Warning above the sheet when stats or games are saved or from a fallback source. */
   notice?: string | null;
-  /** The sidebar podium owns accounts now; main.tsx may still pass these. */
-  region?: string | null; accounts?: Account[]; activeId?: string | null; cards?: Record<string, AccountCard>; busy?: boolean; onSwitch?: (id: string) => void;
 };
 
 /** The match opened last, so the list can mark it when the user comes back. Lives
@@ -216,7 +213,7 @@ function TodayCard({ games, name, rank, history, graph, mmr, live, onOpenLive }:
     <div className="card-head"><h2>Today</h2>{!none && <small>{since}</small>}{live && <button className="fa-primary live-button" onClick={onOpenLive}>Open live game</button>}</div>
     {none ? <div className="today-empty"><MisoSprite size="sm" state="loaf-asleep" /><p>No games played today</p></div> : <dl className="today-stats">
       <div><dt>{day.games === 1 ? "game" : "games"}</dt><dd>{day.games}</dd></div>
-      <div><dt>wins–losses</dt><dd>{none ? "–" : <><span className="up">{day.wins}</span>–<span className="down">{day.losses}</span></>}</dd></div>
+      <div><dt>wins–losses</dt><dd><span className="up">{day.wins}</span>–<span className="down">{day.losses}</span></dd></div>
       <Tooltip label={day.lp == null ? "No Solo/Duo LP change could be worked out for today" : "Ranked Solo/Duo only, from your recorded LP"}><div>
         <dt>{day.lp != null && day.lp < 0 ? "LP lost" : "LP gained"}</dt><dd className={day.lp == null ? "" : day.lp >= 0 ? "up" : "down"}>{day.lp == null ? "–" : `${day.lp >= 0 ? "+" : "−"}${Math.abs(day.lp)}`}</dd></div></Tooltip>
       <div><dt>played</dt><dd>{none ? "–" : playTime(day.seconds)}</dd></div>

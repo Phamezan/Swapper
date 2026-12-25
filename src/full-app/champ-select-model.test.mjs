@@ -43,9 +43,6 @@ test("bans and other locked picks cannot be suggested, your own hover can", () =
   assert.ok(!taken.has(266));
 });
 
-test("meta picks follow tier then win rate and skip taken champions", () => {
-  const row = (championId, tier, winPct) => ({ championId, name: String(championId), tier, winPct, pickPct: 1, banPct: 1, games: 1000 });
-});
 
 test("recommended picks keep their order and name unknown champions plainly", () => {
   const picks = [{ championId: 266, winRate: 51.5, games: 9000, flex: false }, { championId: 157, winRate: 50, games: 8000, flex: true }, { championId: 1, winRate: 50, games: 100, flex: true }];

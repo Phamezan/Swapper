@@ -831,6 +831,6 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
     </div>
     {finishing && finishingGame && <TftMatchFinish key={finishing.key} game={finishingGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} onDone={finishDone} onSeen={finishSeen} />}
   </div>
-    {recapShown && recapGame && <TftRecap game={recapGame} lp={data.lp} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={controlledRecap ? recapFocusRef.current : (localRecap?.returnFocusTo ?? null)} onClose={closeRecap} />}
+    {recapShown && recapGame && <TftRecap game={recapGame} games={data.games} ranked={data.ranked} assets={assets} art={recapArt} reduced={recapReduced} returnFocusTo={controlledRecap ? recapFocusRef.current : (localRecap?.returnFocusTo ?? null)} onClose={closeRecap} />}
   </>;
 }

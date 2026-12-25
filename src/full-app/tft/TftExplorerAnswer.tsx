@@ -208,7 +208,7 @@ export function ItemFamilyChips({ choices, value, onChange, assets }: {
   };
   return <div className="xp-types" role="group" aria-label="Item family" onKeyDown={onKeyDown}>
     {choices.map(({ key }) => {
-      const label = key === "All" ? "All" : key;
+      const label = key;
       const art = familyArt(key, assets);
       const tip = key === "All" ? "All items" : label;
       return <Tooltip key={key} label={key === "All" ? undefined : tip}>

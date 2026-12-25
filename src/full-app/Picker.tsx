@@ -13,10 +13,10 @@ import "./picker.css";
 /** `accent` tints the option (and the trigger while it is chosen), e.g. a rune tree's colour. `count` shows right-aligned in the menu only. */
 export type PickOption = { value: string; label: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number; detail?: string };
 const accented = (accent?: string) => accent ? { "--accent": accent } as CSSProperties : undefined;
-export function Picker({ label, value, selected, options, onChange, grid = false, searchable = false, selectFirstOnEnter = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", closeOnSelect = true, hideChevron = false, triggerClassName, contentClassName, tooltip, defaultValue }: {
+export function Picker({ label, value, selected, options, onChange, searchable = false, selectFirstOnEnter = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", hideChevron = false, triggerClassName, contentClassName, tooltip, defaultValue }: {
   label: string; value?: string; selected?: readonly string[]; options: PickOption[]; onChange: (value: string) => void;
   defaultValue?: string;
-  grid?: boolean; searchable?: boolean;
+  searchable?: boolean;
   /** Enter in the search field picks the first visible enabled option. */
   selectFirstOnEnter?: boolean;
   disabled?: boolean;
@@ -27,7 +27,6 @@ export function Picker({ label, value, selected, options, onChange, grid = false
   searchPlaceholder?: string;
   searchLabel?: string;
   emptyLabel?: string;
-  closeOnSelect?: boolean;
   hideChevron?: boolean;
   triggerClassName?: string;
   contentClassName?: string;
@@ -39,7 +38,7 @@ export function Picker({ label, value, selected, options, onChange, grid = false
   const selectedOption = value !== undefined ? options.find(option => option.value === value) : options.find(option => selected?.includes(option.value));
   const needle = searchKey(query);
   const visible = needle ? options.filter(option => searchKey(option.label).includes(needle)) : options;
-  const select = (optionValue: string) => { onChange(optionValue); if (closeOnSelect) setOpen(false); };
+  const select = (optionValue: string) => { onChange(optionValue); setOpen(false); };
   const applied = defaultValue !== undefined
     ? chosen.some(value => value !== defaultValue)
     : chosen.some(value => options.findIndex(option => option.value === value) > 0);
@@ -48,7 +47,7 @@ export function Picker({ label, value, selected, options, onChange, grid = false
   </Popover.Trigger>;
   return <Popover.Root open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
     {tooltip ? <Tooltip label={tooltip}>{triggerButton}</Tooltip> : triggerButton}
-    <Popover.Portal><Popover.Content className={`fa-picker-popover${grid ? " is-grid" : ""} ${contentClassName ?? className}`.trim()} data-control="menu" sideOffset={6} collisionPadding={12} aria-label={label} onKeyDown={event => {
+    <Popover.Portal><Popover.Content className={`fa-picker-popover ${contentClassName ?? className}`.trim()} data-control="menu" sideOffset={6} collisionPadding={12} aria-label={label} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".fa-picker-option:not(:disabled)"));
       if (!buttons.length) return;

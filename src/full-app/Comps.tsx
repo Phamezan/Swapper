@@ -19,7 +19,6 @@ export function Comps({
 }: {
   snapshot: Snapshot | null;
   champions: ChampionOption[];
-  signedIn?: boolean;
   onOpenVods?: (request: VodRequest) => void;
   homeSignal?: number;
   returnState?: CompsReturnState | null;

@@ -574,8 +574,6 @@ export function useAppController(fullApp?: FullAppBridge) {
     action("ranked5s-lookup", () => invoke<AppState>("set_ranked5s_lookup", { enabled }));
   const setLaunchTarget = (id: string | null, target: LaunchTarget | null) =>
     action("launch-target", () => invoke<AppState>("set_launch_target", { id, target }));
-  const setKoreanFontSetting = (enabled: boolean) =>
-    action("korean-font", () => invoke<AppState>("set_korean_font", { enabled }));
   const setCustomModsSetting = (enabled: boolean, riskAck: boolean) =>
     action("custom-mods", () => invoke<AppState>("set_custom_mods", { enabled, riskAck }));
 
@@ -810,7 +808,6 @@ export function useAppController(fullApp?: FullAppBridge) {
     : footerState === "unsaved"
       ? "Unsaved account"
       : footerAccountName ?? "Not signed in";
-  const footerLoggedIn = footerState === "active" || footerState === "switching";
   const conflictingSavedAccount = detect.phase === "found" && detect.savedAccountId === null
     ? savedWithRiotId(detect.identity) : null;
   const saveDetected = (identity: DetectedIdentity, key: string, after?: () => void) =>
@@ -916,10 +913,10 @@ export function useAppController(fullApp?: FullAppBridge) {
     runes, runesLoading, runesBusy, runesError, shopNotice, runeSession, native, sync, showError, reorderAccounts,
     loadRunes, importItemBuild, applyRunes, pickSpell, allowLanFirewall, setImportItemsWithRunes,
     setApplySpellsWithRunes, loadProBuilds, loadKeystoneBuild, loadMatchup, championApi, setAutoApply,
-    setRuneTier, setNotifications, setReadyCheckNotifications, setRanked5sLookup, setLaunchTarget, setKoreanFontSetting, setCustomModsSetting, installLtkManager,
+    setRuneTier, setNotifications, setReadyCheckNotifications, setRanked5sLookup, setLaunchTarget, setCustomModsSetting, installLtkManager,
     setRemote, showRemoteQr, dismissReconnect, setStartOnStartupSetting, action, navigate, isBusy,
     openAccountMenu, menuAccount, switchToAccount, startRepair, visibleDetectedPrompt, displayedActiveId,
-    pageTitle, footerText, footerState, footerAccountName, footerLoggedIn, conflictingSavedAccount, saveDetected, manualPath,
+    pageTitle, footerText, footerState, footerAccountName, conflictingSavedAccount, saveDetected, manualPath,
     configuredPath, applySettings, changeDeceive, deceivePrompt, setDeceivePrompt, restartClientNow, changeRiotPathMode, commitRiotPath, applyHotkey, browseRiotPath,
     toolsOpen, brandMode, otherMode, switchLabel, themed, modeName,
   };

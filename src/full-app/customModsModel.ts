@@ -150,10 +150,6 @@ export function installedMod(mod: RfMod, library: LibraryMod[]): LibraryMod | un
   return library.find((m) => m.runeforgeModId === mod.id);
 }
 
-export function isInstalled(mod: RfMod, library: LibraryMod[]): boolean {
-  return installedMod(mod, library) !== undefined;
-}
-
 /** RuneForge flags it as not working on the current patch. */
 export function notWorking(mod: RfMod): boolean {
   return Boolean(mod.status) && mod.status!.toLowerCase() !== "working";

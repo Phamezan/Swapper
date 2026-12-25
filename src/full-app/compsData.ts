@@ -134,11 +134,6 @@ v("kalista-renata-glasc","Engage","Kalista + Renata Glasc",["Lane duo","Teamfigh
 
 // shortcut: draft counters were counted as if blue always picks first, show them again after a recount by real pick order.
 export const ANSWERS: Answer[] = (answersData as Answer[]).filter(answer => answer.kind === "lane");
-export const REVIEWED_ANSWERS: ReviewedAnswer[] = (answersData as Answer[]).flatMap(answer => {
-  const review = COUNTER_TEXT_BY_ID.get(answer.id);
-  if (!review || (review.verdict !== "keep" && review.verdict !== "conditional") || !review.text) return [];
-  return [{ ...answer, text: review.text, ...(review.need ? { need: review.need } : {}) }];
-});
 
 export const PRO_META: ProMetaEntry[] = [
   { champion:"Nocturne", presence:88, pickPct:17, banPct:71, answers:["Lee Sin","Renekton"], sources:[SRC] },

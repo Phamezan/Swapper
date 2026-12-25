@@ -171,7 +171,7 @@ button { -webkit-tap-highlight-color: transparent; }
   min-height: 0;
 }
 
-.remote-picker-head { flex: none; padding: 19px 16px 13px; }
+.remote-picker-head { flex: none; }
 .remote-picker-head.compact { padding: 10px 16px 8px; }
 .remote-picker-head.compact h1 { font-size: 15px; letter-spacing: -0.01em; color: var(--text-secondary); }
 .remote-eyebrow { margin: 0 0 4px; color: var(--text-muted); font-size: var(--ui-caption); font-weight: 700; letter-spacing: 0.13em; }

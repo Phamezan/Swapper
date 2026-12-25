@@ -173,7 +173,7 @@ function shortTierDivision(tier: string, division: string): string {
   return upper.charAt(0) + div;
 }
 
-/** "E3", "GM", "U" (unranked): compact rank code for the flyout rows. */
+/** "E3", "GM" or "Unranked": compact rank label for the flyout rows. */
 function shortRank(rank: Rank | null): string {
   if (!rank) return "Unranked";
   return shortTierDivision(rank.tier, rank.division);

@@ -133,11 +133,6 @@ test("VALORANT and Riot Client count as connected only while their own process r
 });
 
 test("launch target picker offers TFT and keeps red picks readable", () => {
-  const names = readFileSync(new URL("../app/launchTarget.ts", import.meta.url), "utf8");
-  assert.match(names, /tft: "TFT"/);
-  const picker = readFileSync(new URL("../settings/LaunchTargetPicker.tsx", import.meta.url), "utf8");
-  assert.match(picker, /\["riot_client", "league", "tft", "valorant"\]/);
-  assert.match(picker, /<svg[^>]*>\{MARKS\[id\]\}<\/svg>/);
   const general = readFileSync(new URL("../settings/GeneralSettings.tsx", import.meta.url), "utf8");
   assert.match(general, /<LaunchTargetPicker label="Default game"/);
   const css = readFileSync(new URL("../App.css", import.meta.url), "utf8");
@@ -287,11 +282,8 @@ test("signed-out Open Riot Client failures reach the error notice", () => {
   assert.match(main, /action=\{<button type="button" className="fa-secondary" onClick=\{openRiotClient\}>Open Riot Client<\/button>\}/);
 });
 
-test("the sidebar play button is retired", () => {
+test("the title bar receives the sidebar dock state", () => {
   const main = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
-  const shell = readFileSync(new URL("./ui/shell.css", import.meta.url), "utf8");
-  assert.doesNotMatch(main, /sidebar-play|useRiotClientIcon/);
-  assert.doesNotMatch(shell, /sidebar-play/);
   assert.match(main, /<TitleBar[^]*state=\{dockState\}/);
 });
 

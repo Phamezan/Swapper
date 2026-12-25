@@ -8,9 +8,6 @@ export function rowsThatFit({ space, row, gap, pager, total, hasMore }: { space:
   return !hasMore && total <= fit(space) ? fit(space) : fit(space - pager);
 }
 
-/** The page's first row: a whole number of pages in, so a resize neither skips nor repeats games. */
-export const pageStart = (offset: number, rows: number, total: number) => Math.floor(Math.min(offset, Math.max(0, total - 1)) / rows) * rows;
-
 export type ProPage = { start: number; end: number };
 
 /** The page on screen: a stored page keeps its own boundary; the first page follows the fit. */

@@ -35,7 +35,6 @@ export const ALL_SCENE_UNITS: readonly SceneUnit[] = [
   ...FILLER_UNITS,
 ];
 
-export const PLAN_NAMES: ReadonlySet<string> = new Set(PLAN_UNITS.map(unit => unit.name));
 
 /** Derived from PLAN_UNITS so board stars always agree with shop mark targets. */
 export const BOARD_UNITS: readonly { apiName: string; name: string; cost: number; cell: number; stars: number }[] =

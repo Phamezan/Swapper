@@ -21,15 +21,15 @@ import {
   bambooColumns, bambooRows, bambooTipSubject, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
 } from "./bambooModel";
 import {
-  assetName, buildItems, caption, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
+  assetName, buildItems, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
   type Asset, type Assets, type BambooChampionItems, type BambooGuide, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
 
 const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
-export function CompSourceLink({ comp, onError, attribution = false }: {
-  comp: Comp; onError: (message: string) => void; attribution?: boolean;
+export function CompSourceLink({ comp, onError }: {
+  comp: Comp; onError: (message: string) => void;
 }) {
   if (!comp.source_url) return null; // scouted boards without a link to open
   return <a className="tft-source" href={comp.source_url} target="_blank" rel="noreferrer" onClick={event => {
@@ -38,16 +38,16 @@ export function CompSourceLink({ comp, onError, attribution = false }: {
     event.preventDefault();
     onError("");
     void invoke("open_guide_source", { url: comp.source_url }).catch(() => onError("Couldn't open the source link."));
-  }}>{attribution ? "From " : ""}{comp.source}<ExternalLink size={13} aria-hidden /></a>;
+  }}>{comp.source}<ExternalLink size={13} aria-hidden /></a>;
 }
 
 const BAMBOO_URL = "https://bambootft.com/";
 
-export function BambooCredit({ onError, className, compact = false, onAttempt }: {
-  onError: (message: string) => void; className?: string; compact?: boolean; onAttempt?: () => void;
+export function BambooCredit({ onError, compact = false, onAttempt }: {
+  onError: (message: string) => void; compact?: boolean; onAttempt?: () => void;
 }) {
   const avatar = useRetryableSource([SOURCE_ICONS.Bamboo]);
-  const link = <a className={className ? `tft-source tft-bamboo-credit ${className}` : "tft-source tft-bamboo-credit"}
+  const link = <a className="tft-source tft-bamboo-credit"
     href={BAMBOO_URL} target="_blank" rel="noreferrer" aria-label="Bamboo by @ImpetuousPanda" onClick={event => {
       onAttempt?.();
       event.stopPropagation();
@@ -73,12 +73,6 @@ export function PinButton({ pinned, busy, onPin }: { pinned: boolean; busy: bool
   </Tooltip>;
 }
 
-export function CompStyle({ comp }: { comp: Comp }) {
-  return <>
-    {comp.style && <span>{caption(comp.style)}</span>}
-    {comp.difficulty && <span>{caption(comp.difficulty)}</span>}
-  </>;
-}
 
 function SourceMark({ source }: { source: Source }) {
   const icon = useRetryableSource([SOURCE_ICONS[source]]);
@@ -311,8 +305,8 @@ function BambooCarryHeader({ column, assets }: { column: BambooColumn; assets?: 
   </div>;
 }
 
-export function BambooTipRow({ tip, assets, textFallback = false, credit }: {
-  tip: BambooTip; assets?: Assets; textFallback?: boolean; credit?: ReactNode;
+export function BambooTipRow({ tip, assets, textFallback = false }: {
+  tip: BambooTip; assets?: Assets; textFallback?: boolean;
 }) {
   const subject = bambooTipSubject(tip, assets);
   const hasArt = Boolean(subject?.asset?.icon_url);
@@ -330,7 +324,6 @@ export function BambooTipRow({ tip, assets, textFallback = false, credit }: {
         <time dateTime={tip.date}>{formatTipDate(tip.date)}</time>
       </header>
       <p>{tip.text}</p>
-      {credit && <footer className="tft-bamboo-tip-credit">{credit}</footer>}
     </div>
   </article>;
 }

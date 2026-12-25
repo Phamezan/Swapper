@@ -207,7 +207,6 @@ export function riftSections(sections: PatchSection[]): PatchSection[] {
 
     const entries = section.entries.filter(entry => gameplay(entry.name)).map(entry => ({
       ...entry,
-      context: entry.context,
       notes: entry.notes.filter(gameplay),
       groups: entry.groups.filter(group => gameplay(group.title)).map(group => ({
         ...group,
@@ -279,21 +278,19 @@ export function bugfixLines(section: PatchSection): string[] {
   })].filter(text => text.trim());
 }
 
-export type PatchCounts = { buffs: number; nerfs: number; adjusts: number; champions: number; items: number; lines: number };
+export type PatchCounts = { buffs: number; nerfs: number; adjusts: number };
 
 /** Summary counts from the reader's filtered sections. */
 export function patchCounts(notes: PatchNotes): PatchCounts {
-  const counts: PatchCounts = { buffs: 0, nerfs: 0, adjusts: 0, champions: 0, items: 0, lines: 0 };
+  const counts: PatchCounts = { buffs: 0, nerfs: 0, adjusts: 0 };
   for (const section of notes.sections) {
     const kind = section.title.trim().toLowerCase();
     for (const entry of section.entries) {
-      counts.lines += entry.groups.reduce((sum, g) => sum + g.lines.length, 0);
       if (!entry.name) continue;
       if (kind === "champions") {
-        counts.champions++;
         const bucket: Record<ChangeKind, "buffs" | "nerfs" | "adjusts"> = { buff: "buffs", nerf: "nerfs", adjust: "adjusts" };
         counts[bucket[classifyChange(entry)]]++;
-      } else if (kind === "items") counts.items++;
+      }
     }
   }
   return counts;

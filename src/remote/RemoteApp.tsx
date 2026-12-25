@@ -603,8 +603,6 @@ export default function RemoteApp() {
   const phase = game?.phase;
   const select = game?.championSelect;
   const inChampSelect = Boolean(status?.lcuConnected && phase === "ChampSelect");
-  const showCatalog = Boolean(inChampSelect && select);
-  const showRunes = inChampSelect;
   const available = new Set(select?.availableChampionIds ?? []);
   const selected = select?.actionKind ? select.selectedChampionId : prepickId ?? select?.prepickChampionId;
   const filtered = champions.filter((champion) =>
@@ -660,7 +658,7 @@ export default function RemoteApp() {
         )}
       </header>
 
-      <main className={`remote-main ${showCatalog || showRunes ? "has-catalog" : ""}`}>
+      <main className={`remote-main ${inChampSelect ? "has-catalog" : ""}`}>
         {status?.message && <p className="remote-inline-error" role="alert">{status.message}</p>}
         {/* League being closed is already the status line and the hero below. */}
         {game?.message && status?.lcuConnected && <p className="remote-inline-error" role="alert">{game.message}</p>}
@@ -679,7 +677,7 @@ export default function RemoteApp() {
           </div>
         )}
 
-        {showCatalog || showRunes ? (
+        {inChampSelect ? (
           <section className="remote-picker" aria-label="Champion select">
             {tab === "pick" && (
               <div className="remote-picker-head compact">
@@ -798,12 +796,6 @@ export default function RemoteApp() {
                 <p className="remote-eyebrow">LEAGUE LOBBY</p>
                 <h1>Waiting for queue</h1>
                 <p>Start matchmaking in League. Queue time and match acceptance will appear here.</p>
-              </>
-            ) : status?.lcuConnected && phase === "ChampSelect" ? (
-              <>
-                <p className="remote-eyebrow">CHAMPION SELECT</p>
-                <h1>Loading the draft</h1>
-                <p>The champion list will appear when League sends the draft session.</p>
               </>
             ) : (
               <>

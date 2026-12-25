@@ -178,7 +178,6 @@ export function Palette(props: PaletteProps) {
     if (entry.kind === "loot") return enterTool("augment-loot");
     if (entry.kind === "table") return openPage(`TFT Tools:${entry.id}`);
     if (entry.kind === "page") return openPage(entry.id);
-    runAction(entry.id);
   };
 
   const runHere = (result: Result) => {

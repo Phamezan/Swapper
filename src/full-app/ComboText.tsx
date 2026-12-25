@@ -51,12 +51,6 @@ export function warmChampionAssets(championIds: readonly number[]) {
   }
 }
 
-/** Test-only reset for the shared ability cache. */
-export function clearAbilityCacheForTests() {
-  resolvedAbilities.clear();
-  inflightAbilities.clear();
-  preloadedUrls.clear();
-}
 
 function useChampionAbilities(championIds: readonly number[]): ReadonlyMap<number, AbilitySummary[]> {
   const key = championIds.join(",");

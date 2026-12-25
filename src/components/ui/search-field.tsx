@@ -8,8 +8,6 @@ export interface SearchFieldProps
   wrapperClassName?: string;
   /** Compact (30px) or standard (34px) height. */
   size?: "sm" | "md";
-  /** Use "flush" when the parent container already provides the border/background (e.g. TitleBar palette). */
-  variant?: "default" | "flush";
   /** Custom leading element (defaults to animated Search icon). */
   leading?: ReactNode;
   /** Optional extra trailing content rendered after the clear button. */
@@ -23,8 +21,6 @@ export interface SearchFieldProps
   clearOnEscape?: boolean;
   /** Optional class for the clear button. */
   clearClassName?: string;
-  /** Optional input type (defaults to "text" to avoid native browser cancel icons). */
-  inputType?: "text" | "search";
 }
 
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
@@ -32,7 +28,6 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
     {
       wrapperClassName,
       size = "md",
-      variant = "default",
       leading,
       trailing,
       onClear,
@@ -40,7 +35,6 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
       clearLabel = "Clear search",
       clearOnEscape = false,
       clearClassName,
-      inputType = "text",
       value,
       onKeyDown,
       onFocus,
@@ -59,7 +53,6 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
     const classes = [
       "sw-search",
       size === "sm" ? "is-sm" : "",
-      variant === "flush" ? "is-flush" : "",
       wrapperClassName ?? "",
     ]
       .filter(Boolean)
@@ -81,7 +74,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
         </span>
         <input
           ref={ref}
-          type={inputType}
+          type="text"
           value={value}
           autoComplete={autoComplete}
           spellCheck={spellCheck}

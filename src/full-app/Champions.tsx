@@ -1,6 +1,6 @@
 import { displayPatch } from "../patchDisplay";
 import { AbilityHover } from "./AbilityHover";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { RefreshCw } from "@/components/icons/lucide";
@@ -199,10 +199,6 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
     setTier(value);
     if (matchups && selected) void open(selected, lane, value);
   };
-  const pickDetailRole = (value: string) => {
-    if (value === role) return;
-    setRole(value);
-  };
   const picking = matchups && (!selected || !enemy);
   const suggested = new Set((matchupRoles?.[role] ?? []).map(row => row.championId));
   const cards = champions.filter(champion => champion.id !== selected?.id && champion.name.toLowerCase().includes(query.trim().toLowerCase())
@@ -221,7 +217,7 @@ export default function Champions({ matchups, focus, patch, onSelectionChange, o
     <div ref={inDetail ? undefined : roleInk} className="cv-role-tabs" role="group" aria-label="Role">
       {!inDetail && <button type="button" aria-pressed={lane === "auto"} onClick={() => pickLane("auto")}>All</button>}
       {lanes.map(([value, label]) => <button type="button" key={value} aria-label={label} aria-pressed={(inDetail ? role : lane) === value}
-        onClick={() => inDetail ? pickDetailRole(value) : pickLane(value)}><RoleIcon role={value} size={15} mode="desktop" />{shortRole[value]}</button>)}
+        onClick={() => inDetail ? setRole(value) : pickLane(value)}><RoleIcon role={value} size={15} mode="desktop" />{shortRole[value]}</button>)}
       {!inDetail && <span className="ink" aria-hidden />}
     </div>
     {!inDetail && (lane === "adc" || lane === "support") && <button type="button" className="cv-duos-toggle" aria-pressed={duos}
@@ -387,7 +383,6 @@ function TableSkeleton() {
   return <div className="tier-table-wrap is-loading" role="status" aria-label="Loading champion stats">{Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton-row" />)}</div>;
 }
 
-/** A percentage as a big number with a small, lighter percent sign. */
 /** The app's win-rate colours (54%+ teal, 52%+ green); 48–52% reads as plain average, red only below 48%. */
 function stripWinTone(winPct: number | null | undefined) {
   if (winPct == null) return "mid";
@@ -404,7 +399,7 @@ export function StatPct({ value }: { value: number | null | undefined }) {
   return value === null || value === undefined || Number.isNaN(value) ? <>–</> : <>{value.toFixed(1)}<i>%</i></>;
 }
 
-function ChampionHeader({ champion, lane, tier, patch, onBack, backLabel, children }: { champion: ChampionOption; lane: string; tier: string; patch?: string; onBack: () => void; backLabel: string; children?: ReactNode }) {
+function ChampionHeader({ champion, lane, tier, patch, onBack, backLabel }: { champion: ChampionOption; lane: string; tier: string; patch?: string; onBack: () => void; backLabel: string }) {
   const splash = useChampionArt(champion.id, "splash");
   const abilitiesQuery = useQuery({
     queryKey: ["full_app_abilities", champion.id],
@@ -421,6 +416,5 @@ function ChampionHeader({ champion, lane, tier, patch, onBack, backLabel, childr
       <p className="fa-hero-sub">Build, runes, counters</p>
       {abilities.length > 0 && <div className="fa-hero-abilities">{abilities.map(ability => <AbilityHover key={ability.key} championId={champion.id} abilityKey={ability.key} icon={ability.icon}><span>{ability.icon && <img src={ability.icon} alt="" />}<kbd>{ability.key}</kbd></span></AbilityHover>)}</div>}
     </div></div>
-    {children && <div className="fa-hero-filters">{children}</div>}
   </header>;
 }

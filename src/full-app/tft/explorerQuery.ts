@@ -629,59 +629,11 @@ export function itemGroup(id: string, assets: Assets): ItemGroup | null {
 export const ITEM_TYPES = ["Craftable", "Artifacts", "Radiant", "Emblems"] as const;
 export type ItemType = "All" | (typeof ITEM_TYPES)[number];
 
-/** Eligible item rows for a unit's item results, one id per row: noise rows dropped,
- *  row search applied. Mirrors the item row collection in `results`
- *  (`src-tauri/src/overlay/render/tft/paint/explorer.rs`). */
-export function itemRowIds(rows: { key: string | null }[], question: Question, subject: string, search = "", assets?: Assets): string[] {
-  const needle = search.trim().toLowerCase();
-  const ids: string[] = [];
-  for (const row of rows) {
-    const parsed = rowSubject("items", row.key);
-    if (parsed?.kind !== "item" || isNoise(question, "items", subject, parsed)) continue;
-    if (needle && assets && !assetName(parsed.id, assets.items[parsed.id]).toLowerCase().includes(needle)) continue;
-    ids.push(parsed.id);
-  }
-  return ids;
-}
-
-/** Buttons for the item type filter: All plus each present group, one count per eligible row,
- *  or null when the rows carry only one group.
- *  Mirrors `item_type_choices` in `src-tauri/src/overlay/render/tft/stats.rs`. */
-export function itemTypeChoices(ids: readonly string[], assets: Assets): { key: ItemType; count: number }[] | null {
-  const groups = new Set<string>();
-  const counts = new Map<string, number>();
-  for (const id of ids) {
-    const group = itemGroup(id, assets);
-    if (!group) continue;
-    groups.add(group);
-    counts.set(group, (counts.get(group) ?? 0) + 1);
-  }
-  if (groups.size <= 1) return null;
-  const choices: { key: ItemType; count: number }[] = [{ key: "All", count: ids.length }];
-  for (const group of ITEM_TYPES) {
-    const count = counts.get(group) ?? 0;
-    if (count) choices.push({ key: group, count });
-  }
-  return choices.length > 1 ? choices : null;
-}
 
 export function itemTypeMatches(id: string, type: ItemType, assets: Assets): boolean {
   return type === "All" || itemGroup(id, assets) === type;
 }
 
-/** Every family chip on item results, always all five, with counts of eligible rows.
- *  Mirrors the item family filter in `src-tauri/src/overlay/render/tft/stats.rs`. */
-export function itemFamilyChoices(ids: readonly string[], assets: Assets): { key: ItemType; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const id of ids) {
-    const group = itemGroup(id, assets);
-    if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
-  }
-  return [
-    { key: "All", count: ids.length },
-    ...ITEM_TYPES.map(key => ({ key, count: counts.get(key) ?? 0 })),
-  ];
-}
 
 /** A build belongs to a family only when all of its items do.
  *  Mirrors the build family match in `src-tauri/src/overlay/render/tft/stats.rs`. */

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isRegionBlocked, changeNotice, modMetaParts, browseArgs, visibleMods, installedMod, isInstalled, categoryLabel, notWorking, formatModDate, modInitial, clashIds, libraryCounts, libraryOptions, libraryCategoryLabel, filterLibrary, modHealth, needsEnableConfirm } from "./customModsModel.ts";
+import { isRegionBlocked, changeNotice, modMetaParts, browseArgs, visibleMods, installedMod, categoryLabel, notWorking, formatModDate, modInitial, clashIds, libraryCounts, libraryOptions, libraryCategoryLabel, filterLibrary, modHealth, needsEnableConfirm } from "./customModsModel.ts";
 
 const mod = (id, extra = {}) => ({
   id, name: id, author: "Ada", version: "1.0.0", category: null, champion: null,
@@ -48,8 +48,6 @@ test("working-only filter keeps working mods", () => {
 test("installed matching uses the runeforge mod uuid", () => {
   const library = [mod("lib1", { runeforgeModId: "rf-1" }), mod("lib2")];
   assert.equal(installedMod(rf("rf-1"), library)?.id, "lib1");
-  assert.equal(isInstalled(rf("rf-1"), library), true);
-  assert.equal(isInstalled(rf("rf-2"), library), false);
 });
 
 test("category labels, patch status, dates and initials", () => {

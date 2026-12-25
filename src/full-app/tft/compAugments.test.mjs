@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  augmentCount, augmentDescription, augmentIdentity, groupCompAugments, rarityOf, tierLetter, tierRank, TOP_AUGMENTS, topCompAugments, totalCompAugments,
+  augmentDescription, augmentIdentity, groupCompAugments, rarityOf, tierLetter, tierRank, TOP_AUGMENTS, topCompAugments, totalCompAugments,
 } from "./compAugments.ts";
 
 const assets = {
@@ -59,7 +59,6 @@ test("augments group by rarity and sort by the selected source, unrated last", (
   assert.deepEqual(academy[0].items.map(item => [item.id, item.tier]), [["DA_SilverA", "S"], ["DA_SilverUnrated", null]]);
   assert.deepEqual(academy[1].items.map(item => item.tier), ["A", null]);
   assert.deepEqual(academy[2].items.map(item => [item.id, item.tier]), [["DA_PrismaticA", null]]);
-  assert.equal(augmentCount(ids), 5);
   assert.equal(totalCompAugments(academy), 5);
 
   const meta = groupCompAugments(ids, assets, ratings, "MetaTFT");

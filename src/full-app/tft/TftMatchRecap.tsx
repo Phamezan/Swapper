@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft } from "@/components/icons/lucide";
-import { durationLabel, placeTone, traitTone, type LpPoint, type Rank, type SavedGame } from "./dashboardModel";
+import { durationLabel, placeTone, traitTone, type Rank, type SavedGame } from "./dashboardModel";
 import { assetName, type Assets } from "./model";
 import { finishOwnBoard, finishPlaceTitle } from "./tftFinish";
 import { Portrait } from "./TftDashUnits";
@@ -79,7 +79,6 @@ export function TftRecapView({
   escRef,
 }: {
   game: SavedGame;
-  lp?: LpPoint[];
   games?: SavedGame[];
   ranked?: Rank | null;
   assets?: Assets;
@@ -530,7 +529,6 @@ function sameBox(a: Box | null, b: Box | null) {
 /** Standalone full-screen recap dialog opened from Match history. */
 export function TftRecap({
   game,
-  lp = [],
   games = [],
   ranked = null,
   assets,
@@ -540,7 +538,6 @@ export function TftRecap({
   returnFocusTo,
 }: {
   game: SavedGame;
-  lp?: LpPoint[];
   games?: SavedGame[];
   ranked?: Rank | null;
   assets?: Assets;
@@ -611,7 +608,6 @@ export function TftRecap({
         </div>
         <TftRecapView
           game={game}
-          lp={lp}
           games={games}
           ranked={ranked}
           assets={assets}

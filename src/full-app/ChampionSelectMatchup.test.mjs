@@ -10,6 +10,7 @@ function render(state) {
   const modules = {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "./useMatchupGuide": { useMatchupGuide: (...args) => { calls.push(args); return state; } },
+    "./art": { useChampionArt: () => null },
     "./MatchupGuideSummary": { MatchupGuideSummary: "shared-summary" },
   };
   const code = ts.transpileModule(readFileSync(new URL("./ChampionSelectMatchup.tsx", import.meta.url), "utf8"), {

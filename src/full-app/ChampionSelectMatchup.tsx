@@ -26,8 +26,7 @@ export function ChampionSelectMatchup({ champion, enemyId, enemyName, lane, onOp
   onOpenMatchupGuide?: RunesPanelProps["onOpenMatchupGuide"];
 }) {
   const { guide, record, abilities } = useMatchupGuide(champion.id, enemyId, lane);
-  // Optional call: the hoisted render test stubs this module.
-  const splash = useChampionArt?.(champion.id, "splash") ?? null;
+  const splash = useChampionArt(champion.id, "splash");
   const hasRecord = record && record.wins + record.losses > 0;
   if (!guide && !hasRecord) return null;
   const recordLine = hasRecord && <span className="cs-guide-record" aria-label="Your matchup record">

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { avgTone, chartPoints, divisionFill, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, lpWindow, meta, moreGamesLabel, nextStep, percentileMark, placementSpread, readQueueFilter, rememberQueueFilter, resetQueueFilterMemory, serverRank, placeTone, summarize } from "./dashboardModel.ts";
+import { avgTone, chartPoints, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, lpWindow, meta, moreGamesLabel, nextStep, percentileMark, placementSpread, readQueueFilter, rememberQueueFilter, resetQueueFilterMemory, serverRank, placeTone, summarize } from "./dashboardModel.ts";
 
 const game = (placement, extra = {}) => ({ id: placement, queue: "ranked", placement, lobby: [], ...extra });
 
@@ -27,8 +27,6 @@ test("server rank and the division bar hide when the field is missing", () => {
     place: "#1,784", percent: "Top 1.103%",
   });
   assert.equal(serverRank({ tier: "DIAMOND", lp: 4, server_percent: 0.5 }).place, null);
-  assert.equal(divisionFill({ tier: "DIAMOND", division: "IV", lp: 41 }), 0.41);
-  assert.equal(divisionFill({ tier: "MASTER", division: "", lp: 120 }), null);
 });
 
 test("LP window is oldest-left and the delta crosses a division", () => {

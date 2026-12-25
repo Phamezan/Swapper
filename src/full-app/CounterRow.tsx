@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { ComboText, warmChampionAssets } from "./ComboText";
@@ -17,9 +17,6 @@ export type CounterRowProps = {
   names: ReadonlyMap<number, string>;
   condition?: string | null;
   into?: readonly CounterRowPick[];
-  action?: ReactNode;
-  drawer?: ReactNode;
-  open?: boolean;
 };
 
 /** Shared counter row used on both the Comp detail page and the Counters tab. */
@@ -31,9 +28,6 @@ export function CounterRow({
   names,
   condition,
   into = [],
-  action,
-  drawer,
-  open = false,
 }: CounterRowProps) {
   const rowRef = useRef<HTMLElement>(null);
   const warmIdsKey = [
@@ -101,7 +95,6 @@ export function CounterRow({
               </span>
             </div>
           )}
-          {action && <div className="pc-action">{action}</div>}
         </div>
         <p className="pc-text">
           <ComboText text={text} names={names} />
@@ -109,12 +102,5 @@ export function CounterRow({
       </div>
     </article>
   );
-
-  if (!drawer) return article;
-  return (
-    <div className={`pc-row-wrap${open ? " open" : ""}`}>
-      {article}
-      {open && drawer}
-    </div>
-  );
+  return article;
 }

@@ -103,7 +103,6 @@ export function takenIds(draft: Draft | null): Set<number> {
   return new Set([...(draft?.bans ?? []), ...locked.map(member => member.championId)].filter(id => id > 0));
 }
 
-/** Every champion A to Z, with the role's win rate where the tier list has one. */
 /** Every champion played in the role (its tier list), A to Z; every champion when the role list is unavailable. */
 export function allChampions(names: Map<number, string>, rows: TierRow[], taken: Set<number>): Suggestion[] {
   const stats = new Map(rows.map(row => [row.championId, row]));

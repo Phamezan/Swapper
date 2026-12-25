@@ -19,11 +19,6 @@ import type { TftOverlay } from "./overlaySettings";
 
 const ROLL_MS = 4000;
 const FREE_FADE_MS = 70;
-const SOURCE_LABEL: Record<TftOverlay["augmentSource"], string> = {
-  TFTAcademy: "TFTAcademy",
-  MetaTFT: "MetaTFT",
-  "TFT Handbook": "TFT Handbook",
-};
 const TABS = [
   { label: "Planner", glyph: "planner" },
   { label: "Comps", glyph: "comps" },
@@ -171,7 +166,7 @@ function PanelBoard({ source, assets, ratings }: {
     </div>}
     <div className="tft-ov-segrow">
       <div className="tft-ov-segments"><span>Units</span><span>Guide</span><span data-on>Augments</span></div>
-      <span className="tft-ov-source">{SOURCE_LABEL[source]} tiers</span>
+      <span className="tft-ov-source">{source} tiers</span>
     </div>
     <div className="tft-ov-rarities">
       {RARITY_CHIPS.map(chip => <span key={chip.label} className="tft-ov-rarity" data-on={chip.tone === null}>
