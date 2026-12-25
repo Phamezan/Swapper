@@ -1,6 +1,6 @@
 import { ROLES } from "../championsModel.ts";
-import { APEX_TIERS, cleanHistories, count, DAY_MS, isDated, isRole, sum, winRate } from "./history.ts";
-import { championShares, perRole, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
+import { APEX_TIERS, cleanHistories, count, DAY_MS, isDated, isRole, masteryPoints, sum, winRate } from "./history.ts";
+import { championShares, mostLikely, perRole, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
 import type { ScoutEnemy, ScoutGame, ScoutRank, ScoutRole } from "./types";
 
 /** `winRate` is 0 to 1 and null when no result is known; `chance` is this player's own chance to pick the champion. */
@@ -88,12 +88,6 @@ function championUsage(championId: number, enemy: ScoutEnemy, history: ScoutGame
   };
 }
 
-const mostLikely = (values: RoleOdds): ScoutRole =>
-  ROLES.reduce<ScoutRole>((best, role) => (values[role] > values[best] ? role : best), ROLES[0]);
-
-const masteryOf = (enemy: ScoutEnemy, championId: number) =>
-  count(enemy.masteries.find(entry => entry.championId === championId)?.points);
-
 /** Everything the player was seen on this season, and champions they have mastered. */
 function championIds(enemy: ScoutEnemy, history: ScoutGame[]): number[] {
   const mastered = enemy.masteries.filter(({ points }) => count(points) >= MIN_MASTERY);
@@ -121,7 +115,7 @@ function playerEntries(enemy: ScoutEnemy, history: ScoutGame[], strongest: numbe
       championId: usage.championId, wins: usage.wins, known: usage.known,
       contributor: { puuid: enemy.puuid, role, probability: odds[role], chance, games: usage.games, winRate: winRate(usage.wins, usage.known) },
       strong: usage.games > 0 && rank !== null && rank === strongest, comfort: usage.games > 0 && effective(usage) / pool >= COMFORT_SHARE,
-      mastery: masteryOf(enemy, usage.championId),
+      mastery: masteryPoints(enemy, usage.championId),
     }];
   });
 }

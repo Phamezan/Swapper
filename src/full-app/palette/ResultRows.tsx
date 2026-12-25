@@ -59,7 +59,7 @@ function RowLead({ result }: { result: Result }) {
       const Icon = result.action === "switch" ? SwitchIcon : result.action === "refresh" ? RefreshIcon : RotateCcw;
       return <span className="cp-art"><Icon size={18} aria-hidden /></span>;
     }
-    case "try": return <span className="cp-art"><i className="cp-try-dot" aria-hidden /></span>;
+    case "try":
     case "note": return <span className="cp-art"><i className="cp-try-dot" aria-hidden /></span>;
     case "table": return <span className="cp-art">{markFor(result.id)}</span>;
   }

@@ -93,9 +93,7 @@ for (const [id, name] of [
 Object.assign(catalog.augments.DA_GlassCannon_Gold, { tier: 2, description: "Allies that start combat in the back row begin combat at 80% Health but gain 25% Damage Amp." });
 
 function trait(id: string, name: string, breakpoints: number[], colors: number[], units: Champion[]) {
-  catalog.traits[id] = asset("traits", id, name);
-  catalog.trait_breakpoints[id] = breakpoints;
-  catalog.trait_colors[id] = colors;
+  traitAsset(id, name, breakpoints, colors);
   for (const champion of units) (catalog.champion_traits[unitIds[champion]] ??= {})[id] = 1;
 }
 trait("DA_Choreographer19", "Choreographer", [2, 3, 4, 5], [1, 3, 3, 5], ["Ahri", "Alune", "Leona"]);
@@ -760,19 +758,21 @@ function previewShops(count: number, level: number, seedBase: number, hitIndices
     previewShop(level, seedBase + index, hitIndices.includes(index) ? carryId : undefined));
 }
 
-function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "double" | "usual" | "reroll", finishGold = 9) {
+type RecapVariant = "gold" | "unlucky" | "shops25" | "good" | "double" | "usual" | "reroll";
+
+function makeRecapTrack(variant: RecapVariant, finishGold = 9) {
+  return { version: 2 as const, complete: true, rounds: recapRounds(variant, finishGold) };
+}
+
+function recapRounds(variant: RecapVariant, finishGold: number) {
   if (variant === "usual") {
-    return {
-      version: 2 as const,
-      complete: true,
-      rounds: [
-        { round: "2-1", level: 4, start_gold: 6, end_gold: 2, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
-        { round: "3-2", level: 6, start_gold: 34, end_gold: 26, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 3), partial: false },
-        { round: "4-2", level: 7, start_gold: 60, end_gold: 46, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 7, 5), partial: false },
-        { round: "4-5", level: 8, start_gold: 48, end_gold: 24, rolls: 2, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(3, 8, 9), partial: false },
-        { round: "5-2", level: 8, start_gold: 26, end_gold: finishGold, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 8, 12), partial: false },
-      ],
-    };
+    return [
+      { round: "2-1", level: 4, start_gold: 6, end_gold: 2, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+      { round: "3-2", level: 6, start_gold: 34, end_gold: 26, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 3), partial: false },
+      { round: "4-2", level: 7, start_gold: 60, end_gold: 46, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 7, 5), partial: false },
+      { round: "4-5", level: 8, start_gold: 48, end_gold: 24, rolls: 2, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(3, 8, 9), partial: false },
+      { round: "5-2", level: 8, start_gold: 26, end_gold: finishGold, rolls: 4, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(5, 8, 12), partial: false },
+    ];
   }
   if (variant === "reroll") {
     // Finished units stop showing up, as in game.
@@ -780,89 +780,69 @@ function makeRecapTrack(variant: "gold" | "unlucky" | "shops25" | "good" | "doub
       ...shop, units: shop.units.map(id => id && ids.includes(id) ? unitIds.Gragas : id),
     }));
     const rolldown = previewShops(14, 7, 18, [2, 6, 9], unitIds.Seraphine);
-    return {
-      version: 2 as const,
-      complete: true,
-      rounds: [
-        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
-        { round: "3-5", level: 6, start_gold: 46, end_gold: 34, rolls: 6, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(7, 6, 70, [1, 5], unitIds.Jax), star_ups: [{ unit: unitIds.Jax, stars: 3, shop: 5 }], partial: false },
-        { round: "4-1", level: 7, start_gold: 50, end_gold: 54, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(1, 7, 15), [unitIds.Jax]), partial: false },
-        { round: "4-3", level: 7, start_gold: 58, end_gold: 32, rolls: 13, xp_buys: 0, buys: 0, sells: 0, bought: [],
-          shops: [...without(rolldown.slice(0, 10), [unitIds.Jax]), ...without(rolldown.slice(10), [unitIds.Jax, unitIds.Seraphine])],
-          star_ups: [{ unit: "DA_SeraphineIndie19", stars: 3, shop: 8 }], partial: false },
-        { round: "4-5", level: null, start_gold: null, end_gold: null, rolls: 0, xp_buys: 0, buys: 5, sells: 0, bought: [unitIds.Nasus],
-          shops: without(previewShops(1, 7, 80, [0], unitIds.Nasus), [unitIds.Jax, unitIds.Seraphine]),
-          star_ups: [{ unit: unitIds.Nasus, stars: 3, shop: 0 }, { unit: unitIds.Lux, stars: 3, shop: 0 }], partial: true },
-        { round: "4-6", level: 8, start_gold: 48, end_gold: 6, rolls: 16, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(17, 8, 90), [unitIds.Jax, unitIds.Seraphine]), partial: false },
-        { round: "5-2", level: 8, start_gold: 20, end_gold: 11, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(1, 8, 120), [unitIds.Jax, unitIds.Seraphine]), partial: false },
-      ],
-    };
+    return [
+      { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+      { round: "3-5", level: 6, start_gold: 46, end_gold: 34, rolls: 6, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(7, 6, 70, [1, 5], unitIds.Jax), star_ups: [{ unit: unitIds.Jax, stars: 3, shop: 5 }], partial: false },
+      { round: "4-1", level: 7, start_gold: 50, end_gold: 54, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(1, 7, 15), [unitIds.Jax]), partial: false },
+      { round: "4-3", level: 7, start_gold: 58, end_gold: 32, rolls: 13, xp_buys: 0, buys: 0, sells: 0, bought: [],
+        shops: [...without(rolldown.slice(0, 10), [unitIds.Jax]), ...without(rolldown.slice(10), [unitIds.Jax, unitIds.Seraphine])],
+        star_ups: [{ unit: "DA_SeraphineIndie19", stars: 3, shop: 8 }], partial: false },
+      { round: "4-5", level: null, start_gold: null, end_gold: null, rolls: 0, xp_buys: 0, buys: 5, sells: 0, bought: [unitIds.Nasus],
+        shops: without(previewShops(1, 7, 80, [0], unitIds.Nasus), [unitIds.Jax, unitIds.Seraphine]),
+        star_ups: [{ unit: unitIds.Nasus, stars: 3, shop: 0 }, { unit: unitIds.Lux, stars: 3, shop: 0 }], partial: true },
+      { round: "4-6", level: 8, start_gold: 48, end_gold: 6, rolls: 16, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(17, 8, 90), [unitIds.Jax, unitIds.Seraphine]), partial: false },
+      { round: "5-2", level: 8, start_gold: 20, end_gold: 11, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: without(previewShops(1, 8, 120), [unitIds.Jax, unitIds.Seraphine]), partial: false },
+    ];
   }
   if (variant === "unlucky") {
-    return {
-      version: 2 as const,
-      complete: true,
-      // Half the board's 4-costs swapped for others: a cold but believable game.
-      rounds: [
-        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
-        { round: "3-2", level: 6, start_gold: 38, end_gold: 30, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 4), partial: false },
-        { round: "4-1", level: 7, start_gold: 74, end_gold: 77, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 8), partial: false },
-        { round: "4-2", level: 8, start_gold: 77, end_gold: 29, rolls: 16, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(17, 8, 10, [11]), partial: false },
-        { round: "4-5", level: 8, start_gold: 36, end_gold: 18, rolls: 12, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(13, 8, 30), partial: false },
-        { round: "5-1", level: 8, start_gold: 28, end_gold: 2, rolls: 13, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(14, 8, 45), partial: false },
-      ].map(round => ({ ...round, shops: round.shops.map((shop, index) => ({
-        ...shop,
-        units: shop.units.map((id, slot) => id && BOARD_4_COSTS.includes(id) && draw(index * 5 + slot) < .5 ? unitIds.Yone : id),
-      })) })),
-    };
+    // Half the board's 4-costs swapped for others: a cold but believable game.
+    return [
+      { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+      { round: "3-2", level: 6, start_gold: 38, end_gold: 30, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 4), partial: false },
+      { round: "4-1", level: 7, start_gold: 74, end_gold: 77, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 8), partial: false },
+      { round: "4-2", level: 8, start_gold: 77, end_gold: 29, rolls: 16, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(17, 8, 10, [11]), partial: false },
+      { round: "4-5", level: 8, start_gold: 36, end_gold: 18, rolls: 12, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(13, 8, 30), partial: false },
+      { round: "5-1", level: 8, start_gold: 28, end_gold: 2, rolls: 13, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(14, 8, 45), partial: false },
+    ].map(round => ({ ...round, shops: round.shops.map((shop, index) => ({
+      ...shop,
+      units: shop.units.map((id, slot) => id && BOARD_4_COSTS.includes(id) && draw(index * 5 + slot) < .5 ? unitIds.Yone : id),
+    })) }));
   }
   if (variant === "shops25") {
-    return {
-      version: 2 as const,
-      complete: true,
-      rounds: [
-        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 2), partial: false },
-        { round: "3-2", level: 6, start_gold: 36, end_gold: 28, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 6), partial: false },
-        { round: "3-5", level: 7, start_gold: 48, end_gold: 36, rolls: 0, xp_buys: 3, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 7), partial: false },
-        { round: "4-1", level: 7, start_gold: 54, end_gold: 60, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 9), partial: false },
-        { round: "4-2", level: 7, start_gold: 60, end_gold: 16, rolls: 24, xp_buys: 0, buys: 2, sells: 0, bought: [unitIds.Leona, unitIds.Alune], shops: previewShops(25, 7, 14, [3, 18]), partial: false },
-        { round: "4-3", level: 7, start_gold: 16, end_gold: 22, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 42), partial: false },
-      ],
-    };
+    return [
+      { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 2), partial: false },
+      { round: "3-2", level: 6, start_gold: 36, end_gold: 28, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 6), partial: false },
+      { round: "3-5", level: 7, start_gold: 48, end_gold: 36, rolls: 0, xp_buys: 3, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 7), partial: false },
+      { round: "4-1", level: 7, start_gold: 54, end_gold: 60, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 9), partial: false },
+      { round: "4-2", level: 7, start_gold: 60, end_gold: 16, rolls: 24, xp_buys: 0, buys: 2, sells: 0, bought: [unitIds.Leona, unitIds.Alune], shops: previewShops(25, 7, 14, [3, 18]), partial: false },
+      { round: "4-3", level: 7, start_gold: 16, end_gold: 22, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 42), partial: false },
+    ];
   }
   if (variant === "good" || variant === "double") {
-    return {
-      version: 2 as const,
-      complete: true,
-      rounds: [
-        { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 3), partial: false },
-        { round: "3-2", level: 6, start_gold: 42, end_gold: 34, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 7), partial: false },
-        { round: "4-1", level: 7, start_gold: 66, end_gold: 70, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 11), partial: false },
-        { round: "4-2", level: 8, start_gold: 70, end_gold: 34, rolls: 6, xp_buys: 6, buys: 0, sells: 0, bought: [], shops: previewShops(7, 8, 15, [1, 4, 6]), partial: false },
-        { round: "5-1", level: 9, start_gold: 60, end_gold: 32, rolls: 4, xp_buys: 5, buys: 0, sells: 0, bought: [], shops: previewShops(5, 9, 25, [0, 3]), partial: false },
-      ],
-    };
+    return [
+      { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 3), partial: false },
+      { round: "3-2", level: 6, start_gold: 42, end_gold: 34, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 7), partial: false },
+      { round: "4-1", level: 7, start_gold: 66, end_gold: 70, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 11), partial: false },
+      { round: "4-2", level: 8, start_gold: 70, end_gold: 34, rolls: 6, xp_buys: 6, buys: 0, sells: 0, bought: [], shops: previewShops(7, 8, 15, [1, 4, 6]), partial: false },
+      { round: "5-1", level: 9, start_gold: 60, end_gold: 32, rolls: 4, xp_buys: 5, buys: 0, sells: 0, bought: [], shops: previewShops(5, 9, 25, [0, 3]), partial: false },
+    ];
   }
   // "gold" — eliminated with 26 gold unspent, 4-2 rolldown at level 7 with 17 rolls.
-  return {
-    version: 2 as const,
-    complete: true,
-    rounds: [
-      { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
-      { round: "2-5", level: 5, start_gold: 20, end_gold: 16, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 5, 4), partial: false },
-      { round: "3-2", level: 6, start_gold: 38, end_gold: 30, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 8), partial: false },
-      { round: "3-5", level: 7, start_gold: 48, end_gold: 32, rolls: 0, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 12), partial: false },
-      { round: "4-1", level: 7, start_gold: 50, end_gold: 58, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 15), partial: false },
-      { round: "4-2", level: 7, start_gold: 58, end_gold: 28, rolls: 17, xp_buys: 0, buys: 2, sells: 0, bought: [unitIds.Leona, unitIds.Alune], shops: previewShops(18, 7, 18, [5, 14]), partial: false },
-      { round: "4-3", level: 7, start_gold: 28, end_gold: 32, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 40), partial: false },
-      { round: "4-4", level: 7, start_gold: 32, end_gold: 37, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 43), partial: false },
-      { round: "4-5", level: 7, start_gold: 37, end_gold: 42, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 45), partial: false },
-      { round: "4-6", level: 7, start_gold: 42, end_gold: 49, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 48), partial: false },
-      { round: "4-7", level: 7, start_gold: 49, end_gold: 59, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 50), partial: false },
-      { round: "5-1", level: 8, start_gold: 54, end_gold: 22, rolls: 2, xp_buys: 6, buys: 0, sells: 0, bought: [], shops: previewShops(3, 8, 55, [2]), partial: false },
-      { round: "5-2", level: 8, start_gold: 22, end_gold: 26, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 8, 60), partial: false },
-    ],
-  };
+  return [
+    { round: "2-1", level: 4, start_gold: 8, end_gold: 4, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 4, 1), partial: false },
+    { round: "2-5", level: 5, start_gold: 20, end_gold: 16, rolls: 0, xp_buys: 1, buys: 0, sells: 0, bought: [], shops: previewShops(1, 5, 4), partial: false },
+    { round: "3-2", level: 6, start_gold: 38, end_gold: 30, rolls: 0, xp_buys: 2, buys: 0, sells: 0, bought: [], shops: previewShops(1, 6, 8), partial: false },
+    { round: "3-5", level: 7, start_gold: 48, end_gold: 32, rolls: 0, xp_buys: 4, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 12), partial: false },
+    { round: "4-1", level: 7, start_gold: 50, end_gold: 58, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 15), partial: false },
+    { round: "4-2", level: 7, start_gold: 58, end_gold: 28, rolls: 17, xp_buys: 0, buys: 2, sells: 0, bought: [unitIds.Leona, unitIds.Alune], shops: previewShops(18, 7, 18, [5, 14]), partial: false },
+    { round: "4-3", level: 7, start_gold: 28, end_gold: 32, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 40), partial: false },
+    { round: "4-4", level: 7, start_gold: 32, end_gold: 37, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 43), partial: false },
+    { round: "4-5", level: 7, start_gold: 37, end_gold: 42, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 45), partial: false },
+    { round: "4-6", level: 7, start_gold: 42, end_gold: 49, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 48), partial: false },
+    { round: "4-7", level: 7, start_gold: 49, end_gold: 59, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 7, 50), partial: false },
+    { round: "5-1", level: 8, start_gold: 54, end_gold: 22, rolls: 2, xp_buys: 6, buys: 0, sells: 0, bought: [], shops: previewShops(3, 8, 55, [2]), partial: false },
+    { round: "5-2", level: 8, start_gold: 22, end_gold: 26, rolls: 0, xp_buys: 0, buys: 0, sells: 0, bought: [], shops: previewShops(1, 8, 60), partial: false },
+  ];
 }
 
 function dashboardFixture(hideRank: boolean, mode?: string | null) {

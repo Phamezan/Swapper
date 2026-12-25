@@ -13,6 +13,7 @@ type Kept = { game: ScoutGame; sources: ScoutGame["source"][]; ids: string[] };
 export const isRole = (role: unknown): role is ScoutRole => (ROLES as readonly unknown[]).includes(role);
 /** A number from outside: anything but a positive finite one counts as 0. */
 export const count = (value: number | undefined) => (value !== undefined && Number.isFinite(value) && value > 0 ? value : 0);
+export const masteryPoints = ({ masteries }: ScoutEnemy, championId: number) => count(masteries.find(entry => entry.championId === championId)?.points);
 export const isDated = (game: ScoutGame) => count(game.at) > 0;
 export const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 /** Wins over games with a known result, 0 to 1; null when none is known. */

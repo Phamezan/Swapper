@@ -71,7 +71,7 @@ const hasChampionContinuation = (champions: ChampEntry[], word: string) => {
   });
 };
 
-const pickCommittedChampion = (champions: ChampEntry[], phrase: string): ChampEntry | null => {
+export const pickCommittedChampion = (champions: ChampEntry[], phrase: string): ChampEntry | null => {
   const matches = matchChampions(champions, phrase);
   if (!matches.length) return null;
   const exact = matches.find(champ => isExactChampion(champ, phrase));
@@ -172,9 +172,8 @@ export const tooManyMessage = (id: ToolId): string => `Too many values. ${refuse
 /** Tiers that can still come next after the tiers already picked. */
 export function tierChoices(args: ToolArg[]): AugmentTierName[] {
   const picked = args.filter((arg): arg is AugmentTierName => AUGMENT_TIERS.includes(arg as AugmentTierName));
-  if (!picked.length) return AUGMENT_TIERS.filter(tier => Number(AUGMENT_OPENING[tier].replace("%", "")) > 0);
-  const odds = picked.length === 1 ? secondTierOdds(picked[0]) : picked.length === 2 ? thirdTierOdds(picked[0], picked[1]) : [];
-  return odds.map(entry => entry.tier);
+  const odds = oddsAfter(picked);
+  return AUGMENT_TIERS.filter(tier => odds[tier] > 0);
 }
 
 export type ToolInput = { args: ToolArg[]; draft: string; error: string };
@@ -182,19 +181,11 @@ export type ToolInput = { args: ToolArg[]; draft: string; error: string };
 /** Text that represents a committed piece when rebuilding a player search after a pick or removal. */
 export function rawPieceText(id: ToolId, value: ToolArg, index: number, champions: ChampEntry[] = []): string {
   switch (id) {
-    case "recipes": return RECIPE_COMPONENTS[value as number]?.name ?? String(value);
-    case "shop":
-    case "xp":
-    case "pool":
-    case "player-damage":
-      return String(value);
+    case "recipes":
     case "matchup":
     case "build":
-      return champions.find(champ => champ.id === Number(value))?.name ?? String(value);
     case "cooldowns":
-      return index === 0
-        ? champions.find(champ => champ.id === Number(value))?.name ?? String(value)
-        : SPELL_KEYS[value as number] ?? String(value);
+      return pieceLabel(id, value, index, [], champions);
     default: return String(value);
   }
 }

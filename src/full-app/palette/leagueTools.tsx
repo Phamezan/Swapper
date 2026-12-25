@@ -141,19 +141,21 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, listboxId, champ
     : [...champions].sort((a, b) => a.name.localeCompare(b.name));
   const showActive = Boolean(trimmed) || pickerMoved;
 
+  const faces = (heading: string, choices: ChampionOption[], onPick: (champ: ChampionOption) => void) => <ChampionFacePicker
+    listboxId={listboxId}
+    heading={heading}
+    hint={invalid || (trimmed ? "Enter picks the highlighted champion" : "Type a name, or click")}
+    champions={choices}
+    active={showActive ? pickerIndex : -1}
+    onHover={onPickerHover}
+    onPick={onPick}
+  />;
+
   if (tool === "matchup") {
     if (args.length < 2) {
       const heading = args.length === 0 ? "Your champion" : "Enemy champion";
       const filtered = args.length === 1 ? pickList.filter(champ => champ.id !== args[0]) : pickList;
-      return <ChampionFacePicker
-        listboxId={listboxId}
-        heading={heading}
-        hint={invalid || (trimmed ? "Enter picks the highlighted champion" : "Type a name, or click")}
-        champions={filtered}
-        active={showActive ? pickerIndex : -1}
-        onHover={onPickerHover}
-        onPick={champ => onArg([...args.slice(0, 1), champ.id])}
-      />;
+      return faces(heading, filtered, champ => onArg([...args.slice(0, 1), champ.id]));
     }
     if (invalid) return <div className="cp-tool"><p className="cp-dim">{invalid}</p></div>;
     return <MatchupAnswer
@@ -166,17 +168,7 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, listboxId, champ
   }
 
   if (tool === "build") {
-    if (args.length < 1) {
-      return <ChampionFacePicker
-        listboxId={listboxId}
-        heading="Champion"
-        hint={invalid || (trimmed ? "Enter picks the highlighted champion" : "Type a name, or click")}
-        champions={pickList}
-        active={showActive ? pickerIndex : -1}
-        onHover={onPickerHover}
-        onPick={champ => onArg([champ.id])}
-      />;
-    }
+    if (args.length < 1) return faces("Champion", pickList, champ => onArg([champ.id]));
     if (invalid) return <div className="cp-tool"><p className="cp-dim">{invalid}</p></div>;
     return <BuildAnswer
       key={String(args[0])}
@@ -186,17 +178,7 @@ export function LeaguePaletteTool({ tool, args, draft, invalid, listboxId, champ
   }
 
   // cooldowns
-  if (args.length < 1) {
-    return <ChampionFacePicker
-      listboxId={listboxId}
-      heading="Champion"
-      hint={invalid || (trimmed ? "Enter picks the highlighted champion" : "Type a name, or click")}
-      champions={pickList}
-      active={showActive ? pickerIndex : -1}
-      onHover={onPickerHover}
-      onPick={champ => onArg([champ.id])}
-    />;
-  }
+  if (args.length < 1) return faces("Champion", pickList, champ => onArg([champ.id]));
   if (invalid) return <div className="cp-tool"><p className="cp-dim">{invalid}</p></div>;
   const champion = champA ?? { id: Number(args[0]), name: String(args[0]) };
   const spellIndex = args.length > 1 && typeof args[1] === "number" ? args[1] : null;

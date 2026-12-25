@@ -679,6 +679,16 @@ export default function TftComps({
     () => startFilter ? Math.max(0, ...[...startFilter.matches.values()].map(hit => hit.score)) : 0,
     [startFilter],
   );
+  const renderCard = (group: CompGroup, eager: boolean, rankedTier?: boolean) =>
+    <CompCard key={group.comp.id} group={group} rankedTier={rankedTier}
+    assets={assetsFor(group.comp, assets)}
+    fit={fits?.get(group.comp.id)}
+    fitMatch={startFilter?.matches.get(group.comp.id)}
+    fitNote={noteFor(group.comp)}
+    eager={eager || group.comp.id === returnBoardId.current}
+    pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
+    onOpen={showComp} />;
+
   const stripRow = (group: CompGroup) => {
     const activeComp = preview?.group.comp.id === group.comp.id ? preview.comp : undefined;
     const shownComp = activeComp ?? group.comp;
@@ -783,14 +793,7 @@ export default function TftComps({
         </div>
         : <div className="tft-layout"><div className="tft-lists">
           <div className="tft-card-grid">
-            {visibleGroups.map((group, index) => <CompCard key={group.comp.id} group={group} rankedTier={tiered}
-              assets={assetsFor(group.comp, assets)}
-              fit={fits?.get(group.comp.id)}
-              fitMatch={startFilter?.matches.get(group.comp.id)}
-              fitNote={noteFor(group.comp)}
-              eager={index < 3 || group.comp.id === returnBoardId.current}
-              pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
-              onOpen={showComp} />)}
+            {visibleGroups.map((group, index) => renderCard(group, index < 3, tiered))}
           </div>
         </div></div>
       ) : view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
@@ -815,14 +818,7 @@ export default function TftComps({
           <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2></header>
           <div className="tft-card-grid" id={`tft-grid-${tier}`}>
-            {rows.map((group, index) => <CompCard key={group.comp.id} group={group}
-              assets={assetsFor(group.comp, assets)}
-              fit={fits?.get(group.comp.id)}
-              fitMatch={startFilter?.matches.get(group.comp.id)}
-              fitNote={noteFor(group.comp)}
-              eager={(tiers[0]?.tier === tier && index < 3) || group.comp.id === returnBoardId.current}
-              pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
-              onOpen={showComp} />)}
+            {rows.map((group, index) => renderCard(group, tiers[0]?.tier === tier && index < 3))}
           </div>
         </section>;
       })}</div>
