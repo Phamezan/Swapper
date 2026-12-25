@@ -22,6 +22,7 @@ pub struct LanInterface {
     metric: u32,
 }
 
+// The returned buffer owns the linked adapter records and must outlive traversal.
 fn adapter_storage() -> Result<Option<Vec<usize>>, String> {
     let mut size = 0u32;
     // FirstGatewayAddress is only filled in when gateways are requested.

@@ -337,8 +337,7 @@ pub(super) fn save_json(path: &Path, value: &impl Serialize) -> Result<(), Strin
     Ok(())
 }
 
-
-pub(super) fn read_json<T: Default + serde::de::DeserializeOwned>(path: &std::path::Path) -> T {
+pub(super) fn read_json<T: Default + serde::de::DeserializeOwned>(path: &Path) -> T {
     std::fs::read(path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
