@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as retry from "./retry.ts";
 
-function harness() {
+function harness(keepRetrying) {
   const states = [], effects = [], timers = new Map();
   let cursor = 0, pending = [], nextTimer = 0;
   const changed = (a, b) => !a || a.length !== b.length || a.some((value, index) => !Object.is(value, b[index]));
@@ -35,19 +35,19 @@ function harness() {
   new Function("require", "exports", "setTimeout", "clearTimeout", code)(
     key => modules[key] ?? {},
     exports,
-    fn => { const id = ++nextTimer; timers.set(id, fn); return id; },
+    (fn, delay) => { const id = ++nextTimer; timers.set(id, { fn, delay }); return id; },
     id => { timers.delete(id); },
   );
   const render = candidates => {
     cursor = 0;
-    const result = exports.useRetryableSource(candidates);
+    const result = keepRetrying ? exports.useRetry(true) : exports.useRetryableSource(candidates);
     pending.splice(0).forEach(fn => fn());
     return result;
   };
   const fire = () => {
     const callbacks = [...timers.entries()];
     timers.clear();
-    callbacks.forEach(([, fn]) => fn());
+    callbacks.forEach(([, { fn }]) => fn());
   };
   return { render, timers, fire };
 }
@@ -78,5 +78,21 @@ test("an image stops retrying after the cap, resumes on online, and stops after 
   const after = h.render([url]);
   equal(after.key, recovered, "a recovered image is not reloaded by online");
   equal(h.timers.size, 0);
+  retry.resetRetryForTests();
+});
+
+test("persistent retries keep the longest delay until data recovers", () => {
+  retry.resetRetryForTests();
+  const h = harness(true);
+  for (const delay of [...retry.RETRY_DELAYS_MS, 10_000, 10_000]) {
+    const load = h.render();
+    load.retry();
+    equal([...h.timers.values()][0].delay, delay);
+    h.fire();
+  }
+  const recovered = h.render();
+  recovered.settled();
+  retry.triggerOnlineRetry();
+  equal(h.render().tick, recovered.tick);
   retry.resetRetryForTests();
 });

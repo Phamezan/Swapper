@@ -203,8 +203,10 @@ async fn game_status(
         }
         result.message = Some("Live players are unavailable. Try again shortly.");
         if !cache.reserve(12) { return result; }
-        cache.put(key.clone(), result.clone());
+        cache.put(key.clone(), LiveStatus { live: false, ..result.clone() });
     }
+    let presence = result.live;
+    result.live = false;
     let response = fetch.await;
     if let Some(mut view) = response.as_ref().and_then(|v| parse_game(v, id)) {
         result.live = true;
@@ -219,11 +221,27 @@ async fn game_status(
         result.message = Some(reason);
     } else { result.message = Some("Live players unavailable. The game may have ended \u{2014} retry soon."); }
     if let Ok(mut cache) = games.lock() { cache.get_or_insert_with(online::Cache::default).put(key, result.clone()); }
+    result.live |= presence;
     result
 }
 
 #[cfg(test)]
 mod tests {
+
+    #[tokio::test]
+    async fn failed_roster_cache_does_not_keep_old_friend_presence() {
+        let games = Mutex::new(None);
+        let status = LiveStatus { live: true, view: None, message: None };
+        let first = game_status(&games, "key".into(), status.clone(), "Example#TEST",
+            async { None }, async |_| {},
+        ).await;
+        let second = game_status(&games, "key".into(), LiveStatus { live: false, ..status }, "Example#TEST",
+            async { panic!("cached response should skip fetch") }, async |_| {},
+        ).await;
+        assert!(first.live);
+        assert!(!second.live);
+    }
+
 
     #[tokio::test]
     async fn repeated_arena_lookup_preserves_live_status_and_reason() {

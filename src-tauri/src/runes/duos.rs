@@ -199,7 +199,7 @@ async fn load_lolalytics_with<Fut>(
     mut fetch: impl FnMut(String) -> Fut,
 ) -> Option<Sourced<DuoList>>
 where
-    Fut: std::future::Future<Output = Option<DuoList>>,
+    Fut: std::future::Future<Output = Option<(DuoList, bool)>>,
 {
     let cached = cache.lookup(&key);
     if let Some(hit) = cached.as_ref().filter(|hit| hit.fresh) {
@@ -225,14 +225,26 @@ where
     let Some(patches) = patches.await else {
         return stale();
     };
-    let Some(now) = fetch(patches.current).await else {
+    let Some((now, complete)) = fetch(patches.current).await else {
         failures.lock().unwrap_or_else(|e| e.into_inner()).fail(key);
         return stale();
     };
+    if !complete {
+        if let Some(saved) = stale() {
+            failures.lock().unwrap_or_else(|e| e.into_inner()).fail(key);
+            return Some(saved);
+        }
+        return (!now.duos.is_empty()).then(|| Sourced {
+            value: blend(now, None),
+            provider: Provider::Lolalytics,
+            stale: true,
+            fetched_at: None,
+        });
+    }
     let prev = match &patches.previous {
         Some(previous) => {
             patch::prior(cache, &patch::prior_key(&key, previous), async {
-                Ok(fetch(previous.clone()).await)
+                Ok(fetch(previous.clone()).await.filter(|(_, complete)| *complete).map(|(list, _)| list))
             })
             .await
         }
@@ -265,10 +277,10 @@ pub(super) fn parse_lolalytics(root: &Value, adc_id: i64) -> Option<Vec<Duo>> {
             })
         })
         .collect();
-    (!rows.is_empty()).then_some(rows)
+    Some(rows)
 }
 
-async fn fetch_lolalytics(patch: &str, tier: &str) -> Option<DuoList> {
+async fn fetch_lolalytics(patch: &str, tier: &str) -> Option<(DuoList, bool)> {
     use futures_util::{stream, StreamExt};
     let names = super::data::champion_names().await.ok()?;
     let client = super::lolalytics::LolalyticsClient::new().ok()?;
@@ -277,16 +289,17 @@ async fn fetch_lolalytics(patch: &str, tier: &str) -> Option<DuoList> {
         .rows
         .iter()
         .filter(|row| row.games >= super::tierlist::MIN_TIER_GAMES)
-        .filter_map(|row| {
+        .map(|row| {
             Some((
                 row.champion_id,
                 super::lolalytics::champion_slug(names.get(&row.champion_id)?)?,
             ))
         })
         .collect();
-    let duos: Vec<Duo> = stream::iter(slugs).map(|(id, slug)| {
+    let rows = stream::iter(slugs).map(|row| {
         let client = &client;
         async move {
+            let (id, slug) = row?;
             let _permit = super::data::keystone_fetches().acquire().await.ok()?;
             let body = client.page(format!("https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch={patch}&c={slug}&lane=bottom&tier={}&queue=ranked&region=all", super::lolalytics::tier_slug(tier))).await.ok()?;
             let rows = serde_json::from_str::<Value>(&body).ok().and_then(|root| parse_lolalytics(&root, id));
@@ -296,12 +309,33 @@ async fn fetch_lolalytics(patch: &str, tier: &str) -> Option<DuoList> {
             }
             rows
         }
-    }).buffer_unordered(4).filter_map(|rows| async { rows }).collect::<Vec<_>>().await.into_iter().flatten().collect();
-    (!duos.is_empty()).then_some(DuoList { duos })
+    }).buffer_unordered(4).collect::<Vec<_>>().await;
+    let complete = rows.iter().all(Option::is_some);
+    let duos = rows.into_iter().flatten().flatten().collect();
+    Some((DuoList { duos }, complete))
 }
 
 #[cfg(test)]
 mod tests {
+
+    #[tokio::test]
+    async fn partial_duos_stay_stale_and_empty_current_uses_previous_patch() {
+        let cache = LastGoodCache::open(None, std::time::Duration::from_secs(60), 16, 1 << 20);
+        let failures = std::sync::Mutex::new(super::super::lolalytics::BuildCache::default());
+        let patches = || async { Some(patch::Patches { current: "16.23".into(), previous: Some("16.22".into()) }) };
+        let row = || DuoList { duos: vec![duo(22, 89, 52.0, 100)] };
+        let partial = load_lolalytics_with(&cache, &failures, "partial".into(), patches(), |_| async {
+            Some((row(), false))
+        }).await.unwrap();
+        assert!(partial.stale);
+        assert!(cache.lookup("partial").is_none());
+        let empty = load_lolalytics_with(&cache, &failures, "empty".into(), patches(), |patch| async move {
+            if patch == "16.23" { Some((DuoList { duos: vec![] }, true)) } else { Some((row(), true)) }
+        }).await.unwrap();
+        assert!(!empty.stale);
+        assert_eq!(empty.value.duos.len(), 1);
+    }
+
 
     #[tokio::test]
     async fn current_duo_failure_serves_old_cache_without_replacing_it() {
@@ -312,7 +346,7 @@ mod tests {
         let result = load_lolalytics_with(&cache, &failures, key.clone(), async {
             Some(patch::Patches { current: "16.23".into(), previous: Some("16.22".into()) })
         }, |patch| async move {
-            if patch == "16.23" { None } else { Some(DuoList { duos: vec![duo(22, 89, 50.0, 200)] }) }
+            if patch == "16.23" { None } else { Some((DuoList { duos: vec![duo(22, 89, 50.0, 200)] }, true)) }
         }).await.unwrap();
         assert!(result.stale);
         assert_eq!(result.value.duos[0].games, 100);

@@ -1089,11 +1089,12 @@ async fn fetch_dak(shard: &str, slug: &str, set: u32) -> Result<Remote, String> 
 }
 
 fn assemble_dak(profile: Result<Value, String>, logs: Result<Value, String>) -> Result<Remote, String> {
-    let mut remote = parse_profile(&profile?);
-    remote.lp = parse_lp(&logs?);
-    if !useful(&remote) {
-        return Err("Rank profile had no rank".into());
+    let (profile, logs) = (profile?, logs?);
+    if !profile["summonerLeagues"].is_array() || !logs["summonerLeagueLogs"].is_array() {
+        return Err("Couldn't read the LoLCHESS rank profile.".into());
     }
+    let mut remote = parse_profile(&profile);
+    remote.lp = parse_lp(&logs);
     Ok(remote)
 }
 
@@ -1381,6 +1382,11 @@ mod tests {
         let ranked = serde_json::json!({"summonerLeagues": [{"queueId": 1100, "tier": "GOLD", "rank": "II", "leaguePoints": 44}]});
         assert!(assemble_dak(Ok(ranked), Err("logs offline".into())).is_err());
         assert!(assemble_dak(Err("profile offline".into()), Ok(serde_json::json!({}))).is_err());
+        let profile = serde_json::json!({"summonerLeagues": []});
+        let logs = serde_json::json!({"summonerLeagueLogs": []});
+        assert!(assemble_dak(Ok(profile.clone()), Ok(serde_json::json!({}))).is_err());
+        assert!(assemble_dak(Ok(serde_json::json!({})), Ok(logs.clone())).is_err());
+        assert!(assemble_dak(Ok(profile), Ok(logs)).is_ok());
     }
 
     use super::*;

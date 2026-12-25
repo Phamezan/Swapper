@@ -276,7 +276,10 @@ export function PickSuggestions({ role, tier, draft = null, roleLists = {}, enem
     </div>
 
     <div className="cs-status-strip">
-      <span className="cs-status-summary">{summary}</span>
+      <span className="cs-status-summary">
+        {summary}
+        {[...tables.values()].some(table => table.stale) && " · Saved matchup data"}
+      </span>
       <div className="cs-status-right">
         {pendingUpdate ? (
           <div className="cs-freeze-chip" role="status" aria-live="polite">
