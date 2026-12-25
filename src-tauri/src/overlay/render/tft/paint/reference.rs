@@ -562,7 +562,7 @@ fn ranked_augments_dedupe_identical_name_art_rarity_and_effect() {
     let rating = |id: &str, tier: &str| serde_json::json!({
         "augment_api_name": id, "tier": tier, "provider": "TFTAcademy", "source_url": ""
     });
-    let mut p = Panel {
+    let p = Panel {
         tab: Tab::Augments,
         catalog: Some(
             serde_json::from_value(serde_json::json!({

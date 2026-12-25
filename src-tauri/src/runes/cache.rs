@@ -14,7 +14,7 @@
 //! so the async runtime never touches the disk. [`LastGoodCache::store_at`]
 //! writes synchronously and is what the tests use to avoid a race.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -39,21 +39,43 @@ pub fn cache_path(kind: DataKind) -> Option<PathBuf> {
     )
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Stored<T> {
     value: T,
     fetched_at: i64,
+    /// Bytes this entry takes in the file, measured once when it is stored.
+    size: usize,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+impl<T: Serialize> Stored<T> {
+    fn new(key: &str, value: T, fetched_at: i64) -> Self {
+        let size = serde_json::to_vec(&EntryRef { key, value: &value, fetched_at })
+            .map_or(usize::MAX, |bytes| bytes.len());
+        Self { value, fetched_at, size }
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct StoredFile<T> {
     entries: Vec<StoredEntry<T>>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 struct StoredEntry<T> {
     key: String,
     value: T,
+    fetched_at: i64,
+}
+
+/// What [`StoredFile`] reads back, written without cloning the values.
+#[derive(Serialize)]
+struct FileRef<'a, T> {
+    entries: Vec<EntryRef<'a, T>>,
+}
+
+#[derive(Serialize)]
+struct EntryRef<'a, T> {
+    key: &'a str,
+    value: &'a T,
     fetched_at: i64,
 }
 
@@ -143,17 +165,17 @@ impl<T: Clone + Serialize + DeserializeOwned> LastGoodCache<T> {
     }
 
     fn record(&self, key: String, value: T, fetched_at: i64, background: bool) {
-        let snapshot = {
-            let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
-            inner.entries.insert(key, Stored { value, fetched_at });
-            snapshot_within_caps(&mut inner.entries, self.max_entries, self.max_bytes)
-        };
+        let stored = Stored::new(&key, value, fetched_at);
+        let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+        inner.entries.insert(key, stored);
+        evict_to_caps(&mut inner.entries, self.max_entries, self.max_bytes);
         let Some(path) = self.path.clone() else {
             return;
         };
-        let Ok(bytes) = serde_json::to_vec(&StoredFile { entries: snapshot }) else {
+        let Ok(bytes) = file_bytes(&inner.entries) else {
             return;
         };
+        drop(inner);
         let mut writer = self.writer.lock().unwrap_or_else(|error| error.into_inner());
         if writer.last_bytes.as_deref() == Some(bytes.as_slice()) {
             // The snapshot already queued or written; nothing to do.
@@ -213,52 +235,20 @@ fn drain_writes(writer: Arc<Mutex<Writer>>, path: PathBuf) {
 }
 
 /// Evicts until the map fits `max_entries` and its serialized form fits
-/// `max_bytes`, oldest first, then returns the remaining snapshot for writing.
-///
-/// Each entry is serialized once to measure it, so eviction is linear in the
-/// number of entries rather than re-serializing the map per removal.
-fn snapshot_within_caps<T: Clone + Serialize>(
-    entries: &mut HashMap<String, Stored<T>>,
-    max_entries: usize,
-    max_bytes: usize,
-) -> Vec<StoredEntry<T>> {
-    while entries.len() > max_entries {
+/// `max_bytes`, oldest first. Uses the sizes measured when entries were stored.
+fn evict_to_caps<T>(entries: &mut HashMap<String, Stored<T>>, max_entries: usize, max_bytes: usize) {
+    // Every entry but one has a comma beside it.
+    let file_len = |entries: &HashMap<String, Stored<T>>| {
+        entries
+            .values()
+            .fold(WRAPPER_LEN, |total, stored| total.saturating_add(stored.size))
+            .saturating_add(entries.len().saturating_sub(1))
+    };
+    while entries.len() > max_entries || file_len(entries) > max_bytes {
         if !remove_oldest(entries) {
             break;
         }
     }
-    if entries.is_empty() {
-        return Vec::new();
-    }
-    // Oldest first, so eviction drops from the front.
-    let mut snapshot = sorted_entries(entries);
-    let sizes: Vec<usize> = snapshot
-        .iter()
-        .map(|entry| {
-            serde_json::to_vec(entry)
-                .map(|bytes| bytes.len())
-                .unwrap_or(usize::MAX)
-        })
-        .collect();
-    let mut total = sizes
-        .iter()
-        .fold(WRAPPER_LEN, |total, size| total.saturating_add(*size))
-        + snapshot.len().saturating_sub(1);
-    let mut removed = 0usize;
-    while total > max_bytes && removed < snapshot.len() {
-        // Removing an entry also removes the comma before it.
-        total = total.saturating_sub(sizes[removed].saturating_add(1));
-        removed += 1;
-    }
-    if removed > 0 {
-        let evicted: HashSet<String> = snapshot[..removed]
-            .iter()
-            .map(|entry| entry.key.clone())
-            .collect();
-        entries.retain(|key, _| !evicted.contains(key));
-        snapshot.drain(..removed);
-    }
-    snapshot
 }
 
 /// Removes the single oldest entry, returning whether one was removed.
@@ -273,21 +263,17 @@ fn remove_oldest<T>(entries: &mut HashMap<String, Stored<T>>) -> bool {
     entries.remove(&oldest).is_some()
 }
 
-/// Clones the entries in a stable oldest-first order.
-fn sorted_entries<T: Clone>(entries: &HashMap<String, Stored<T>>) -> Vec<StoredEntry<T>> {
-    let mut sorted: Vec<StoredEntry<T>> = entries
+/// The cache file, entries in a stable oldest-first order.
+fn file_bytes<T: Serialize>(entries: &HashMap<String, Stored<T>>) -> serde_json::Result<Vec<u8>> {
+    let mut entries: Vec<_> = entries
         .iter()
-        .map(|(key, stored)| StoredEntry {
-            key: key.clone(),
-            value: stored.value.clone(),
-            fetched_at: stored.fetched_at,
-        })
+        .map(|(key, stored)| EntryRef { key, value: &stored.value, fetched_at: stored.fetched_at })
         .collect();
-    sorted.sort_by_key(|entry| entry.fetched_at);
-    sorted
+    entries.sort_by_key(|entry| (entry.fetched_at, entry.key));
+    serde_json::to_vec(&FileRef { entries })
 }
 
-fn load_file<T: DeserializeOwned>(path: &Path, max_bytes: usize) -> Option<HashMap<String, Stored<T>>> {
+fn load_file<T: Serialize + DeserializeOwned>(path: &Path, max_bytes: usize) -> Option<HashMap<String, Stored<T>>> {
     let metadata = std::fs::metadata(path).ok()?;
     // A cache larger than 2 MB may legitimately persist up to its own cap.
     if metadata.len() > MAX_FILE_BYTES.max(max_bytes as u64) {
@@ -299,13 +285,8 @@ fn load_file<T: DeserializeOwned>(path: &Path, max_bytes: usize) -> Option<HashM
         file.entries
             .into_iter()
             .map(|entry| {
-                (
-                    entry.key,
-                    Stored {
-                        value: entry.value,
-                        fetched_at: entry.fetched_at,
-                    },
-                )
+                let stored = Stored::new(&entry.key, entry.value, entry.fetched_at);
+                (entry.key, stored)
             })
             .collect(),
     )
@@ -397,6 +378,23 @@ mod tests {
         // The newest entry always survives; the oldest is dropped to fit.
         assert!(cache.lookup("c").is_some());
         assert!(cache.lookup("a").is_none());
+    }
+
+    #[test]
+    fn a_file_exactly_at_the_byte_cap_is_kept_and_one_byte_less_evicts() {
+        let path = temp_path("exact");
+        let fill = |max_bytes, path| {
+            let cache: LastGoodCache<String> = LastGoodCache::open(path, Duration::from_secs(60), 8, max_bytes);
+            for (index, key) in ["a", "b", "c"].into_iter().enumerate() {
+                cache.store_at(key.into(), "é\"".repeat(5), 1_000 + index as i64);
+            }
+            cache.len()
+        };
+        assert_eq!(fill(4096, Some(path.clone())), 3);
+        let written = std::fs::metadata(&path).unwrap().len() as usize;
+        assert_eq!(fill(written, None), 3);
+        assert_eq!(fill(written - 1, None), 2);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]

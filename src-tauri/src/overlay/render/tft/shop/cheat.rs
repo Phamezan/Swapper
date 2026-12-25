@@ -1047,25 +1047,31 @@ mod tests {
             (Some(include_bytes!("fixtures/pentakill-tour.webp")), None),
             (Some(&[]), None),
         ];
-        for (width, height) in [(1600, 900), (1920, 1080), (2560, 1440)] {
+        let check = &|width: i32, height: i32, panel, slot| {
             let game = Bounds { x: 0, y: 0, width, height };
             let mut frame = vec![0x191b1d; (width * height) as usize];
-            for panel in [false, true] {
-                for slot in 0..3 {
-                    for (art, tier) in cases {
-                        frame.fill(0x191b1d);
-                        fixture_icon_at(&mut frame, game, panel, slot, art);
-                        let scene = Scene::sample(game, &frame).unwrap();
-                        let actual = icon::detect_crops(game, &scene.icons, None);
-                        if let Some(tier) = tier {
-                            assert_eq!(actual, Presence::Present(tier), "{width} panel={panel} slot={slot} asset={}", art.is_some());
-                        } else {
-                            assert!(!matches!(actual, Presence::Present(_)), "{width} panel={panel} slot={slot} false positive");
-                        }
+            for (art, tier) in cases {
+                frame.fill(0x191b1d);
+                fixture_icon_at(&mut frame, game, panel, slot, art);
+                let scene = Scene::sample(game, &frame).unwrap();
+                let actual = icon::detect_crops(game, &scene.icons, None);
+                if let Some(tier) = tier {
+                    assert_eq!(actual, Presence::Present(tier), "{width} panel={panel} slot={slot} asset={}", art.is_some());
+                } else {
+                    assert!(!matches!(actual, Presence::Present(_)), "{width} panel={panel} slot={slot} false positive");
+                }
+            }
+        };
+        // Matching is slow unoptimized, so every size, place and slot gets its own thread.
+        std::thread::scope(|threads| {
+            for (width, height) in [(1600, 900), (1920, 1080), (2560, 1440)] {
+                for panel in [false, true] {
+                    for slot in 0..3 {
+                        threads.spawn(move || check(width, height, panel, slot));
                     }
                 }
             }
-        }
+        });
     }
 
     /// Crops of the real 2560×1440 game: the gold icon, pasted where it sits as
