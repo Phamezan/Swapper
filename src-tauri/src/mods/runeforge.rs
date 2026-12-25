@@ -538,7 +538,8 @@ fn gallery_urls(mod_root: &Value, thumbnail: Option<&str>) -> Vec<String> {
 pub fn parse_detail(mod_body: &str, releases_body: &str, slug: &str) -> Result<RfDetail, String> {
     let mod_root = decode_data_payload(mod_body);
     let rel_root = decode_data_payload(releases_body);
-    if mod_root.is_null() && rel_root.is_null() {
+    let empty_releases = releases_body.trim() == "[]" && !mod_root.is_null();
+    if !(rel_root.is_array() || rel_root.is_object() || empty_releases) {
         return Err(UNREACHABLE.to_string());
     }
     let meta = find_object(&mod_root, "licenseSpdxId", 0)
@@ -909,6 +910,7 @@ mod tests {
         assert_eq!(detail.name, "");
         assert_eq!(detail.licence.as_deref(), Some("MIT"));
         assert!(detail.releases.is_empty());
+        assert!(parse_detail(r#"[{"_1":2},"name","Example"]"#, "not json", "x").is_err());
     }
 
     #[test]

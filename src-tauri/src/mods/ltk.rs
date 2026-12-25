@@ -58,6 +58,25 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
+fn load_apply_library(path: &Path, has_ops: bool) -> Result<Option<Value>, String> {
+    if !has_ops {
+        return Ok(read_json(path));
+    }
+    let body = fs::read_to_string(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            "Open LTK Manager once, then try again.".to_string()
+        } else {
+            "Couldn't read LTK Manager's library.".to_string()
+        }
+    })?;
+    let doc: Value = serde_json::from_str(&body)
+        .map_err(|_| "Couldn't read LTK Manager's library.".to_string())?;
+    if !doc["mods"].is_array() {
+        return Err("Couldn't read LTK Manager's library.".into());
+    }
+    Ok(Some(doc))
+}
+
 fn read_settings() -> Option<Value> {
     read_json(&settings_path()?)
 }
@@ -789,13 +808,13 @@ fn apply_locked(restart_blocked: &mut bool) -> Result<(Status, bool, Vec<String>
     }
     let storage = storage_dir().ok_or("Couldn't find LTK Manager's data.")?;
     let settings_file = settings_path().ok_or("Couldn't find LTK Manager's data.")?;
-    let load = || {
-        let doc = read_json(&library_path(&storage));
+    let load = || -> Result<_, String> {
+        let doc = load_apply_library(&library_path(&storage), !ops.is_empty())?;
         let current = doc.as_ref().map(|doc| read_mods(&storage, doc)).unwrap_or_default();
         let planned = plan(&current, &ops);
-        (doc, current, planned)
+        Ok((doc, current, planned))
     };
-    let (doc, current, planned) = load();
+    let (doc, current, planned) = load()?;
     let settings_text = fs::read_to_string(&settings_file).ok();
     let parsed = settings_text.as_deref().and_then(|t| serde_json::from_str::<Value>(t).ok());
     let write_setup = setup && parsed.as_ref().is_none_or(|s| !is_set_up_in(s));
@@ -831,38 +850,44 @@ fn apply_locked(restart_blocked: &mut bool) -> Result<(Status, bool, Vec<String>
         Access::Free => false,
     };
     // LTK may have saved its library as it closed.
-    let (doc, current, planned) = if restarted { load() } else { (doc, current, planned) };
-
-    let written = (|| -> Result<(), String> {
-        if write_settings {
-            // Re-read after a restart: LTK may have saved its settings as it closed.
-            let mut text = fs::read_to_string(&settings_file).ok().or(settings_text.clone()).unwrap_or_default();
-            text = merge_setup(&text)?;
-            write_atomic(&settings_file, &text)?;
-        }
-        let (true, Some(mut doc)) = (planned.changed, doc) else { return Ok(()) };
-        for entry in &planned.removed {
-            remove_files(&storage, entry)?;
-            remove_entry(&mut doc, &entry.id);
-        }
-        for entry in planned.mods.iter().filter(|m| current.iter().any(|c| c.id == m.id && c.enabled != m.enabled)) {
-            set_enabled(&mut doc, &entry.id, entry.enabled);
-        }
-        let imported = apply_imports(&storage, &mut doc, &planned)?;
-        let text = serde_json::to_string_pretty(&doc).map_err(|_| WRITE_FAILED.to_string());
-        text.and_then(|text| write_atomic(&library_path(&storage), &text)).inspect_err(|_| {
-            // Without its entry LTK would adopt the folder as a mod of its own.
-            for entry in &imported {
-                let _ = remove_files(&storage, entry);
+    let loaded = if restarted { load() } else { Ok((doc, current, planned)) };
+    let written = loaded.and_then(|(doc, current, planned)| {
+        let write = || -> Result<(), String> {
+            if write_settings {
+                // Re-read after a restart: LTK may have saved its settings as it closed.
+                let mut text = fs::read_to_string(&settings_file).ok().or(settings_text.clone()).unwrap_or_default();
+                text = merge_setup(&text)?;
+                write_atomic(&settings_file, &text)?;
             }
-        })
-    })();
-    if let Err(error) = written {
-        if restarted {
-            let _ = launch();
+            let (true, Some(mut doc)) = (planned.changed, doc) else { return Ok(()) };
+            for entry in &planned.removed {
+                remove_files(&storage, entry)?;
+                remove_entry(&mut doc, &entry.id);
+            }
+            for entry in planned.mods.iter().filter(|m| current.iter().any(|c| c.id == m.id && c.enabled != m.enabled)) {
+                set_enabled(&mut doc, &entry.id, entry.enabled);
+            }
+            let imported = apply_imports(&storage, &mut doc, &planned)?;
+            let text = serde_json::to_string_pretty(&doc).map_err(|_| WRITE_FAILED.to_string());
+            text.and_then(|text| write_atomic(&library_path(&storage), &text)).inspect_err(|_| {
+                // Without its entry LTK would adopt the folder as a mod of its own.
+                for entry in &imported {
+                    let _ = remove_files(&storage, entry);
+                }
+            })
+        };
+        write()?;
+        Ok(planned)
+    });
+    let planned = match written {
+        Ok(planned) => planned,
+        Err(error) => {
+            if restarted {
+                let _ = launch();
+            }
+            return Err(error);
         }
-        return Err(error);
-    }
+    };
     *restart_blocked = false;
     finish(&ops);
     SETUP_PENDING.store(false, Ordering::SeqCst);
@@ -939,6 +964,22 @@ pub fn spawn_worker(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn queued_ops_require_a_readable_library() {
+        crate::vault::with_test_data(|root| {
+            let path = library_path(root);
+            assert!(load_apply_library(&path, false).unwrap().is_none());
+            assert!(load_apply_library(&path, true).unwrap_err().starts_with("Open LTK Manager once"));
+            fs::write(&path, "{").unwrap();
+            assert!(load_apply_library(&path, true).is_err());
+            fs::write(&path, "{}").unwrap();
+            assert!(load_apply_library(&path, true).is_err());
+            fs::write(&path, r#"{"mods":[]}"#).unwrap();
+            assert!(load_apply_library(&path, true).unwrap().is_some());
+        });
+    }
+
     use super::*;
 
     static WAKE_TEST_LOCK: Mutex<()> = Mutex::new(());

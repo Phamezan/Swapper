@@ -105,12 +105,23 @@ fn runeforge_path(data_root: &Path) -> PathBuf {
     data_root.join("mods").join("runeforge.json")
 }
 
+static RECORD_FILES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub(super) fn load_record<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+    let _files = RECORD_FILES.lock().unwrap_or_else(|error| error.into_inner());
     match fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|error| {
-            eprintln!("Mod record parse failed: {error}");
-            "Couldn't read the mod record.".into()
-        }),
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(record) => Ok(record),
+            Err(error) => {
+                let damaged = path.with_extension(format!("json.damaged-{}", uuid::Uuid::new_v4()));
+                fs::rename(path, &damaged).map_err(|rename| {
+                    eprintln!("Couldn't preserve damaged mod record: {rename}");
+                    "Couldn't read the mod record.".to_string()
+                })?;
+                eprintln!("Preserved damaged mod record at {}: {error}", damaged.display());
+                Ok(T::default())
+            }
+        },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(error) => {
             eprintln!("Mod record read failed: {error}");
@@ -120,6 +131,7 @@ pub(super) fn load_record<T: serde::de::DeserializeOwned + Default>(path: &Path)
 }
 
 pub(super) fn save_record(path: &Path, record: &impl Serialize) -> Result<(), String> {
+    let _files = RECORD_FILES.lock().unwrap_or_else(|error| error.into_inner());
     let text = serde_json::to_vec_pretty(record).map_err(|error| error.to_string())?;
     let pending = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| -> std::io::Result<()> {
@@ -324,15 +336,21 @@ pub fn region_blocked(platform: Option<&str>, region: Option<&str>) -> bool {
 mod tests {
 
     #[test]
-    fn runeforge_save_preserves_unreadable_records() {
+    fn runeforge_quarantines_corrupt_records_but_refuses_io_errors() {
         crate::vault::with_test_data(|root| {
             let path = runeforge_path(root);
             assert!(load_runeforge(root).unwrap().is_empty());
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, "{").unwrap();
             let meta = serde_json::from_str(r#"{"modId":"example"}"#).unwrap();
-            assert!(save_runeforge(root, "hash", meta).is_err());
-            assert_eq!(fs::read_to_string(path).unwrap(), "{");
+            save_runeforge(root, "hash", meta).unwrap();
+            let backup = fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().path())
+                .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("runeforge.json.damaged-")).unwrap();
+            assert_eq!(fs::read_to_string(backup).unwrap(), "{");
+            assert!(load_runeforge(root).unwrap().contains_key("hash"));
+            fs::remove_file(&path).unwrap();
+            fs::create_dir(&path).unwrap();
+            assert!(load_runeforge(root).is_err());
         });
     }
 

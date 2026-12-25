@@ -475,13 +475,15 @@ pub async fn mods_disable_all(app: AppHandle) -> Result<ModsView, String> {
 mod tests {
 
     #[test]
-    fn corrupt_ownership_record_cannot_load_as_empty() {
+    fn corrupt_ownership_record_is_preserved_under_a_new_name() {
         crate::vault::with_test_data(|root| {
             let path = handed_path(root);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, "{").unwrap();
-            assert!(load_handed(root).is_err());
-            assert_eq!(std::fs::read_to_string(path).unwrap(), "{");
+            assert_eq!(load_handed(root).unwrap(), Handed::default());
+            assert!(!path.exists());
+            let backup = std::fs::read_dir(path.parent().unwrap()).unwrap().next().unwrap().unwrap().path();
+            assert_eq!(std::fs::read_to_string(backup).unwrap(), "{");
         });
     }
 
