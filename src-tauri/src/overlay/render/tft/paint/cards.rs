@@ -755,7 +755,7 @@ impl Canvas<'_> {
         if matches!(self.hover, Some(ItemStart(_))) {
             let b = place_row_tip(110, 34);
             self.popover(b, WELL, LINE)?;
-            return self.label(b, "Item start", 14, INK, true);
+            return self.label(b, "Item opener", 14, INK, true);
         }
         let Some(catalog) = &p.catalog else {
             return Ok(());
@@ -767,7 +767,13 @@ impl Canvas<'_> {
                 let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                     return Ok(());
                 };
-                let b = place_hover(320, 246);
+                let source_comps: Vec<&Comp> = p.comps.iter().filter(|other| other.source == c.source).collect();
+                let versions = versions::Versions::new(&source_comps);
+                let others: Vec<_> = versions.of(id).iter().filter(|other| other.id != *id)
+                    .map(|other| format!("{} ({})", other.name, other.tier.as_deref().unwrap_or("X")))
+                    .collect();
+                let others_h = if others.is_empty() { 0 } else { 26 };
+                let b = place_hover(320, 246 + others_h);
                 let [x,y,_,_] = b;
                 self.popover(b, RAIL, LINE)?;
                 record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone(), false);
@@ -782,6 +788,11 @@ impl Canvas<'_> {
                 self.label([x + 9, y + 3, 180, 30], &c.name, 16, INK, false)?;
                 self.badge([x+190,y+7,124,22], if estimated { "Estimated positions" } else { "Final board" }, None, tier)?;
                 self.board(x + 160, y + 52, &team, false, true)?;
+                if !others.is_empty() {
+                    let label = format!("Also: {}", others.join(", "));
+                    self.text([x+12, y+214, 296, 20], &label, 13, false, INK, false)?;
+                }
+                let y = y + others_h;
                 self.fill([x+1, y+215, 318, 1], LINE)?;
                 let action = if matches!(self.hover, Some(CompDetail(_))) { "View details" }
                     else if p.overview || p.tab == Tab::Explorer { "Right-click details" } else { "Click to pin" };

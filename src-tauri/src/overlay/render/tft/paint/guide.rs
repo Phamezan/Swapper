@@ -74,10 +74,9 @@ fn tip_dates_use_utc_calendar_days_without_the_time() {
 }
 
 impl Canvas<'_> {
-    pub(super) fn comp_tabs(&mut self, active: CompTab) -> Result<(), String> {
+    pub(super) fn comp_tabs(&mut self, y: i32, active: CompTab) -> Result<(), String> {
         let guide_w = self.measure_text("Guide", 13, true)? + TAB_PAD * 2;
         let items_w = self.measure_text("Items and tips", 13, true)? + TAB_PAD * 2;
-        let y = 88;
         self.segment(
             [CONTENT_X, y, guide_w, 30],
             "Guide",
@@ -439,7 +438,7 @@ mod tests {
             drag: None,
             flyout: None,
         };
-        canvas.comp_tabs(CompTab::Items).unwrap();
+        canvas.comp_tabs(88, CompTab::Items).unwrap();
         let items = canvas.hits.iter().find(|(_, a)| *a == Action::CompTabTo(CompTab::Items)).unwrap().0;
         let guide = canvas.hits.iter().find(|(_, a)| *a == Action::CompTabTo(CompTab::Guide)).unwrap().0;
         let measured = canvas.measure_text("Items and tips", 13, true).unwrap();

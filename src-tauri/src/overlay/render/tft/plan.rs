@@ -1212,9 +1212,6 @@ impl Panel {
                     self.aug_overview = on;
                 } else {
                     self.overview = on;
-                    if on {
-                        self.item_start_open = false;
-                    }
                 }
                 self.offsets[self.tab as usize] = 0;
             }
@@ -1233,6 +1230,12 @@ impl Panel {
                 self.tier = None;
             }
             CompDetail(id) => {
+                if id.is_some() && self.comp_detail.is_some() {
+                    // Another version of the open comp: Back still returns to the list.
+                    self.offsets[Tab::Comps as usize] = 0;
+                    self.comp_detail = id;
+                    return;
+                }
                 if id.is_some() {
                     self.detail_from_teams = self.tab == Tab::Explorer;
                     self.tab = Tab::Comps;
@@ -1309,7 +1312,6 @@ impl Panel {
             ItemStart(open) => {
                 self.item_start_open = open;
                 if open {
-                    self.overview = false;
                     self.comp_detail = None;
                 }
                 self.item_start_offset = 0;

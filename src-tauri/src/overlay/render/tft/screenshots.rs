@@ -160,6 +160,19 @@ fn render_overlay_screenshots() {
     let under = input.resolve_at(card.rect[0] + 20, card.trigger[1] + 20).1;
     assert!(matches!(&under, Some(Action::Pin(_))) && under != Some(card.action));
     input.hover = None;
+    p.act(Action::ItemStart(true), None, false);
+    shot(&out, "overlay-comps-opener", &mut r, &p, &mut input, game, false, false);
+    let held = input.hits.iter().find_map(|(_, a)| match a { Action::HoldItem(id) => Some(id.clone()), _ => None });
+    p.act(Action::HoldItem(held.expect("the opener lists items in the overview")), None, false);
+    shot(&out, "overlay-comps-opener-held", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::ClearHeld, None, false);
+    p.act(Action::ItemStart(false), None, false);
+    let versioned = p.comps.iter().find(|c| c.name == "Ahri Yuumi").map(|c| c.id.clone());
+    if let Some(id) = versioned {
+        p.act(Action::CompDetail(Some(id)), None, false);
+        shot(&out, "overlay-comp-versions", &mut r, &p, &mut input, game, false, false);
+        p.act(Action::CompDetail(None), None, false);
+    }
     p.query = "graves".into();
     shot(&out, "overlay-comps-search", &mut r, &p, &mut input, game, false, false);
     p.query.clear();

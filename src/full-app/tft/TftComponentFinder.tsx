@@ -28,9 +28,9 @@ export function TftComponentFinder({ assets, comps, held, onChange }: {
   const heldIds = Object.keys(held);
   if (!families.length && !heldIds.length) return null;
   const ids = active?.ids ?? [];
-  return <div className="tft-finder tft-finder-start" role="group" aria-label="Item start">
+  return <div className="tft-finder tft-finder-start" role="group" aria-label="Item opener">
     <div className="tft-finder-top">
-      <span className="tft-finder-label">Item start</span>
+      <span className="tft-finder-label">Item opener</span>
       {families.length > 0 && <div className="tft-finder-families" role="group" aria-label="Item family">
         {families.map(item => <Tooltip key={item.id} label={item.label}>
           <button type="button" aria-label={item.label} aria-pressed={active?.id === item.id}

@@ -27,9 +27,9 @@ function ItemStartControl({ assets, comps, held, onChange }: {
   return <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <Button type="button" variant="outline" className="tft-button tft-itemstart"
-          aria-label={heldIds.length ? `Item start, ${heldIds.length} held` : "Item start"}>
+          aria-label={heldIds.length ? `Item opener, ${heldIds.length} held` : "Item opener"}>
           <RetryImg src={LOOT_ICONS.component} alt="" className="tft-itemstart-icon" />
-          <span>Item start</span>
+          <span>Item opener</span>
           {heldIds.length > 0 && <span className="tft-itemstart-held" aria-hidden>
             {heldIds.slice(0, 3).map(id => <span key={id} className="tft-itemstart-held-item">
               <Art id={id} asset={assets.items[id]} />
