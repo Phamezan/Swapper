@@ -331,6 +331,8 @@ pub(super) enum Action {
     /// Exact copy target: board cell if placed, else index in `Panel::units`.
     ToggleDone(Option<u8>, usize),
     Tier(Option<String>),
+    /// Play plan lit up in the comps overview, as `comps::plan_label` names it.
+    CompPlan(Option<String>),
     /// Augment rarity or item type, as `reference::kinds` numbers them.
     Kind(Option<u8>),
     Detail(String),
@@ -404,6 +406,7 @@ pub(super) struct Panel {
     pub search_failed: bool,
     pub query: String,
     pub tier: Option<String>,
+    pub comp_plan: Option<String>,
     pub kind: Option<u8>,
     pub item_start_open: bool,
     pub item_start_offset: usize,
@@ -1220,6 +1223,7 @@ impl Panel {
                 // A comp search carries over: the new source's list is searched again.
                 if self.tab == Tab::Comps {
                     self.comp_source = Some(source);
+                    self.comp_plan = None;
                     self.item_start_offset = 0;
                 } else {
                     self.query.clear();
@@ -1296,6 +1300,8 @@ impl Panel {
                 self.tier = tier;
                 self.offsets[self.tab as usize] = 0;
             }
+            // The rows keep their place, so the scroll does too.
+            CompPlan(plan) => self.comp_plan = plan,
             Kind(kind) => {
                 self.kind = kind;
                 self.offsets[self.tab as usize] = 0;
@@ -1365,6 +1371,7 @@ impl Panel {
                     self.tools.edit(super::tools::Edit::Open(None));
                 }
                 self.tier = None;
+                self.comp_plan = None;
                 self.kind = None;
                 self.minimized = false;
                 self.folded = false;

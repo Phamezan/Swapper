@@ -150,6 +150,24 @@ fn render_overlay_screenshots() {
     p.act(Action::Overview(true), None, false);
     input.hover = None;
     shot(&out, "overlay-comps", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::CompPlan(Some("2-cost reroll".into())), None, false);
+    shot(&out, "overlay-comps-plan", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::CompPlan(None), None, false);
+    input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
+    shot(&out, "overlay-comps-hover", &mut r, &p, &mut input, game, true, false);
+    input.hover = None;
+    p.query = "graves".into();
+    shot(&out, "overlay-comps-search", &mut r, &p, &mut input, game, false, false);
+    p.query.clear();
+    for (source, name) in [
+        (Source::MetaTft, "overlay-comps-metatft"),
+        (Source::LaCasita, "overlay-comps-lacasita"),
+        (Source::Bamboo, "overlay-comps-bamboo"),
+    ] {
+        p.act(Action::Provider(source), None, false);
+        shot(&out, name, &mut r, &p, &mut input, game, false, false);
+    }
+    p.act(Action::Provider(Source::TftAcademy), None, false);
     p.act(Action::Overview(false), None, false);
     shot(&out, "overlay-comps-list", &mut r, &p, &mut input, game, false, false);
 

@@ -74,6 +74,13 @@ struct ChangeChip {
     color: u32,
 }
 
+/// The main carry first, then the units holding the most items.
+fn lead_units(c: &Comp) -> Vec<&crate::tft::model::Unit> {
+    let mut units: Vec<_> = c.units.iter().collect();
+    units.sort_by_key(|u| std::cmp::Reverse((Some(&u.api_name) == c.main_champion.as_ref(), u.items.len())));
+    units
+}
+
 fn change_chip(change: Option<&CompChange>) -> Option<ChangeChip> {
     let change = change?;
     match change.kind {
@@ -106,25 +113,67 @@ fn pin_failed_box(width: i32) -> Box2 {
     [width - 13 - PIN_FAILED_W, 96, PIN_FAILED_W, 32]
 }
 
-fn comp_search_box(width: i32, overview: bool, tiered: bool, pin_failed: bool) -> Box2 {
+/// `chips_end` is where the overview's filter chips stop, 0 without any.
+fn comp_search_box(width: i32, overview: bool, chips_end: i32, pin_failed: bool) -> Box2 {
     let right = width - 13 - if pin_failed { PIN_FAILED_W + PIN_FAILED_GAP } else { 0 };
-    let left = if overview && tiered { 485 } else { 13 };
+    let left = if overview && chips_end > 0 { chips_end + 18 } else { 13 };
     [left, if overview { 96 } else { 93 }, (right - left).max(80), 32]
 }
 
-fn grid(counts: &[usize], room: i32, comps: bool) -> (usize, i32) {
-    if comps {
-        // Prefer nine columns. On shorter screens, fit all boards when legible.
-        for cols in 9..=12 {
-            let lines = counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>().max(1);
-            let pitch = room / lines as i32;
-            if pitch >= 68 {
-                return (cols, pitch.min(84));
-            }
+fn grid(room: i32) -> (usize, i32) {
+    (10, (room / (room / 81).max(1)).min(87))
+}
+
+const BIG_COLS: usize = 4;
+const SMALL_COLS: usize = 6;
+const BIG_H: (i32, i32) = (70, 84);
+const SMALL_H: (i32, i32) = (46, 56);
+
+/// Tile heights of the comps overview and how many tier ranks get the big tile.
+/// `groups` holds each tier's rank (0 is the best) and comp count. Picks the most detail
+/// that fits on one screen; `None` when even the smallest tiles have to scroll.
+fn overview_sizes(groups: &[(usize, usize)], room: i32) -> Option<(usize, i32, i32)> {
+    [2, 1, 0].into_iter().find_map(|top| {
+        let lines = |big: bool| {
+            let cols = if big { BIG_COLS } else { SMALL_COLS };
+            groups.iter().filter(|(rank, _)| (*rank < top) == big).map(|(_, n)| n.div_ceil(cols)).sum::<usize>() as i32
+        };
+        let (big, small) = (lines(true), lines(false));
+        if big * BIG_H.0 + small * SMALL_H.0 > room {
+            return None;
         }
+        let natural = big * BIG_H.1 + small * SMALL_H.1;
+        let small_h = (SMALL_H.1 * room / natural.max(1)).clamp(SMALL_H.0, SMALL_H.1);
+        let big_h = ((room - small * small_h) / big.max(1)).clamp(BIG_H.0, BIG_H.1);
+        Some((top, big_h, small_h))
+    })
+}
+
+/// Short name of how a comp is played. Mirrors `planLabel` in src/full-app/tft/model.ts.
+fn plan_label(c: &Comp) -> Option<String> {
+    let style = c.style.as_deref()?.trim().to_ascii_lowercase();
+    let squeezed: String = style.chars().filter(|ch| !ch.is_whitespace() && *ch != '-').collect();
+    if squeezed.contains("fast9") {
+        return Some("Fast 9".into());
     }
-    let (cols, target) = if comps { (9, 84) } else { (10, 81) };
-    (cols, (room / (room / target).max(1)).min(target + 6))
+    if squeezed.contains("fast8") {
+        return Some("Fast 8".into());
+    }
+    if style.contains("reroll") {
+        let cost = squeezed.find("cost").and_then(|i| squeezed[..i].chars().last()).filter(char::is_ascii_digit);
+        return Some(cost.map_or("Reroll".into(), |n| format!("{n}-cost reroll")));
+    }
+    let mut chars = style.chars();
+    chars.next().map(|first| format!("{}{}", first.to_ascii_uppercase(), chars.as_str()))
+}
+
+/// Every plan in the list with its comp count: rerolls first, then the fast plans.
+fn plans(rows: &[&Comp]) -> Vec<(String, usize)> {
+    let mut counts = std::collections::BTreeMap::<(bool, String), usize>::new();
+    for label in rows.iter().filter_map(|c| plan_label(c)) {
+        *counts.entry((label.starts_with("Fast"), label)).or_default() += 1;
+    }
+    counts.into_iter().map(|((_, label), n)| (label, n)).collect()
 }
 
 // Comp search ranking. One rule for both surfaces; the app's copy is `searchRank` in
@@ -515,10 +564,22 @@ impl Canvas<'_> {
             return self.label([13, 184, 400, 40], "Loading comps…", 16, MUTED, true);
         }
         order_comp_rows(&mut rows, provider, p.catalog.as_ref(), &p.held_items);
-        self.search_at(comp_search_box(width, p.overview, tiered, p.pin_failed))?;
+        // Every tier is on screen in the overview, so its chips pick a plan instead. Sources
+        // without plans keep the tier chips.
+        let plans = if p.overview { plans(&rows) } else { Vec::new() };
+        let plan = p.comp_plan.as_deref().filter(|plan| plans.iter().any(|(label, _)| label == plan));
+        let total = rows.len();
         // A search is one list in relevance order, so each row carries its own tier.
         let ranked = search_comps(p, &mut rows, tiered);
-        if tiered {
+        let chips_end = if !plans.is_empty() {
+            self.plan_chips(&plans, plan, total, &rows)?
+        } else if tiered {
+            467
+        } else {
+            0
+        };
+        self.search_at(comp_search_box(width, p.overview, chips_end, p.pin_failed))?;
+        if tiered && plans.is_empty() {
             // Search first, then reconcile the tier filter against the results, mirroring
             // TftComps.tsx (src/full-app/tft/TftComps.tsx).
             let active = reconcile_tier(p.tier.as_deref(), &rows);
@@ -542,10 +603,8 @@ impl Canvas<'_> {
             if let Some((note, color)) = &status_note {
                 self.label([76, 45, (width - 224).max(40), 40], note, 12, *color, false)?;
             }
-            if tiered && !ranked && !item_filtered {
-                return self.overview(&rows, |c| grade(c), |canvas, c, b| canvas.comp_row(c, b, true, true, false), provider == Source::Bamboo);
-            }
-            return self.flat_overview(&rows, tiered, provider == Source::Bamboo);
+            let grouped = tiered && !ranked && !item_filtered;
+            return self.comp_overview(&rows, grouped, tiered, plan, provider == Source::Bamboo);
         } else {
             let footer = if provider == Source::Bamboo { 34 } else { 0 };
             let per = ((self.height - list_top - footer) / 68).max(1) as usize;
@@ -558,7 +617,7 @@ impl Canvas<'_> {
                     self.tier_edge(y, 68, tier, ranked || last != Some(tier))?;
                     last = Some(tier);
                 }
-                self.comp_row(c, [2, y, 422, 68], false, tiered, false)?;
+                self.comp_row(c, [2, y, 422, 68], tiered)?;
             }
             if footer > 0 {
                 let foot = self.height - footer;
@@ -569,50 +628,198 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn flat_overview(&mut self, rows: &[&Comp], badges: bool, credit_footer: bool) -> Result<(), String> {
+    /// Plan chips of the overview, counting the comps in `rows`. Sized for the whole list, so
+    /// they hold still while typing a search. Returns where they end.
+    fn plan_chips(&mut self, plans: &[(String, usize)], active: Option<&str>, total: usize, rows: &[&Comp]) -> Result<i32, String> {
+        let mut x = 13;
+        let all = std::iter::once((None, total)).chain(plans.iter().map(|(label, n)| (Some(label.as_str()), *n)));
+        for (plan, n) in all {
+            let on = active == plan;
+            let label = plan.unwrap_or("All plans");
+            let count = rows.iter().filter(|c| plan.is_none() || plan_label(c).as_deref() == plan).count().to_string();
+            let label_w = self.measure_text(label, 13, true)?;
+            let count_w = self.measure_text(&n.to_string(), 13, false)?;
+            let w = label_w + count_w + 25;
+            self.filter_chip([x, 97, w, 30], "", CompPlan(plan.map(str::to_owned)), None, on)?;
+            self.text([x + 10, 97, label_w + 2, 30], label, 13, true, INK, false)?;
+            self.text([x + 15 + label_w, 97, count_w + 2, 30], &count, 13, false, MUTED, false)?;
+            x += w + 6;
+        }
+        Ok(x - 6)
+    }
+
+    /// All comps on one screen. `grouped` puts them in tier bands; otherwise they keep the
+    /// order of `rows` and `tiered` marks each one with its own tier. Comps outside `plan` dim.
+    fn comp_overview(
+        &mut self, rows: &[&Comp], grouped: bool, tiered: bool, plan: Option<&str>, credit_footer: bool,
+    ) -> Result<(), String> {
         let width = self.panel.width();
+        let bands: Vec<&[&Comp]> = if grouped {
+            rows.chunk_by(|a, b| grade(a) == grade(b)).collect()
+        } else {
+            vec![rows]
+        };
+        let rank = |band: &[&Comp]| if grouped { tier_order(grade(band[0])).saturating_sub(1) } else { 0 };
+        let groups: Vec<_> = bands.iter().map(|band| (rank(band), band.len())).collect();
         let credit_h = if credit_footer { FOOTER } else { 0 };
         let full_room = self.height - GRID_TOP - credit_h;
-        let (cols, pitch) = grid(&[rows.len()], full_room, true);
-        let lines = rows.len().div_ceil(cols);
-        let foot_h = if lines > (full_room / pitch).max(1) as usize { FOOTER } else { 0 };
+        let fits = overview_sizes(&groups, full_room);
+        let foot_h = if fits.is_none() { FOOTER } else { 0 };
         let room = full_room - foot_h;
-        let (cols, pitch) = if foot_h > 0 { grid(&[rows.len()], room, true) } else { (cols, pitch) };
-        let lines = rows.len().div_ceil(cols);
-        let visible = (room / pitch).max(1) as usize;
-        let skip = self.scroll_start(GRID_TOP, lines, visible);
-        let first = (skip * cols).min(rows.len());
-        let take = (rows.len() - first).min((room / pitch).max(1) as usize * cols);
-        let left = |col: usize| 13 + (width - 26) * col as i32 / cols as i32;
-        self.fill([2, GRID_TOP, width - 4, 1], LINE)?;
-        for (i, row) in rows[first..first + take].iter().enumerate() {
-            let col = i % cols;
-            let top = GRID_TOP + (i / cols) as i32 * pitch;
-            self.comp_row(row, [left(col), top, left(col + 1) - left(col), pitch], true, false, badges)?;
-            if badges {
-                let tier = grade(row);
-                let b = [left(col) + 3, top + 3, 16, 16];
-                self.slab(b, 3, tone(tier), None)?;
-                self.text(b, tier, 12, true, RAIL, true)?;
+        let (top, big_h, small_h) = fits.unwrap_or((1, BIG_H.1, SMALL_H.1));
+
+        // Each line is its band, its comps and its height.
+        let mut lines: Vec<(usize, &[&Comp], bool, i32)> = Vec::new();
+        for (i, band) in bands.iter().enumerate() {
+            let big = groups[i].0 < top;
+            let (cols, h) = if big { (BIG_COLS, big_h) } else { (SMALL_COLS, small_h) };
+            lines.extend(band.chunks(cols).map(|chunk| (i, chunk, big, h)));
+        }
+        let take = |lines: &mut dyn Iterator<Item = i32>| {
+            let mut left = room;
+            lines.take_while(|h| { left -= h; left >= 0 }).count()
+        };
+        let last_page = take(&mut lines.iter().rev().map(|line| line.3)).max(1);
+        let skip = self.scroll_start(GRID_TOP, lines.len(), last_page);
+        let shown = take(&mut lines[skip..].iter().map(|line| line.3));
+        let first: usize = lines[..skip].iter().map(|line| line.1.len()).sum();
+        let count: usize = lines[skip..skip + shown].iter().map(|line| line.1.len()).sum();
+
+        let start = if grouped { 53 } else { 13 };
+        let room_w = if grouped { width - 55 } else { width - 26 };
+        let mut y = GRID_TOP;
+        self.fill([2, y, width - 4, 1], LINE)?;
+        for band in lines[skip..skip + shown].chunk_by(|a, b| a.0 == b.0) {
+            let h: i32 = band.iter().map(|line| line.3).sum();
+            if grouped {
+                self.tier_band(y, h, grade(band[0].1[0]), bands[band[0].0].len())?;
+            }
+            for (_, comps, big, line_h) in band {
+                let cols = if *big { BIG_COLS } else { SMALL_COLS } as i32;
+                let left = |col: i32| start + room_w * col / cols;
+                for (col, c) in comps.iter().enumerate() {
+                    let col = col as i32;
+                    let b = [left(col), y, left(col + 1) - left(col), *line_h];
+                    let dim = plan.is_some_and(|plan| plan_label(c).as_deref() != Some(plan));
+                    self.comp_tile(c, b, *big, tiered && !grouped, dim)?;
+                }
+                y += line_h;
             }
         }
         if foot_h > 0 {
-            let foot = self.height - foot_h - credit_h;
-            self.fill([2, foot, width - 4, 1], LINE)?;
-            let range = format!("{}–{} of {}", first + 1, first + take, rows.len());
-            self.label([15, foot, 300, FOOTER], &range, 12, MUTED, false)?;
-            if first + take < rows.len() {
-                let more = "Scroll for more ↓";
-                let w = self.font()?.width(more, self.px(12)).map_err(|e| e.to_string())? / self.scale;
-                self.label([width - 16 - w.ceil() as i32, foot, w.ceil() as i32 + 4, FOOTER], more, 12, MUTED, false)?;
-            }
+            self.range_footer(self.height - foot_h - credit_h, first, count, rows.len())?;
         }
         if credit_footer {
-            let credit = self.height - FOOTER;
-            self.fill([2, credit, width - 4, 1], LINE)?;
-            self.bamboo_credit(13, credit + 6)?;
+            self.credit_footer()?;
         }
         Ok(())
+    }
+
+    fn comp_tile(&mut self, c: &Comp, b: Box2, big: bool, graded: bool, dim: bool) -> Result<(), String> {
+        let [x, y, w, h] = b;
+        let hot = self.hit(b, Pin(c.id.clone()));
+        let pinned = self.panel.pin.as_ref() == Some(&c.id);
+        self.fill([x, y, 1, h], 0x16ffffff)?;
+        self.fill([x, y + h - 1, w, 1], 0x14ffffff)?;
+        if hot {
+            self.fill([x + 1, y, w - 1, h - 1], 0x14ffffff)?;
+        }
+        let units = lead_units(c);
+        let art = h - if big { 20 } else { 12 };
+        if let Some(lead) = units.first() {
+            self.cost_slot([x + 8, y + (h - art) / 2, art, art], &lead.api_name)?;
+        }
+        if graded {
+            let tier = grade(c);
+            let mark = [x + 5, y + (h - art) / 2 - 3, 16, 16];
+            self.slab(mark, 3, tone(tier), None)?;
+            self.text(mark, tier, 12, true, RAIL, true)?;
+        }
+        let tx = x + 8 + art + if big { 11 } else { 9 };
+        let tw = x + w - tx - if pinned { 16 } else { 5 };
+        let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
+        let plan = plan_label(c);
+        let chip = change_chip(c.change.as_ref());
+        // Text paints over the scrim below, so a dimmed tile mutes its own ink.
+        let dim = dim && !hot;
+        let (ink, plan_ink) = if dim { (0xff6c6c74, 0xff5c5c64) } else { (INK, 0xffd0d0d6) };
+        let has_plan = plan.is_some() || chip.is_some();
+        let (size, line_h, plan_h, gear) = if big { (15, 18, 18, 22) } else { (13, 15, 16, 0) };
+        let mut names = if big { vec![title.to_owned()] } else { self.wrap(title, tw, size)? };
+        if names.len() > 2 {
+            names = vec![names[0].clone(), names[1..].join(" ")];
+        }
+        let text_h = names.len() as i32 * line_h + if has_plan { plan_h } else if big { 4 } else { 0 } + if big { gear + 6 } else { 0 };
+        let mut ty = y + (h - text_h) / 2;
+        for line in &names {
+            self.text([tx, ty, tw, line_h], line, size, true, ink, false)?;
+            ty += line_h;
+        }
+        if has_plan {
+            let mut left = tx;
+            if let Some(plan) = &plan {
+                let plan_w = self.measure_text(plan, 12, false)?.min(tw);
+                self.text([left, ty, plan_w + 2, plan_h], plan, 12, false, plan_ink, false)?;
+                left += plan_w + 6;
+            }
+            if let Some(chip) = &chip {
+                self.badge([left, ty, (tx + tw - left).max(0), 16], &chip.label, chip.icon, if dim { plan_ink } else { chip.color })?;
+            }
+            ty += plan_h;
+        } else {
+            ty += 4;
+        }
+        if big {
+            let mut left = tx;
+            for id in units.first().into_iter().flat_map(|u| u.items.iter().take(3)) {
+                self.icon([left, ty + 5, gear, gear], id)?;
+                left += gear + 2;
+            }
+            left += if left > tx { 8 } else { 0 };
+            for u in units.iter().skip(1).take(2) {
+                self.cost_slot([left, ty + 2, 26, 26], &u.api_name)?;
+                left += 28;
+            }
+        }
+        if dim {
+            self.fill([x + 1, y, w - 1, h - 1], 0xc8131316)?;
+        }
+        if pinned {
+            self.glyph([x + w - 16, y + 5, 12, 12], Glyph::Pin, SAGE)?;
+        }
+        Ok(())
+    }
+
+    fn tier_band(&self, y: i32, h: i32, tier: &str, count: usize) -> Result<(), String> {
+        let width = self.panel.width();
+        let color = tone(tier);
+        self.fill([2, y, 3, h], color)?;
+        self.fill([5, y, 48, h], (color & 0xffffff) | 0x24000000)?;
+        self.wash([53, y, width - 55, h], (color & 0xffffff) | 0x0d000000, 0, true)?;
+        self.fill([2, y, width - 4, 1], LINE)?;
+        let badge = [15, y + h / 2 - 22, 26, 26];
+        self.slab(badge, 3, color, None)?;
+        self.text(badge, tier, 16, true, RAIL, true)?;
+        self.label([5, y + h / 2 + 6, 48, 18], &count.to_string(), 12, MUTED, true)
+    }
+
+    fn range_footer(&self, foot: i32, first: usize, shown: usize, total: usize) -> Result<(), String> {
+        let width = self.panel.width();
+        self.fill([2, foot, width - 4, 1], LINE)?;
+        let range = format!("{}–{} of {total}", first + 1, first + shown);
+        self.label([15, foot, 300, FOOTER], &range, 12, MUTED, false)?;
+        if first + shown < total {
+            let more = "Scroll for more ↓";
+            let w = self.font()?.width(more, self.px(12)).map_err(|e| e.to_string())? / self.scale;
+            self.label([width - 16 - w.ceil() as i32, foot, w.ceil() as i32 + 4, FOOTER], more, 12, MUTED, false)?;
+        }
+        Ok(())
+    }
+
+    fn credit_footer(&mut self) -> Result<(), String> {
+        let credit = self.height - FOOTER;
+        self.fill([2, credit, self.panel.width() - 4, 1], LINE)?;
+        self.bamboo_credit(13, credit + 6)
     }
 
     pub(super) fn tier_edge(&self, y: i32, h: i32, tier: &str, first: bool) -> Result<(), String> {
@@ -631,20 +838,15 @@ impl Canvas<'_> {
     pub(super) fn overview<T>(
         &mut self, rows: &[T], grade: impl Fn(&T) -> &str,
         draw: impl Fn(&mut Self, &T, Box2) -> Result<(), String>,
-        credit_footer: bool,
     ) -> Result<(), String> {
-        let comps = self.panel.tab == Tab::Comps;
         let width = self.panel.width();
-        let credit_h = if credit_footer { FOOTER } else { 0 };
         let groups = || rows.chunk_by(|a, b| grade(a) == grade(b));
-        let counts: Vec<_> = groups().map(|g| g.len()).collect();
-        let full_room = self.height - GRID_TOP - credit_h;
-        let (full_cols, full_pitch) = grid(&counts, full_room, comps);
-        let full_lines = counts.iter().map(|n| n.div_ceil(full_cols)).sum::<usize>();
-        let foot_h = if full_lines > (full_room / full_pitch).max(1) as usize { FOOTER } else { 0 };
+        let full_room = self.height - GRID_TOP;
+        let (cols, full_pitch) = grid(full_room);
+        let lines = groups().map(|g| g.len().div_ceil(cols)).sum::<usize>();
+        let foot_h = if lines > (full_room / full_pitch).max(1) as usize { FOOTER } else { 0 };
         let room = full_room - foot_h;
-        let (cols, pitch) = if foot_h > 0 { grid(&counts, room, comps) } else { (full_cols, full_pitch) };
-        let lines = if foot_h > 0 { counts.iter().map(|n| n.div_ceil(cols)).sum::<usize>() } else { full_lines };
+        let pitch = grid(room).1;
         let visible = (room / pitch).max(1) as usize;
         let mut skip = self.scroll_start(GRID_TOP, lines, visible);
         let mut y = GRID_TOP;
@@ -656,20 +858,11 @@ impl Canvas<'_> {
             let skipped = (skip * cols).min(n);
             skip -= skipped.div_ceil(cols);
             first += skipped;
-            let take = (n - skipped).min(((self.height - foot_h - credit_h - y) / pitch).max(0) as usize * cols);
+            let take = (n - skipped).min(((self.height - foot_h - y) / pitch).max(0) as usize * cols);
             if take == 0 { continue; }
-            let tier = grade(&group[0]);
             shown += take;
             let h = take.div_ceil(cols) as i32 * pitch;
-            let color = tone(tier);
-            self.fill([2, y, 3, h], color)?;
-            self.fill([5, y, 48, h], (color & 0xffffff) | 0x24000000)?;
-            self.wash([53, y, width-55, h], (color & 0xffffff) | 0x0d000000, 0, true)?;
-            self.fill([2, y, width-4, 1], LINE)?;
-            let badge = [15, y + h/2 - 22, 26, 26];
-            self.slab(badge, 3, color, None)?;
-            self.text(badge, tier, 16, true, RAIL, true)?;
-            self.label([5,y+h/2+6,48,18], &n.to_string(), 12, MUTED, true)?;
+            self.tier_band(y, h, grade(&group[0]), n)?;
             for (i, row) in group[skipped..skipped + take].iter().enumerate() {
                 let col = i % cols;
                 let top = y + (i / cols) as i32 * pitch;
@@ -678,20 +871,7 @@ impl Canvas<'_> {
             y += h;
         }
         if foot_h > 0 {
-            let foot = self.height - foot_h - credit_h;
-            self.fill([2, foot, width-4, 1], LINE)?;
-            let range = format!("{}–{} of {}", first+1, first+shown, rows.len());
-            self.label([15, foot, 300, FOOTER], &range, 12, MUTED, false)?;
-            if first + shown < rows.len() {
-                let more = "Scroll for more ↓";
-                let w = self.font()?.width(more, self.px(12)).map_err(|e| e.to_string())? / self.scale;
-                self.label([width-16-w.ceil() as i32, foot, w.ceil() as i32+4, FOOTER], more, 12, MUTED, false)?;
-            }
-        }
-        if credit_footer {
-            let credit = self.height - FOOTER;
-            self.fill([2, credit, width - 4, 1], LINE)?;
-            self.bamboo_credit(13, credit + 6)?;
+            self.range_footer(self.height - foot_h, first, shown, rows.len())?;
         }
         Ok(())
     }
@@ -714,30 +894,12 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn comp_row(&mut self, c: &Comp, b: Box2, compact: bool, tiered: bool, reserve_badge: bool) -> Result<(), String> {
+    fn comp_row(&mut self, c: &Comp, b: Box2, tiered: bool) -> Result<(), String> {
         let [x, y, w, h] = b;
         let hot = self.hit(b, Pin(c.id.clone()));
         let p = self.panel;
         let pinned = p.pin.as_ref() == Some(&c.id);
-        let mut units: Vec<_> = c.units.iter().collect();
-        units.sort_by_key(|u| {
-            std::cmp::Reverse((Some(&u.api_name) == c.main_champion.as_ref(), u.items.len()))
-        });
-        if compact {
-            let title = c.name.strip_prefix("How to play ").unwrap_or(&c.name);
-            self.tile(b, hot, pinned, title)?;
-            let d = (h - 48).min(36);
-            let inset = if reserve_badge { 22 } else { 0 };
-            let support = ((w - inset - d - 14) / 2).max(0).min(d * 5 / 6);
-            let left = x + inset + (w - inset - d - 2 * support - 6) / 2;
-            for (j, u) in units.iter().take(3).enumerate() {
-                let size = if j == 0 { d } else { support };
-                let x = if j == 0 { left } else { left + d + 3 + (j as i32 - 1) * (support + 3) };
-                self.cost_slot([x, y+h-40-size, size, size], &u.api_name)?;
-            }
-            if pinned { self.fill([x+w-13, y+7, 6, 8], SAGE)?; }
-            return Ok(());
-        }
+        let units = lead_units(c);
         // Exclude the tier rail so hover/pin never paints over the tier letter.
         let highlight_x = if tiered { x + 35 } else { x };
         let highlight = [highlight_x, y, w - (highlight_x - x), h];
@@ -834,21 +996,22 @@ fn entering_overview_closes_item_start_drawer() {
 
 #[test]
 fn pin_failed_message_leaves_search_uncovered() {
-    for (width, overview, tiered) in [
-        (426, false, true),
-        (426, false, false),
-        (426, true, false),
-        (1160, true, true),
-        (1160, true, false),
+    for (width, overview, chips_end) in [
+        (426, false, 467),
+        (426, false, 0),
+        (426, true, 0),
+        (1160, true, 467),
+        (1160, true, 720),
+        (1160, true, 0),
     ] {
-        let search = comp_search_box(width, overview, tiered, true);
+        let search = comp_search_box(width, overview, chips_end, true);
         let message = pin_failed_box(width);
         assert!(
             search[0] + search[2] + PIN_FAILED_GAP <= message[0],
-            "overlap width={width} overview={overview} tiered={tiered}: {search:?} {message:?}"
+            "overlap width={width} overview={overview} chips_end={chips_end}: {search:?} {message:?}"
         );
         assert_eq!(message[0] + message[2], width - 13);
-        let full = comp_search_box(width, overview, tiered, false);
+        let full = comp_search_box(width, overview, chips_end, false);
         assert_eq!(full[0] + full[2], width - 13);
     }
 }
@@ -960,16 +1123,53 @@ fn experimental_comps_order_flat_newest_first_and_badge_as_exp() {
 }
 
 #[test]
-fn overview_uses_reference_columns_and_keeps_captions_readable() {
-    assert_eq!(grid(&[13, 21, 11, 9], 675, true), (9, 84));
-    assert_eq!(grid(&[46, 219, 85, 1], 649, false), (10, 81));
+fn overview_keeps_captions_readable_and_fits_a_screen_when_it_can() {
+    assert_eq!(grid(649), (10, 81));
     for room in [369, 520, 625, 675] {
-        for comps in [true, false] {
-            let (cols, pitch) = grid(&[5, 15, 22, 13, 8, 9], room, comps);
-            assert!(pitch >= 68 && pitch <= room);
-            assert!((9..=12).contains(&cols));
-        }
+        assert!((68..=room).contains(&grid(room).1));
     }
+    let used = |groups: &[(usize, usize)], (top, big, small): (usize, i32, i32)| {
+        groups.iter().map(|&(rank, n)| if rank < top { n.div_ceil(4) as i32 * big } else { n.div_ceil(6) as i32 * small }).sum::<i32>()
+    };
+    // TFT Academy, then MetaTFT, whose 16 A comps only leave room for a big S tier.
+    let academy = [(0, 2), (1, 7), (2, 22), (3, 16), (5, 10)];
+    let meta = [(0, 2), (1, 16), (2, 15), (3, 12), (4, 23)];
+    for room in [643, 713] {
+        let sizes = overview_sizes(&academy, room).unwrap();
+        assert_eq!(sizes.0, 2);
+        assert!(used(&academy, sizes) <= room);
+        let sizes = overview_sizes(&meta, room).unwrap();
+        assert_eq!(sizes.0, 1);
+        assert!(used(&meta, sizes) <= room);
+    }
+    assert_eq!(overview_sizes(&[(0, 3)], 643), Some((2, BIG_H.1, SMALL_H.1)));
+    assert_eq!(overview_sizes(&[(0, 200)], 643), None);
+}
+
+#[test]
+fn plans_name_and_count_every_way_to_play() {
+    let comp = |style: Option<&str>| -> Comp {
+        serde_json::from_value(serde_json::json!({
+            "id": "x", "name": "Test", "tier": "S", "source": "TFTAcademy", "source_url": "", "units": [], "style": style,
+        })).unwrap()
+    };
+    for (style, label) in [
+        ("4-Cost Fast 8", "Fast 8"), ("Fast 9", "Fast 9"), ("3-Cost Reroll", "3-cost reroll"),
+        ("Reroll", "Reroll"), ("lvl 6", "Lvl 6"), ("Standard", "Standard"),
+    ] {
+        assert_eq!(plan_label(&comp(Some(style))).as_deref(), Some(label), "{style}");
+    }
+    assert_eq!(plan_label(&comp(None)), None);
+    let list = [Some("Fast 9"), Some("2-Cost Reroll"), None, Some("4-Cost Fast 8"), Some("1-Cost Reroll"), Some("Fast 8")].map(comp);
+    let found = plans(&list.iter().collect::<Vec<_>>());
+    let found: Vec<_> = found.iter().map(|(label, n)| (label.as_str(), *n)).collect();
+    assert_eq!(found, [("1-cost reroll", 1), ("2-cost reroll", 1), ("Fast 8", 2), ("Fast 9", 1)]);
+
+    let mut p = Panel { tab: Tab::Comps, ..Default::default() };
+    p.act(CompPlan(Some("Fast 8".into())), None, false);
+    assert_eq!(p.comp_plan.as_deref(), Some("Fast 8"));
+    p.act(Provider(Source::MetaTft), None, false);
+    assert_eq!(p.comp_plan, None);
 }
 
 #[test]
