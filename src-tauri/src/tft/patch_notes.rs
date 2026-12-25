@@ -13,7 +13,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 
 use crate::runes::cache::LastGoodCache;
-use crate::runes::patch_notes::{self, PatchLine};
+use crate::runes::patch_notes::{self, cap, get_bytes, get_text, strip_tags, PatchLine};
 use crate::runes::provider::now_ms;
 
 const LISTING_URL: &str = "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/";
@@ -153,35 +153,6 @@ fn client() -> Result<reqwest::Client, String> {
     .cloned()
 }
 
-async fn get_bytes(url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
-    let mut response = client()?
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| {
-            if error.is_timeout() {
-                "Patch notes timed out.".to_string()
-            } else {
-                "Couldn't load patch notes. Check your connection and try again.".to_string()
-            }
-        })?;
-    if !response.status().is_success() {
-        return Err("Couldn't load patch notes. Check your connection and try again.".to_string());
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| "Couldn't load patch notes. Check your connection and try again.".to_string())? {
-        if bytes.len() + chunk.len() > max_bytes {
-            return Err("Patch notes look different than expected. Try again later.".to_string());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
-}
-
-async fn get_text(url: &str, max_bytes: usize) -> Result<String, String> {
-    String::from_utf8(get_bytes(url, max_bytes).await?).map_err(|_| "Patch notes look different than expected. Try again later.".to_string())
-}
-
 fn banner_path(version: &str) -> Option<std::path::PathBuf> {
     let safe = !version.is_empty() && version.len() <= 8 && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
     safe.then(|| crate::vault::data_root().ok().map(|root| root.join("tft-cache").join("patch-banners").join(format!("{version}.img")))).flatten()
@@ -197,7 +168,7 @@ pub async fn banner(version: &str) -> Result<String, String> {
     let article = cached_article(version).and_then(|hit| hit.value.banner_url);
     let url = article.or_else(|| links.iter().find(|link| link.0 == version).and_then(|link| link.2.clone())).ok_or("This patch has no key art.")?;
     let sized = format!("{url}{}w=1920&fm=jpg&q=92", if url.contains('?') { "&" } else { "?" });
-    let bytes = get_bytes(&sized, 2 * 1024 * 1024).await?;
+    let bytes = get_bytes(&client()?, &sized, 2 * 1024 * 1024).await?;
     let kind = image_kind(&bytes).ok_or("Patch art couldn't be loaded. Try again later.")?;
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -303,7 +274,7 @@ async fn patch_links(force: bool) -> Result<([PatchLink; 2], bool), String> {
 }
 
 async fn fetch_links() -> Result<[PatchLink; 2], String> {
-    let listing = get_text(LISTING_URL, MAX_LISTING_BYTES).await?;
+    let listing = get_text(&client()?, LISTING_URL, MAX_LISTING_BYTES).await?;
     let mut links = latest_patch_links(&listing).ok_or("Patch notes look different than expected. Try again later.")?;
     let data = patch_notes::next_data(&listing);
     for link in &mut links {
@@ -333,7 +304,7 @@ fn listing_banner(listing: &serde_json::Value, slug: &str) -> Option<String> {
 
 async fn fetch_patch(patch: &str, slug: &str) -> Result<TftNotes, String> {
     let article_url = format!("{ARTICLE_BASE}/{slug}/");
-    let article = get_text(&article_url, MAX_ARTICLE_BYTES).await?;
+    let article = get_text(&client()?, &article_url, MAX_ARTICLE_BYTES).await?;
     let mut notes = parse_article(&article, patch, &article_url).ok_or("Patch notes look different than expected. Try again later.")?;
     if let Some(source) = notes.source.as_mut() {
         if let Some(url) = source.avatar.clone() {
@@ -347,7 +318,7 @@ async fn avatar_data(url: &str) -> Option<String> {
     if !url.starts_with("https://cmsassets.rgpub.io/") || url.len() > 512 {
         return None;
     }
-    let bytes = get_bytes(url, 400 * 1024).await.ok()?;
+    let bytes = get_bytes(&client().ok()?, url, 400 * 1024).await.ok()?;
     image_kind(&bytes).is_some().then(|| data_url(&bytes))
 }
 
@@ -1434,24 +1405,6 @@ fn parse_nodes(html: &str) -> Vec<Node> {
         stack.last_mut().unwrap().2.push(Node::El { name: open, class, children });
     }
     stack.pop().map(|(_, _, children)| children).unwrap_or_default()
-}
-
-fn strip_tags(html: &str) -> String {
-    let mut out = String::new();
-    let mut in_tag = false;
-    for ch in html.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-    out
-}
-
-fn cap(text: &str, max: usize) -> String {
-    if text.chars().count() <= max { text.to_string() } else { text.chars().take(max).collect() }
 }
 
 /// Prose is cut only between words, and says so.

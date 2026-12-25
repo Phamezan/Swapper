@@ -1462,13 +1462,7 @@ pub async fn full_app_match_detail(
     let pending: std::collections::BTreeSet<_> = identities
         .iter()
         .filter_map(|identity| identity["player"]["puuid"].as_str())
-        .filter(|id| {
-            !id.is_empty()
-                && id.len() <= 128
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        })
+        .filter(|id| crate::full_app::search::valid_puuid(id))
         .filter(|id| !known_ranks.contains_key(*id))
         .map(str::to_string)
         .collect();

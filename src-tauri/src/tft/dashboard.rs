@@ -3,6 +3,7 @@
 
 use super::cache::{self, Entry};
 use futures_util::{stream, StreamExt, TryStreamExt};
+use super::now;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -184,13 +185,6 @@ fn region_label(account: &crate::vault::Account) -> Option<String> {
 
 fn is_false(value: &bool) -> bool {
     !*value
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 fn text<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
@@ -808,16 +802,14 @@ fn apply_tracked_augments(games: &mut [SavedGame], store: &super::augment_picks:
         } else {
             None
         };
-        let augments = game.augments.clone();
-        if augments.is_empty() {
+        if game.augments.is_empty() {
             if let Some(tracked) = tracked {
                 game.augments = tracked.to_vec();
             }
         }
-        let augments = game.augments.clone();
         for player in &mut game.lobby {
-            if player.me && player.augments.is_empty() && !augments.is_empty() {
-                player.augments.clone_from(&augments);
+            if player.me && player.augments.is_empty() && !game.augments.is_empty() {
+                player.augments.clone_from(&game.augments);
             }
         }
     }
