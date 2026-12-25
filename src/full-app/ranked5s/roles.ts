@@ -33,6 +33,9 @@ const permutations = (roles: readonly ScoutRole[]): ScoutRole[][] =>
   roles.length ? roles.flatMap(role => permutations(roles.filter(other => other !== role)).map(rest => [role, ...rest])) : [[]];
 const ASSIGNMENTS = permutations(ROLES);
 
+export const mostLikely = (values: RoleOdds): ScoutRole =>
+  ROLES.reduce<ScoutRole>((best, role) => (values[role] > values[best] ? role : best), ROLES[0]);
+
 export const perRole = (value: (role: ScoutRole) => number): RoleOdds =>
   Object.fromEntries(ROLES.map(role => [role, value(role)])) as RoleOdds;
 

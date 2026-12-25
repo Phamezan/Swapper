@@ -70,6 +70,8 @@ export type ItemView = {
   name: string;
 };
 
+export const itemName = ({ id, name }: ItemView) => name || `Item ${id}`;
+
 /** One item stack in the recommended starting block. */
 export type ItemStackView = ItemView & {
   count: number;

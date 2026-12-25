@@ -125,15 +125,10 @@ export function buildSmeechRules(assets: SmeechCatalog): SmeechRules {
 
   const emblemItemByTrait = new Map<number, string>();
   const hasEmblem = new Uint8Array(traitIds.length);
-  const emblemEntries = Object.entries(assets.item_traits)
-    .filter(([item, traitId]) => item in assets.items && traitIndex.has(traitId))
-    .sort(([a], [b]) => a.localeCompare(b));
-  for (const [item, traitId] of emblemEntries) {
+  for (const [traitId, item] of smeechEmblemItems(assets)) {
     const idx = traitIndex.get(traitId)!;
-    if (!emblemItemByTrait.has(idx)) {
-      emblemItemByTrait.set(idx, item);
-      hasEmblem[idx] = 1;
-    }
+    emblemItemByTrait.set(idx, item);
+    hasEmblem[idx] = 1;
   }
 
   let maxTraitValue = 1;

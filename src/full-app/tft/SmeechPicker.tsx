@@ -9,7 +9,7 @@ const COST_FILTERS = [0, 1, 2, 3, 4, 5, 7] as const;
 
 export type SmeechPickerChamp = { id: string; cost: number; name: string };
 
-const joinList = (items: string[]) =>
+export const joinList = (items: string[]) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
 export function SmeechPicker({

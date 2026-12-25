@@ -1,9 +1,8 @@
 // Dev only: invented players for when the private fixture file is missing. No real names or ids.
-import { cleanHistories } from "./history.ts";
+import { cleanHistories, DAY_MS } from "./history.ts";
 import type { SimEnemy, SimScout } from "./simulatorChoices";
 import type { ScoutGame, ScoutMet, ScoutRank, ScoutRole } from "./types";
 
-const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const QUEUES = ["solo", "ranked5s", "flex", "solo"] as const;
 type Habit = [championId: number, role: ScoutRole, games: number, wins: number];

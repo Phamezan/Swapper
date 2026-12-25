@@ -1,4 +1,8 @@
-import type { RunesView, Selection } from "./types";
+import type { RuneTree, RunesView, Selection } from "./types";
+
+export const firstRunes = (tree: RuneTree) => tree.rows
+  .map((row) => row.runes[0]?.id)
+  .filter((id): id is number => id !== undefined);
 
 /** Names the champion and role when there are no pro games, so it reads as
  *  "nobody plays this role" rather than a failed load. */
@@ -37,13 +41,8 @@ export function defaultSelection(view: RunesView): Selection | null {
   if (!primary || primary.keystones.length === 0) return null;
   const secondary = view.trees.find((tree) => tree.id !== primary.id);
   if (!secondary) return null;
-  const primaryRunes = primary.rows
-    .map((row) => row.runes[0]?.id)
-    .filter((id): id is number => id !== undefined);
-  const secondaryRunes = secondary.rows
-    .map((row) => row.runes[0]?.id)
-    .filter((id): id is number => id !== undefined)
-    .slice(0, 2);
+  const primaryRunes = firstRunes(primary);
+  const secondaryRunes = firstRunes(secondary).slice(0, 2);
   return {
     primaryPageId: primary.id,
     secondaryPageId: secondary.id,

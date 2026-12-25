@@ -4,6 +4,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art } from "./TftBoard";
 import { Portrait } from "./TftDashUnits";
 import { assetName, type Assets } from "./model";
+import { ordinal } from "./TftPlace";
 import type { SavedGame, TrackRound, Unit } from "./dashboardModel";
 import { GOLD_ICON } from "./toolIcons";
 import rollIcon from "./cheatIcons/roll.png";
@@ -28,10 +29,6 @@ import { RolldownReplay, ShopCards, StarPips, StarUnits } from "./TftRolldownRep
 import { useExplorer } from "./useExplorer";
 import { summarize } from "./explorerStats";
 import { rankLabel } from "./explorerQuery";
-
-function ordinal(place: number) {
-  return ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-}
 
 // ---------- Gold detail (Round rewind track inside the recap frame) ----------
 

@@ -19,9 +19,11 @@ import { Art, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
 import { BoardUnits, ItemIcons, Portrait } from "./TftDashUnits";
 import { TftDaylight } from "./TftDaylight";
-import { TftMatchFinish, useFinishArt, useReducedMotion } from "./TftMatchFinish";
+import { useFinishArt } from "./queries";
+import { TftMatchFinish, useReducedMotion } from "./TftMatchFinish";
 import { TftRecap } from "./TftMatchRecap";
-import { Place } from "./TftPlace";
+import { queueName } from "./tftRecap";
+import { ordinal, Place } from "./TftPlace";
 import { assetName, type Assets } from "./model";
 import {
   avgTone, carryUnit, chartPoints, durationLabel, filterQueue, gamesLabel, lpCardSide, lpDelta, lpScale, meta, moreGamesLabel, nextStep, percentileMark,
@@ -69,10 +71,6 @@ function when(at?: number | null) {
   return days < 14 ? `${days}d ago` : new Date(at).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-function queueLabel(queue: string) {
-  return queue === "double" ? "Double Up" : queue === "ranked" ? "Ranked" : "TFT";
-}
-
 function TraitChips({ traits, assets, tips = false, names = false }: { traits: Trait[]; assets?: Assets; tips?: boolean; names?: boolean }) {
   return <span className="tft-traits">{traits.map(trait => {
     const name = assetName(trait.api_name, assets?.traits[trait.api_name]);
@@ -101,10 +99,6 @@ function TraitLine({ traits, assets }: { traits: MetaRow["traits"]; assets?: Ass
     {trait.count != null && <strong>{trait.count}</strong>}
     <small>{assetName(trait.id, assets?.traits[trait.id])}</small>
   </span>)}</span>;
-}
-
-function ordinal(place: number) {
-  return ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
 }
 
 const tierTone = (tier: string) => `var(--ui-tier-${crestForTier(tier)}, var(--ui-text-2))`;
@@ -787,7 +781,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
                     {game.lp_delta != null && <b className={game.lp_delta >= 0 ? "up" : "down"}>{game.lp_delta > 0 ? "+" : ""}{game.lp_delta} LP</b>}
                     {game.level != null && <span>Lv {game.level}</span>}
                   </span>
-                  <span className="tft-match-when"><b>{queueLabel(game.queue)}</b>{played && <small>{played}</small>}</span>
+                  <span className="tft-match-when"><b>{queueName(game.queue)}</b>{played && <small>{played}</small>}</span>
                 </Button>
               </div>
               <div className="tft-lobby" id={`tft-lobby-${game.id}`} data-levels={levels || undefined} hidden={!expanded}>

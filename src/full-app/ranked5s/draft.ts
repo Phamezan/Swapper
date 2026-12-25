@@ -2,9 +2,9 @@ import type { Draft, EnemyRoleInfo } from "../champ-select-model";
 import type { TierRow } from "../../runes/types";
 import { crestForTier } from "../buildLogic.ts";
 import { ROLES } from "../championsModel.ts";
-import { cleanHistories, count, type playedThere } from "./history.ts";
+import { APEX_TIERS, cleanHistories, count, masteryPoints, type playedThere } from "./history.ts";
 import { freezeRows, type LikelyRow } from "./likely.ts";
-import { perRole, roleShares, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
+import { mostLikely, perRole, roleShares, type ChampionByPlayer, type ChampionRoles, type RoleOdds, type TeamOdds } from "./roles.ts";
 import type { RankedScout, ScoutEnemy, ScoutRank, ScoutRole, ScoutSourceState } from "./types";
 
 /** The matchmade queues with the scouting column (710 Ranked 5s, 700 Clash). Custom/tournament drafts set `draft.scoutable`. */
@@ -12,7 +12,6 @@ export const SCOUT_QUEUES: readonly number[] = [710, 700];
 const SECOND_PHASE_BANS = 6;
 /** Roles below this do not count for the pick suggestions. */
 const MIN_SHOWN = 0.05;
-const APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 
 export const ROLE_NAMES: Record<ScoutRole, string> = { top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" };
 export const isScoutQueue = (draft: Draft | null) => Boolean(draft?.scoutable) || SCOUT_QUEUES.includes(draft?.queueId ?? 0);
@@ -66,7 +65,7 @@ export function matrixRows(enemies: ScoutEnemy[], pools: Pools, now: number): Ma
   const histories = cleanHistories(enemies);
   const rows = enemies.map((enemy): MatrixRow => {
     const shares = roleShares(histories.get(enemy.puuid) ?? [], now);
-    const most = ROLES.reduce<ScoutRole>((best, role) => (shares[role] > shares[best] ? role : best), ROLES[0]);
+    const most = mostLikely(shares);
     return { enemy, shares, champions: perRole(role => pools[enemy.puuid]?.[role][0]?.championId ?? 0), main: shares[most] > 0 ? most : null };
   });
   const place = ({ main }: MatrixRow) => (main ? ROLES.indexOf(main) : ROLES.length);
@@ -78,7 +77,6 @@ export type MiniCard = { kind: "off-role" | "main-pool"; role: ScoutRole; champi
 export const MINI_CARDS = 4;
 
 const byPoints = ({ masteries }: ScoutEnemy) => [...masteries].sort((a, b) => count(b.points) - count(a.points));
-const masteryPoints = ({ masteries }: ScoutEnemy, championId: number) => count(masteries.find(entry => entry.championId === championId)?.points);
 
 /** The hero's champion: the main role's most played, else the card's top champion, else the highest mastery; 0 when none. */
 export const heroChampion = ({ enemy, champions, main }: MatrixRow): number =>

@@ -51,8 +51,7 @@ export function PaletteOverview({ id, groups, active, footer, activeFooter, acco
             onPointerEnter={() => onHover(index)} onClick={() => onOpen(entry)}>
             <span className="cp-art"><EntryArt entry={entry} /></span>
             <span className="cp-name">{entry.name}</span>
-            {entry.kind === "tool" && entry.hint && <span className="cp-hint">{entry.hint}</span>}
-            {entry.kind === "loot" && entry.hint && <span className="cp-hint">{entry.hint}</span>}
+            {(entry.kind === "tool" || entry.kind === "loot") && entry.hint && <span className="cp-hint">{entry.hint}</span>}
           </div>;
         })}
       </div>)}

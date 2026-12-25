@@ -55,19 +55,8 @@ function installUpdate() {
   return invoke("update_install");
 }
 
-/** The Settings updates section: current version, release notes for an
- *  announced update, and the Update & Restart action. Failures keep the
- *  section usable — the message explains and Check for updates retries. */
-export function UpdateSection() {
-  const snapshot = useUpdateSnapshot();
+function useBusyAction() {
   const [busy, setBusy] = useState(false);
-  const [openInfo, setOpenInfo] = useState(false);
-
-  if (!snapshot) return null;
-
-  const checking = snapshot.checking || snapshot.state === "checking";
-  const waiting = checking || snapshot.state === "installing";
-
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
@@ -80,6 +69,21 @@ export function UpdateSection() {
       setBusy(false);
     }
   }
+  return [busy, run] as const;
+}
+
+/** The Settings updates section: current version, release notes for an
+ *  announced update, and the Update & Restart action. Failures keep the
+ *  section usable — the message explains and Check for updates retries. */
+export function UpdateSection() {
+  const snapshot = useUpdateSnapshot();
+  const [busy, run] = useBusyAction();
+  const [openInfo, setOpenInfo] = useState(false);
+
+  if (!snapshot) return null;
+
+  const checking = snapshot.checking || snapshot.state === "checking";
+  const waiting = checking || snapshot.state === "installing";
 
   return (
     <section className="update-section" aria-label="Updates">
@@ -153,25 +157,13 @@ export function UpdateSection() {
  *  One click installs it and restarts Swapper. */
 export function UpdatePill() {
   const snapshot = useUpdateSnapshot();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
   const installing = busy || snapshot?.state === "installing";
   if (!snapshot || !snapshot.availableVersion || (snapshot.state !== "available" && !installing)) return null;
 
-  async function install() {
-    if (installing) return;
-    setBusy(true);
-    try {
-      await installUpdate();
-    } catch {
-      // Settings → About shows what went wrong; the pill stays to retry.
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <Tooltip label={snapshot.notes ? `${snapshot.notes}\nUpdating restarts Swapper.` : "Updating restarts Swapper."}>
-    <button className="update-pill" disabled={installing} onClick={() => void install()}>
+    <button className="update-pill" disabled={installing} onClick={() => { if (!installing) void run(installUpdate); }}>
       {installing ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />}
       <span>{installing ? "Updating…" : `Update to v${snapshot.availableVersion}`}</span>
     </button></Tooltip>
@@ -182,22 +174,10 @@ export function UpdatePill() {
  *  waiting. The text opens Settings for the details; the button installs. */
 export function UpdateBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
   const snapshot = useUpdateSnapshot();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
 
   if (!snapshot || snapshot.state !== "available" || !snapshot.availableVersion) {
     return null;
-  }
-
-  async function install() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await installUpdate();
-    } catch {
-      // The settings section shows what went wrong.
-    } finally {
-      setBusy(false);
-    }
   }
 
   return (
@@ -210,7 +190,7 @@ export function UpdateBanner({ onOpenSettings }: { onOpenSettings: () => void })
         <Download size={14} />
         <span>Update available: v{snapshot.availableVersion}</span>
       </button>
-      <button className="update-banner-action" disabled={busy} onClick={() => void install()}>
+      <button className="update-banner-action" disabled={busy} onClick={() => void run(installUpdate)}>
         {busy ? <LoaderCircle className="spin" size={13} /> : "Update & Restart"}
       </button>
     </div>

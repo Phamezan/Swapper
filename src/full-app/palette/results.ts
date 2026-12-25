@@ -3,7 +3,7 @@ import type { Assets } from "../tft/model";
 import type { PlayerHit } from "../playerModel";
 import { RECIPE_GRID, TOOL_TABLES } from "../tft/toolsData";
 import {
-  compactName, feedTool, LEAGUE_TOOLS, matchChampions, norm, parseComponentWord, refuseMessage,
+  compactName, feedTool, LEAGUE_TOOLS, norm, parseComponentWord, pickCommittedChampion, refuseMessage,
   TFT_TOOLS, toolByPhrase, toolDef, toolFromTyping, toolValues,
   type ChampEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
@@ -61,24 +61,16 @@ const pageHits = (game: PaletteGame, text: string, pages: string[]): Result[] =>
   .map(([id, label]) => ({ key: `page:${id}`, kind: "page" as const, page: id, name: label, sub: "Page" }));
 
 function matchPair(champions: ChampEntry[], text: string): [ChampEntry, ChampEntry] | null {
-  const resolveOne = (phrase: string): ChampEntry | null => {
-    const matches = matchChampions(champions, phrase);
-    if (!matches.length) return null;
-    const q = norm(phrase);
-    const cq = compactName(phrase);
-    return matches.find(champ => norm(champ.name) === q || compactName(champ.name) === cq)
-      ?? (matches.length === 1 ? matches[0] : null);
-  };
   const vsParts = text.split(/\s+vs\s+/);
   if (vsParts.length === 2) {
-    const a = resolveOne(vsParts[0]);
-    const b = resolveOne(vsParts[1]);
+    const a = pickCommittedChampion(champions, vsParts[0]);
+    const b = pickCommittedChampion(champions, vsParts[1]);
     return a && b && a.id !== b.id ? [a, b] : null;
   }
   const words = text.split(" ").filter(Boolean);
   for (let split = 1; split < words.length; split += 1) {
-    const a = resolveOne(words.slice(0, split).join(" "));
-    const b = resolveOne(words.slice(split).join(" "));
+    const a = pickCommittedChampion(champions, words.slice(0, split).join(" "));
+    const b = pickCommittedChampion(champions, words.slice(split).join(" "));
     if (a && b && a.id !== b.id) return [a, b];
   }
   return null;

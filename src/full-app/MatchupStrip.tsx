@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
+import { freshFor } from "../lib/queryClient";
 import { BackIcon, ForwardIcon } from "./ui/icons";
 import { ArrowRight, ChevronLeft, ChevronRight } from "@/components/icons/lucide";
 import { SearchField } from "@/components/ui/search-field";
@@ -73,7 +73,6 @@ function MatchupSide({ label, positive, rows, onPick }: { label: string; positiv
   </section>;
 }
 const laneName = (lane: string) => ({ top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" } as Record<string, string>)[lane] ?? lane;
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 /** Card width + gap in px; must match `.fa-matchup-card` and `.fa-matchup-strip` in full-app.css. */
 const CARD_STEP = 122;
 

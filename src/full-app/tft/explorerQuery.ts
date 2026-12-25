@@ -67,11 +67,7 @@ export function dateOptions(patches: PatchInfo[] | null, { patch }: Question, no
  *  src-tauri/src/overlay/render/tft/stats.rs. */
 export function effectiveDays(patches: PatchInfo[] | null, question: Question, now: number): Days {
   const options = dateOptions(patches, question, now);
-  if (options.length === 1) return options[0];
-  if (options.length > 1) {
-    return options.includes(question.days) ? question.days : options[options.length - 1];
-  }
-  return question.days;
+  return !options.length || options.includes(question.days) ? question.days : options[options.length - 1];
 }
 
 /** The value shown for a chosen patch. The current patch label comes from the answer. */

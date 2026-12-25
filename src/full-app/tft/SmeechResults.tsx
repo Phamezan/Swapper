@@ -7,6 +7,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { RetryImg } from "../ui/RetryImg";
 import { Art } from "./TftBoard";
 import { assetName, type Assets } from "./model";
+import { joinList } from "./SmeechPicker";
 import { GOLD_ICON } from "./toolIcons";
 import { SMEECH_BOARD_SIZE, type SmeechSolvedBoard } from "./smeechSolver";
 import type { SmeechAltKey } from "./smeech.worker";
@@ -16,8 +17,6 @@ const HIDE_COSTS = [4, 5, 7] as const;
 export type HideState = { unlock: boolean; 4: boolean; 5: boolean; 7: boolean };
 export type AltBoardsMap = Partial<Record<SmeechAltKey, SmeechSolvedBoard | null>>;
 
-const joinList = (items: string[]) =>
-  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 const shortUnitName = (name: string) =>
   name
     .replace("Renata Glasc", "Renata")

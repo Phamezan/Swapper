@@ -14,6 +14,7 @@ import {
   breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, withVariants, SLOTS, STARS,
   type Hit, type ItemCount, type ItemTerm, type Question, type Step, type Term, type UnitTerm,
 } from "./explorerQuery";
+import { signedChange } from "./explorerStats";
 import { useItemUse } from "./useExplorer";
 
 const itemCounts: ItemCount[] = ["any", "0", "1", "1+", "0–1", "2", "2+", "0–2", "3"];
@@ -88,7 +89,6 @@ export function StarPips({ value, onChange }: { value: Step | null; onChange: (v
 }
 
 const compactGames = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 2 });
-const signedChange = (value: number) => `${value < -.005 ? "−" : value > .005 ? "+" : ""}${Math.abs(value).toFixed(2)}`;
 
 function ItemPicker({ unit, question, assets, onPick, children }: { unit: UnitTerm; question: Question; assets: Assets; onPick: (id: string) => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);

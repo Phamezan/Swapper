@@ -1,5 +1,6 @@
 import { displayPatch } from "../patchDisplay";
 import { Fragment, useEffect, useState } from "react";
+import { Spinner } from "./RunesPanelIcons";
 import { SkillGrid } from "./SkillGrid";
 import { ItemIcon } from "./ItemIcon";
 import { RuneIcon } from "./RuneIcon";
@@ -36,10 +37,6 @@ type Props = {
   onLoadMore: () => void;
   onRetry: () => void;
 };
-
-function Spinner() {
-  return <span className="runes-spinner" aria-hidden />;
-}
 
 function ChevronIcon({ open }: { open: boolean }) {
   return (

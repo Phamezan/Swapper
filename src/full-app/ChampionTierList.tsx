@@ -15,7 +15,7 @@ import { Notice, Skeleton } from "./ui/States";
 import { PageHeader } from "./ui/PageHeader";
 import { Tooltip } from "./ui/Tooltip";
 import { SearchField } from "@/components/ui/search-field";
-import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
+import { freshFor } from "../lib/queryClient";
 
 export type TierSort = "rank" | "winPct" | "pickPct" | "banPct" | "games";
 const columns: [TierSort | null, string, string][] = [
@@ -142,7 +142,7 @@ export function TierCounters({ id, role, tier, loadCounters, enqueue }: {
       if (signal?.aborted) abort();
       else signal?.addEventListener("abort", abort, { once: true });
     }),
-    staleTime: query => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS,
+    staleTime: freshFor,
   });
   const rows = query.data ? toughest(query.data) : query.isError ? [] : null;
   return rows?.length ? rows.map(row => <Tooltip key={row.championId} label={`${row.name}: ${fmtDelta(row.delta)}% against this matchup`}>

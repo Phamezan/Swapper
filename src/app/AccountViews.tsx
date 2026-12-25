@@ -53,6 +53,27 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
   const activeRank = activeRiotId && activeRiotId === fullApp?.signedIn?.toLowerCase() ? fullApp.activeRank : null;
   const showingInGame = inGame && !showAccountsInGame;
 
+  const notices = <>
+    {data.remote.lanReconnectNeeded && (
+      <div className="reconnect-banner" role="status">
+        <WarningIcon size={16} />
+        <span>PC address changed. Reconnect your phone.</span>
+        <button type="button" className="reconnect-banner-action" onClick={showRemoteQr}>Show QR</button>
+        <button type="button" className="reconnect-dismiss" aria-label="Dismiss reconnect notice" onClick={dismissReconnect}><X size={14} /></button>
+      </div>
+    )}
+    <UpdateBanner onOpenSettings={() => navigate("settings")} />
+    {visibleDetectedPrompt && (
+      <section className="detected-prompt">
+        <strong className="detected-title">Signed-in account detected</strong>
+        <IdentityCard identity={visibleDetectedPrompt} />
+        <Button className="primary-action" disabled={isBusy} onClick={() => saveDetected(visibleDetectedPrompt, "save-detected", () => setDetectedPrompt(null))}>
+          {busy === "save-detected" ? <LoaderCircle className="spin" size={16} /> : <CheckIcon size={16} />} Save Account
+        </Button>
+      </section>
+    )}
+  </>;
+
   if (!fullApp) {
     return (
       <AnimatePresence mode="wait" initial={false}>
@@ -131,24 +152,7 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
                 <Tooltip label="Settings"><button className="icon-button" aria-label="Settings" disabled={isBusy} onClick={() => navigate("settings")}><SettingsIcon size={19} /></button></Tooltip>
               </div>
             </div>
-            {data.remote.lanReconnectNeeded && (
-              <div className="reconnect-banner" role="status">
-                <WarningIcon size={16} />
-                <span>PC address changed. Reconnect your phone.</span>
-                <button type="button" className="reconnect-banner-action" onClick={showRemoteQr}>Show QR</button>
-                <button type="button" className="reconnect-dismiss" aria-label="Dismiss reconnect notice" onClick={dismissReconnect}><X size={14} /></button>
-              </div>
-            )}
-            <UpdateBanner onOpenSettings={() => navigate("settings")} />
-            {visibleDetectedPrompt && (
-              <section className="detected-prompt">
-                <strong className="detected-title">Signed-in account detected</strong>
-                <IdentityCard identity={visibleDetectedPrompt} />
-                <Button className="primary-action" disabled={isBusy} onClick={() => saveDetected(visibleDetectedPrompt, "save-detected", () => setDetectedPrompt(null))}>
-                  {busy === "save-detected" ? <LoaderCircle className="spin" size={16} /> : <CheckIcon size={16} />} Save Account
-                </Button>
-              </section>
-            )}
+            {notices}
             <LayoutGroup>
               <div className="account-list">
                 {data.accounts.length === 0 ? (
@@ -316,24 +320,7 @@ export function AccountsView({ controller, fullApp }: { controller: AppControlle
             <PageHeader title="Accounts" actions={canReorder && (reordering
               ? <button type="button" className="fa-primary fa-reorder-toggle" onClick={() => setReordering(false)}><CheckIcon size={16} aria-hidden /> Done</button>
               : <button type="button" className="fa-secondary fa-reorder-toggle" disabled={isBusy} onClick={() => setReordering(true)}><ReorderIcon size={16} /> Reorder</button>)} />
-            {data.remote.lanReconnectNeeded && (
-              <div className="reconnect-banner" role="status">
-                <WarningIcon size={16} />
-                <span>PC address changed. Reconnect your phone.</span>
-                <button type="button" className="reconnect-banner-action" onClick={showRemoteQr}>Show QR</button>
-                <button type="button" className="reconnect-dismiss" aria-label="Dismiss reconnect notice" onClick={dismissReconnect}><X size={14} /></button>
-              </div>
-            )}
-            <UpdateBanner onOpenSettings={() => navigate("settings")} />
-            {visibleDetectedPrompt && (
-              <section className="detected-prompt">
-                <strong className="detected-title">Signed-in account detected</strong>
-                <IdentityCard identity={visibleDetectedPrompt} />
-                <Button className="primary-action" disabled={isBusy} onClick={() => saveDetected(visibleDetectedPrompt, "save-detected", () => setDetectedPrompt(null))}>
-                  {busy === "save-detected" ? <LoaderCircle className="spin" size={16} /> : <CheckIcon size={16} />} Save Account
-                </Button>
-              </section>
-            )}
+            {notices}
             {AccountsSurface && <AccountsSurface accounts={data.accounts} activeId={displayedActiveId} switchingId={switchingAccountId} repairableId={repairableId} busy={isBusy} closed={fullApp?.clientClosed ?? clientHealth === "closed"}
               cards={fullApp?.cards} activeRank={activeRank}
               defaultLaunchTarget={data.launchTarget} onLaunchTarget={(id, target) => void setLaunchTarget(id, target)}

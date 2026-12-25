@@ -410,6 +410,25 @@ export default function RemoteApp() {
     }
   }
 
+  async function runeAction(path: string, body: object, rejected: string) {
+    setRunesBusy(true);
+    setRunesError(null);
+    try {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "X-Swapper-Action": "1", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json() as { ok: boolean; message: string | null };
+      if (!response.ok || !result.ok) setRunesError(result.message ?? rejected);
+      else await loadRunes();
+    } catch {
+      setRunesError("Could not reach Swapper. Check your connection and try again.");
+    } finally {
+      setRunesBusy(false);
+    }
+  }
+
   async function applyRunes(
     selection: Selection,
     presetIndex: number | null,
@@ -443,48 +462,11 @@ export default function RemoteApp() {
     }
   }
 
-  async function pickSpell(slot: "d" | "f", spellId: number) {
+  async function saveRuneSetting(path: string, enabled: boolean) {
     setRunesBusy(true);
     setRunesError(null);
     try {
-      const response = await fetch("/api/runes/spells", {
-        method: "POST",
-        headers: { "X-Swapper-Action": "1", "Content-Type": "application/json" },
-        body: JSON.stringify({ slot, spellId }),
-      });
-      const result = await response.json() as { ok: boolean; message: string | null };
-      if (!response.ok || !result.ok) setRunesError(result.message ?? "League rejected the summoner spell.");
-      else await loadRunes();
-    } catch {
-      setRunesError("Could not reach Swapper. Check your connection and try again.");
-    } finally {
-      setRunesBusy(false);
-    }
-  }
-
-  async function toggleImportItems(enabled: boolean) {
-    setRunesBusy(true);
-    setRunesError(null);
-    try {
-      const response = await fetch("/api/runes/items-setting", {
-        method: "POST",
-        headers: { "X-Swapper-Action": "1", "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      if (!response.ok) setRunesError("Couldn't save that setting. Try again.");
-      else await loadRunes();
-    } catch {
-      setRunesError("Couldn't save that setting. Try again.");
-    } finally {
-      setRunesBusy(false);
-    }
-  }
-
-  async function toggleSpellsWithRunes(enabled: boolean) {
-    setRunesBusy(true);
-    setRunesError(null);
-    try {
-      const response = await fetch("/api/runes/spells-setting", {
+      const response = await fetch(path, {
         method: "POST",
         headers: { "X-Swapper-Action": "1", "Content-Type": "application/json" },
         body: JSON.stringify({ enabled }),
@@ -560,43 +542,6 @@ export default function RemoteApp() {
     tierList: (position, tier) => getJson("/api/runes/tierlist", { position, tier }),
     duoList: (tier) => getJson("/api/runes/duos", { tier }),
   };
-
-  async function toggleAutoApply(enabled: boolean) {
-    setRunesBusy(true);
-    setRunesError(null);
-    try {
-      const response = await fetch("/api/runes/auto-apply", {
-        method: "POST",
-        headers: { "X-Swapper-Action": "1", "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      if (!response.ok) setRunesError("Couldn't save that setting. Try again.");
-      else await loadRunes();
-    } catch {
-      setRunesError("Couldn't save that setting. Try again.");
-    } finally {
-      setRunesBusy(false);
-    }
-  }
-
-  async function setTier(tier: string) {
-    setRunesBusy(true);
-    setRunesError(null);
-    try {
-      const response = await fetch("/api/runes/tier", {
-        method: "POST",
-        headers: { "X-Swapper-Action": "1", "Content-Type": "application/json" },
-        body: JSON.stringify({ tier }),
-      });
-      const result = await response.json() as { ok: boolean; message: string | null };
-      if (!response.ok || !result.ok) setRunesError(result.message ?? "Couldn't save that rank. Try again.");
-      else await loadRunes();
-    } catch {
-      setRunesError("Could not reach Swapper. Check your connection and try again.");
-    } finally {
-      setRunesBusy(false);
-    }
-  }
 
   const ready = live && status?.state === "available" && status.lcuConnected;
   const swapperConnected = live && status?.state === "available";
@@ -725,17 +670,17 @@ export default function RemoteApp() {
                 error={runesError}
                 shopNotice={shopNotice}
                 onApply={applyRunes}
-                onToggleAutoApply={(enabled) => void toggleAutoApply(enabled)}
-                onToggleSpellsWithRunes={(enabled) => void toggleSpellsWithRunes(enabled)}
-                onToggleImportItems={(enabled) => void toggleImportItems(enabled)}
-                onPickSpell={(slot, spellId) => void pickSpell(slot, spellId)}
+                onToggleAutoApply={(enabled) => void saveRuneSetting("/api/runes/auto-apply", enabled)}
+                onToggleSpellsWithRunes={(enabled) => void saveRuneSetting("/api/runes/spells-setting", enabled)}
+                onToggleImportItems={(enabled) => void saveRuneSetting("/api/runes/items-setting", enabled)}
+                onPickSpell={(slot, spellId) => void runeAction("/api/runes/spells", { slot, spellId }, "League rejected the summoner spell.")}
                 onPositionChange={(nextPosition) => void loadRunes(nextPosition)}
                 onImportItems={importItemBuild}
                 onLoadProBuilds={loadProBuilds}
                 onLoadBuild={loadKeystoneBuild}
                 onLoadMatchup={loadMatchup}
                 championApi={championApi}
-                onTierChange={(tier) => void setTier(tier)}
+                onTierChange={(tier) => void runeAction("/api/runes/tier", { tier }, "Couldn't save that rank. Try again.")}
                 sessionKey={String(runeSession)}
               />
             ) : (

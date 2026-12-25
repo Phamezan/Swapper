@@ -4,8 +4,8 @@ import { Pin } from "lucide-react";
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { queryClient } from "../../lib/queryClient";
-import { freshFor, tftAssetsOptions } from "./queries";
+import { freshFor, queryClient } from "../../lib/queryClient";
+import { tftAssetsOptions } from "./queries";
 import { NearViewport } from "../NearViewport";
 import { PageHeader } from "../ui/PageHeader";
 import { RetryImg } from "../ui/RetryImg";
@@ -22,7 +22,7 @@ import { TftCompList, type CompListRow } from "./TftCompList";
 import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, pickGroupLead, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, pickGroupLead, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, compBoard, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   pinnedVariant, type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -102,9 +102,7 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
   const pinned = Boolean(pinnedComp);
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
-  const boardUnits = comp.units.some(unit => unit.board_index != null && unit.board_index < 28)
-    ? syncBeachPopInstruments(comp.units, assets)
-    : comp.units;
+  const { boardUnits } = compBoard(comp.units, assets);
   const hasMeta = Boolean(comp.style || difficultyLabel(comp.difficulty) || group.variants.length > 1);
   const isExperimental = comp.source === "Experimental";
   const indirectTarget = fitMatch && fitMatch.target !== fitMatch.item ? fitMatch.target : undefined;
@@ -236,12 +234,25 @@ export default function TftComps({
     }
   };
 
+  const findBoard = (id: string) => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(id)}"]`);
+  const findCompControl = (groupId: string, boardId?: string) => {
+    const node = root.current;
+    if (!node) return null;
+    const group = node.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`)
+      ?? (boardId ? findBoard(boardId)?.closest<HTMLElement>("[data-tft-group]") : null);
+    const pick = (selector: string) => {
+      if (!group) return null;
+      return group.matches(selector) ? group : group.querySelector<HTMLElement>(selector);
+    };
+    return pickCompControl(returnFocus.current?.control, pick)
+      ?? node.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
+  };
+
   function showComp(next: Comp | null) {
     const comp = next ?? selected;
     if (!comp) return;
     const scroller = root.current?.closest("main");
     const syncedPreviewId = !next && view === "strip" ? returnPreviewId(drawnGroups, previewId, comp.id) : previewId;
-    const findBoard = (id: string) => root.current?.querySelector<HTMLElement>(`[data-tft-board="${CSS.escape(id)}"]`);
     const captureReturnFocus = () => {
       const node = root.current;
       if (!node) return;
@@ -258,18 +269,6 @@ export default function TftComps({
         }
       }
       returnFocus.current = { groupId: group?.dataset.tftGroup ?? comp.id, control };
-    };
-    const findCompControl = (groupId: string) => {
-      const node = root.current;
-      if (!node) return null;
-      const group = node.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`)
-        ?? findBoard(comp.id)?.closest<HTMLElement>("[data-tft-group]");
-      const pick = (selector: string) => {
-        if (!group) return null;
-        return group.matches(selector) ? group : group.querySelector<HTMLElement>(selector);
-      };
-      return pickCompControl(returnFocus.current?.control, pick)
-        ?? node.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
     };
     const returnGroup = returnFocus.current?.groupId;
     const toBoardId = next ? next.id : view === "strip" ? syncedPreviewId ?? comp.id : returnGroup ?? comp.id;
@@ -288,7 +287,7 @@ export default function TftComps({
       });
       if (scroller) scroller.scrollTop = next ? 0 : listScroll.current;
       const focus = next ? root.current?.querySelector<HTMLElement>("[data-tft-back]")
-        : findCompControl(returnGroup ?? comp.id);
+        : findCompControl(returnGroup ?? comp.id, comp.id);
       focus?.focus({ preventScroll: true });
       if (!next) returnFocus.current = null;
     };
@@ -415,11 +414,7 @@ export default function TftComps({
     } else if (activeSelectedId == null && previous != null) {
       if (scroller) scroller.scrollTop = listScroll.current;
       const groupId = returnFocus.current?.groupId ?? previous;
-      const node = root.current;
-      const group = node?.querySelector<HTMLElement>(`[data-tft-group="${CSS.escape(groupId)}"]`);
-      const pick = (selector: string) => group ? (group.matches(selector) ? group : group.querySelector<HTMLElement>(selector)) : null;
-      const control = pickCompControl(returnFocus.current?.control, pick)
-        ?? node?.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(groupId)}"]`);
+      const control = findCompControl(groupId);
       control?.focus({ preventScroll: true });
       returnFocus.current = null;
     }
@@ -678,6 +673,16 @@ export default function TftComps({
     () => startFilter ? Math.max(0, ...[...startFilter.matches.values()].map(hit => hit.score)) : 0,
     [startFilter],
   );
+  const renderCard = (group: CompGroup, eager: boolean, rankedTier?: boolean) =>
+    <CompCard key={group.comp.id} group={group} rankedTier={rankedTier}
+    assets={assetsFor(group.comp, assets)}
+    fit={fits?.get(group.comp.id)}
+    fitMatch={startFilter?.matches.get(group.comp.id)}
+    fitNote={noteFor(group.comp)}
+    eager={eager || group.comp.id === returnBoardId.current}
+    pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
+    onOpen={showComp} />;
+
   const stripRow = (group: CompGroup) => {
     const activeComp = preview?.group.comp.id === group.comp.id ? preview.comp : undefined;
     const shownComp = activeComp ?? group.comp;
@@ -782,14 +787,7 @@ export default function TftComps({
         </div>
         : <div className="tft-layout"><div className="tft-lists">
           <div className="tft-card-grid">
-            {visibleGroups.map((group, index) => <CompCard key={group.comp.id} group={group} rankedTier={tiered}
-              assets={assetsFor(group.comp, assets)}
-              fit={fits?.get(group.comp.id)}
-              fitMatch={startFilter?.matches.get(group.comp.id)}
-              fitNote={noteFor(group.comp)}
-              eager={index < 3 || group.comp.id === returnBoardId.current}
-              pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
-              onOpen={showComp} />)}
+            {visibleGroups.map((group, index) => renderCard(group, index < 3, tiered))}
           </div>
         </div></div>
       ) : view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
@@ -814,14 +812,7 @@ export default function TftComps({
           <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2></header>
           <div className="tft-card-grid" id={`tft-grid-${tier}`}>
-            {rows.map((group, index) => <CompCard key={group.comp.id} group={group}
-              assets={assetsFor(group.comp, assets)}
-              fit={fits?.get(group.comp.id)}
-              fitMatch={startFilter?.matches.get(group.comp.id)}
-              fitNote={noteFor(group.comp)}
-              eager={(tiers[0]?.tier === tier && index < 3) || group.comp.id === returnBoardId.current}
-              pinnedId={pinned} busy={pinBusy} onPin={id => void togglePin(id)}
-              onOpen={showComp} />)}
+            {rows.map((group, index) => renderCard(group, tiers[0]?.tier === tier && index < 3))}
           </div>
         </section>;
       })}</div>

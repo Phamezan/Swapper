@@ -17,14 +17,8 @@ import type {
   ChampionOverviewView,
   MatchupView,
 } from "./types";
+import { runeRoles } from "./runesPanelModel";
 
-const LANES = [
-  { value: "top", label: "Top" },
-  { value: "jungle", label: "Jungle" },
-  { value: "mid", label: "Mid" },
-  { value: "adc", label: "Bot" },
-  { value: "support", label: "Support" },
-] as const;
 /** Search suggestions shown at once. */
 const MAX_SUGGESTIONS = 8;
 type Remembered = {
@@ -266,7 +260,7 @@ export function ChampionTab({
       </div>
 
       <div className="runes-role-picker" role="group" aria-label="Choose lane">
-        {LANES.map((option) => (
+        {runeRoles.map((option) => (
           <Tooltip key={option.value} label={option.label}>
             <button
               type="button"

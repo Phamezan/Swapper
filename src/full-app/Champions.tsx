@@ -28,7 +28,7 @@ import type { ChampionOption, ChampionOverviewView, ChampionCountersView, TierLi
 import { useChampionArt } from "./art";
 import { useAmbientChampion } from './AmbientArt';
 import { autoRows, championPool, mainRoles, mostPlayed, ROLES } from "./championsModel";
-import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
+import { freshFor } from "../lib/queryClient";
 import type { DashboardView } from "./types";
 import { Notice, Skeleton } from "./ui/States";
 import { fmtCount } from "./ui/format";
@@ -48,7 +48,6 @@ const autoList = (lists: Record<string, TierRow[]>): TierListView =>
   ({ rows: autoRows(lists), unavailable: !Object.values(lists).some(rows => rows.length), stale: false, updatedAt: null });
 // The tier list renders this many rows at first, then more as the page is scrolled.
 const ROW_STEP = 40;
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 const shortRole = { top: "Top", jungle: "Jng", mid: "Mid", adc: "Bot", support: "Sup" };
 
 export type ChampionFocus = { champion: ChampionOption | null; matchup?: { enemy: number; lane: string; section?: GuideSectionId } };

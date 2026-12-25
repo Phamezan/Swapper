@@ -1,3 +1,4 @@
+import { firstRunes } from "./runesPanelModel";
 import { useEffect, useRef, useState } from "react";
 import { RuneIcon } from "./RuneIcon";
 import { Tooltip } from "../full-app/ui/Tooltip";
@@ -233,19 +234,14 @@ export function RuneEditor({ mode, view, selection, busy, focusGrid, onChange }:
 
   function choosePrimaryTree(tree: RuneTree) {
     const keystone = tree.keystones[0]?.id ?? selection.keystone;
-    const primaryRunes = tree.rows
-      .map((row) => row.runes[0]?.id)
-      .filter((id): id is number => id !== undefined);
+    const primaryRunes = firstRunes(tree);
     let secondaryPageId = selection.secondaryPageId;
     let secondaryRunes = selection.secondaryRunes;
     if (tree.id === secondaryPageId) {
       const fallback = view.trees.find((entry) => entry.id !== tree.id);
       if (fallback) {
         secondaryPageId = fallback.id;
-        secondaryRunes = fallback.rows
-          .map((row) => row.runes[0]?.id)
-          .filter((id): id is number => id !== undefined)
-          .slice(0, 2);
+        secondaryRunes = firstRunes(fallback).slice(0, 2);
       }
     }
     onChange({ ...selection, primaryPageId: tree.id, keystone, primaryRunes, secondaryPageId, secondaryRunes });
@@ -253,10 +249,7 @@ export function RuneEditor({ mode, view, selection, busy, focusGrid, onChange }:
 
   function chooseSecondaryTree(tree: RuneTree) {
     if (tree.id === selection.primaryPageId) return;
-    const secondaryRunes = tree.rows
-      .map((row) => row.runes[0]?.id)
-      .filter((id): id is number => id !== undefined)
-      .slice(0, 2);
+    const secondaryRunes = firstRunes(tree).slice(0, 2);
     onChange({ ...selection, secondaryPageId: tree.id, secondaryRunes });
   }
 

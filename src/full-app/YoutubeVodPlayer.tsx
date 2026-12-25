@@ -181,13 +181,8 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
     const stopHandshake = startHandshake(() => send({ event: 'listening', id: 1 }), () => setFailed(true), 500, 20000, window);
     const receive = (event: MessageEvent) => {
       const next = playerMessage(event, frame.current?.contentWindow ?? null);
-      if (next) { stopHandshake(); setReady(true); setFailed(false); setInfo(previous => ({ ...previous, ...next })); }
-      if (event.source === frame.current?.contentWindow && [YOUTUBE_ORIGIN, 'https://www.youtube.com'].includes(event.origin)) {
-        try {
-          const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-          if (data?.event === 'onError') setFailed(true);
-        } catch { /* Ignore unrelated messages. */ }
-      }
+      if (next === 'error') setFailed(true);
+      else if (next) { stopHandshake(); setReady(true); setFailed(false); setInfo(previous => ({ ...previous, ...next })); }
     };
     window.addEventListener('message', receive);
     return () => { window.removeEventListener('message', receive); stopHandshake(); };

@@ -5,6 +5,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import ts from "typescript";
 import { searchKey } from "./champ-select-model.ts";
 import * as retryModel from "../lib/retry.ts";
+import * as runesPanelModel from "../runes/runesPanelModel.ts";
 import * as runeTypes from "../runes/types.ts";
 import { errorMessage } from "../lib/errorMessage.ts";
 
@@ -123,7 +124,7 @@ test("a successful champion counters request does not cancel the overview retry"
   const { react, retry, effects, gates } = requestEffects();
   const ui = Object.fromEntries(["ChampionIcon", "CachedBadge", "RoleIcon", "CounterStrips", "ChampionOverview", "RankPicker", "TierList"].map(name => ["./" + name, {}]));
   const { ChampionTab } = load("../runes/ChampionTab.tsx", {
-    ...ui, react, "./types": runeTypes, "../lib/retryReact": retry,
+    ...ui, react, "./types": runeTypes, "../lib/retryReact": retry, "./runesPanelModel": runesPanelModel,
     "@/components/ui/search-field": {}, "../full-app/ui/Tooltip": {},
   });
   let finishCounters;

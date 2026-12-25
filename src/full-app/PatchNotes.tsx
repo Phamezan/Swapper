@@ -13,7 +13,8 @@ import { RefreshIcon, WrenchIcon } from "./ui/icons";
 import { RetryImg } from "./ui/RetryImg";
 import { EmptyState, Notice, Skeleton } from "./ui/States";
 import { MAX_RETRIES, onRetryClear } from "../lib/retry";
-import { DATA_STALE_MS, isDegradedQuery } from "../lib/queryClient";
+import { entryAnchor } from "./patchOverviewModel";
+import { freshFor } from "../lib/queryClient";
 import { MisoSprite } from "./ui/DashboardEmpty";
 import { Tooltip } from "./ui/Tooltip";
 import {
@@ -27,10 +28,8 @@ const KIND_LABEL: Record<ChangeKind, string> = { buff: "Buff", nerf: "Nerf", adj
 const KIND_SYMBOL: Record<ChangeKind, string> = { buff: "↗", nerf: "↘", adjust: "↔" };
 type Checkpoint = { id: string; label: string; championId: number | null; kind?: ChangeKind; itemIds?: number[] };
 const countLabel = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
-const entryId = (section: string, index: number) => `${sectionId(section)}-${index}`;
 const bannerCache = new Map<string, string | null>();
 onRetryClear(() => bannerCache.clear());
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 const notesKey = (version?: string) => ["get_latest_patch_notes", version ?? null] as const;
 const loadNotes = (force: boolean, version?: string) =>
   invoke<Notes>("get_latest_patch_notes", { force, version }).then(value => ({ ...value, sections: riftSections(value.sections) }));
@@ -87,7 +86,7 @@ export default function PatchNotes() {
   const counts = useMemo(() => notes ? patchCounts(notes) : null, [notes]);
   const checkpoints = useMemo(() => (notes?.sections ?? []).flatMap<Checkpoint>(section =>
     section.title === "Champions"
-      ? section.entries.map((entry, i) => ({ id: entryId(section.title, i), label: entry.name,
+      ? section.entries.map((entry, i) => ({ id: entryAnchor(section.title, i), label: entry.name,
         championId: championIdFor(entry.name, champions), kind: classifyChange(entry) }))
       : [{ id: sectionId(section.title), label: section.title, championId: null,
         itemIds: section.title === "Items" ? section.entries.flatMap(entry => entry.itemId ?? []).slice(0, 4) : undefined }]
@@ -142,7 +141,7 @@ export default function PatchNotes() {
           </details>;
           const body = <>
             {section.paragraphs.map((para, i) => <p key={i} className="pn-prose">{para}</p>)}
-            <div className="pn-cards">{section.entries.map((entry, i) => <EntryCard key={i} id={entryId(section.title, i)}
+            <div className="pn-cards">{section.entries.map((entry, i) => <EntryCard key={i} id={entryAnchor(section.title, i)}
               entry={entry} championId={section.title === "Champions" ? championIdFor(entry.name, champions) : null}
               itemId={section.title === "Items" ? entry.itemId : null} />)}</div>
           </>;

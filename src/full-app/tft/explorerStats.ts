@@ -1,5 +1,7 @@
 // What eight placement counts can and cannot tell. Lower averages are better.
 
+export const signedChange = (value: number) => `${value < -.005 ? "−" : value > .005 ? "+" : ""}${Math.abs(value).toFixed(2)}`;
+
 /** Boards that finished 1st to 8th. */
 export type Places = number[];
 

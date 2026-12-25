@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, ChevronLeft, ChevronRight } from "@/components/icons/lucide";
 import { Popover } from "radix-ui";
 import { CachedBadge } from "../runes/CachedBadge";
-import { fmtPct, selectionFromPreset, TIER_OPTIONS, type ChampionBuild, type HighestWinView, type ItemView, type PresetBuildView, type Selection } from "../runes/types";
+import { fmtPct, itemName, selectionFromPreset, TIER_OPTIONS, type ChampionBuild, type HighestWinView, type PresetBuildView, type Selection } from "../runes/types";
 import { overviewSelection } from "./buildLogic";
 import { isBoots, type BuildVariant } from "./champ-select-pro";
 import { maxOrder, skillGrid } from "./champ-select-model";
@@ -14,14 +14,13 @@ import { Notice, Skeleton } from "./ui/States";
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 
-export type ChampionPreviewData = {
+type ChampionPreviewData = {
   abilities: ChampionAbility[];
   catalog: ChampionRuneCatalog | null;
   stats?: ChampionItemStats | null;
   keystones?: BuildKeystone[];
 };
 
-const itemName = (item: ItemView) => item.name || `Item ${item.id}`;
 // Below these a keystone is noise (one-off games), not an alternative build worth loading.
 const MIN_KEYSTONE_GAMES = 50;
 const MIN_KEYSTONE_SHARE_PCT = 1;

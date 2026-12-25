@@ -2,7 +2,7 @@ import { useRetryableSource } from "../../lib/retryReact";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board } from "./TftBoard";
 import {
-  assetName, buildItems, itemHolders, SOURCE_ICONS, syncBeachPopInstruments, variantDiff,
+  assetName, buildItems, itemHolders, SOURCE_ICONS, compBoard, variantDiff,
   type Assets, type Comp,
 } from "./model";
 import "./tft-comp-preview.css";
@@ -13,8 +13,7 @@ export function CompPreview({ comp, base, assets }: {
   base?: Comp;
   assets?: Assets;
 }) {
-  const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
-  const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
+  const { boardUnits } = compBoard(comp.units, assets);
   const holders = itemHolders(comp, assets);
   const sourceIcon = useRetryableSource([SOURCE_ICONS[comp.source]]);
   const isVariant = Boolean(base && base.id !== comp.id);

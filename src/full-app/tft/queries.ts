@@ -1,8 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
+import { freshFor } from "../../lib/queryClient";
 import type { Assets } from "./model";
-
-export const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
 
 export function tftAssetsOptions() {
   return {
@@ -15,4 +14,23 @@ export function tftAssetsOptions() {
     staleTime: freshFor,
     retry: false,
   };
+}
+
+/** Current set key art, shared with Patch notes through the same TanStack cache key. */
+export function useFinishArt(freshness?: { staleTime: number }) {
+  const versionQuery = useQuery({
+    queryKey: ["newest_tft_patch_notes"],
+    queryFn: () => invoke<string>("newest_tft_patch_notes"),
+    retry: false,
+    ...freshness,
+  });
+  const version = versionQuery.data;
+  const bannerQuery = useQuery({
+    queryKey: ["tft_patch_banner", version],
+    queryFn: () => invoke<string | null>("tft_patch_banner", { version: version as string }),
+    enabled: Boolean(version),
+    retry: false,
+    ...freshness,
+  });
+  return bannerQuery.data ?? null;
 }

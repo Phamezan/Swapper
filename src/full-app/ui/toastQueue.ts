@@ -18,11 +18,6 @@ export function toastAutoDismisses(tone: ToastTone, hasAction: boolean): boolean
   return !(tone === "error" && hasAction);
 }
 
-/** An error with an action stays until the user acts on it. */
-export function isActionableToast(item: Pick<ToastItem, "tone" | "action">): boolean {
-  return item.tone === "error" && Boolean(item.action);
-}
-
 /**
  * Queue order is oldest first, matching DOM append order. When full, the oldest
  * non-actionable toast is evicted; if every slot is actionable, the new toast
@@ -31,7 +26,7 @@ export function isActionableToast(item: Pick<ToastItem, "tone" | "action">): boo
 export function pushToast<T extends ToastItem>(queue: readonly T[], item: T, max = MAX_TOASTS): T[] {
   const next = [...queue.filter((entry) => entry.id !== item.id), item];
   if (next.length <= max) return next;
-  const evict = next.findIndex((entry) => entry.id !== item.id && !isActionableToast(entry));
+  const evict = next.findIndex((entry) => entry.id !== item.id && toastAutoDismisses(entry.tone, Boolean(entry.action)));
   if (evict >= 0) next.splice(evict, 1);
   return next;
 }

@@ -4,9 +4,9 @@ import { Pin } from "lucide-react";
 import { GaugeIcon } from "@/components/icons/gauge-icon";
 import { ChevronLeft, ExternalLink } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
-import { useEffect, useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useRetryableSource } from "../../lib/retryReact";
-import { DATA_STALE_MS, isDegradedQuery } from "../../lib/queryClient";
+import { freshFor } from "../../lib/queryClient";
 import { PageHeader } from "../ui/PageHeader";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
@@ -21,24 +21,24 @@ import {
   bambooColumns, bambooRows, bambooTipSubject, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
 } from "./bambooModel";
 import {
-  assetName, buildItems, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, syncBeachPopInstruments, tierGroup, tierLabel, unitAltBuild,
+  assetName, buildItems, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, compBoard, tierGroup, tierLabel, unitAltBuild,
   type Asset, type Assets, type BambooChampionItems, type BambooGuide, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
 
-const freshFor = (query: { state: { data: unknown } }) => isDegradedQuery(query.state.data) ? 0 : DATA_STALE_MS;
+function openSource(event: ReactMouseEvent<HTMLAnchorElement>, url: string, onError: (message: string) => void) {
+  event.stopPropagation();
+  if (!isTauri()) return;
+  event.preventDefault();
+  onError("");
+  void invoke("open_guide_source", { url }).catch(() => onError("Couldn't open the source link."));
+}
 
 export function CompSourceLink({ comp, onError }: {
   comp: Comp; onError: (message: string) => void;
 }) {
   if (!comp.source_url) return null; // scouted boards without a link to open
-  return <a className="tft-source" href={comp.source_url} target="_blank" rel="noreferrer" onClick={event => {
-    event.stopPropagation();
-    if (!isTauri()) return;
-    event.preventDefault();
-    onError("");
-    void invoke("open_guide_source", { url: comp.source_url }).catch(() => onError("Couldn't open the source link."));
-  }}>{comp.source}<ExternalLink size={13} aria-hidden /></a>;
+  return <a className="tft-source" href={comp.source_url} target="_blank" rel="noreferrer" onClick={event => openSource(event, comp.source_url, onError)}>{comp.source}<ExternalLink size={13} aria-hidden /></a>;
 }
 
 const BAMBOO_URL = "https://bambootft.com/";
@@ -50,11 +50,7 @@ export function BambooCredit({ onError, compact = false, onAttempt }: {
   const link = <a className="tft-source tft-bamboo-credit"
     href={BAMBOO_URL} target="_blank" rel="noreferrer" aria-label="Bamboo by @ImpetuousPanda" onClick={event => {
       onAttempt?.();
-      event.stopPropagation();
-      if (!isTauri()) return;
-      event.preventDefault();
-      onError("");
-      void invoke("open_guide_source", { url: BAMBOO_URL }).catch(() => onError("Couldn't open the source link."));
+      openSource(event, BAMBOO_URL, onError);
     }}>
     {avatar.src && <img key={avatar.key} className="tft-bamboo-avatar" src={avatar.src} alt="" draggable={false} onError={avatar.onError} onLoad={avatar.onLoad} />}
     <span>Bamboo</span>
@@ -328,14 +324,13 @@ export function BambooTipRow({ tip, assets, textFallback = false }: {
   </article>;
 }
 
-function BambooItemsPanel({ comp, assets, columns, tips, tipsStatus, onError }: {
-  comp: Comp; assets?: Assets; columns: BambooColumn[]; tips: BambooTip[];
+function BambooItemsPanel({ comp, assets, columns, visibleTips, tipsStatus, onError }: {
+  comp: Comp; assets?: Assets; columns: BambooColumn[]; visibleTips: BambooTip[];
   tipsStatus: "loading" | "ready" | "error"; onError: (message: string) => void;
 }) {
   const own = comp.source === "Bamboo";
   const rows = bambooRows(columns);
   const picks = own ? bambooPicks(comp) : [];
-  const visibleTips = matchingBambooTips(tips, comp, columns);
   const showVault = own || visibleTips.length > 0;
   return <div className="tft-bamboo-tab">
     {columns.length > 0 && rows.length > 0 && <section className="tft-bamboo-section">
@@ -414,13 +409,12 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
 }) {
   const tier = tierGroup(comp);
   const tierText = comp.tier ? tierLabel(tier, comp.source) : null;
-  const hasPositions = comp.units.some(unit => unit.board_index != null && unit.board_index < 28);
-  const boardUnits = hasPositions ? syncBeachPopInstruments(comp.units, assets) : comp.units;
+  const { hasPositions, boardUnits } = compBoard(comp.units, assets);
   const carryBuilds = carryBuildOptions(comp);
   const description = comp.description?.trim();
   const [tab, setTab] = useState<"plan" | "augments" | "items">("plan");
   const [augmentSource, setAugmentSource] = useState<AugmentRatingSource>("TFTAcademy");
-  const ratings = useAugmentRatings();
+  const ratings = useAugmentRatings().data ?? [];
   const bambooQuery = useQuery({
     queryKey: ["tft_bamboo_tips"],
     queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
@@ -505,7 +499,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
     {tab === "augments" && hasAugments ? <div id={`${tabBase}-augments`} role="tabpanel" aria-labelledby={`${tabBase}-augments-tab`}>
       <AugmentColumns groups={augmentGroups} assets={assets} />
     </div> : tab === "items" && hasBamboo ? <div id={`${tabBase}-items`} role="tabpanel" aria-labelledby={`${tabBase}-items-tab`}>
-      <BambooItemsPanel comp={comp} assets={assets} columns={bambooCols} tips={guideTips} tipsStatus={guideStatus} onError={onError} />
+      <BambooItemsPanel comp={comp} assets={assets} columns={bambooCols} visibleTips={visibleBambooTips} tipsStatus={guideStatus} onError={onError} />
     </div> : <div id={showTabs ? `${tabBase}-plan` : undefined} role={showTabs ? "tabpanel" : undefined} aria-labelledby={showTabs ? `${tabBase}-plan-tab` : undefined}>
     {versions.length > 1 && <TftVersionTabs className="tft-detail-versions"
       mode="group"

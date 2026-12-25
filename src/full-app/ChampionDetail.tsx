@@ -8,7 +8,7 @@ import { CachedBadge } from "../runes/CachedBadge";
 import { fmtPct, type ChampionCountersView, type ChampionOption, type ChampionOverviewView, type DamageSplit } from "../runes/types";
 import { displayPatch } from "../patchDisplay";
 import { useChampionArt } from "./art";
-import { BuildPanel } from "./BuildPanel";
+import { ChampionBuildPreview } from "./ChampionBuildPreview";
 import { ChampionSkill, type ChampionRuneCatalog } from "./ChampionBuildParts";
 import { ChampionItemsStats } from "./ChampionItemsStats";
 import { ChampionProBuilds } from "./ChampionProBuilds";
@@ -69,8 +69,8 @@ export function ChampionDetail({ champion, champions, role, roleLabel, tier, pat
     </header>
     {error && <Notice tone="error">{error}</Notice>}
     {tab === "Build" && <>
-      <BuildPanel key={`build-${bracket}`} championId={champion.id} name={champion.name} lane={role} tier={tier}
-        build={overview?.build ?? null} loading={loading} preview championPreview={{ abilities, catalog, stats: overview?.itemStats, keystones: overview?.keystones }} />
+      <ChampionBuildPreview key={`build-${bracket}`} championId={champion.id} lane={role} tier={tier}
+        build={overview?.build ?? null} loading={loading} data={{ abilities, catalog, stats: overview?.itemStats, keystones: overview?.keystones }} />
       {counters?.stale && <CachedBadge stale updatedAt={counters.updatedAt} />}
       <ChampionMatchupStrip key={`matchups-${bracket}`} counters={counters} onPick={onMatchup} />
     </>}
