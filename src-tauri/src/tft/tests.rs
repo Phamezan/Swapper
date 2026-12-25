@@ -141,7 +141,7 @@ fn academy_comps_keep_valid_units_and_tips() {
         "augmentsTip": " Good with econ augments. ",
         "tips": [false, {"stage": "Stage 2", "tip": " Play a strong opener.\n\nSave gold. "}]
     }, {"unknown": true}]});
-    let comps = parse::academy_comps(&data, None).unwrap();
+    let comps = parse::academy_comps_with_saved(&data, None, None).unwrap();
     assert_eq!(comps.len(), 1);
     let comp = &comps[0];
     assert_eq!(comp.id, "tftacademy:set-19-vayne-graves");
@@ -532,7 +532,7 @@ fn academy_assets_supply_trait_breakpoints_and_handbook_ids() {
         "set": 19, "title": "Jazz", "compSlug": "set-19-jazz",
         "finalComp": [{"apiName": "DA_Vayne19"}, {"apiName": "DA_Graves19", "items": ["DA_Jazz19_Emblem"]}]
     }]});
-    let comps = parse::academy_comps(&guide, Some(&catalog)).unwrap();
+    let comps = parse::academy_comps_with_saved(&guide, Some(&catalog), None).unwrap();
     assert_eq!(comps[0].traits[0].level, 1);
     let handbook = json!([{"fields": {
         "Name": "S Tier Silver Augments",
@@ -1123,7 +1123,7 @@ fn missing_or_default_stars_stay_none_instead_of_fake_stars() {
             {"apiName": "DA_Vayne19", "stars": 3, "boardIndex": 27, "items": []}
         ]
     }]});
-    let comps = parse::academy_comps(&academy, None).unwrap();
+    let comps = parse::academy_comps_with_saved(&academy, None, None).unwrap();
     assert_eq!(comps[0].units[0].stars, None);
     assert_eq!(comps[0].units[1].stars, Some(2));
     assert_eq!(comps[0].units[2].stars, Some(3));
@@ -1938,7 +1938,7 @@ fn partial_refreshes_keep_saved_snapshots() {
         {"compSlug": "real-board", "title": "Real", "tier": "A", "set": 19,
          "finalComp": [{"apiName": "DA_Vayne19", "stars": 2, "boardIndex": 21, "items": []}]}
     ]});
-    let parsed_academy = parse::academy_comps(&academy, Some(&catalog)).unwrap();
+    let parsed_academy = parse::academy_comps_with_saved(&academy, Some(&catalog), None).unwrap();
     assert_eq!(parsed_academy.len(), 1);
     assert_eq!(parsed_academy[0].id, "tftacademy:real-board");
     let saved_empty_slug = serde_json::from_value::<super::model::Comp>(json!({
@@ -1955,7 +1955,7 @@ fn partial_refreshes_keep_saved_snapshots() {
     let all_empty = json!({"guides": [
         {"compSlug": "empty-board", "title": "Empty", "tier": "S", "set": 19, "finalComp": []}
     ]});
-    assert!(parse::academy_comps(&all_empty, Some(&catalog)).is_err());
+    assert!(parse::academy_comps_with_saved(&all_empty, Some(&catalog), None).is_err());
 
     // 2. La Casita detail missing champions is rejected and keeps the richer saved board.
     let mut missing_champions = casita_detail_state();

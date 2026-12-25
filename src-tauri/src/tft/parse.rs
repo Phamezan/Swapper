@@ -1784,10 +1784,6 @@ fn academy_units(value: &Value) -> Vec<Unit> {
         .collect()
 }
 
-pub(super) fn academy_comps(data: &Value, catalog: Option<&Catalog>) -> Result<Vec<Comp>, String> {
-    academy_comps_with_saved(data, catalog, None)
-}
-
 pub(super) fn academy_comps_with_saved(
     data: &Value,
     catalog: Option<&Catalog>,

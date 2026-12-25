@@ -612,7 +612,6 @@ pub async fn view(
         .await
         .unwrap_or(data::Loaded {
             source: "none",
-            provider: super::provider::Provider::Opgg,
             groups: Vec::new(),
             selections: Vec::new(),
             spell_pair: None,

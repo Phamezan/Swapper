@@ -74,19 +74,6 @@ pub enum Provider {
     Opgg,
     Lolalytics,
     Ugg,
-    LeagueClient,
-}
-
-impl Provider {
-    /// The name shown in the UI and diagnostics.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Opgg => "op.gg",
-            Self::Lolalytics => "Lolalytics",
-            Self::Ugg => "U.GG",
-            Self::LeagueClient => "League client",
-        }
-    }
 }
 
 /// Why a provider request failed, so an outage, a timeout and a changed
@@ -200,7 +187,5 @@ mod tests {
     fn cache_keys_and_labels_are_stable() {
         assert_eq!(DataKind::RuneRecommendations.key(), "rune-recommendations");
         assert_eq!(DataKind::ItemBuild.label(), "Item builds");
-        assert_eq!(Provider::LeagueClient.label(), "League client");
-        assert_eq!(Provider::Ugg.label(), "U.GG");
     }
 }
