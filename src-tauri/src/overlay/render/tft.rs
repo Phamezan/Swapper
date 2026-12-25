@@ -1917,11 +1917,14 @@ fn run_inner(
         for change in updates.try_iter() {
             if matches!(change, data::Update::Icons(_)) { cheat.refresh_art(); }
             dirty = true;
-            panel.receive(change);
+            let art = panel.receive(change);
+            if !art.is_empty() {
+                tauri::async_runtime::spawn(data::fetch_rating_art(tx.clone(), art));
+            }
         }
         for resume in panel.take_catalog_resumes() {
             dirty = true;
-            tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), resume));
+            tauri::async_runtime::spawn(data::retry_feed(tx.clone(), resume));
         }
         if let Some((gen, catalog, comps)) = panel.take_smeech_refresh() {
             tauri::async_runtime::spawn(data::smeech(tx.clone(), gen, catalog, comps));
@@ -1934,7 +1937,7 @@ fn run_inner(
             if target == plan::RetryTarget::Catalog {
                 tauri::async_runtime::spawn(data::retry_catalog(tx.clone()));
             } else {
-                tauri::async_runtime::spawn(data::retry_feed(tx.clone(), panel.catalog.clone(), target));
+                tauri::async_runtime::spawn(data::retry_feed(tx.clone(), target));
             }
         }
         if panel.comp_detail != previous {

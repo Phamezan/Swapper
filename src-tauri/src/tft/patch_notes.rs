@@ -571,7 +571,11 @@ fn titled_date(title: &str, published: Option<&str>) -> Option<String> {
     if !(1..=31).contains(&day) {
         return None;
     }
-    let year = published.and_then(|d| d.get(..4)).unwrap_or("2026");
+    let mut year = published.and_then(|d| d.get(..4)?.parse::<u32>().ok()).unwrap_or(2026);
+    let published_month = published.and_then(|d| d.get(5..7)?.parse::<usize>().ok());
+    if published_month == Some(12) && index == 0 {
+        year += 1;
+    }
     Some(format!("{year}-{:02}-{day:02}T00:00:00.000Z", index + 1))
 }
 
@@ -1461,6 +1465,15 @@ fn cap_prose(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn january_mid_patch_update_follows_the_december_masthead() {
+        assert_eq!(
+            titled_date("January 2", Some("2026-12-16T00:00:00.000Z")).as_deref(),
+            Some("2027-01-02T00:00:00.000Z"),
+        );
+    }
+
     use super::*;
 
     #[test]

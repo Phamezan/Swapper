@@ -1085,10 +1085,12 @@ async fn fetch_dak(shard: &str, slug: &str, set: u32) -> Result<Remote, String> 
         shard
     );
     let (profile, logs) = tokio::join!(get_json(&profile_url), get_json(&logs_url));
-    let mut remote = profile.map(|body| parse_profile(&body)).unwrap_or_default();
-    if let Ok(body) = logs {
-        remote.lp = parse_lp(&body);
-    }
+    assemble_dak(profile, logs)
+}
+
+fn assemble_dak(profile: Result<Value, String>, logs: Result<Value, String>) -> Result<Remote, String> {
+    let mut remote = parse_profile(&profile?);
+    remote.lp = parse_lp(&logs?);
     if !useful(&remote) {
         return Err("Rank profile had no rank".into());
     }
@@ -1373,6 +1375,14 @@ async fn load(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn lolchess_partial_failure_cannot_replace_the_cached_profile() {
+        let ranked = serde_json::json!({"summonerLeagues": [{"queueId": 1100, "tier": "GOLD", "rank": "II", "leaguePoints": 44}]});
+        assert!(assemble_dak(Ok(ranked), Err("logs offline".into())).is_err());
+        assert!(assemble_dak(Err("profile offline".into()), Ok(serde_json::json!({}))).is_err());
+    }
+
     use super::*;
     use serde_json::json;
 

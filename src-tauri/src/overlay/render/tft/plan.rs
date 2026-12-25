@@ -857,17 +857,21 @@ impl Panel {
     }
 
     pub(super) fn save_plan(&self) {
-        let Ok(root) = crate::vault::data_root() else {
-            return;
-        };
+        if let Err(error) = self.write_plan() {
+            eprintln!("TFT planner save: {error}");
+        }
+    }
+
+    fn write_plan(&self) -> Result<(), Box<dyn std::error::Error>> {
+        let root = crate::vault::data_root()?;
         let path = root.join(PLAN_FILE);
         if self.units.is_empty() && self.pin.is_none() && !self.edited && self.smeech_pick.is_none() {
-            let _ = std::fs::remove_file(path);
-            return;
+            match std::fs::remove_file(path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                result => return Ok(result?),
+            }
         }
-        let Ok(bytes) = serde_json::to_vec(&self.plan_snapshot()) else {
-            return;
-        };
+        let bytes = serde_json::to_vec(&self.plan_snapshot())?;
         let pending = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
         let result = (|| -> std::io::Result<()> {
             std::fs::create_dir_all(&root)?;
@@ -877,6 +881,7 @@ impl Panel {
         if result.is_err() {
             let _ = std::fs::remove_file(pending);
         }
+        Ok(result?)
     }
 
     /// Reset without the confirm click: nothing from the last game carries over.
@@ -1396,6 +1401,7 @@ impl Panel {
             HoverUser(_) => (),
             ToggleDone(cell, index) => self.toggle_done(cell, index),
             Cell(cell) => {
+                let drop_cell = drop_cell.filter(|&to| to != cell);
                 if drop_cell.is_none() {
                     if let Some(current_id) = self
                         .at(cell)
@@ -1427,15 +1433,16 @@ impl Panel {
                         return;
                     }
                 }
-                self.edited = true;
                 for u in &mut self.units {
                     if u.board_index == Some(cell) {
-                        if let Some(to) = drop_cell.filter(|&to| to != cell) {
+                        self.edited = true;
+                        if let Some(to) = drop_cell {
                             u.board_index = Some(to);
                         } else {
                             u.stars = Some(if matches!(u.stars, Some(1 | 3)) { 2 } else { 3 });
                         }
                     } else if drop_cell.is_some() && u.board_index == drop_cell {
+                        self.edited = true;
                         u.board_index = Some(cell);
                     }
                 }
@@ -1489,6 +1496,37 @@ fn priority<'a>(parts: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn click_cycles_a_beach_pop_instrument_and_drag_moves_it() {
+        let mut panel = Panel::default();
+        panel.units = serde_json::from_value(serde_json::json!([
+            {"api_name": "TFT19_Maracas", "stars": null, "items": [], "board_index": 11},
+        ])).unwrap();
+        panel.act(Action::Cell(11), Some(11), false);
+        assert_ne!(panel.units[0].api_name, "TFT19_Maracas");
+        assert_eq!(panel.units[0].stars, None);
+        panel.act(Action::Cell(11), Some(10), false);
+        assert_eq!(panel.units[0].board_index, Some(10));
+    }
+
+    #[test]
+    fn clicking_empty_hex_leaves_plan_unedited() {
+        let mut panel = Panel::default();
+        panel.act(Action::Cell(11), Some(11), false);
+        assert!(!panel.edited);
+    }
+
+    #[test]
+    fn planner_write_reports_disk_failure() {
+        crate::vault::with_test_data(|root| {
+            let mut panel = Panel::default();
+            panel.pin = Some("example".into());
+            std::fs::create_dir_all(root.join("Swapper").join(PLAN_FILE)).unwrap();
+            assert!(panel.write_plan().is_err());
+        });
+    }
+
     use super::*;
     use Action::*;
     #[test]
