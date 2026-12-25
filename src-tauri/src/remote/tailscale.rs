@@ -82,7 +82,7 @@ pub fn status(cli: &Path) -> Result<TailscaleStatus, String> {
 }
 
 pub fn serve_set(cli: &Path, port: u16) -> Result<(), String> {
-    let target = format!("http://127.0.0.1:{port}");
+    let target = proxy_target(port);
     let output = capture(cli, &["serve", "--bg", "--set-path", "/", &target])?;
     if !output.status.success() {
         return Err(failure("Couldn't share Swapper through Tailscale. Try again.", &output));

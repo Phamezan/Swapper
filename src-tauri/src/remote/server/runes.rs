@@ -1,5 +1,5 @@
 use super::super::{control, RemoteCore};
-use super::actions::action_allowed;
+use super::actions::{action_allowed, invalid_action};
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -180,11 +180,7 @@ pub(super) async fn import_item_build(
     request: Request,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let bytes = match axum::body::to_bytes(request.into_body(), MAX_ITEM_IMPORT_BYTES).await {
         Ok(bytes) => bytes,
@@ -238,11 +234,7 @@ pub(super) async fn apply_runes(
     Json(body): Json<ApplyRunesRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     use tauri::Manager;
     let (owned, apply_spells) = core
@@ -314,11 +306,7 @@ pub(super) async fn set_auto_apply(
     Json(body): Json<AutoApplyRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let enabled = body.enabled;
@@ -363,11 +351,7 @@ pub(super) async fn set_rune_tier(
     Json(body): Json<TierRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let tier = body.tier.clone();
@@ -499,11 +483,7 @@ pub(super) async fn apply_spells(
     Json(body): Json<SpellRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let slot = if body.slot.eq_ignore_ascii_case("d") || body.slot == "1" {
         0
@@ -535,11 +515,7 @@ pub(super) async fn set_spells_with_runes(
     Json(body): Json<SpellsSettingRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let enabled = body.enabled;
@@ -577,11 +553,7 @@ pub(super) async fn set_import_items_with_runes(
     Json(body): Json<ImportItemsSettingRequest>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     let app = core.app.clone();
     let enabled = body.enabled;

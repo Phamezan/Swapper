@@ -39,13 +39,17 @@ pub(super) fn action_allowed(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value == "1")
 }
 
+pub(super) fn invalid_action() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(control::ActionResult::error("Invalid action request.")),
+    )
+        .into_response()
+}
+
 pub(super) async fn accept(headers: HeaderMap) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     action_response(control::accept_ready_check().await)
 }
@@ -55,11 +59,7 @@ pub(super) async fn select_champion(
     Json(body): Json<control::ChampionChoice>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     action_response(control::select_champion(body.champion_id).await)
 }
@@ -69,22 +69,14 @@ pub(super) async fn prepick_champion(
     Json(body): Json<control::ChampionChoice>,
 ) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     action_response(control::prepick_champion(body.champion_id).await)
 }
 
 pub(super) async fn lock_champion(headers: HeaderMap) -> Response {
     if !action_allowed(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(control::ActionResult::error("Invalid action request.")),
-        )
-            .into_response();
+        return invalid_action();
     }
     action_response(control::lock_champion().await)
 }
