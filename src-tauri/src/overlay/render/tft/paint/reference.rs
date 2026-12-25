@@ -276,7 +276,7 @@ impl Canvas<'_> {
         for s in source_list(p.tab) {
             let b = [x, 51, 30, 28];
             self.switch_cell(b, Provider(s), current == s)?;
-            self.icon([x + 7, 57, 16, 16], source_icon(s))?;
+            self.icon([x + 7, 57, 16, 16], source(s))?;
             x += 30;
         }
         Ok(())

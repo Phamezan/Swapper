@@ -676,7 +676,7 @@ impl Canvas<'_> {
         self.row_tip_caret(trigger[0] + trigger[2] / 2, b, is_below, LINE_2)?;
         let tile = [x + 10, y + (h - 34) / 2, 34, 34];
         self.slab(tile, 6, DEEP_WELL, Some(LINE_1))?;
-        self.icon(inset(tile, 5), source_icon(s))?;
+        self.icon(inset(tile, 5), source(s))?;
         let tx = x + 54;
         let ty = y + 10;
         self.text([tx, ty, text_w + 2, 20], title, 15, true, INK, false)?;
@@ -1000,7 +1000,7 @@ impl Canvas<'_> {
             for (i, provider) in [Source::TftAcademy, Source::MetaTft, Source::TftHandbook].into_iter().enumerate() {
                 let left = x+2+i as i32*106;
                 let icon = [left+29, bottom+9, 16, 16];
-                self.icon(icon, source_icon(provider))?;
+                self.icon(icon, source(provider))?;
                 let tier = rating(provider).unwrap_or("–");
                 self.badge([left+52, bottom+6, 32, 22], tier, None, reference::tone(tier))?;
             }

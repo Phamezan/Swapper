@@ -556,21 +556,11 @@ impl Tracker {
         if self.sim || self.manual_code || !self.has { return; }
         let Some(table) = self.table() else { return };
         let Some(index) = table.codes.iter().position(|c| c.steps.as_slice() == code) else { return };
-        if self.complete_at.is_some() {
+        if self.complete_at.is_some() || self.round_done {
             if self.complete_code == Some(index) { return; }
             self.complete_at = None;
             self.complete_code = None;
             self.round_done = false;
-            self.lost = false;
-            self.reset = None;
-            self.recent.clear();
-            self.start_code(index, now);
-            return;
-        }
-        if self.round_done {
-            if self.complete_code == Some(index) { return; }
-            self.round_done = false;
-            self.complete_code = None;
             self.lost = false;
             self.reset = None;
             self.recent.clear();

@@ -220,25 +220,14 @@ fn cost_color(cost: usize) -> u32 {
     }
 }
 
+/// Provider art id for each guide source, loaded from the bundled PNGs in `data.rs`.
+/// Mirrors `SOURCE_ICONS` in `src/full-app/tft/model.ts`.
 fn source(s: Source) -> &'static str {
     match s {
         Source::MetaTft => "MetaTFT",
         Source::TftAcademy => "TFTAcademy",
         Source::TftHandbook => "TFT Handbook",
         Source::LaCasita => "La Casita",
-        Source::Experimental => "Experimental",
-        Source::Bamboo => "Bamboo",
-    }
-}
-
-/// Provider art id for each guide source, loaded from the bundled PNGs in `data.rs`.
-/// Mirrors `SOURCE_ICONS` in `src/full-app/tft/model.ts`.
-pub(super) fn source_icon(s: Source) -> &'static str {
-    match s {
-        Source::TftAcademy => "TFTAcademy",
-        Source::LaCasita => "La Casita",
-        Source::MetaTft => "MetaTFT",
-        Source::TftHandbook => "TFT Handbook",
         Source::Experimental => "Experimental",
         Source::Bamboo => "Bamboo",
     }
@@ -256,12 +245,12 @@ fn source_icon_covers_every_source() {
     ];
     let mut ids = std::collections::BTreeSet::new();
     for s in all {
-        let id = source_icon(s);
+        let id = source(s);
         assert!(!id.is_empty());
         assert!(ids.insert(id), "duplicate source icon id for {s:?}");
     }
-    assert_eq!(source_icon(Source::TftAcademy), "TFTAcademy");
-    assert_eq!(source_icon(Source::Experimental), "Experimental");
+    assert_eq!(source(Source::TftAcademy), "TFTAcademy");
+    assert_eq!(source(Source::Experimental), "Experimental");
 }
 
 impl Canvas<'_> {

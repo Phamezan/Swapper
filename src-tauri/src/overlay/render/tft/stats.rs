@@ -1683,7 +1683,6 @@ pub(super) fn frequency_share(games: u64, total_games: u64) -> f64 {
 }
 
 /// Row's bar length relative to the most frequent result.
-/// Mirrors `frequencyBar` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) fn frequency_bar(games: u64, peak: u64) -> f64 {
     if peak == 0 {
         0.

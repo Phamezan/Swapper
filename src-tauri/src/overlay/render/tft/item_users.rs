@@ -231,8 +231,7 @@ impl ItemUsers {
         self.hover.loading = false;
         self.hover.rows.clear();
         if let Ok(answer) = result {
-            let rows = catalog.map_or_else(Vec::new, |c| parse_users(q, &answer, c));
-            let mut rows = rows;
+            let mut rows = catalog.map_or_else(Vec::new, |c| parse_users(q, &answer, c));
             top_users(&mut rows);
             self.hover.rows = rows;
         }
