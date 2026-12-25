@@ -78,7 +78,8 @@ impl RemoteCore {
             }
             *guard = None;
         }
-        let (ready_tx, ready_rx) = mpsc::sync_channel(1);
+        // A timed-out startup must never be able to publish readiness and serve.
+        let (ready_tx, ready_rx) = mpsc::sync_channel(0);
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let thread_core = core.clone();
         let join = thread::Builder::new()
@@ -94,7 +95,7 @@ impl RemoteCore {
             }
             Err(_) => {
                 let _ = shutdown_tx.send(());
-                let _ = join.join();
+                // Setup may be stalled. The worker exits without serving when it resumes.
                 return Err("Phone access didn't start. Turn it off and on again.".into());
             }
         };
@@ -193,12 +194,16 @@ fn service_thread(
         // Hold the advertiser for the lifetime of the service thread so the
         // records are withdrawn when this listener stops.
         let _advertiser = advertiser;
-        let _ = ready.send(Ok(ServiceInfo { port, lan, lan_message, advertising, lan_target }));
+        if ready.send(Ok(ServiceInfo { port, lan, lan_message, advertising, lan_target })).is_err() {
+            return;
+        }
         tokio::spawn(lcu::watch(core.clone()));
         let router = server::router(core.clone());
         let lan_router = server::lan_router(core);
         let mut shutdown = shutdown;
         let _ = tokio::select! {
+            biased;
+            _ = &mut shutdown => Ok(()),
             result = async move {
                 if let Some(lan_listener) = lan_listener {
                     let lan_service = lan_router.into_make_service_with_connect_info::<std::net::SocketAddr>();
@@ -210,7 +215,6 @@ fn service_thread(
                     axum::serve(listener, router).await.map_err(|error| error.to_string())
                 }
             } => result,
-            _ = &mut shutdown => Ok(()),
         };
     });
 }
@@ -252,6 +256,9 @@ pub(super) fn maintain(weak: Weak<RemoteCore>) {
             continue;
         }
         let _ops = lock(&core.ops);
+        if !core.status().enabled {
+            continue;
+        }
         if lan_changed {
             // A paired phone's cookie is bound to the old address, so flag the
             // change before the service drops the old listener.

@@ -1,8 +1,8 @@
 use super::super::RemoteCore;
 use axum::extract::{Request, State};
-use axum::http::header;
+use axum::http::{header, StatusCode};
 #[cfg(debug_assertions)]
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use std::sync::Arc;
 
@@ -115,6 +115,7 @@ async fn fetch_dev_asset(base: &str, target: &str, request: &HeaderMap) -> Optio
 
 fn not_found() -> Response {
     (
+        StatusCode::NOT_FOUND,
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
         "Swapper remote assets are missing. Run `npm run build` first, then restart Swapper.",
     )
@@ -184,4 +185,9 @@ mod dev_proxy_tests {
             .to_string();
         assert!(content_type.contains("javascript"), "got {content_type}");
     }
+}
+
+#[test]
+fn missing_assets_return_not_found() {
+    assert_eq!(not_found().status(), StatusCode::NOT_FOUND);
 }

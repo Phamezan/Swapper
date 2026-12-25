@@ -114,16 +114,9 @@ pub(crate) fn set_hotkey(
     hotkey::swap(&app, registered, wanted)?;
     let saved = {
         let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-        config.hotkey = incoming.map(|(_, text)| text);
-        match vault::save(&config) {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                // Put the in-memory setting back so it matches disk and the
-                // registration that swap is about to restore.
-                config.hotkey = previous.clone();
-                Err(error)
-            }
-        }
+        let mut next = config.clone();
+        next.hotkey = incoming.map(|(_, text)| text);
+        crate::state::save_config(&mut config, next)
     };
     if let Err(error) = saved {
         // Best effort: the previous combination was registered moments ago,

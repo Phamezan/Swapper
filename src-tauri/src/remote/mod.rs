@@ -269,6 +269,9 @@ impl RemoteCore {
     pub(crate) fn allow_lan_firewall(self: &Arc<Self>) -> Result<(), String> {
         network::request_private_app_rule()?;
         let _ops = lock(&self.ops);
+        if !self.status().enabled {
+            return Ok(());
+        }
         self.stop_service();
         let _ = Self::ensure_service(self);
         self.reconcile();
@@ -298,8 +301,17 @@ impl RemoteCore {
         self.runes_changed.subscribe()
     }
 
-    pub fn set_enabled(self: Arc<Self>, enabled: bool) {
+    pub(crate) fn set_enabled(self: Arc<Self>, config: &Mutex<crate::vault::Config>, enabled: bool) -> Result<RemoteStatus, String> {
         let _ops = lock(&self.ops);
+        {
+            let mut config = config.lock().map_err(|error| {
+                eprintln!("Settings lock poisoned: {error}");
+                "Couldn't read your settings. Restart Swapper.".to_string()
+            })?;
+            let mut next = config.clone();
+            next.remote_enabled = enabled;
+            crate::state::save_config(&mut config, next)?;
+        }
         if !enabled {
             self.clear_lan_pairing_token();
             self.apply_disabled();
@@ -307,7 +319,7 @@ impl RemoteCore {
             self.remove_owned_route();
             self.stop_service();
             self.probe_tailscale_without_remote();
-            return;
+            return Ok(self.status());
         }
         self.apply(|status| {
             status.enabled = true;
@@ -320,9 +332,10 @@ impl RemoteCore {
                 status.state = RemoteState::Failed;
                 status.message = Some(err);
             });
-            return;
+            return Ok(self.status());
         }
         self.reconcile();
+        Ok(self.status())
     }
 
     /// Tear down the remote service and its Tailscale Serve route when the app

@@ -178,7 +178,7 @@ Your settings file was not changed. Close programs that may be using it and star
             let auto_enable = remote.clone();
             std::thread::spawn(move || {
                 if auto_enable.status().enabled {
-                    auto_enable.set_enabled(true);
+                    auto_enable.probe();
                 }
             });
             live_game::init(app.handle());
