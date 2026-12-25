@@ -8,7 +8,9 @@ import { installFullAppMock } from "./full-app-preview-mock";
 import { tftPreview } from "./tft/preview";
 
 const params = new URLSearchParams(location.search);
-const { games } = installFullAppMock({ overrides: () => tftPreview(params) });
+const { games, syncActiveId } = installFullAppMock({ overrides: () => tftPreview(params) });
+
+Object.assign(window, { previewSwitchAccount: syncActiveId });
 
 void import("./main").then(() => {
   if (params.has("tft-tab") && !params.has("tft-patch") && !params.has("tft-overlay")) {

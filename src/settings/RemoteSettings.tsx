@@ -16,20 +16,24 @@ type Props = {
   onToggle: (enabled: boolean) => void;
   /** Asks Windows (once, for Swapper) to allow LAN on Private networks. */
   onAllowFirewall: () => Promise<void>;
-  /** Bumped by the desktop to open the QR panel, e.g. after an address change. */
-  qrRequest: number;
+  /** Pending request from the desktop to open the QR panel after an address change. */
+  qrRequest: boolean;
+  onConsumeQrRequest: () => void;
   onError: (reason: unknown) => void;
 };
 
-export function RemoteSettings({ remote, transport, onTransportChange, onToggle, onAllowFirewall, qrRequest, onError }: Props) {
+export function RemoteSettings({ remote, transport, onTransportChange, onToggle, onAllowFirewall, qrRequest, onConsumeQrRequest, onError }: Props) {
   const [copied, setCopied] = useState(false);
   const [allowing, setAllowing] = useState(false);
-  const [showQr, setShowQr] = useState(false);
+  const [showQr, updateShowQr] = useState(false);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [openInfo, setOpenInfo] = useState(false);
   const [pendingReset, setPendingReset] = useState(false);
-  const [qrBusy, setQrBusy] = useState(false);
+  const [qrBusy, updateQrBusy] = useState(false);
+  const qrState = useRef({ open: false, busy: false });
   const requestId = useRef(0);
+  const setShowQr = (open: boolean) => { qrState.current.open = open; updateShowQr(open); };
+  const setQrBusy = (busy: boolean) => { qrState.current.busy = busy; updateQrBusy(busy); };
   const copyTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -46,10 +50,14 @@ export function RemoteSettings({ remote, transport, onTransportChange, onToggle,
 
   // The desktop's reconnect banner asks the LAN QR panel to open.
   useEffect(() => {
-    if (qrRequest === 0 || showQr) return;
-    if (transport !== "lan" || !remote.lanAddress) return;
-    void toggleQr();
-  }, [qrRequest]);
+    if (!qrRequest || transport !== "lan" || !remote.enabled || !remote.lanAddress) return;
+    // Let a discarded mount cancel its request before minting a pairing URL.
+    const pending = window.setTimeout(() => {
+      onConsumeQrRequest();
+      void openQr();
+    }, 0);
+    return () => window.clearTimeout(pending);
+  }, [qrRequest, transport, remote.enabled, remote.lanAddress]);
 
   const changeTransport = (next: "lan" | "tailscale") => {
     if (next === transport) return;
@@ -83,12 +91,13 @@ export function RemoteSettings({ remote, transport, onTransportChange, onToggle,
     copyTimer.current = window.setTimeout(() => setCopied(false), 1500);
   }
 
-  async function toggleQr() {
-    if (qrBusy) return;
-    if (showQr) {
-      setShowQr(false);
-      return;
-    }
+  function toggleQr() {
+    if (qrState.current.open) setShowQr(false);
+    else void openQr();
+  }
+
+  async function openQr() {
+    if (qrState.current.busy || qrState.current.open) return;
     const request = ++requestId.current;
     setQrBusy(true);
     setCopied(false);
@@ -107,7 +116,7 @@ export function RemoteSettings({ remote, transport, onTransportChange, onToggle,
   }
 
   async function resetLanAccess() {
-    if (qrBusy) return;
+    if (qrState.current.busy) return;
     const request = ++requestId.current;
     setQrBusy(true);
     try {

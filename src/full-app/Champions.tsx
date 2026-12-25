@@ -384,7 +384,7 @@ function VersusSide({ id, name, label, end }: { id: number; name: string; label:
 }
 
 function TableSkeleton() {
-  return <div className="tier-table-wrap is-loading" role="status" aria-label="Loading tier list">{Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton-row" />)}</div>;
+  return <div className="tier-table-wrap is-loading" role="status" aria-label="Loading champion stats">{Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton-row" />)}</div>;
 }
 
 /** A percentage as a big number with a small, lighter percent sign. */

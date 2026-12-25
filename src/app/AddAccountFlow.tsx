@@ -65,7 +65,7 @@ function SignInStep({ controller }: { controller: AppController }) {
   const back = <button className="text-action" onClick={() => setAddStage("signIn")}>Back to step 1</button>;
   if (detect.phase === "failed") return <>
     <h2>Couldn't find your account</h2>
-    <p>Swapper couldn't find a saved login yet. Check “Stay signed in” in Riot Client and try again.</p>
+    <p>{detect.problem ?? "Swapper couldn't find a saved login yet. Check “Stay signed in” in Riot Client and try again."}</p>
     <Button className="primary-action" disabled={busy !== null} onClick={() => { setError(null); setDetectRound((round) => round + 1); }}>
       <RefreshIcon size={16} /> Try again
     </Button>

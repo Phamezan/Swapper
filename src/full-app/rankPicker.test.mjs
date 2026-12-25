@@ -5,6 +5,7 @@ import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import * as champSelectModel from "./champ-select-model.ts";
 import * as types from "../runes/types.ts";
 
 const { outputText } = ts.transpileModule(readFileSync(new URL("./Picker.tsx", import.meta.url), "utf8"), {
@@ -44,6 +45,7 @@ function renderPicker(value, onChange = () => {}) {
     "../runes/types": types,
     "./NearViewport": { NearViewport: ({ children }) => children },
     "./ui/Tooltip": { Tooltip: ({ children }) => children },
+    "./champ-select-model": champSelectModel,
     "./picker.css": {},
   };
   const exports = {};

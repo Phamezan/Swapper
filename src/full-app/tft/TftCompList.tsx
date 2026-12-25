@@ -8,7 +8,7 @@ import { CompChangeChip } from "./TftStripRow";
 import { VersionCount } from "./TftVersionTabs";
 import {
   assetName, buildItems, compCarry, planLabel, restOfBoard, styleIcon, traitRows,
-  type Assets, type Comp, type CompGroup, type Fit, type ListColumns, type Tier,
+  pinnedVariant, type Assets, type Comp, type CompGroup, type Fit, type ListColumns, type Tier,
 } from "./model";
 
 export type CompListRow = {
@@ -28,7 +28,7 @@ function CompListRowView({ row, assets, pinnedId, busy, onOpen, onPin }: {
   const { group, fit, fitNote = "", fitAlt = false } = row;
   const comp = group.comp;
   // Any pinned version marks the group, and its pin button unpins that version.
-  const pinnedComp = group.variants.find(variant => variant.id === pinnedId);
+  const pinnedComp = pinnedVariant(group, pinnedId);
   const pinned = pinnedComp != null;
   const pinTarget = pinnedComp ?? comp;
   const carry = compCarry(comp);

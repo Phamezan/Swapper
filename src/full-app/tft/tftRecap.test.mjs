@@ -12,6 +12,7 @@ import {
   openingChapter,
   pickStableChapter,
   poissonBinomialTails,
+  rankPresetForTier,
   recapCarry,
   resultBasisLabel,
   resultFinding,
@@ -765,4 +766,14 @@ test("shop luck judges the other rolled champions when the carry is an unlock", 
   const played = game(1, { units: boardUnits, track: track([round("4-2", { level: 8, shops: fillShops(20, 8, "DA_Lux19", 0) })]) });
   const found = shopLuckFinding(played, assets);
   assert.deepEqual([found.kind, found.ids, found.name], ["unlucky", ["DA_Leona19"], "Leona"]);
+});
+
+test("recap board labels describe the queried rank preset", () => {
+  for (const tier of ["IRON", "BRONZE", "SILVER"]) {
+    assert.deepEqual(rankPresetForTier({ tier }), { preset: "all", label: "All ranks", boardsLabel: "All-rank boards" });
+  }
+  for (const tier of ["MASTER", "GRANDMASTER"]) {
+    assert.deepEqual(rankPresetForTier({ tier }), { preset: "master_plus", label: "Master+", boardsLabel: "Master+ boards" });
+  }
+  assert.equal(rankPresetForTier({ tier: "DIAMOND" }).boardsLabel, "Diamond+ boards");
 });

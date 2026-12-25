@@ -283,6 +283,38 @@ async function swapEvents() {
     await page.wait("window.__calls.includes('begin_repair')", "begin_repair invoked");
     await page.wait("!document.querySelector('.error-banner .repair-banner-action')", "Repair action gone after starting repair");
   });
+  await check("A failed row switch restores the active account when refresh fails", async () => {
+    await navigate(flyout, ".account-row.is-active");
+    await stubInvoke({ switch_account: { value: null }, get_state: { reject: "offline" } });
+    await page.click(".account-row:not(.is-active)");
+    await page.wait("window.__calls.includes('switch_account')");
+    await emitEvent("switch_failed", { id: "b", error: "Try again.", repairable: false });
+    await page.text(".account-row.is-active", "Main account");
+  });
+
+  await check("Reconnect QR request is consumed when the Remote tab opens", async () => {
+    await navigate(flyout + "?reconnect", ".reconnect-banner-action");
+    await stubInvoke({});
+    await page.click(".reconnect-banner-action");
+    await page.visible("#remote-qr-panel");
+    await screenshot("reconnect-qr-open", 420, 820);
+    if (capture) await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    await page.click(".settings-tab", "General");
+    await page.click(".settings-tab", "Remote");
+    await page.text(".remote-qr-toggle", "Pair a phone");
+    assert.equal(await page.evaluate("window.__calls.filter(call => call === 'create_lan_pairing_url').length"), 1);
+    await navigate(flyout, ".account-row.is-active");
+  });
+
+  await check("Repair tolerates an unavailable startup probe", async () => {
+    await navigate(flyout, ".account-row.is-active");
+    await stubInvoke({ begin_repair: { value: null }, detect_account_identity: { value: { state: "unavailable" } } });
+    await emitEvent("switch_failed", { id: "b", error: "Try Repair account.", repairable: true });
+    await page.click(".repair-banner-action");
+    await page.wait("window.__calls.filter(call => call === 'detect_account_identity').length >= 2", "repair continues polling");
+    await page.text(".add-stage", "Watching for your account");
+  });
+
   await check("Swap events: a non-repairable failure shows no Repair action", async () => {
     await navigate(flyout, ".account-row.is-active");
     await emitEvent("switch_started", { id: "b", name: "Smurf" });
@@ -1608,6 +1640,11 @@ async function main() {
     await nav("Patch notes", ".pn-entry");
     assert.equal(await page.evaluate("document.querySelectorAll('.pn-patch-switch button').length"), 2);
     await page.text('.pn-patch-switch [aria-pressed="true"]', "26.21");
+    await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: 750, height: 820, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.pn-hero-stage')).minHeight"), "210px");
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.pn-hero-backdrop')).height"), "280px");
+    await screenshot("patch-notes-narrow", 750, 820);
+    await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
     await page.click('.pn-patch-switch [aria-label="Patch 26.20, Previous"]');
     await page.text(".pn-patch-line h2", "Patch 26.20");
     await page.text('.pn-patch-switch [aria-pressed="true"]', "26.20");
@@ -1678,6 +1715,36 @@ async function main() {
     await page.text('.fa-account-card.is-active .fa-restart', 'Restart');
   });
   await check("Sidebar Settings", () => nav("Settings", ".fa-settings-content"));
+
+  await check("Copy diagnostics only confirms a successful fallback", async () => {
+    await navigate(fullApp, ".match-row");
+    await nav("Settings", ".fa-settings-content");
+    await stubInvoke({ run_doctor: { value: [] }, doctor_report: { value: "Mock diagnostics" } });
+    await page.click("#settings-tab-about");
+    await page.click(".doctor-actions button", "Run checks");
+    await page.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')) } }); window.copyAttempts = 0; document.execCommand = () => { window.copyAttempts++; return window.copyAttempts === 2; };");
+    await page.click(".doctor-actions button", "Copy diagnostics");
+    await page.wait("window.copyAttempts === 1");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.doctor-actions button')].at(-1).textContent.trim()"), "Copy diagnostics");
+    await page.click(".doctor-actions button", "Copy diagnostics");
+    await page.text(".doctor-actions", "Copied");
+  });
+
+  await check("Flash key failures are shown on load and save", async () => {
+    await navigate(fullApp, ".match-row");
+    await nav("Settings", ".fa-settings-content");
+    await stubInvoke({ get_flash_key: { reject: "offline" } });
+    await page.click("#settings-tab-runes");
+    await page.text("#settings-panel-runes [role=alert]", "load your Flash key");
+    await page.visible('button[aria-label="Flash key: Choose"]:disabled');
+    await page.click("#settings-tab-general");
+    await stubInvoke({ get_flash_key: { value: "d" }, set_flash_key: { reject: "offline" } });
+    await page.click("#settings-tab-runes");
+    await page.click('button[aria-label="Flash key: D"]');
+    await page.click(".fa-picker-option", "F");
+    await page.text("#settings-panel-runes [role=alert]", "save your Flash key");
+    await page.visible('button[aria-label="Flash key: D"]:not(:disabled)');
+  });
   // Deceive only applies after a client restart; the backend plan decides (mocked via ?restart=).
   await check("Deceive toggle restarts the client", async () => {
     await navigate(fullApp, ".nav-group");
@@ -1731,6 +1798,9 @@ async function main() {
   });
   await check('Palette overview columns, plain rows and nothing found', async () => {
     await navigate(fullApp, '.match-row');
+    await page.click('nav[aria-label="League pages"] button[aria-label="Comps"]');
+    await page.visible(".cp-style-sec");
+    await nav("Dashboard", ".match-row");
     await page.evaluate("document.querySelector('.location-search-button').focus()");
     await key('k', 2);
     await page.visible('.cp-dialog');
@@ -1738,6 +1808,7 @@ async function main() {
     await page.text('.cp-cols h3', 'Champions');
     await page.text('.cp-cols h3', 'Use here');
     await page.text('.cp-foot', 'Refresh stats');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cp-foot')).display"), "flex");
     assert.ok(await page.evaluate("document.querySelectorAll('.cp-cols > div').length >= 3"));
     assert.equal(await page.evaluate("document.querySelectorAll('.cp-item[aria-selected=\"true\"]').length"), 1);
     // No white ring on the field or title-location: focus is the lighter fill only.
@@ -2224,6 +2295,66 @@ async function main() {
     await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault&vault-state=unreadable`, '.tool-vault .ui-notice');
     await page.text('.tool-vault .ui-notice', "Bamboo sent data we couldn't read. Showing saved tips");
   });
+  await check("Explorer Teams keeps the comp and Back after source and pin failures", async () => {
+    await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
+    await page.click('.xp-start button[aria-label="Kayle"]');
+    await page.click(".xp-toolbar button", "Teams");
+    await page.click(".xp-team-details");
+    await stubInvoke({ open_guide_source: { reject: "offline" }, tft_pinned_comp_set: { reject: "offline" } });
+    await page.click(".tft-source");
+    await page.text(".tft-detail [role=alert]", "open the source link");
+    await page.click(".tft-detail button[aria-pressed]", "Pin");
+    await page.text(".tft-detail [role=alert]", "update the pinned comp");
+    await screenshot("explorer-teams-errors");
+    await page.click(".tft-detail .tft-back", "Teams");
+    await page.visible(".xp-team-list");
+    await page.text(".xp-team-main [role=alert]", "open the source link");
+    await page.text(".xp-team-main [role=alert]", "update the pinned comp");
+
+    await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
+    await page.click('.xp-start button[aria-label="Kayle"]');
+    await page.click(".xp-toolbar button", "Teams");
+    await page.click(".xp-team-details");
+    await page.evaluate("(() => { const tauri = window.__TAURI_INTERNALS__; const invoke = tauri.invoke; tauri.invoke = (command, ...args) => command === 'open_guide_source' ? new Promise((_, reject) => { window.rejectGuideLink = reject; }) : invoke(command, ...args); })()");
+    await page.click(".tft-source");
+    await page.click(".tft-detail .tft-back", "Teams");
+    await page.wait("typeof window.rejectGuideLink === 'function'");
+    await page.evaluate("window.rejectGuideLink('offline')");
+    await page.text(".xp-team-main [role=alert]", "open the source link");
+    await page.click(".xp-team-details");
+    await page.visible(".tft-detail");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('[role=alert]')].some(node => node.textContent.includes('open the source link'))"), false);
+  });
+
+  await check("Expanded TFT strip pins the displayed variant", async () => {
+    await navigate(fullApp + "?page=TFT%20Comps", ".tft-list-row, .tft-strip-family");
+    await page.evaluate('localStorage.setItem("swapper.tft.view", "strip")');
+    const strip = ".tft-strip-family[data-open]";
+    await navigate(fullApp + "?page=TFT%20Comps", strip + ' [role="tab"]:nth-child(2)');
+    const pin = strip + " .tft-strip-pin";
+    await page.click(pin);
+    await page.visible(pin + '[aria-pressed="true"]');
+    const leadPin = await page.evaluate("window.__TAURI_INTERNALS__.invoke('tft_pinned_comp_get')");
+    assert.ok(leadPin);
+    await page.click(strip + ' [role="tab"]:nth-child(2)');
+    await page.visible(pin + '[aria-pressed="false"]');
+    await page.click(pin);
+    await page.visible(pin + '[aria-pressed="true"]');
+    const variantPin = await page.evaluate("window.__TAURI_INTERNALS__.invoke('tft_pinned_comp_get')");
+    assert.ok(variantPin && variantPin !== leadPin);
+    await screenshot("tft-strip-expanded-variant-pin");
+    await page.evaluate('localStorage.removeItem("swapper.tft.view")');
+  });
+
+  await check("Explorer shows a failed MetaTFT link and keeps its retry action", async () => {
+    await navigate(fullApp + "?page=TFT%20Stats%20explorer&tft-state=offline", ".xp-start");
+    await stubInvoke({ open_guide_source: { reject: "offline" } });
+    await page.click('.xp-start button[aria-label="Kayle"]');
+    await page.click(".xp-answer button", "Open MetaTFT");
+    await page.text(".xp-answer [role=alert]", "open MetaTFT");
+    await page.visible(".xp-answer .xp-actions button");
+  });
+
   await check('Palette on TFT runs augment odds inside and opens a Tools table', async () => {
     await navigate(`${fullApp}?page=TFT%20Comps`, '.tft-list-open, .tft-card');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.game-switch [role=radio]')].some(b => b.getAttribute('aria-checked') === 'true' && b.getAttribute('aria-label') === 'Teamfight Tactics')"), true, "the sidebar switch is on TFT");
@@ -2936,6 +3067,22 @@ async function main() {
     });
   }
 
+  await check("Live game refresh preserves focus in the player drawer", async () => {
+    await navigate(fullApp + "?page=Dashboard", ".match-row");
+    await page.evaluate("window.previewGamePhase('InProgress')");
+    await page.visible(".lg-row");
+    await page.click(".lg-row");
+    await page.visible(".lg-profile:focus");
+    await page.evaluate("document.querySelector('.lg-close').focus()");
+    const liveView = await page.evaluate("window.__TAURI_INTERNALS__.invoke('live_game_view')");
+    await emitEvent("live_game", { ...liveView, gameTime: 123 });
+    await page.text(".lg-clock", "2:03");
+    await page.visible(".lg-close:focus");
+    await screenshot("live-player-focus-after-refresh");
+    await key("Escape");
+    await page.wait("!document.querySelector('.lg-profile')");
+  });
+
   await check("Live game columns align with long names, badges and hidden players", async () => {
     for (const pregame of [false, true]) {
       await navigate(`${fullApp}?live=1&live-stress${pregame ? '&live-pregame' : ''}`, '.lg-row');
@@ -3210,6 +3357,23 @@ async function main() {
     await shell();
   });
 
+  await check("An automatically opened match survives a later account switch", async () => {
+    await navigate(fullApp + "?page=Dashboard", ".match-row");
+    const ended = await page.evaluate("window.__TAURI_INTERNALS__.invoke('dashboard_snapshot').then(({ snapshot }) => ({ ...snapshot.games[0], id: 987654321 }))");
+    await page.evaluate("window.previewGamePhase('InProgress')");
+    await page.visible(".lg-team");
+    await page.evaluate("window.previewGamePhase('EndOfGame')");
+    await page.visible(".match-row");
+    await emitEvent("game_ended", ended);
+    await page.visible(".md-hero-champion");
+    const before = await page.evaluate("document.querySelector('.podium-wrap').textContent");
+    await page.evaluate("window.previewSwitchAccount('b')");
+    await page.wait("window.__TAURI_INTERNALS__.invoke('get_state').then(state => state.activeId === 'b')", "new active account stored");
+    await page.wait(`document.querySelector('.podium-wrap').textContent !== ${JSON.stringify(before)}`, "new active account shown");
+    await page.settle();
+    await page.visible(".md-hero-champion");
+  });
+
   await check("Unsupported draft and live games show the SR note without players", async () => {
     await navigate(fullApp, ".nav-group");
     await page.evaluate("window.previewGamePhase('ChampSelect', false)");
@@ -3302,6 +3466,10 @@ async function main() {
     await page.click(".cs-pick-select");
     await page.visible(".cs-lock-in:not(:disabled)");
     assert.equal(await page.evaluate("document.querySelector('.cs-lock-in').dataset.tooltip"), "Lock in Aatrox", "the button locks the selected champion");
+    await key("Tab");
+    await page.evaluate("document.querySelector('.cs-lock-in').focus()");
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cs-lock-in:focus-visible')).outlineStyle"), "solid");
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cs-lock-in')).outlineWidth"), "1px");
   });
   await check("Draft one click locks and preserves the complete top layout", async () => {
     await page.click(".cs-lock-in");

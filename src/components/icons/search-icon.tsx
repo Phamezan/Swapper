@@ -17,6 +17,7 @@ export const SearchIcon = forwardRef<AnimatedIconHandle, SearchIconProps>(
       filled: filledProp = false,
       originalColor = false,
       onClick,
+      style,
       cutoutColor: _cutoutColor,
       ...props
     },
@@ -93,6 +94,7 @@ export const SearchIcon = forwardRef<AnimatedIconHandle, SearchIconProps>(
           transformOrigin: "75% 75%",
           willChange: "transform",
           overflow: "visible",
+          ...style,
         }}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}

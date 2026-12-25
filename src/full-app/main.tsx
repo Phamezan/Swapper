@@ -494,10 +494,12 @@ function App() {
   }, [accounts?.activeId]);
   useEffect(() => {
     const pending = afterGame.current;
-    if (!pending?.id || (ended?.id !== pending.id && !snapshot?.games.some(game => game.id === pending.id))) return;
+    if (!pending?.id) return;
+    const game = snapshot?.games.find(game => game.id === pending.id) ?? (ended?.id === pending.id ? ended : null);
+    if (!game) return;
     afterGame.current = null;
-    if (gameRef.current === "league" && currentRef.current === pending.from) go(`Match:${pending.id}`);
-  }, [snapshot, ended, go]);
+    if (gameRef.current === "league" && currentRef.current === pending.from) openDashboardMatch(game);
+  }, [snapshot, ended, openDashboardMatch]);
   const [detailGame, setDetailGame] = useState<Game | null>(null);
   useEffect(() => { setDetailGame(null); }, [leaguePage]);
   const selectedMatch = matchId == null ? null : visitedMatches.current.get(leaguePage) ?? snapshot?.games.find(game => game.id === matchId) ?? (ended?.id === matchId ? ended : undefined);

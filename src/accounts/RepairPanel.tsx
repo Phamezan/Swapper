@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { LoaderCircle, RefreshCw, Wrench } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
+import { errorMessage } from "../lib/errorMessage";
+import { detectRetry } from "./detectRetry";
 import type { Account, AppState, DetectOutcome } from "../App";
 
 const wait = (ms: number) =>
@@ -32,16 +34,18 @@ export function RepairPanel({ account, onDone, onCancel }: RepairPanelProps) {
   useEffect(() => {
     if (account === undefined) return;
     let cancelled = false;
+    const exhausted = detectRetry();
     (async () => {
       while (!cancelled) {
         let outcome: DetectOutcome;
         try {
           outcome = await invoke<DetectOutcome>("detect_account_identity");
-        } catch {
-          outcome = { state: "unavailable" };
+        } catch (reason) {
+          if (!cancelled) setPhase({ kind: "failed", problem: errorMessage(reason) });
+          return;
         }
         if (cancelled) return;
-        if (outcome.state === "unavailable") {
+        if (exhausted(outcome.state)) {
           setPhase({
             kind: "failed",
             problem: "Couldn't read your account. Open Riot Client and sign in.",

@@ -213,7 +213,7 @@ export function CompDetail({
         }
       />
 
-      <div className="cp-split">
+      <div className="cp-comps-split">
         <aside ref={railRef} className={`cp-rail${railSticky ? " is-sticky" : ""}`} aria-label="Comp overview">
           <section className="cp-rail-hero ui-card" style={{ "--tone": tone } as React.CSSProperties}>
             <div className={`cp-rail-hero-art${art.length > 1 ? " duo" : ""}`} aria-hidden="true">

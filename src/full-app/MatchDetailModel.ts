@@ -97,7 +97,7 @@ export type RecapRow = { label: string; values: [string | null, string | null]; 
  *  timeline (League counts them as dragons), so without one drakes include them. */
 export function recapRows(players: Pick<MatchPlayer, "teamId" | "kills" | "deaths" | "assists" | "gold">[], teams: MatchDetailTeam[], events?: TimelineEvent[]): RecapRow[] {
   const team = (id: number) => players.filter(p => p.teamId === id);
-  const total = (id: number, key: "kills" | "deaths" | "assists" | "gold") => { const all = team(id); return all.length && all.every(p => p[key] != null) ? all.reduce((sum, p) => sum + p[key]!, 0) : null; };
+  const total = (id: number, key: "kills" | "deaths" | "assists" | "gold") => { const all = team(id); return all.length === 5 && all.every(p => p[key] != null) ? all.reduce((sum, p) => sum + p[key]!, 0) : null; };
   const lead = (blue: number | null, red: number | null): RecapRow["lead"] => blue == null || red == null || blue === red ? null : blue > red ? 100 : 200;
   const kda = (id: number) => [total(id, "kills"), total(id, "deaths"), total(id, "assists")];
   const [blueKda, redKda] = [kda(100), kda(200)];

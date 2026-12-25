@@ -13,6 +13,8 @@ import type { AppState, RemoteStatus, DetectOutcome, DetectState, DetectedIdenti
 import type { RunningClients } from "../full-app/clientDockModel";
 import type { DeceivePrompt } from "../settings/DeceiveRestartNotice";
 import { riotIdOf } from "./IdentityCard";
+import { errorMessage } from "../lib/errorMessage";
+import { detectRetry } from "../accounts/detectRetry";
 import { useToast } from "../full-app/ui/Toast";
 
 const emptyRemote: RemoteStatus = {
@@ -34,8 +36,6 @@ const empty: AppState = {
 
 /** How long a user-triggered rune apply waits for its background shop import result. */
 const IMPORT_TOAST_WINDOW_MS = 15_000;
-/** Polls (2 s apart) of "unavailable" in a row before the add flow gives up: about 30 s. */
-const DETECT_UNAVAILABLE_LIMIT = 15;
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
     window.setTimeout(resolve, ms);
@@ -76,12 +76,12 @@ export function useAppController(fullApp?: FullAppBridge) {
   const [detectRound, setDetectRound] = useState(0);
   const [detectedPrompt, setDetectedPrompt] = useState<DetectedIdentity | null>(null);
   const detectionEpoch = useRef(0);
-  const previousActiveId = useRef<string | null>(null);
+  const previousActiveId = useRef<string | null | undefined>(undefined);
   const [remoteTransport, setRemoteTransport] = useState<"lan" | "tailscale">("lan");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
-  // Bumped to ask the Remote tab to open its QR panel, e.g. from the reconnect
-  // banner's Show QR button.
-  const [remoteQrRequest, setRemoteQrRequest] = useState(0);
+  // The reconnect banner queues one request for the Remote tab to open its QR panel.
+  const [remoteQrRequest, setRemoteQrRequest] = useState(false);
+  const consumeRemoteQrRequest = () => setRemoteQrRequest(false);
   const [startOnStartup, setStartOnStartup] = useState(false);
   const [pathMode, setPathMode] = useState<"auto" | "manual" | null>(null);
   const [runes, setRunes] = useState<RunesView | null>(null);
@@ -158,7 +158,7 @@ export function useAppController(fullApp?: FullAppBridge) {
       }),
       listen<{ id: string; view: AppState; relaunch?: boolean }>("switch_done", ({ payload }) => {
         setSwitchingAccountId(null);
-        previousActiveId.current = null;
+        previousActiveId.current = undefined;
         sync(payload.view);
         // Launch on the account already signed in: nothing was switched.
         if (payload.relaunch) return;
@@ -168,8 +168,7 @@ export function useAppController(fullApp?: FullAppBridge) {
       listen<{ id: string; error: string; repairable: boolean }>("switch_failed", ({ payload }) => {
         setSwitchingAccountId(null);
         // Only a row click records the previous account; tray and shortcut switches never set the active one early.
-        setData((prev) => ({ ...prev, activeId: previousActiveId.current ?? prev.activeId }));
-        previousActiveId.current = null;
+        restorePreviousAccount();
         if (payload.repairable) {
           setRepairableId(payload.id);
           setError(payload.error);
@@ -273,15 +272,15 @@ export function useAppController(fullApp?: FullAppBridge) {
     }
     setDetect({ phase: "waiting", reason: "signingIn" });
     let cancelled = false;
-    // Riot Client answers "unavailable" while it starts up, so only a run of them is a failure.
-    let unavailable = 0;
+    const exhausted = detectRetry();
     (async () => {
       while (!cancelled) {
         let outcome: DetectOutcome;
         try {
           outcome = await invoke<DetectOutcome>("detect_account_identity");
-        } catch {
-          outcome = { state: "unavailable" };
+        } catch (reason) {
+          if (!cancelled) setDetect({ phase: "failed", problem: errorMessage(reason) });
+          return;
         }
         if (cancelled) return;
         if (outcome.state === "identified") {
@@ -293,8 +292,7 @@ export function useAppController(fullApp?: FullAppBridge) {
           invoke<AppState>("get_state").then((next) => { if (!cancelled) sync(next); }).catch(() => {});
           return;
         }
-        unavailable = outcome.state === "unavailable" ? unavailable + 1 : 0;
-        if (unavailable >= DETECT_UNAVAILABLE_LIMIT) {
+        if (exhausted(outcome.state)) {
           setDetect({ phase: "failed" });
           return;
         }
@@ -647,7 +645,7 @@ export function useAppController(fullApp?: FullAppBridge) {
   const showRemoteQr = () => {
     setRemoteTransport("lan");
     setSettingsTab("remote");
-    setRemoteQrRequest((request) => request + 1);
+    setRemoteQrRequest(true);
     navigate("settings");
   };
 
@@ -723,6 +721,12 @@ export function useAppController(fullApp?: FullAppBridge) {
     });
   };
   const menuAccount = data.accounts.find((account) => account.id === accountMenu?.id);
+  function restorePreviousAccount() {
+    const previous = previousActiveId.current;
+    previousActiveId.current = undefined;
+    if (previous !== undefined) setData(prev => ({ ...prev, activeId: previous }));
+  }
+
   const switchToAccount = async (id: string, confirmed = false, target?: LaunchTarget, force = false) => {
     if (!native) {
       showError("Open the Swapper app on your PC to do this.");
@@ -752,7 +756,7 @@ export function useAppController(fullApp?: FullAppBridge) {
       await invoke("switch_account", { id, ...(target ? { target } : {}), ...(force ? { force: true } : {}) });
     } catch (reason) {
       setSwitchingAccountId(null);
-      setData((prev) => ({ ...prev, activeId: previousActiveId.current }));
+      restorePreviousAccount();
       showError(reason);
     }
   };
@@ -908,7 +912,7 @@ export function useAppController(fullApp?: FullAppBridge) {
     setName, editing, setEditing, pendingRemove, setPendingRemove, repairableId, setRepairableId, launchFailed, setLaunchFailed, switchAsk, setSwitchAsk,
     repairingId, setRepairingId, accountMenu, setAccountMenu, useDeceive, koreanFont, customMods, ltkInstalling,
     ltkInstallError, riotExe, setRiotExe, addStage, setAddStage, detect, setDetectRound, setDetectedPrompt,
-    remoteTransport, setRemoteTransport, settingsTab, setSettingsTab, remoteQrRequest, startOnStartup,
+    remoteTransport, setRemoteTransport, settingsTab, setSettingsTab, remoteQrRequest, consumeRemoteQrRequest, startOnStartup,
     runes, runesLoading, runesBusy, runesError, shopNotice, runeSession, native, sync, showError, reorderAccounts,
     loadRunes, importItemBuild, applyRunes, pickSpell, allowLanFirewall, setImportItemsWithRunes,
     setApplySpellsWithRunes, loadProBuilds, loadKeystoneBuild, loadMatchup, championApi, setAutoApply,

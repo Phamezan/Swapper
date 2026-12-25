@@ -36,6 +36,7 @@ export function CompSourceLink({ comp, onError, attribution = false }: {
     event.stopPropagation();
     if (!isTauri()) return;
     event.preventDefault();
+    onError("");
     void invoke("open_guide_source", { url: comp.source_url }).catch(() => onError("Couldn't open the source link."));
   }}>{attribution ? "From " : ""}{comp.source}<ExternalLink size={13} aria-hidden /></a>;
 }
@@ -52,6 +53,7 @@ export function BambooCredit({ onError, className, compact = false, onAttempt }:
       event.stopPropagation();
       if (!isTauri()) return;
       event.preventDefault();
+      onError("");
       void invoke("open_guide_source", { url: BAMBOO_URL }).catch(() => onError("Couldn't open the source link."));
     }}>
     {avatar.src && <img key={avatar.key} className="tft-bamboo-avatar" src={avatar.src} alt="" draggable={false} onError={avatar.onError} onLoad={avatar.onLoad} />}

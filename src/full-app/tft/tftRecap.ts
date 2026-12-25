@@ -890,8 +890,7 @@ export function rankPresetForTier(rank?: Rank | null): { preset: RankPreset; lab
   else if (tier === "PLATINUM") preset = "platinum_plus";
   else if (tier === "GOLD") preset = "gold_plus";
   const label = RANK_PRESETS.find(item => item.value === preset)?.label ?? "Ranked";
-  const title = tier.charAt(0) + tier.slice(1).toLowerCase();
-  return { preset, label, boardsLabel: `${title} boards` };
+  return { preset, label, boardsLabel: preset === "all" ? "All-rank boards" : label + " boards" };
 }
 
 export type RankSampleKind = "carry" | "level_fallback" | "none";

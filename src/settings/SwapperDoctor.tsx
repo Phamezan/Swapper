@@ -89,8 +89,11 @@ export function SwapperDoctor({ remoteTransport }: { remoteTransport: "lan" | "t
         field.style.opacity = "0";
         document.body.appendChild(field);
         field.select();
-        document.execCommand("copy");
-        field.remove();
+        try {
+          if (!document.execCommand("copy")) return;
+        } finally {
+          field.remove();
+        }
       }
       setCopied(true);
       copiedTimer.current = window.setTimeout(() => setCopied(false), 1500);

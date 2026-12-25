@@ -56,9 +56,7 @@ export const HeartIcon = forwardRef<AnimatedIconHandle, HeartIconProps>(
     const rawId = useId();
     const clipId = `heart-clip-${rawId.replace(/:/g, "")}`;
 
-    const isControlled = isLiked !== undefined || filled !== undefined;
-    const [internalLiked, setInternalLiked] = useState(false);
-    const activeLiked = isLiked !== undefined ? isLiked : (filled !== undefined ? filled : internalLiked);
+    const activeLiked = isLiked ?? filled ?? false;
     const isFirstRender = useRef(true);
     // Whether the heart is full when nothing is playing. Leaving a hover
     // returns to this, so a Colour heart stays full as it was on load.
@@ -226,9 +224,6 @@ export const HeartIcon = forwardRef<AnimatedIconHandle, HeartIconProps>(
 
     const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
       const willBeLiked = !activeLiked;
-      if (!isControlled) {
-        setInternalLiked((prev) => !prev);
-      }
 
       // If becoming liked, or if already liked and in trigger="click", trigger Insta burst & bounce
       if (willBeLiked || trigger === "click") {
@@ -348,7 +343,7 @@ export const HeartIcon = forwardRef<AnimatedIconHandle, HeartIconProps>(
           }}
           onHoverStart={trigger === "hover" ? start : undefined}
           onHoverEnd={trigger === "hover" && !activeLiked ? stop : undefined}
-          onClick={handleClick}
+          onClick={onClick ? handleClick : undefined}
           {...props}
         >
           <g opacity={isLightTone ? 0.28 : undefined}>

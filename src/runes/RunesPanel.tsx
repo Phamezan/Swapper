@@ -1,3 +1,4 @@
+import { errorMessage } from "../lib/errorMessage";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChampionIcon } from "./ChampionIcon";
@@ -33,6 +34,7 @@ import {
 import { SwordsIcon, CrowdIcon, TrophyIcon, PencilIcon, CheckIcon, ResetIcon, Spinner } from "./RunesPanelIcons";
 import type { RunesPanelProps } from "./RunesPanelProps";
 import { proEmptyMessage, positionLabels, runeRoles, modeLabels, defaultSelection } from "./runesPanelModel";
+import { createRetryGate, retryDelayMs, subscribeOnlineRetry } from "../lib/retry";
 import { useRetry } from "../lib/retryReact";
 import "./runes.css";
 
@@ -67,7 +69,8 @@ export function RunesPanel({
   sessionKey,
 }: RunesPanelProps) {
   const [screen, setScreen] = useState<RuneScreen>("presets");
-  const retry = useRetry();
+  const matchupRetry = useRetry();
+  const proRetry = useRetry();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [proView, setProView] = useState<ProBuildsView | null>(null);
   const [proLoading, setProLoading] = useState(false);
@@ -92,6 +95,7 @@ export function RunesPanel({
   const userPickedTab = useRef(false);
   const proRequested = useRef(false);
   const proRequest = useRef(0);
+  const failedProPage = useRef<number | null>(null);
   // True when the editor is opened from a preset card, so it can scroll its
   // rune grid into view (the grid sits below the settings otherwise).
   const editorFromPreset = useRef(false);
@@ -107,27 +111,28 @@ export function RunesPanel({
       setScreen(rememberedScreen.championId === championId ? rememberedScreen.screen : "presets");
     }
     setSelection(view?.applied ? selectionFromApplied(view.applied) : null);
-    proRequest.current += 1;
-    setProLoading(false);
-    setProView(null);
-    setProError(null);
     setProOtp(false);
     setPickerSlot(null);
     setImportNotice(null);
     setPresetTab("pick");
-    proRequested.current = false;
     // Reset on a champion or session change, not on a statistics refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [championId, sessionKey]);
 
   useEffect(() => {
+    setProOtp(false);
+  }, [position]);
+
+  useEffect(() => {
     proRequest.current += 1;
+    failedProPage.current = null;
+    proRetry.settled();
     setProLoading(false);
     setProView(null);
     setProError(null);
-    setProOtp(false);
     proRequested.current = false;
-  }, [position]);
+    return () => { proRequest.current += 1; };
+  }, [championId, position, sessionKey, proOtp]);
 
   // The player's choice wins while that enemy is still in the draft; otherwise
   // the unambiguous auto-detected laner (or nothing) is the default.
@@ -154,27 +159,51 @@ export function RunesPanel({
   const builds = buildResults?.key === generalKey ? buildResults.values : {};
   const generalBuild = topKeystone !== undefined ? builds[topKeystone] ?? null : null;
   const buildsLoading = presetSelections.some((preset) => builds[preset.keystone] === undefined);
+  useEffect(() => { matchupRetry.settled(); }, [matchupKey]);
   useEffect(() => {
-    let live = true;
     setPresetTab("pick");
     setBuildResults({ key: generalKey, values: {} });
-    if (championId > 0) {
-      for (const preset of presetSelections) {
-        void onLoadBuild(championId, position, tier, preset.keystone, preset)
-          .catch(() => { retry.retry(`build:${generalKey}`); return null; })
-          .then((value) => {
-            retry.settled();
-            if (live) setBuildResults((previous) => ({
-              key: generalKey,
-              values: { ...(previous?.key === generalKey ? previous.values : {}), [preset.keystone]: value },
-            }));
-          });
+    if (championId <= 0) return;
+    let live = true;
+    const stops = presetSelections.map(preset => {
+      const gate = createRetryGate();
+      let timer: number | undefined;
+      let pending = false;
+      const save = (value: PresetBuildView | null) => setBuildResults(previous => ({
+        key: generalKey,
+        values: { ...previous?.values, [preset.keystone]: value ?? previous?.values[preset.keystone] ?? null },
+      }));
+      async function load() {
+        pending = true;
+        try {
+          const value = await onLoadBuild(championId, position, tier, preset.keystone, preset);
+          if (!live) return;
+          gate.reset();
+          save(value);
+        } catch {
+          if (!live) return;
+          save(null);
+          const attempt = gate.failure();
+          if (attempt !== null) timer = window.setTimeout(load, retryDelayMs(attempt, generalKey + ":" + preset.keystone));
+        } finally {
+          pending = false;
+        }
       }
-    }
-    return () => { live = false; };
+      const unsubscribe = subscribeOnlineRetry(() => {
+        if (pending || !gate.online()) return;
+        window.clearTimeout(timer);
+        void load();
+      });
+      void load();
+      return () => { unsubscribe(); window.clearTimeout(timer); };
+    });
+    return () => {
+      live = false;
+      stops.forEach(stop => stop());
+    };
     // The key covers all filters and rune selections; the loader is a wrapper.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [generalKey, retry.tick]);
+  }, [generalKey]);
   useEffect(() => {
     let live = true;
     setMatchupResult(null);
@@ -184,12 +213,14 @@ export function RunesPanel({
       setMatchupLoading(true);
       onLoadMatchup(championId, enemyId, position, tier)
         .then((next) => {
-          retry.settled();
-          if (live) setMatchupResult({ key: matchupKey, value: next });
+          if (!live) return;
+          matchupRetry.settled();
+          setMatchupResult({ key: matchupKey, value: next });
         })
         .catch(() => {
-          retry.retry(matchupKey);
-          if (live) setMatchupResult({ key: matchupKey, value: null });
+          if (!live) return;
+          matchupRetry.retry(matchupKey);
+          setMatchupResult({ key: matchupKey, value: null });
         })
         .finally(() => {
           if (live) setMatchupLoading(false);
@@ -200,24 +231,23 @@ export function RunesPanel({
     };
     // The loader is a stable wrapper; only the matchup filter should refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchupKey, retry.tick]);
+  }, [matchupKey, matchupRetry.tick]);
 
   useEffect(() => {
     if (championId > 0) rememberedScreen = { championId, screen };
   }, [championId, screen]);
 
   useEffect(() => {
-    if (retry.tick === 0) return;
-    proRequested.current = false;
-  }, [retry.tick]);
+    if (failedProPage.current !== null) void loadPro(failedProPage.current);
+  }, [proRetry.tick]);
 
   useEffect(() => {
-    if (screen !== "pro" || championId <= 0 || proView || proRequested.current) return;
+    if (screen !== "pro" || championId <= 0 || proRequested.current) return;
     proRequested.current = true;
     void loadPro(1);
     // Load once when the tab is opened; "load more" is the only other fetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, championId, proView, proOtp, position, retry.tick]);
+  }, [screen, championId, sessionKey, proOtp, position]);
 
   const appliedKey = view?.applied ? JSON.stringify(view.applied) : "";
   useEffect(() => {
@@ -319,41 +349,39 @@ export function RunesPanel({
 
   async function loadPro(page: number) {
     const request = ++proRequest.current;
+    failedProPage.current = null;
     const requestedPosition = view?.position ?? "none";
     setProLoading(true);
     setProError(null);
     try {
       const next = await onLoadProBuilds(championId, requestedPosition, page, proOtp);
-      retry.settled();
       if (request === proRequest.current) {
+        if (page > 1 && next.unavailable) throw new Error(next.message ?? "Couldn’t load more builds.");
+        proRetry.settled();
         setProView((prev) =>
           page > 1 && prev ? { ...next, matches: [...prev.matches, ...next.matches] } : next,
         );
       }
     } catch (reason) {
-      retry.retry(`pro:${championId}`);
-      if (request === proRequest.current) setProError(String(reason));
+      if (request === proRequest.current) {
+        failedProPage.current = page;
+        proRetry.retry("pro:" + championId);
+        setProError(errorMessage(reason));
+      }
     } finally {
       if (request === proRequest.current) setProLoading(false);
     }
   }
 
   function retryPro() {
-    proRequested.current = true;
-    setProView(null);
-    setProError(null);
-    void loadPro(1);
+    proRetry.settled();
+    void loadPro(failedProPage.current ?? 1);
   }
 
   /** Switch between the pro and OTP lists, reloading from page one. */
   function chooseProOtp(otp: boolean) {
     if (otp === proOtp) return;
-    proRequest.current += 1;
-    setProLoading(false);
-    setProView(null);
-    setProError(null);
     setProOtp(otp);
-    proRequested.current = false;
   }
 
   async function importItemSet(build: KeystoneBuildView) {

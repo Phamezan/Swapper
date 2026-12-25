@@ -217,3 +217,12 @@ test("online fallback source note distinguishes u.gg matches with and without ti
   assert.equal(withoutTimeline.label, "Loaded from u.gg");
   assert.match(withoutTimeline.tooltip, /Timeline graphs and kill map/);
 });
+
+test("recap totals and leads require a full roster on each side", () => {
+  const blue = { teamId: 100, kills: 12, deaths: 2, assists: 3, gold: 10000 };
+  const red = { ...blue, teamId: 200, kills: 1, gold: 1000 };
+  assert.deepEqual(recapRows([blue, ...Array(5).fill(red)], []), [
+    { label: "K/D/A", values: [null, "5/10/15"], lead: null },
+    { label: "Gold", values: [null, fmtCompact(5000)], lead: null },
+  ]);
+});

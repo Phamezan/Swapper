@@ -172,9 +172,9 @@
 .cp-detail-cov { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* Two-column detail split. Stacks cleanly below 1000px. */
-.cp-split { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (min-width: 1480px) { .cp-split { grid-template-columns: minmax(0, 344px) minmax(0, 1fr); gap: 16px; } }
-@media (max-width: 999px) { .cp-split { grid-template-columns: minmax(0, 1fr); } }
+.cp-comps-split { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1480px) { .cp-comps-split { grid-template-columns: minmax(0, 344px) minmax(0, 1fr); gap: 16px; } }
+@media (max-width: 999px) { .cp-comps-split { grid-template-columns: minmax(0, 1fr); } }
 
 .cp-rail { display: grid; gap: 12px; align-content: start; min-width: 0; }
 @media (min-width: 1000px) {
@@ -353,7 +353,7 @@
 .cp-pc.hidden .cp-link { color: var(--ui-text-1); }
 .cp-mastery { width: 32px; height: 32px; object-fit: contain; flex: none; }
 .cp-add { display: flex; gap: 8px; flex-wrap: wrap; }
-.cp-foot { display: grid; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--ui-line-1); background: var(--ui-surface-1); }
+.cp-drawer .cp-foot { display: grid; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--ui-line-1); background: var(--ui-surface-1); }
 .cp-foot-row { display: flex; align-items: center; gap: 12px; color: var(--ui-text-1); font-size: 13px; }
 .cp-foot-row .cp-btn { margin-left: auto; }
 

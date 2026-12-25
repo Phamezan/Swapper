@@ -5,6 +5,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RankCrest } from "../runes/RankCrest";
 import { TIER_OPTIONS, type ChampionOption } from "../runes/types";
+import { searchKey } from "./champ-select-model";
 import { NearViewport } from "./NearViewport";
 import { Tooltip } from "./ui/Tooltip";
 import "./picker.css";
@@ -36,7 +37,8 @@ export function Picker({ label, value, selected, options, onChange, grid = false
   const [query, setQuery] = useState("");
   const chosen = selected ?? (value === undefined ? [] : [value]);
   const selectedOption = value !== undefined ? options.find(option => option.value === value) : options.find(option => selected?.includes(option.value));
-  const visible = options.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const needle = searchKey(query);
+  const visible = needle ? options.filter(option => searchKey(option.label).includes(needle)) : options;
   const select = (optionValue: string) => { onChange(optionValue); if (closeOnSelect) setOpen(false); };
   const applied = defaultValue !== undefined
     ? chosen.some(value => value !== defaultValue)

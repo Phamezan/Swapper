@@ -202,7 +202,7 @@ export function secondsLeft(timer: Draft["timer"], readAt: number, now: number):
   return Math.max(0, Math.ceil((timer.remainingMs - (now - readAt)) / 1000));
 }
 
-const searchKey = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const searchKey = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Champions whose name matches `query` (ignoring case, spaces and punctuation),
  *  names starting with it first, minus taken ones. */
 export function searchChampions(names: Map<number, string>, query: string, taken: Set<number>, limit = 16): { championId: number; name: string }[] {
