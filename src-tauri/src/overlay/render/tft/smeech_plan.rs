@@ -9,17 +9,6 @@ pub(super) struct RankedRow<'a> {
     pub to_add: usize,
 }
 
-/// Ranks Smeech boards by units kept from the plan (desc), fewer units to
-/// add, then source order. An empty plan keeps source order.
-#[cfg(test)]
-pub(super) fn rank_rows<'a>(
-    rows: &'a [Row],
-    plan_ids: &BTreeSet<String>,
-    min_kept: u8,
-) -> Vec<RankedRow<'a>> {
-    RankCache::default().ranked(0, rows, plan_ids, min_kept)
-}
-
 pub(super) struct PlacedBoard {
     pub units: Vec<Unit>,
     pub shared: BTreeSet<String>,
@@ -63,7 +52,6 @@ pub(super) struct RankCache {
     version: u64,
     rows_len: usize,
     plan: Vec<String>,
-    ready: bool,
     ranked: Vec<RowRank>,
 }
 
@@ -76,11 +64,10 @@ impl RankCache {
         min_kept: u8,
     ) -> Vec<RankedRow<'a>> {
         let plan: Vec<String> = plan_ids.iter().cloned().collect();
-        if !self.ready || self.version != version || self.rows_len != rows.len() || self.plan != plan {
+        if self.version != version || self.rows_len != rows.len() || self.plan != plan {
             self.version = version;
             self.rows_len = rows.len();
             self.plan = plan;
-            self.ready = true;
             self.ranked = rank_all(rows, plan_ids);
         }
         let empty_plan = plan_ids.is_empty();
@@ -221,7 +208,7 @@ mod tests {
             row("b", &[("x", None), ("y", None), ("z", None)]),
             row("c", &[("x", None), ("y", None), ("p", None)]),
         ];
-        let ranked = rank_rows(&rows, &ids(&["x", "y"]), 0);
+        let ranked = RankCache::default().ranked(0, &rows, &ids(&["x", "y"]), 0);
         // Every row keeps 2; b and c add 1 before a adds 2, source order holds ties.
         assert_eq!(
             ranked
@@ -230,7 +217,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("b", 2, 1), ("c", 2, 1), ("a", 2, 2)]
         );
-        let ranked = rank_rows(&rows, &ids(&["x", "y", "z"]), 0);
+        let ranked = RankCache::default().ranked(0, &rows, &ids(&["x", "y", "z"]), 0);
         // a and b keep 3; b adds 0, a adds 1.
         assert_eq!(
             ranked
@@ -247,7 +234,7 @@ mod tests {
             row("short", &[("x", None)]),
             row("long", &[("x", None), ("y", None), ("z", None)]),
         ];
-        let ranked = rank_rows(&rows, &BTreeSet::new(), 7);
+        let ranked = RankCache::default().ranked(0, &rows, &BTreeSet::new(), 7);
         assert_eq!(
             ranked
                 .iter()
@@ -265,16 +252,16 @@ mod tests {
             row("five", &[("a", None), ("b", None), ("c", None), ("d", None), ("e", None)]),
         ];
         let plan = ids(&["a", "b", "c", "d", "e"]);
-        let ranked = rank_rows(&rows, &plan, 3);
+        let ranked = RankCache::default().ranked(0, &rows, &plan, 3);
         assert_eq!(
             ranked.iter().map(|entry| entry.row.id.as_str()).collect::<Vec<_>>(),
             ["five", "three"]
         );
-        let ranked = rank_rows(&rows, &plan, 5);
+        let ranked = RankCache::default().ranked(0, &rows, &plan, 5);
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].row.id, "five");
-        assert_eq!(rank_rows(&rows, &plan, 0).len(), 3);
-        assert_eq!(rank_rows(&rows, &plan, 7).len(), 0);
+        assert_eq!(RankCache::default().ranked(0, &rows, &plan, 0).len(), 3);
+        assert_eq!(RankCache::default().ranked(0, &rows, &plan, 7).len(), 0);
     }
 
     #[test]

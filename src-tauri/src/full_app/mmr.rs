@@ -92,9 +92,7 @@ fn estimate(lobbies: &[Vec<i64>]) -> Option<Mmr> {
     let mean = |scores: &[i64]| scores.iter().sum::<i64>() / scores.len() as i64;
     let half = averages.len() / 2;
     let trend = (half >= 2).then(|| mean(&averages[..half]) - mean(&averages[half..]));
-    let mut rank = lp::rank_at(mean(&averages), "MASTER");
-    rank.wins = 0;
-    rank.losses = 0;
+    let rank = lp::rank_at(mean(&averages), "MASTER");
     Some(Mmr { rank, games: averages.len(), trend })
 }
 

@@ -626,10 +626,6 @@ async fn academy_comps(
     }).await
 }
 
-fn meta_augments_match(data: &Value, augments: &Value) -> bool {
-    parse::meta_augments_valid(data, augments)
-}
-
 async fn meta_comps_raw(
     root: &Path,
     refresh: bool,
@@ -684,7 +680,7 @@ where
                     .or_else(|| data["resolved_patch"]["patch"].as_str())
                     .map(str::to_owned);
                 let (valid_augments, augments_failure) = match augments_res {
-                    Ok(aug) if meta_augments_match(&data, &aug) => (Some(aug), None),
+                    Ok(aug) if parse::meta_augments_valid(&data, &aug) => (Some(aug), None),
                     Ok(_) => (None, Some(FailureKind::BadData)),
                     Err(kind) => (None, cluster_id.map(|_| kind)),
                 };
@@ -867,16 +863,6 @@ fn save_casita_unit_counts(
         stored.insert(casita_detail_key(set, &slug), count);
     }
     cache::save_json(&root.join(CASITA_UNIT_COUNTS_FILE), &stored)
-}
-
-fn save_casita_detail(
-    root: &Path,
-    set: Option<u32>,
-    slug: &str,
-    comp: &Comp,
-    now_secs: u64,
-) -> Result<(), String> {
-    save_casita_detail_checked(root, set, slug, comp, None, None, now_secs).map(|_| ())
 }
 
 fn save_casita_detail_checked(
@@ -1552,10 +1538,6 @@ fn available<T, const N: usize>(sources: [Result<Vec<T>, TftError>; N]) -> Resul
     }
 }
 
-fn sanitize(comps: &mut [Comp]) {
-    items::sanitize_comp_items(comps);
-}
-
 pub(crate) async fn overlay_ratings(source: Source) -> Result<Vec<AugmentRating>, TftError> {
     let root = cache_root()?;
     match source {
@@ -1598,7 +1580,7 @@ async fn comps_for(root: &Path, source: Option<Source>) -> Result<Vec<Comp>, Tft
             ])?
         }
     };
-    sanitize(&mut comps);
+    items::sanitize_comp_items(&mut comps);
     Ok(comps)
 }
 
@@ -1615,7 +1597,7 @@ async fn comp_entry_for(root: &Path, source: Source) -> Result<Entry<Vec<Comp>>,
             entry.with_data(comps)
         }
     };
-    sanitize(&mut entry.data);
+    items::sanitize_comp_items(&mut entry.data);
     Ok(entry)
 }
 
@@ -1837,12 +1819,6 @@ pub(crate) async fn tft_augment_ratings() -> Result<Vec<AugmentRating>, String> 
 }
 
 #[tauri::command]
-pub(crate) async fn tft_item_tiers() -> Result<Vec<ItemTier>, String> {
-    let root = cache_root()?;
-    item_tiers(&root, false).await.map_err(|error| error.to_string())
-}
-
-#[tauri::command]
 pub(crate) async fn tft_assets(set: Option<u32>) -> Result<BoardAssets, String> {
     let root = cache_root()?;
     let live = catalog(&root, false).await;
@@ -1924,43 +1900,4 @@ pub(crate) async fn newest_tft_patch_notes() -> Result<String, String> {
 #[tauri::command]
 pub(crate) async fn tft_patch_banner(version: String) -> Result<String, String> {
     patch_notes::banner(&version).await
-}
-
-#[tauri::command]
-pub(crate) async fn tft_refresh() -> Result<(), String> {
-    let root = cache_root()?;
-    let assets = Box::pin(catalog(&root, true)).await.map(Box::new);
-    let loaded = assets.as_deref().ok();
-    let (academy, casita, meta, handbook, experimental, bamboo, items, [academy_ratings, meta_ratings, handbook_ratings]) = tokio::join!(
-        Box::pin(academy_comps(&root, true, loaded)),
-        Box::pin(casita_comps(&root, true, loaded)),
-        Box::pin(meta_comps(&root, true, loaded)),
-        Box::pin(handbook_comps(&root, true, loaded)),
-        Box::pin(experimental_comps(&root, true)),
-        Box::pin(bamboo_comps(&root, true, loaded)),
-        Box::pin(item_tiers(&root, true)),
-        Box::pin(provider_ratings(&root, true, loaded)),
-    );
-    let errors: Vec<String> = [
-        assets.err(),
-        academy.err(),
-        casita.err(),
-        meta.err(),
-        handbook.err(),
-        experimental.err(),
-        bamboo.err(),
-        items.err(),
-        academy_ratings.err(),
-        meta_ratings.err(),
-        handbook_ratings.err(),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|error| error.to_string())
-    .collect();
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
 }

@@ -475,44 +475,6 @@ fn perf_report() {
 
 /// One-shot helper: which stock Windows binaries survive being copied to a
 /// temp dir, and does the copy own a top-level window we can close?
-#[test]
-#[ignore]
-fn probe_window_fixtures() {
-    const CANDIDATES: &[(&str, &[&str])] = &[
-        (r"C:\Windows\System32\charmap.exe", &[]),
-        (r"C:\Windows\System32\sigverif.exe", &[]),
-        (r"C:\Windows\System32\msinfo32.exe", &[]),
-        (r"C:\Windows\System32\Taskmgr.exe", &[]),
-        (r"C:\Windows\System32\eudcedit.exe", &[]),
-        (r"C:\Windows\System32\mstsc.exe", &[]),
-        (r"C:\Windows\System32\mmc.exe", &[]),
-        (r"C:\Windows\System32\osk.exe", &[]),
-        (r"C:\Windows\System32\notepad.exe", &[]),
-        (
-            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
-            &[
-                "-NoProfile",
-                "-Command",
-                "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('hold')",
-            ],
-        ),
-    ];
-
-    let dir = std::env::temp_dir().join("swapper-bench-probe");
-    fs::create_dir_all(&dir).expect("probe dir");
-    for (source, args) in CANDIDATES {
-        let image = format!(
-            "SwapperProbe-{}",
-            Path::new(source)
-                .file_name()
-                .expect("source has a name")
-                .to_string_lossy()
-        );
-        let target = dir.join(&image);
-        if let Err(error) = fs::copy(source, &target) {
-            println!("{image:<36} copy failed : {error}");
-            continue;
-        }
         let child = match Command::new(&target)
             .args(*args)
             .stdout(Stdio::null())

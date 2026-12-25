@@ -407,10 +407,7 @@ fn reset_match(
         let suffix = &actions[actions.len() - k..];
         let mut out = Vec::new();
         let mut completed = None;
-        let mut seen = [false; 8];
         for source in allowed {
-            if seen.get(source.code).copied().unwrap_or(true) { continue; }
-            seen[source.code] = true;
             let code = &table.codes[source.code];
             let mut pos = skip_xp(code, 0, level);
             if pos >= code.steps.len() { continue; }
@@ -647,10 +644,7 @@ impl Tracker {
             .then_some(self.cands[0].pos);
         let mut alive = Vec::new();
         let mut completed = None;
-        let mut seen = [false; 8];
         for c in &self.cands {
-            if seen[c.code] { continue; }
-            seen[c.code] = true;
             let code = &table.codes[c.code];
             let mut pos = skip_xp(code, c.pos, self.level);
             if pos < code.steps.len() && code.steps[pos] == action {

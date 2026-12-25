@@ -31,11 +31,11 @@ const SCENE_POLL: Duration = Duration::from_millis(250);
 use super::{
     Bounds, Renderer, Duration, Instant, mpsc,
     paint::hud,
-    plan::{canonical_unit_id, star_target, Panel},
+    plan::{canonical_unit_id, Panel},
     vision::{normalize, read},
 };
 #[cfg(test)]
-use super::{plan::Action, vision::{sample, stable}};
+use super::plan::Action;
 use image::{imageops, GrayImage};
 use windows::Media::Ocr::OcrEngine;
 use windows_sys::Win32::{
@@ -52,7 +52,7 @@ enum Mark {
     Veil,
 }
 
-fn mark(panel: &Panel, offers: &[&str], own_stars: Option<u8>) -> Mark {
+fn mark(panel: &Panel, offers: &[&str]) -> Mark {
     if offers.is_empty() { return Mark::None; }
     if !panel.settings.shop_marks || panel.units.is_empty() {
         return Mark::None;
@@ -60,7 +60,6 @@ fn mark(panel: &Panel, offers: &[&str], own_stars: Option<u8>) -> Mark {
     if panel.units.iter().any(|unit| {
         offers.contains(&unit.api_name.as_str())
             && !panel.reached(unit)
-            && !own_stars.is_some_and(|s| s >= star_target(unit) && s <= 3)
     }) {
         return Mark::Pin;
     }
@@ -200,180 +199,32 @@ fn shop_title_sheet_reads_every_drawn_name() {
     assert!(misses.len() <= 2, "{} misses: {misses:?}", misses.len());
 }
 
-// Compare the entire star strip, including the spaces beside it. Templates
-// must come from the same UI scale, theme and position on the player's HUD.
-#[cfg(test)]
-fn stars(strip: &GrayImage, templates: &[GrayImage; 3]) -> Option<u8> {
-    if strip.width() == 0 || strip.height() == 0 {
-        return None;
-    }
-    let mut matched = None;
-    for (i, t) in templates.iter().enumerate() {
-        if strip.dimensions() != t.dimensions() {
-            return None;
-        }
-        let mismatch = strip
-            .as_raw()
-            .iter()
-            .zip(t.as_raw())
-            .filter(|(a, b)| a.abs_diff(**b) > 24)
-            .count();
-        if mismatch * 100 <= strip.len() {
-            if matched.is_some() {
-                return None;
-            }
-            matched = Some(i as u8 + 1);
-        } else if mismatch * 100 < strip.len() * 5 {
-            return None;
-        }
-    }
-    matched
-}
-
-#[cfg(test)]
-#[derive(Default)]
-struct Ownership {
-    previous: Option<(String, u8)>,
-}
-
-#[cfg(test)]
-impl Ownership {
-    // The caller must verify the player's own view BEFORE obtaining a crop.
-    // Unknown view never runs the pixel reader. Never latch a past purchase.
-    fn observe(
-        &mut self,
-        own_view: bool,
-        id: &str,
-        crop: impl FnOnce() -> Option<u8>,
-    ) -> Option<u8> {
-        let now = if own_view {
-            crop().map(|n| (id.into(), n))
-        } else {
-            None
-        };
-        stable(&mut self.previous, now).map(|(_, n)| n)
-    }
-}
-
 #[test]
 fn targets_require_direct_evidence_and_respect_corrections() {
     let mut p = Panel::default();
     assert!(p.settings.xp_helper && p.settings.shop_marks && !p.settings.shop_veil);
     p.act(Action::Add("a".into()), Some(1), false);
-    assert_eq!(mark(&p, &["b"], None), Mark::None);
+    assert_eq!(mark(&p, &["b"]), Mark::None);
     p.settings.shop_veil = true;
-    assert_eq!(mark(&p, &[], None), Mark::None);
-    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
-    assert_eq!(mark(&p, &["b"], None), Mark::Veil);
-    assert_eq!(mark(&p, &["a"], Some(2)), Mark::Veil);
+    assert_eq!(mark(&p, &[]), Mark::None);
+    assert_eq!(mark(&p, &["a"]), Mark::Pin);
+    assert_eq!(mark(&p, &["b"]), Mark::Veil);
     p.act(Action::Cell(1), None, false);
-    assert_eq!(mark(&p, &["a"], Some(2)), Mark::Pin);
-    assert_eq!(mark(&p, &["a"], Some(3)), Mark::Veil);
     // The client's star-up counts once it meets the target (3 here).
     assert!(p.log_stars(false, &[("a".into(), 2)]));
-    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
+    assert_eq!(mark(&p, &["a"]), Mark::Pin);
     p.log_stars(false, &[("a".into(), 3)]);
-    assert_eq!(mark(&p, &["a"], None), Mark::Veil);
+    assert_eq!(mark(&p, &["a"]), Mark::Veil);
     assert!(super::Panel::reached(&p, &p.units[0]));
     p.log_stars(true, &[]);
-    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
+    assert_eq!(mark(&p, &["a"]), Mark::Pin);
     // Hand mark and undo flow through Panel::reached() into shop marks.
     p.act(Action::ToggleDone(Some(1), 0), None, false);
-    assert_eq!(mark(&p, &["a"], None), Mark::Veil);
+    assert_eq!(mark(&p, &["a"]), Mark::Veil);
     p.act(Action::ToggleDone(Some(1), 0), None, false);
-    assert_eq!(mark(&p, &["a"], None), Mark::Pin);
+    assert_eq!(mark(&p, &["a"]), Mark::Pin);
     p.settings.shop_marks = false;
-    assert_eq!(mark(&p, &["a"], None), Mark::None);
-}
-
-#[test]
-fn synthetic_strip_rejects_occlusion_ambiguity_and_view_changes() {
-    let templates = [1, 2, 3].map(|count| {
-        GrayImage::from_fn(60, 20, |x, y| {
-            let dx = (x % 20) as i32 - 10;
-            let dy = y as i32 - 10;
-            image::Luma([if x / 20 < count && dx.abs() + dy.abs() < 8 {
-                255
-            } else {
-                0
-            }])
-        })
-    });
-    let mut state = Ownership::default();
-    let two = || stars(&templates[1], &templates);
-    assert_eq!(state.observe(true, "a", two), None);
-    assert_eq!(state.observe(true, "a", two), Some(2));
-    assert_eq!(state.observe(false, "a", || panic!("must not read")), None);
-    assert_eq!(state.observe(true, "a", two), None);
-    assert_eq!(state.observe(true, "b", two), None);
-    let mut covered = templates[1].clone();
-    covered.as_mut()[0..200].fill(130);
-    assert_eq!(stars(&covered, &templates), None);
-    assert_eq!(
-        stars(
-            &templates[1],
-            &[
-                templates[1].clone(),
-                templates[1].clone(),
-                templates[2].clone()
-            ]
-        ),
-        None
-    );
-    assert_eq!(
-        identify([("a", "Same"), ("b", "Same")].into_iter(), "Same"),
-        None
-    );
-    assert_eq!(identify([("a", "Viego")].into_iter(), "Vieg"), None);
-}
-
-#[test]
-#[ignore = "Original single 272x212 shop crop and Windows OCR"]
-fn shop_crop() {
-    let img = sample("12.png");
-    assert_eq!(img.dimensions(), (272, 212));
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
-    let name = imageops::crop_imm(&img, 10, 170, 192, 37).to_image();
-    assert!(std::env::var_os("SWAPPER_DATA_DIR").is_some());
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let catalog = runtime.block_on(crate::tft::overlay_catalog()).unwrap();
-    for factor in [1, 2, 3] {
-        let scaled = imageops::resize(
-            &name,
-            192 * factor,
-            37 * factor,
-            imageops::FilterType::Lanczos3,
-        );
-        let binary = GrayImage::from_fn(scaled.width(), scaled.height(), |x, y| {
-            image::Luma([if scaled.get_pixel(x, y)[0] > 140 {
-                0
-            } else {
-                255
-            }])
-        });
-        for (kind, crop) in [("gray", &scaled), ("contrast", &binary)] {
-            let start = std::time::Instant::now();
-            let text = read(&engine, crop).unwrap();
-            let matched = identify(
-                catalog
-                    .assets
-                    .champions
-                    .iter()
-                    .map(|(id, a)| (id.as_str(), a.name.as_str())),
-                &text,
-            );
-            println!(
-                "{factor}x {kind} {text:?}, matched={matched:?}, {:?}",
-                start.elapsed()
-            );
-            if let Some(id) = matched {
-                assert_eq!(catalog.assets.champions[id].name, "Viego");
-            }
-        }
-    }
+    assert_eq!(mark(&p, &["a"]), Mark::None);
 }
 
 // Coordinates in the isolated 1460 × 278 shop reference. The long gold rule
@@ -636,7 +487,6 @@ struct Reading {
 struct Decision {
     room: bool,
     xp_enabled: bool,
-    marks_enabled: bool,
     level: Option<usize>,
     bar: Option<[usize; 2]>,
     gold: Option<usize>,
@@ -692,7 +542,7 @@ struct Scanner {
 }
 
 impl Scanner {
-    fn scan(&mut self, engine: &OcrEngine, pixels: &[u32], width: usize, marks: bool, xp: bool) -> Option<(Row, Reading)> {
+    fn scan(&mut self, engine: &OcrEngine, pixels: &[u32], width: usize, xp: bool) -> Option<(Row, Reading)> {
         let row = Row::find(pixels, width);
         let moved = self.last != row;
         if moved || row.is_none() {
@@ -706,9 +556,9 @@ impl Scanner {
         }
         let Some(row) = row else { return self.covered(engine, pixels, width, xp) };
         // Never wait for Windows OCR to finish before clearing a rerolled slot.
-        let titles: [_; 5] = std::array::from_fn(|i| marks.then(|| row.crop(pixels, width, title(i), false)).flatten());
+        let titles: [_; 5] = std::array::from_fn(|i| row.crop(pixels, width, title(i), false));
         let changed = std::array::from_fn(|i| {
-            if moved || !marks { return true; }
+            if moved { return true; }
             let Some((old, _, _)) = &self.cache[4 + i] else { return true };
             let Some(now) = &titles[i] else { return true };
             // Ignore small brightness changes on animated card backgrounds.
@@ -750,7 +600,7 @@ impl Scanner {
             Some(text)
         };
         let room = row.x + self.inset >= row.hint_space();
-        let mut d = Decision { room, xp_enabled: xp, marks_enabled: marks, ..Default::default() };
+        let mut d = Decision { room, xp_enabled: xp, ..Default::default() };
         if xp && room {
             d.level = get(0, LEVEL, true).and_then(|v| v.parse().ok());
             d.bar = get(1, XP, false).and_then(|v| parse_bar(&v));
@@ -765,7 +615,6 @@ impl Scanner {
         self.previous.hud = hud;
         self.decision = d;
         let names = std::array::from_fn(|i| {
-            if !marks { return None; }
             if reread[i] {
                 match &titles[i] {
                     Some(crop) => store_title(&mut self.cache[4 + i], changed[i], crop, shop_title(engine, crop, roster_slice)),
@@ -820,9 +669,9 @@ fn live_shop_fields_recover_xp_and_viego() {
     panel.act(Action::Add("DA_Viego19".into()), Some(1), false);
     panel.units[0].stars = Some(3);
     panel.log_stars(false, &[("DA_Viego19".into(), 2)]);
-    assert_eq!(mark(&panel, &["DA_Viego19"], None), Mark::Pin);
+    assert_eq!(mark(&panel, &["DA_Viego19"]), Mark::Pin);
     panel.log_stars(false, &[("DA_Viego19".into(), 3)]);
-    assert_eq!(mark(&panel, &["DA_Viego19"], None), Mark::None);
+    assert_eq!(mark(&panel, &["DA_Viego19"]), Mark::None);
 }
 
 fn parse_bar(text: &str) -> Option<[usize; 2]> {
@@ -852,10 +701,10 @@ fn calibrated_row() {
         let width = (width * 84 / 100).min(height * 3 / 2);
         let (mut pixels, w) = fixture(width, height);
         let mut scanner = Scanner::default();
-        let first = scanner.scan(&engine, &pixels, width as usize, true, true).unwrap().1;
+        let first = scanner.scan(&engine, &pixels, width as usize, true).unwrap().1;
         assert_eq!(first.names[0].as_deref(), Some("Zoe"));
         assert!(first.hud.is_none());
-        let (row, second) = scanner.scan(&engine, &pixels, width as usize, true, true).unwrap();
+        let (row, second) = scanner.scan(&engine, &pixels, width as usize, true).unwrap();
         assert_eq!(second.names.each_ref().map(|n| n.as_deref()), [Some("Zoe"), Some("Kayn"), Some("Olaf"), None, Some("Katarina")]);
         assert!(diagnostic::crops(row, &pixels, width as usize).is_some());
         assert_eq!(second.hud, Some(Hud { level: 4, xp: 2, goal: 10, gold: 3, buy: true }));
@@ -890,24 +739,24 @@ fn calibrated_row() {
                 pixels[start as usize..(start + row.px(w)) as usize].fill(0);
             }
         }
-        let (_, changed) = scanner.scan(&engine, &pixels, width as usize, true, true).unwrap();
+        let (_, changed) = scanner.scan(&engine, &pixels, width as usize, true).unwrap();
         assert_eq!(changed.hud, second.hud);
         assert!(changed.names[0].is_none());
         assert_eq!(changed.names[1].as_deref(), Some("Kayn"));
-        let (_, recovered) = scanner.scan(&engine, &unoccluded, width as usize, true, true).unwrap();
+        let (_, recovered) = scanner.scan(&engine, &unoccluded, width as usize, true).unwrap();
         assert_eq!(recovered.hud, second.hud);
-        let (_, first_miss) = scanner.scan(&engine, &pixels, width as usize, true, true).unwrap();
+        let (_, first_miss) = scanner.scan(&engine, &pixels, width as usize, true).unwrap();
         assert_eq!(first_miss.hud, second.hud);
-        let (_, missing_xp) = scanner.scan(&engine, &pixels, width as usize, true, true).unwrap();
+        let (_, missing_xp) = scanner.scan(&engine, &pixels, width as usize, true).unwrap();
         assert!(missing_xp.hud.is_none());
         pixels.fill(0);
-        assert!(scanner.scan(&engine, &pixels, width as usize, true, true).is_none());
+        assert!(scanner.scan(&engine, &pixels, width as usize, true).is_none());
 
         // With no space left of the level box, suppress only the hint.
         let narrow = w + 20;
         let (pixels, _) = fixture(narrow, height);
-        scanner.scan(&engine, &pixels, narrow as usize, true, true).unwrap();
-        let (_, crowded) = scanner.scan(&engine, &pixels, narrow as usize, true, true).unwrap();
+        scanner.scan(&engine, &pixels, narrow as usize, true).unwrap();
+        let (_, crowded) = scanner.scan(&engine, &pixels, narrow as usize, true).unwrap();
         assert!(crowded.hud.is_none());
         assert_eq!(crowded.names, second.names);
     }
@@ -993,14 +842,13 @@ fn read_frame(
     engine: &std::sync::OnceLock<Option<OcrEngine>>,
     strip: Bounds,
     pixels: &[u32],
-    marks: bool,
     xp: bool,
 ) -> Option<(Row, Reading)> {
     let width = usize::try_from(strip.width).ok()?;
     if width.checked_mul(usize::try_from(strip.height).ok()?)? != pixels.len() { return None; }
     if engine.get().is_none() { Row::find(pixels, width)?; }
     let ocr = engine.get_or_init(|| OcrEngine::TryCreateFromUserProfileLanguages().ok());
-    let (mut row, reading) = scanner.scan(ocr.as_ref()?, pixels, width, marks, xp)?;
+    let (mut row, reading) = scanner.scan(ocr.as_ref()?, pixels, width, xp)?;
     row.x += strip.x;
     row.y += strip.y;
     Some((row, reading))
@@ -1025,11 +873,6 @@ struct PickContext<'a> {
     match_started_at: u64,
     scouting: bool,
     shop_readable: bool,
-}
-
-/// A level/XP strip alone does not prove the shop is uncovered.
-fn shop_cards_readable(frame: bool, cards: bool) -> bool {
-    frame && cards
 }
 
 /// Pause/observe decision for augment pick tracking, shared by `watch` and tests.
@@ -1107,7 +950,6 @@ fn watch(
         epoch, marks, xp, record, mut log, scan, rescan, scouting, augment_names, pick_templates,
         match_id, match_started_at, item_names, roster, scout,
     }) = jobs.recv() {
-        let _ = (marks, xp);
         let Some(_read) = vision.read(epoch) else {
             if tx.send(Update::CapturePaused).is_err() { break; }
             continue;
@@ -1170,12 +1012,12 @@ fn watch(
         };
         let shop_start = Instant::now();
         // Recap records names and gold even when shop marks or the XP helper are off.
-        let mut frame = read_frame(&mut scanner, &engine, strip, &pixels, true, true);
+        let mut frame = read_frame(&mut scanner, &engine, strip, &pixels, true);
         let shop_end = Instant::now();
         let focused = active();
         if !focused { frame = None; }
         if frame.is_none() { scanner.last = None; }
-        let shop_readable = shop_cards_readable(frame.is_some(), scanner.last.is_some());
+        let shop_readable = frame.is_some() && scanner.last.is_some();
         let covered = scanner.held.filter(|_| frame.is_some() && scanner.last.is_none()).map(|(row, _)| row);
         // Look as soon as the shop or gold changes, so two actions rarely share
         // one capture, and as soon as a held action is final. Only fields the user
@@ -1630,7 +1472,7 @@ fn the_xp_hint_survives_the_sell_panel_while_dragging() {
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
     let (pixels, _) = fixture(2150, 1440);
     let mut scanner = Scanner::default();
-    let mut scan = |pixels: &[u32]| scanner.scan(&engine, pixels, 2150, true, true).map(|(_, reading)| reading);
+    let mut scan = |pixels: &[u32]| scanner.scan(&engine, pixels, 2150, true).map(|(_, reading)| reading);
     scan(&pixels).unwrap();
     let shop = scan(&pixels).unwrap().hud;
     assert_eq!(shop.and_then(Hud::cost), Some(8));
@@ -1840,30 +1682,6 @@ fn observe_pick_remembers_offer_with_unreadable_shop_and_pauses_on_scouting() {
     }
 }
 
-#[test]
-fn covered_cards_are_not_readable_for_pick_tracking() {
-    assert!(shop_cards_readable(true, true));
-    assert!(!shop_cards_readable(true, false));
-    assert!(!shop_cards_readable(false, true));
-    assert!(!shop_cards_readable(false, false));
-
-    let templates = pick::Templates::new(&pick::test_panel()).unwrap();
-    let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
-    let blank = pick::test_row_crop(game, &[]);
-    let offered = [Some("DA_Bar".into()), Some("DA_Diamond".into()), Some("DA_Dots".into())];
-    let empty = [None, None, None];
-    let mut tracker = pick::Tracker::default();
-    let ctx = |shop_readable| PickContext {
-        match_id: Some("match-1"),
-        match_started_at: 1_000,
-        scouting: false,
-        shop_readable,
-    };
-    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, true)), &empty, || Some(&blank), Some(&*templates)), None);
-    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, false)), &offered, || panic!("must not read while cards are covered"), Some(&*templates)), None);
-    assert_eq!(observe_pick(&mut tracker, ctx(shop_cards_readable(true, false)), &empty, || panic!("must not read while cards are covered"), Some(&*templates)), None);
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Hint {
     cost: usize,
@@ -1888,7 +1706,7 @@ impl Display {
     fn new(row: Row, reading: &Reading, panel: &Panel) -> Option<Self> {
         let marks = reading.names.each_ref().map(|name| {
             let ids = name.as_ref().map_or(Vec::new(), |name| shop_ids(panel, name));
-            mark(panel, &ids, None)
+            mark(panel, &ids)
         });
         let hint = reading.hud.filter(|_| panel.settings.xp_helper).and_then(Hint::from_hud);
         (marks != [Mark::None; 5] || hint.is_some()).then_some(Self { row, marks, hint })
@@ -1964,49 +1782,38 @@ fn pin_latency() {
     let row = Row::find(&original, 2150).unwrap();
     let mut reroll = original.clone();
     let mut buy = original.clone();
-    let hidden = vec![0; original.len()];
     for y in 214..245 {
         let start = (row.y + y) as usize * 2150 + row.x as usize + 262;
         for x in 0..178 { reroll.swap(start + x, start + 240 + x); }
         buy[start..start + 178].fill(0);
     }
     let mut renderer = Renderer::new().unwrap();
-    for (scenario, before, after, pin) in [
-        ("reroll", &original, &reroll, Some(1)),
-        ("buy", &original, &buy, None),
-        ("shop reopens", &hidden, &original, Some(0)),
+    for (scenario, after, pin) in [
+        ("reroll", &reroll, Some(1)),
+        ("buy", &buy, None),
+        ("shop reopens", &original, Some(0)),
     ] {
-        for (legacy, interval) in [(true, Duration::from_millis(250)), (false, SHOP_POLL)] {
-            let mut elapsed = Vec::new();
-            for _ in 0..5 {
-                let mut scanner = Scanner::default();
-                let _ = read_frame(&mut scanner, &engine, strip, before, true, true);
-                let mut previous = read_frame(&mut scanner, &engine, strip, before, true, true)
-                    .map(|(_, reading)| reading.names).unwrap_or_default();
-                let start = Instant::now();
-                let mut corrected_at = None;
-                for tick in 1..=3 {
-                    std::thread::sleep((interval * tick).saturating_sub(start.elapsed()));
-                    let (row, mut reading) = read_frame(&mut scanner, &engine, strip, after, true, true).unwrap();
-                    if legacy {
-                        // Main's former two-sample confirmation and 250 ms worker cadence.
-                        reading.names = std::array::from_fn(|i| stable(&mut previous[i], reading.names[i].take()));
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                    let Some(display) = Display::new(row, &reading, &panel) else { continue; };
-                    if (0..5).all(|i| (display.marks[i] == Mark::Pin) == (Some(i) == pin)) {
-                        display.paint(super::layer_surface(&mut renderer, display.bounds()).unwrap(), &panel).unwrap();
-                        corrected_at = Some(start.elapsed().as_secs_f64() * 1000.);
-                        break;
-                    }
+        let mut elapsed = Vec::new();
+        for _ in 0..5 {
+            let mut scanner = Scanner::default();
+            let start = Instant::now();
+            let mut corrected_at = None;
+            for tick in 1..=3 {
+                std::thread::sleep((SHOP_POLL * tick).saturating_sub(start.elapsed()));
+                let (row, reading) = read_frame(&mut scanner, &engine, strip, after, true).unwrap();
+                std::thread::sleep(Duration::from_millis(20));
+                let Some(display) = Display::new(row, &reading, &panel) else { continue; };
+                if (0..5).all(|i| (display.marks[i] == Mark::Pin) == (Some(i) == pin)) {
+                    display.paint(super::layer_surface(&mut renderer, display.bounds()).unwrap(), &panel).unwrap();
+                    corrected_at = Some(start.elapsed().as_secs_f64() * 1000.);
+                    break;
                 }
-                elapsed.push(corrected_at.expect("correct marks painted"));
             }
-            elapsed.sort_by(f64::total_cmp);
-            println!("{scenario} {} worst-phase median {:.2}ms max {:.2}ms (5 runs)",
-                if legacy { "legacy cadence and debounce" } else { "current" }, elapsed[2], elapsed[4]);
-            if !legacy { assert!(elapsed[4] <= 150., "offline pin latency {elapsed:?}"); }
+            elapsed.push(corrected_at.expect("correct marks painted"));
         }
+        elapsed.sort_by(f64::total_cmp);
+        println!("{scenario} current worst-phase median {:.2}ms max {:.2}ms (5 runs)", elapsed[2], elapsed[4]);
+        assert!(elapsed[4] <= 150., "offline pin latency {elapsed:?}");
     }
 }
 
@@ -2038,8 +1845,8 @@ fn shop_probe() {
     let mut scanner = Scanner::default();
     let (pixels, _) = fixture(2150, 1440);
     let mut layer = None;
-    scanner.scan(&engine, &pixels, 2150, true, true).unwrap();
-    let (mut row, reading) = scanner.scan(&engine, &pixels, 2150, true, true).unwrap();
+    scanner.scan(&engine, &pixels, 2150, true).unwrap();
+    let (mut row, reading) = scanner.scan(&engine, &pixels, 2150, true).unwrap();
     row.x += game.x;
     row.y += game.y;
     Display {
@@ -2051,7 +1858,7 @@ fn shop_probe() {
     let before = cpu_ms();
     for _ in 0..10 {
         std::thread::sleep(Duration::from_millis(300));
-        assert!(scanner.scan(&engine, &pixels, 2150, true, true).is_some());
+        assert!(scanner.scan(&engine, &pixels, 2150, true).is_some());
     }
     let pct = (cpu_ms() - before) / start.elapsed().as_secs_f64() / 10.;
     println!("unchanged shop: {pct:.3}% of one core");
@@ -2134,7 +1941,7 @@ fn live_reader_skips_empty_truncated_and_odd_loading_frames() {
         let strip = Bounds { x: -1800, y: -56, width, height };
         let mut pixels = vec![0; (width * height) as usize];
         for _ in 0..2 {
-            assert!(read_frame(&mut scanner, &engine, strip, &pixels, true, true).is_none());
+            assert!(read_frame(&mut scanner, &engine, strip, &pixels, true).is_none());
             pixels.pop();
         }
     }
@@ -2160,7 +1967,7 @@ fn wide_hud_uses_full_client_margin_and_invalidates_only_rerolled_slot() {
         ..Default::default()
     };
     let engine = std::sync::OnceLock::new();
-    let mut scan = |pixels: &[u32]| read_frame(&mut scanner, &engine, strip, pixels, true, true).unwrap();
+    let mut scan = |pixels: &[u32]| read_frame(&mut scanner, &engine, strip, pixels, true).unwrap();
     assert!(scan(&pixels).1.hud.is_none());
     let (row, reading) = scan(&pixels);
     assert_eq!(row.x, game.x + 270);

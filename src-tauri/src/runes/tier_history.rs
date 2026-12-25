@@ -122,17 +122,13 @@ mod tests {
         TierRow { champion_id: id, win_pct, games, ..TierRow::default() }
     }
 
-    fn snap(day: i64, patch: &str, rows: &[TierRow]) -> Snapshot {
-        snapshot(day, patch, rows)
-    }
-
     #[test]
     fn history_keeps_one_snapshot_a_day_and_the_newest_ten() {
         let mut history = Vec::new();
         for day in 0..15 {
-            history = record(history, snap(day, "16.22", &[row(1, 50.0, 900)]));
+            history = record(history, snapshot(day, "16.22", &[row(1, 50.0, 900)]));
         }
-        history = record(history, snap(14, "16.22", &[row(1, 51.0, 900)]));
+        history = record(history, snapshot(14, "16.22", &[row(1, 51.0, 900)]));
         assert_eq!(history.len(), MAX_SNAPSHOTS);
         assert_eq!((history[0].day, history[9].day), (5, 14));
         assert_eq!(history[9].rows[&1].win_pct, 51.0);
@@ -140,19 +136,19 @@ mod tests {
 
     #[test]
     fn the_baseline_is_the_oldest_same_patch_snapshot_three_to_eight_days_old() {
-        let history = vec![snap(1, "16.22", &[]), snap(2, "16.21", &[]), snap(4, "16.22", &[]), snap(8, "16.22", &[])];
+        let history = vec![snapshot(1, "16.22", &[]), snapshot(2, "16.21", &[]), snapshot(4, "16.22", &[]), snapshot(8, "16.22", &[])];
         // Day 10: day 2 (8 days) is the previous patch, so day 4 (6 days) is used.
         assert_eq!(baseline(&history, 10, "16.22").map(|s| s.day), Some(4));
         // Day 11: nothing between 3 and 8 days old on this patch but day 4 and day 8.
         assert_eq!(baseline(&history, 11, "16.22").map(|s| s.day), Some(4));
         // Under three days of data: nothing.
-        assert_eq!(baseline(&[snap(8, "16.22", &[])], 10, "16.22"), None);
+        assert_eq!(baseline(&[snapshot(8, "16.22", &[])], 10, "16.22"), None);
         assert_eq!(baseline(&history, 10, "16.23"), None);
     }
 
     #[test]
     fn deltas_need_enough_games_now_and_then() {
-        let history = vec![snap(3, "16.22", &[row(1, 50.0, 900), row(2, 50.0, 100), row(3, 52.0, 900)])];
+        let history = vec![snapshot(3, "16.22", &[row(1, 50.0, 900), row(2, 50.0, 100), row(3, 52.0, 900)])];
         let now = [row(1, 52.1, 900), row(2, 53.0, 900), row(3, 50.0, 100), row(4, 55.0, 900)];
         let found = deltas(&history, 10, "16.22", &now, 500);
         assert_eq!(found.len(), 1);
@@ -167,7 +163,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, b"{not json").unwrap();
         assert!(load(&path).is_empty());
-        let history = vec![snap(3, "16.22", &[row(1, 50.0, 900)])];
+        let history = vec![snapshot(3, "16.22", &[row(1, 50.0, 900)])];
         super::super::cache::write_atomic(&path, &serde_json::to_vec(&history).unwrap());
         assert_eq!(load(&path), history);
         let _ = std::fs::remove_dir_all(&dir);

@@ -174,22 +174,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classifies_timeouts_separately_from_other_transport_errors() {
-        // The pure classification the clients rely on: only a real timeout is
-        // reported as one. Constructing a reqwest::Error directly is not
-        // practical, so this mirrors `from_reqwest`'s branch.
-        fn classify(is_timeout: bool) -> ProviderError {
-            if is_timeout {
-                ProviderError::Timeout
-            } else {
-                ProviderError::Unavailable
-            }
-        }
-        assert_eq!(classify(true), ProviderError::Timeout);
-        assert_eq!(classify(false), ProviderError::Unavailable);
-    }
-
-    #[test]
     fn failure_messages_are_short_and_actionable() {
         assert_eq!(
             ProviderError::Timeout.message(DataKind::RuneRecommendations),

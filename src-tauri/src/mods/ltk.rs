@@ -818,7 +818,6 @@ fn apply_locked(restart_blocked: &mut bool) -> Result<(Status, bool, Vec<String>
     let settings_text = fs::read_to_string(&settings_file).ok();
     let parsed = settings_text.as_deref().and_then(|t| serde_json::from_str::<Value>(t).ok());
     let write_setup = setup && parsed.as_ref().is_none_or(|s| !is_set_up_in(s));
-    let write_settings = write_setup;
 
     let running = running_pids().ok_or(WRITE_FAILED)?;
     if setup && settings_text.is_none() {
@@ -833,7 +832,7 @@ fn apply_locked(restart_blocked: &mut bool) -> Result<(Status, bool, Vec<String>
         launch()?;
         return Ok((Status::NeedsClose, false, Vec::new()));
     }
-    if !write_settings && !planned.changed {
+    if !write_setup && !planned.changed {
         finish(&ops);
         SETUP_PENDING.store(false, Ordering::SeqCst);
         return Ok((Status::Idle, false, Vec::new()));
@@ -853,7 +852,7 @@ fn apply_locked(restart_blocked: &mut bool) -> Result<(Status, bool, Vec<String>
     let loaded = if restarted { load() } else { Ok((doc, current, planned)) };
     let written = loaded.and_then(|(doc, current, planned)| {
         let write = || -> Result<(), String> {
-            if write_settings {
+            if write_setup {
                 // Re-read after a restart: LTK may have saved its settings as it closed.
                 let mut text = fs::read_to_string(&settings_file).ok().or(settings_text.clone()).unwrap_or_default();
                 text = merge_setup(&text)?;
@@ -891,7 +890,7 @@ fn apply_locked(restart_blocked: &mut bool) -> Result<(Status, bool, Vec<String>
     *restart_blocked = false;
     finish(&ops);
     SETUP_PENDING.store(false, Ordering::SeqCst);
-    if restarted || write_settings || (is_set_up() && planned.mods.iter().any(|m| m.enabled)) {
+    if restarted || write_setup || (is_set_up() && planned.mods.iter().any(|m| m.enabled)) {
         launch()?;
     }
     Ok((Status::Idle, true, planned.turned_off))

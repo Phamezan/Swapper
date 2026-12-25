@@ -1172,7 +1172,7 @@ mod tests {
             for tick in 0..7 {
                 let start = Instant::now();
                 let pixels = crop_region(&frame, width as usize, strip.x, strip.y, strip.width, strip.height).unwrap();
-                let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true, true).unwrap().1;
+                let reading = super::super::read_frame(&mut scanner, &engine, strip, &pixels, true).unwrap().1;
                 if tick > 0 { assert!(reading.hud.is_some()); }
                 let shop_ms = start.elapsed().as_secs_f64() * 1000.;
                 let signal = detector.observe(&engine, game, &Scene::sample(game, &frame).unwrap(), strip, &pixels, &frame, start, &Observation::default(), None);

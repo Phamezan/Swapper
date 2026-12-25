@@ -56,7 +56,6 @@ pub struct StopReport {
     pub graceful_delivered: usize,
     pub graceful_ms: Duration,
     pub force_ms: Duration,
-    pub total_ms: Duration,
     pub force_rounds: u32,
 }
 
@@ -114,7 +113,6 @@ fn stop_images_with<F>(
 where
     F: FnMut() -> Result<Vec<ProcessRef>, SnapshotError>,
 {
-    let started = Instant::now();
     let mut report = StopReport::default();
 
     let mut processes = inspect().map_err(StopError::EnumerationFailed)?;
@@ -125,7 +123,6 @@ where
             .any(|name| process.image.eq_ignore_ascii_case(name))
     });
     if processes.is_empty() {
-        report.total_ms = started.elapsed();
         return Ok(report);
     }
 
@@ -172,7 +169,6 @@ where
         if rounds > options.max_force_rounds {
             report.force_ms = phase.elapsed();
             report.force_rounds = rounds - 1;
-            report.total_ms = started.elapsed();
             return Err(StopError::StillRunning(unique_images(&alive_processes)));
         }
         let pids: Vec<u32> = alive_processes.iter().map(|process| process.pid).collect();
@@ -189,7 +185,6 @@ where
     }
     report.force_ms = phase.elapsed();
     report.force_rounds = rounds;
-    report.total_ms = started.elapsed();
     Ok(report)
 }
 

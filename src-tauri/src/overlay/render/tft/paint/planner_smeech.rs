@@ -70,10 +70,9 @@ impl Canvas<'_> {
         } else if let Some(n) = count_badge {
             let label = n.to_string();
             let with_icon = self.badge_width(&label, Some(Glyph::Group), i32::MAX, 22)?;
-            let text_only = self.badge_width(&label, None, i32::MAX, 22)?;
             if max_badge >= with_icon {
                 self.badge([badge_x, 54, max_badge, 22], &label, Some(Glyph::Group), MUTED)?;
-            } else if max_badge >= text_only.min(max_badge) && max_badge >= 22 {
+            } else if max_badge >= 22 {
                 self.badge([badge_x, 54, max_badge, 22], &label, None, MUTED)?;
             }
         } else if let Some(text) = count_text {

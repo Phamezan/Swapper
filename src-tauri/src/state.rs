@@ -151,10 +151,6 @@ impl AppState {
         save_config(&mut config, next)
     }
 
-    pub(crate) fn publish_runes(&self, applied: runes::AppliedView) {
-        self.remote.publish_runes(applied);
-    }
-
     /// Whether applying a page should also set its summoner spells. Defaults to
     /// on until the user changes it.
     pub(crate) fn apply_spells_with_runes(&self) -> bool {

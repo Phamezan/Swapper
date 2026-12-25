@@ -126,12 +126,6 @@ pub(super) fn detail_trigger(hits: &[Hit], id: &str) -> Option<Box2> {
     hits.iter().find(|(_, a)| matches!(a, Detail(d) if d == id)).map(|(b, _)| *b)
 }
 
-fn card_trigger(anchor: Option<Box2>, detail: Option<&str>, hits: &[Hit], width: i32) -> Box2 {
-    anchor
-        .or_else(|| detail.and_then(|id| detail_trigger(hits, id)))
-        .unwrap_or([width - 20, 90, 20, 20])
-}
-
 // Place a planner pool card outside the panel, level with its row, never over the pool
 // while any gutter or room above the grid exists. It only records the gutter for hit_region.
 pub(super) fn pool_flyout(
@@ -329,10 +323,6 @@ fn selected_detail_keeps_its_trigger_rect() {
     ];
     assert_eq!(detail_trigger(&hits, "b"), Some([10, 60, 80, 30]));
     assert_eq!(detail_trigger(&hits, "missing"), None);
-    // A sticky detail resolves its current hit instead of the right-edge fallback.
-    assert_eq!(card_trigger(None, Some("b"), &hits, WIDTH), [10, 60, 80, 30]);
-    assert_eq!(card_trigger(None, Some("missing"), &hits, WIDTH), [WIDTH - 20, 90, 20, 20]);
-    assert_eq!(card_trigger(Some([1, 2, 3, 4]), Some("b"), &hits, WIDTH), [1, 2, 3, 4]);
 }
 
 #[test]
@@ -874,7 +864,7 @@ impl Canvas<'_> {
         // Resting on a pinned card reads as hovering its trigger, so `sticky` alone misses it.
         let pinned = p.detail.as_deref() == Some(id);
         let trigger = if sticky {
-            card_trigger(None, Some(id), &self.hits, p.width())
+            detail_trigger(&self.hits, id).unwrap_or([p.width() - 20, 90, 20, 20])
         } else {
             hover_trigger
         };

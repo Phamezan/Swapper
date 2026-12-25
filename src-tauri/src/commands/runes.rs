@@ -65,7 +65,6 @@ pub(crate) fn set_apply_spells_with_runes(
     Ok(view)
 }
 
-/// Where recommended spells put Flash: "d", "f" or "keep".
 /// The rune pages the user saved for a champion.
 #[tauri::command]
 pub(crate) fn get_rune_presets(state: State<'_, AppState>, champion_id: i64) -> Vec<crate::vault::SavedRunes> {

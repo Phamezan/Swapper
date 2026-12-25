@@ -58,7 +58,7 @@ impl Surface {
     pub(super) fn gold(&self, rect: RectF, gold: Gold) -> Result<(), String> {
         let s = rect.Height / FRAME_HEIGHT;
         for (corner, total, color) in team_totals(rect, gold) {
-            let glyphs = self.outlined(corner, &short(total, false), TOTAL_TEXT * s, color)?;
+            let glyphs = self.outlined(corner, &short(total), TOTAL_TEXT * s, color)?;
             // League's gold coins just before the number, sized to its cap height.
             let size = glyphs.Height * 1.55;
             let coin = RectF { X: glyphs.X - size - 5.0 * s, Y: glyphs.Y + (glyphs.Height - size) / 2.0, Width: size, Height: size };
@@ -78,7 +78,7 @@ impl Surface {
                     }
                 }
             }
-            let glyphs = self.outlined(marker.number, &short(marker.gap.saturating_abs(), false), ROW_TEXT * s, color)?;
+            let glyphs = self.outlined(marker.number, &short(marker.gap.saturating_abs()), ROW_TEXT * s, color)?;
             if marker.gap != 0 {
                 self.lead_arrow(glyphs, marker.gap > 0, ROW_TEXT * s, color)?;
             }
@@ -203,13 +203,12 @@ fn elapsed(objective: Objective) -> f32 {
     (1.0 - objective.seconds as f32 / objective.period as f32).clamp(0.0, 1.0)
 }
 
-/// `19.6K` / `+2.1K` / `-700`, like DPM's gold widget.
-fn short(value: i64, signed: bool) -> String {
-    let sign = if signed && value >= 0 { "+" } else { "" };
+/// `19.6K` / `-700`, like DPM's gold widget.
+fn short(value: i64) -> String {
     if value.abs() >= 1000 {
-        format!("{sign}{:.1}K", value as f64 / 1000.0)
+        format!("{:.1}K", value as f64 / 1000.0)
     } else {
-        format!("{sign}{value}")
+        format!("{value}")
     }
 }
 
@@ -344,23 +343,21 @@ mod tests {
         let totals = team_totals(frame, gold);
         assert_eq!((totals[0].1, totals[1].1), (gold.blue, gold.red));
         assert!(totals[0].0.X > frame.X && totals[1].0.X + totals[1].0.Width < frame.X + frame.Width, "totals stay inside the frame corners");
-        let mut markers = gold_markers(frame, gold);
+        let markers = gold_markers(frame, gold);
         assert_eq!(markers.len(), 4, "four known rows");
-        // Keep the old indexes below: slot 0 used to be the team gap.
-        markers.insert(0, GoldMarker { number: markers[0].number, bar: None, gap: 0 });
-        assert_eq!(markers[1].gap, 1600);
-        assert_eq!(markers[1].bar.as_ref().unwrap().Width, 3.0);
-        assert_eq!(markers[2].gap, -4200);
-        assert_eq!(markers[4].gap, 0);
-        assert!(markers[4].bar.is_none(), "even rows have only a muted zero");
+        assert_eq!(markers[0].gap, 1600);
+        assert_eq!(markers[0].bar.as_ref().unwrap().Width, 3.0);
+        assert_eq!(markers[1].gap, -4200);
+        assert_eq!(markers[3].gap, 0);
+        assert!(markers[3].bar.is_none(), "even rows have only a muted zero");
         for marker in &markers {
             assert_eq!(marker.number.X + marker.number.Width / 2.0, 958.0);
         }
-        assert_eq!(markers[1].number.Y, 337.0);
-        assert_eq!(markers[4].number.Y, 641.0, "unknown fourth row must not shift later rows");
+        assert_eq!(markers[0].number.Y, 337.0);
+        assert_eq!(markers[3].number.Y, 641.0, "unknown fourth row must not shift later rows");
         let moved = gold_markers(RectF { X: 368.0, Y: 148.0, ..frame }, gold);
-        assert_eq!(moved[0].number.X, markers[1].number.X - 12.0);
-        assert_eq!(moved[0].number.Y, markers[1].number.Y - 87.0);
+        assert_eq!(moved[0].number.X, markers[0].number.X - 12.0);
+        assert_eq!(moved[0].number.Y, markers[0].number.Y - 87.0);
         let scaled = gold_markers(RectF { X: 0.0, Y: 0.0, Width: 2312.0, Height: 930.0 }, gold);
         assert_eq!(scaled[0].bar.as_ref().unwrap().Width, 6.0);
         let mut data = sample();
@@ -370,10 +367,9 @@ mod tests {
 
     #[test]
     fn gold_numbers_and_rings_read_like_dpm() {
-        assert_eq!(short(19_640, false), "19.6K");
-        assert_eq!(short(2_100, true), "+2.1K");
-        assert_eq!(short(-700, true), "-700");
-        assert_eq!(short(0, true), "+0");
+        assert_eq!(short(19_640), "19.6K");
+        assert_eq!(short(-700), "-700");
+        assert_eq!(short(0), "0");
         let ring = |seconds, period| {
             elapsed(Objective {
                 label: "Dragon",

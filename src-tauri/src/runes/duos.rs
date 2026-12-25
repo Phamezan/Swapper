@@ -48,13 +48,6 @@ pub struct DuoList {
     pub duos: Vec<Duo>,
 }
 
-/// The unscored pairs of one duo file, `None` when it has no `adc_supp` table.
-#[cfg(test)]
-fn parse(body: &str) -> Option<DuoList> {
-    let root: Value = serde_json::from_str(body).ok()?;
-    parse_value(&root)
-}
-
 pub(super) fn parse_value(root: &Value) -> Option<DuoList> {
     let rows = root.get(0)?.get("adc_supp")?.as_array()?;
     let duos: Vec<Duo> = rows
@@ -412,22 +405,10 @@ mod tests {
         assert!(found.stale);
     }
 
-    #[tokio::test]
-    #[ignore = "network: verifies the shared duo loader includes mage bot laners"]
-    async fn prints_live_complete_bot_duos() {
-        let started = std::time::Instant::now();
-        let found = load("emerald_plus").await.expect("a bot-lane duo list");
-        assert_eq!(found.provider, Provider::Lolalytics);
-        println!("{} pairs, {:?}, stale={}, elapsed={:?}", found.value.duos.len(), found.provider, found.stale, started.elapsed());
-        for id in [30, 45, 50, 63, 115, 147, 901, 910] {
-            let (index, row) = found.value.duos.iter().enumerate().find(|(_, row)| row.adc_id == id).expect("mage bot pairs retained");
-            println!("bot={id}, pairs={}, best_rank={}, support={}, wr={:.4}, games={}, score={:.4}", found.value.duos.iter().filter(|row| row.adc_id == id).count(), index + 1, row.support_id, row.win_pct, row.games, row.score);
-        }
-    }
-
     #[test]
     fn parses_the_adc_support_pairs_and_skips_empty_ones() {
-        let list = parse(SAMPLE).unwrap();
+        let root: Value = serde_json::from_str(SAMPLE).unwrap();
+        let list = parse_value(&root).unwrap();
         assert_eq!(list.duos.len(), 2);
         assert_eq!(
             (
@@ -438,7 +419,6 @@ mod tests {
             (222, 201, 7539)
         );
         assert!((list.duos[0].win_pct - 56.055).abs() < 0.01);
-        assert!(parse("<html>").is_none());
     }
 
     #[test]
@@ -521,23 +501,5 @@ mod tests {
         assert_eq!(pairs[0].win_pct, 53.19);
         assert!(parse_lolalytics(&serde_json::json!({"team":{"top":[]}}), 222).is_none());
         assert!(parse_value(&serde_json::json!([{"adc_supp":[]}])).is_none());
-    }
-
-    #[tokio::test]
-    #[ignore = "network: verifies lolalytics' support synergy fallback payload"]
-    async fn prints_live_lolalytics_duo_sample() {
-        let patches = patch::patches().await.expect("patch names");
-        let client = super::super::lolalytics::LolalyticsClient::new().unwrap();
-        let body = client.page(format!("https://a1.lolalytics.com/mega/?ep=build-team&v=1&patch={}&c=jinx&lane=bottom&tier=emerald_plus&queue=ranked&region=all", patches.current)).await.unwrap();
-        let pairs = parse_lolalytics(&serde_json::from_str(&body).unwrap(), 222).unwrap();
-        assert!(pairs.len() > 20);
-        assert!(pairs
-            .iter()
-            .all(|duo| duo.adc_id == 222 && duo.games >= 100));
-        println!(
-            "Lolalytics fallback: {} Jinx + Support pairs, first {:?}",
-            pairs.len(),
-            pairs.first()
-        );
     }
 }

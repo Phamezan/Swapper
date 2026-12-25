@@ -771,9 +771,6 @@ fn current_entry(sections: &mut [PatchSection]) -> Option<&mut PatchEntry> {
 fn push_group(sections: &mut [PatchSection], title: Option<String>) {
     let Some(section) = sections.last_mut() else { return };
     if section.entries.is_empty() {
-        if section.entries.len() >= MAX_ENTRIES {
-            return;
-        }
         section.entries.push(PatchEntry { name: String::new(), item_id: None, context: None, groups: Vec::new(), notes: Vec::new() });
     }
     if let Some(entry) = section.entries.last_mut() {

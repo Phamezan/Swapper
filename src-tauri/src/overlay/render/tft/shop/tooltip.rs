@@ -119,7 +119,6 @@ pub(super) fn find(game: Bounds, pixels: &[u32], accept: impl Fn(Rect) -> bool) 
 
 fn icon_matches(game: Bounds, pixels: &[u32], [x, y, w, h]: Rect) -> bool {
     let (gw, gh) = (game.width, game.height);
-    if gw <= 0 || gh <= 0 || pixels.len() != gw as usize * gh as usize { return false; }
     let scale = |n: i32| (n * gh + REFERENCE_HEIGHT / 2) / REFERENCE_HEIGHT;
     // Room around the icon: a crop that cuts its top row drops the match below the limit.
     let left = x + scale(4);
@@ -140,7 +139,6 @@ fn icon_matches(game: Bounds, pixels: &[u32], [x, y, w, h]: Rect) -> bool {
 
 fn body(game: Bounds, pixels: &[u32], [x, y, w, h]: Rect) -> Option<GrayImage> {
     let (gw, gh) = (game.width, game.height);
-    if gw <= 0 || gh <= 0 || pixels.len() != gw as usize * gh as usize { return None; }
     let scale = |n: i32| (n * gh + REFERENCE_HEIGHT / 2) / REFERENCE_HEIGHT;
     let margin = scale(10).max(3);
     let left = x + margin;

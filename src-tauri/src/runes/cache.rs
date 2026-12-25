@@ -10,8 +10,7 @@
 //! cache is an optimisation and must never block the feature.
 //!
 //! Async callers use [`LastGoodCache::store`], which coalesces writes onto a
-//! background blocking thread and skips a write when the snapshot is unchanged,
-//! so the async runtime never touches the disk. [`LastGoodCache::store_at`]
+//! background blocking thread, so the async runtime never touches the disk. [`LastGoodCache::store_at`]
 //! writes synchronously and is what the tests use to avoid a race.
 
 use std::collections::HashMap;
@@ -88,16 +87,10 @@ pub struct Cached<T> {
     pub fresh: bool,
 }
 
-struct Inner<T> {
-    entries: HashMap<String, Stored<T>>,
-}
-
 /// The state shared with the background writer thread. It is independent of
 /// `T`, so the writer does not need `T: Send`.
 #[derive(Default)]
 struct Writer {
-    /// The last snapshot queued for disk, to skip unchanged writes.
-    last_bytes: Option<Vec<u8>>,
     /// The newest snapshot waiting to be written, if any.
     pending: Option<Vec<u8>>,
     /// Whether a background drain is already running.
@@ -106,7 +99,7 @@ struct Writer {
 
 /// The last successful result per request key, capped and persisted.
 pub struct LastGoodCache<T> {
-    inner: Mutex<Inner<T>>,
+    inner: Mutex<HashMap<String, Stored<T>>>,
     writer: Arc<Mutex<Writer>>,
     ttl: Duration,
     max_entries: usize,
@@ -123,7 +116,7 @@ impl<T: Clone + Serialize + DeserializeOwned> LastGoodCache<T> {
             .and_then(|path| load_file(path, max_bytes))
             .unwrap_or_default();
         Self {
-            inner: Mutex::new(Inner { entries }),
+            inner: Mutex::new(entries),
             writer: Arc::new(Mutex::new(Writer::default())),
             ttl,
             max_entries,
@@ -136,7 +129,7 @@ impl<T: Clone + Serialize + DeserializeOwned> LastGoodCache<T> {
     /// the caller decides whether to show them.
     pub fn lookup(&self, key: &str) -> Option<Cached<T>> {
         let inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
-        let stored = inner.entries.get(key)?;
+        let stored = inner.get(key)?;
         let age = (now_ms() - stored.fetched_at).max(0) as u128;
         Some(Cached {
             value: stored.value.clone(),
@@ -167,22 +160,17 @@ impl<T: Clone + Serialize + DeserializeOwned> LastGoodCache<T> {
     fn record(&self, key: String, value: T, fetched_at: i64, background: bool) {
         let stored = Stored::new(&key, value, fetched_at);
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
-        inner.entries.insert(key, stored);
-        evict_to_caps(&mut inner.entries, self.max_entries, self.max_bytes);
+        inner.insert(key, stored);
+        evict_to_caps(&mut inner, self.max_entries, self.max_bytes);
         let Some(path) = self.path.clone() else {
             return;
         };
-        let Ok(bytes) = file_bytes(&inner.entries) else {
+        let Ok(bytes) = file_bytes(&inner) else {
             return;
         };
         // Queue snapshots in the same order as the mutations they represent.
         let mut writer = self.writer.lock().unwrap_or_else(|error| error.into_inner());
         drop(inner);
-        if writer.last_bytes.as_deref() == Some(bytes.as_slice()) {
-            // The snapshot already queued or written; nothing to do.
-            return;
-        }
-        writer.last_bytes = Some(bytes.clone());
         if !background {
             drop(writer);
             write_atomic(&path, &bytes);
@@ -201,11 +189,7 @@ impl<T: Clone + Serialize + DeserializeOwned> LastGoodCache<T> {
 
     #[cfg(test)]
     pub fn len(&self) -> usize {
-        self.inner
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .entries
-            .len()
+        self.inner.lock().unwrap_or_else(|error| error.into_inner()).len()
     }
 
     #[cfg(test)]

@@ -2,7 +2,6 @@
 //! logical pixels at 426 px width; Canvas applies the game HUD scale.
 use super::*;
 use super::super::cheat::{self, Action, Mode, Reset, RewardToken, View};
-
 use cheat::banner::{camera_rect, chevron_rect, step_tiles, COLLAPSED_WIDTH, FULL_WIDTH as BANNER_W, HEADER_HEIGHT};
 const OVERLAY: u32 = 0xee111114;
 const SURFACE1: u32 = 0xff131316;
@@ -48,12 +47,11 @@ impl Canvas<'_> {
         Ok(w)
     }
 
-    fn action_mark(&self, b: Box2, action: Action, size: i32, ink: u32, icon_ink: u32) -> Result<(), String> {
+    fn action_mark(&self, b: Box2, action: Action, size: i32, icon_ink: u32) -> Result<(), String> {
         match action.icon() {
             Some(id) => {
                 let x = b[0] + (b[2] - size) / 2;
                 let y = b[1] + (b[3] - size) / 2;
-                let _ = ink;
                 self.icon([x, y, size, size], id)
             }
             None => {
@@ -209,8 +207,8 @@ impl Canvas<'_> {
         }
 
         match &view.mode {
-            Mode::Complete { code } => {
-                let elapsed = view.complete_at.map_or(COMPLETE_MS_MS, |at| now.duration_since(at).as_secs_f32() * 1000.);
+            Mode::Complete { .. } => {
+                let elapsed = view.complete_at.map_or(cheat::COMPLETE_MS as f32, |at| now.duration_since(at).as_secs_f32() * 1000.);
                 let enter = ease_out(elapsed / 240.);
                 let body = [1, 32, BANNER_W - 2, 54];
                 self.complete_band(body)?;
@@ -271,7 +269,6 @@ impl Canvas<'_> {
                     let c = mix_rgb(SAGE, WIN, (elapsed / 1750. * 255.).clamp(0., 255.) as u8);
                     self.fill([1, 86, fill_w, 3], c)?;
                 }
-                let _ = code;
                 let edge = mix_rgb(SAGE, WIN, 145);
                 self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
                 self.fill([1, 2, 3, h - 4], SAGE)?;
@@ -303,7 +300,7 @@ impl Canvas<'_> {
                         let tw = self.measure_text(label, 12, true)?;
                         let total = 14 + 3 + tw;
                         let ix = cx + ((cell_w - total) / 2).max(3);
-                        self.action_mark([ix, ry + 4, 14, 14], action, 14, ink, ink)?;
+                        self.action_mark([ix, ry + 4, 14, 14], action, 14, ink)?;
                         self.text([ix + 17, ry, tw + 4, 22], label, 12, true, ink, false)?;
                     }
                 }
@@ -381,7 +378,7 @@ impl Canvas<'_> {
                 if let Some(reset) = &view.reset {
                     self.reset_note(note_y, reset)?;
                 } else if view.lost {
-                    self.lost_note(note_y)?;
+                    self.note(note_y, LOST_NOTE)?;
                 }
                 let edge = if err { mix_rgb(LOSS, MATTE, 140) } else { LINE_3 };
                 self.slab([0, 0, BANNER_W, h], 8, 0, Some(edge))?;
@@ -404,9 +401,6 @@ impl Canvas<'_> {
         self.text([10, y, 396, 18], text, 12, false, MUTED, false)
     }
 
-    fn lost_note(&self, y: i32) -> Result<(), String> {
-        self.note(y, LOST_NOTE)
-    }
 }
 
 #[cfg(test)]
@@ -441,5 +435,3 @@ mod tests {
         assert_eq!(LOST_HOVER_NOTE, "Lost track, hover the augment to see your code");
     }
 }
-
-const COMPLETE_MS_MS: f32 = cheat::COMPLETE_MS as f32;

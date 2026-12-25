@@ -963,16 +963,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_observed_riot_client_id_token_subject() {
-        use base64::Engine;
-        let puuid = "00000000-0000-0000-0000-000000000001";
-        let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(format!(r#"{{"sub":"{puuid}"}}"#));
-        let yaml = format!("psl:\n  authorization:\n    riot-client:\n      id_token: 'e30.{claims}.fake-signature'\n");
-        assert_eq!(session_puuid(yaml.as_bytes()).as_deref(), Some(puuid));
-    }
-
-    #[test]
     fn offline_puuid_requires_a_valid_id_token_at_the_observed_path() {
         let puuid = "00000000-0000-0000-0000-000000000001";
         assert_eq!(

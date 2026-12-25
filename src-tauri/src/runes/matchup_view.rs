@@ -122,7 +122,7 @@ fn build_view(
         return fallback_view(enemy_id, enemy_name, Some(stats));
     }
     let preset = catalog
-        .and_then(|catalog| matchup.selection(catalog))
+        .and_then(|catalog| matchup.runes.as_ref()?.selection(catalog))
         .map(|selection| PresetView {
             index: 0,
             title: format!("vs {enemy_name}"),

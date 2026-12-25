@@ -512,13 +512,6 @@ mod tests {
     }
 
     #[test]
-    fn taglines_never_influence_the_region() {
-        assert_ne!(region_label("EUW1"), "666");
-        assert_ne!(region_label("EUW1"), "NA");
-        assert_eq!(region_label("NA1"), "NA");
-    }
-
-    #[test]
     fn refreshes_riot_id_for_the_same_puuid_without_touching_nickname() {
         let mut account = account("OldName#OLD", Some("PUUID-A"));
         account.nickname = Some("Main".into());

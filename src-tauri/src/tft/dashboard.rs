@@ -591,11 +591,10 @@ fn read_games(dir: &Path, who: &Who, set: Option<u32>) -> Vec<SavedGame> {
             .ok()
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map(|time| time.as_millis() as i64);
-        let Some(mut game) = parse_game(&body, modified, who) else { continue };
+        let Some(game) = parse_game(&body, modified, who) else { continue };
         if set.is_some_and(|set| game.set.is_some_and(|game_set| game_set != set)) {
             continue;
         }
-        game.local = true;
         games.push(game);
     }
     games
@@ -681,10 +680,6 @@ fn track_level_fits(game: &SavedGame, track: &super::game_tracks::GameTrack) -> 
         }))
         .filter_map(|round| round.level)
         .all(|level| level <= final_level)
-}
-
-fn tracked_augments_compatible(game: &SavedGame, entry: &super::augment_picks::PickEntry) -> bool {
-    tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at)
 }
 
 fn apply_tracked_game_tracks(games: &mut [SavedGame], store: &super::game_tracks::TrackStore, account: &str) {
@@ -801,7 +796,7 @@ fn apply_tracked_augments(games: &mut [SavedGame], store: &super::augment_picks:
     let mut entry_candidates = vec![Vec::new(); entries.len()];
     for (gi, game) in games.iter().enumerate() {
         for (ei, entry) in entries.iter().enumerate() {
-            if tracked_augments_compatible(game, entry) {
+            if tracked_entry_compatible(game, entry.match_id.as_deref(), entry.started_at) {
                 game_candidates[gi].push(ei);
                 entry_candidates[ei].push(gi);
             }

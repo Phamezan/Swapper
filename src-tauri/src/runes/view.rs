@@ -342,7 +342,6 @@ pub struct RunesView {
     pub position: String,
     pub mode: String,
     pub source: String,
-    pub source_label: String,
     pub message: Option<String>,
     pub presets: Vec<PresetView>,
     pub keystone_presets: Vec<PresetView>,
@@ -400,7 +399,6 @@ impl RunesView {
             position: String::new(),
             mode: String::new(),
             source: "unavailable".into(),
-            source_label: "Unavailable".into(),
             message: Some(message.into()),
             presets: Vec::new(),
             keystone_presets: Vec::new(),
@@ -547,13 +545,6 @@ pub fn catalog_index(catalog: &perks::PerkCatalog) -> super::CatalogIndex {
     index
 }
 
-fn source_label(source: &str, provider: super::provider::Provider) -> &'static str {
-    match source {
-        "none" => "Unavailable",
-        _ => provider.label(),
-    }
-}
-
 /// Builds the rune screen for the current champion select.
 pub async fn view(
     auto_apply: bool,
@@ -612,7 +603,7 @@ pub async fn view(
             );
         }
     };
-    let detected_position = super::position_for(&current, &context, tier).await;
+    let detected_position = super::position_for(&context, tier).await;
     let position = requested_position
         .and_then(session::position_from_request)
         .filter(|position| *position != super::opgg::POSITION_NONE)
@@ -718,7 +709,6 @@ pub async fn view(
         position,
         mode: mode.clone(),
         source: loaded.source.to_string(),
-        source_label: source_label(loaded.source, loaded.provider).to_string(),
         message,
         presets,
         keystone_presets,

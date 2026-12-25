@@ -245,10 +245,7 @@ impl<'a> Canvas<'a> {
         id: Option<&str>,
         tier: Option<u8>,
     ) -> Result<(), String> {
-        self.socket(b, id, tier, Glyph::Gem)
-    }
-
-    fn socket(&self, b: Box2, id: Option<&str>, tier: Option<u8>, fallback: Glyph) -> Result<(), String> {
+        let fallback = Glyph::Gem;
         const RADIUS: i32 = 5;
         self.slab(b, RADIUS, DEEP_WELL, None)?;
         if let Some(id) = id.filter(|id| !id.is_empty()) {
@@ -266,9 +263,6 @@ impl<'a> Canvas<'a> {
                 };
                 self.glyph(inset(b, 5), Glyph::Gem, fallback_color)?;
             }
-        } else if fallback == Glyph::Brand {
-            self.fill([b[0]+4, b[1]+1, b[2]-8, 1], HIGHLIGHT)?;
-            self.glyph(inset(b, 6), fallback, INK)?;
         } else {
             self.glyph(inset(b, 5), fallback, MUTED)?;
         }
@@ -729,10 +723,10 @@ impl<'a> Canvas<'a> {
         Ok(self.hit(b, a))
     }
 
-    pub(super) fn choice(&mut self, b: Box2, label: &str, a: Action, on: bool, ink: u32) -> Result<(), String> {
-        self.slab(b, 2, if on { SAGE } else { 0x09ffffff }, Some(0x24ffffff))?;
+    pub(super) fn choice(&mut self, b: Box2, label: &str, a: Action) -> Result<(), String> {
+        self.slab(b, 2, SAGE, Some(0x24ffffff))?;
         self.control(b, a)?;
-        self.text(b, label, 13, true, if on { RAIL } else { ink }, true)
+        self.text(b, label, 13, true, RAIL, true)
     }
 
     pub(super) fn segment(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {

@@ -486,10 +486,6 @@ fn casita_list_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
     units
 }
 
-fn casita_detail_units(comp: &Value, index: Option<&CatalogIndex>) -> Vec<Unit> {
-    casita_detail_units_counted(comp, index).0
-}
-
 fn casita_detail_units_counted(
     comp: &Value,
     index: Option<&CatalogIndex>,
@@ -638,7 +634,7 @@ fn casita_comp(
     let mut units = if detail {
         // Detail payloads missing `champions` must not fall back to the sparse list
         // roster and overwrite a richer saved board.
-        let units = casita_detail_units(comp, index);
+        let units = casita_detail_units_counted(comp, index).0;
         if units.is_empty() {
             return None;
         }
@@ -765,14 +761,6 @@ pub(super) fn casita_comps(state: &Value, catalog: Option<&Catalog>) -> Result<V
         }
     }
     nonempty(comps, "La Casita comps")
-}
-
-pub(super) fn casita_detail(
-    state: &Value,
-    slug: &str,
-    catalog: Option<&Catalog>,
-) -> Result<Comp, String> {
-    casita_detail_for_set(state, slug, catalog.map(|catalog| catalog.assets.set), catalog)
 }
 
 pub(super) fn casita_detail_for_set(

@@ -489,7 +489,6 @@ async fn region_for(lcu: &Lcu) -> String {
 }
 
 async fn position_for(
-    _lcu: &Lcu,
     context: &session::ChampSelectContext,
     tier: &str,
 ) -> &'static str {

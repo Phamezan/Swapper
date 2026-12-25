@@ -27,10 +27,6 @@ fn rarity(tier: &str) -> Option<u8> {
     }
 }
 
-fn stage_display(st: &str) -> String {
-    st.to_string()
-}
-
 fn cheat_action(step: &str) -> (&'static str, Option<&'static str>, u32) {
     match step.to_ascii_lowercase().as_str() {
         "buy" => ("Buy", Some("cheat_buy"), 0xff74a9ff),
@@ -621,20 +617,15 @@ impl Canvas<'_> {
         let scores = s.id == "eight-bit";
         let use_tokens = !matches!(
             s.id.as_str(),
-            "encounters" | "solo-1-costs" | "backline-blueprint" | "frontline-foundation"
+            "backline-blueprint" | "frontline-foundation"
         );
         let size = if scores { 13 } else { 14 };
         let (first, title, last) = match s.id.as_str() {
-            "solo-1-costs" => ("", "Unit", "Position"),
             "magic-roll" => ("Roll", "Reward", "Chance"),
-            "expected-unexpectedness" if has_odds(s) => ("Roll", "Reward", "Chance"),
-            "expected-unexpectedness" => ("Roll", "Reward", ""),
             "slightly-magic-roll" => ("Roll", "Reward", ""),
             "trait-ladder" => ("Traits", "Reward", "Chance"),
             "expedition" => ("Trigger", "Reward", "Chance"),
             "frontline-foundation" | "backline-blueprint" => ("Unit", "Emblem", ""),
-            "encounters" => ("", "Encounter", ""),
-            "prismatic" => ("", "", ""),
             "eight-bit" => ("Score", "Reward", ""),
             _ => ("", "Reward", "Chance"),
         };
@@ -647,8 +638,6 @@ impl Canvas<'_> {
         };
         let right = if last.is_empty() {
             0
-        } else if last == "Position" {
-            114
         } else {
             85
         };
@@ -714,10 +703,7 @@ impl Canvas<'_> {
                     .collect();
                 let stacked = icons.len() > 2;
                 let indent = if stacked { 0 } else { icons.len() as i32 * 30 };
-                let mut parts = self.wrap(&r.label, 394 - left - right - indent, size)?;
-                if s.id == "encounters" {
-                    parts.extend(self.wrap(&r.value, 394-indent, 13)?);
-                }
+                let parts = self.wrap(&r.label, 394 - left - right - indent, size)?;
                 let h = (parts.len() as i32 * 19 + if stacked { 32 } else { 0 })
                     .max(condition.len() as i32 * cond_line_h);
                 lines.push((
@@ -824,11 +810,6 @@ impl Canvas<'_> {
                         Content::Legacy(text, icons) => {
                             let stacked = icons.len() > 2;
                             let mut x = 13 + left;
-                            let color = if s.id == "solo-1-costs" {
-                                r.icons.first().map_or(INK, |id| self.cost(id))
-                            } else {
-                                INK
-                            };
                             for id in icons {
                                 let b = [x, if stacked { y + 5 } else { y + (h - 25) / 2 }, 25, 25];
                                 if asset(p, id).is_some() {
@@ -845,19 +826,19 @@ impl Canvas<'_> {
                                 self.label(
                                     [x, top + j as i32 * 19, 413 - right - x, 19],
                                     line,
-                                    if s.id == "encounters" && j > 0 { 13 } else { size },
-                                    if s.id == "encounters" && j > 0 { MUTED } else { color },
+                                    size,
+                                    INK,
                                     false,
                                 )?;
                             }
                         }
                     }
-                    if s.id != "encounters" && !r.value.is_empty() {
+                    if !r.value.is_empty() {
                         let tone = rarity(&r.value);
                         self.label(
                             [413 - right, y, right, h],
                             &r.value,
-                            if tone.is_some() || last == "Position" {
+                            if tone.is_some() {
                                 14
                             } else {
                                 16
@@ -1941,10 +1922,6 @@ enum StageKind {
         tokens: Vec<Vec<(usize, i32, i32, i32)>>,
         fallback: Vec<String>,
     },
-    Legacy {
-        label_lines: Vec<String>,
-        tokens: Vec<Vec<(usize, i32, i32, i32)>>,
-    },
 }
 
 struct StageLayout<'a> {
@@ -2132,8 +2109,7 @@ impl Canvas<'_> {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                let display = stage_display(st);
-                let stage_lines = self.wrap(&display, 68, 13)?;
+                let stage_lines = self.wrap(st, 68, 13)?;
                 let kind_label = match row.kind.as_deref().map(str::trim) {
                     Some("plus") => Some(("Plus", true)),
                     Some("base") => Some(("Base", false)),
@@ -2169,27 +2145,7 @@ impl Canvas<'_> {
                     h: h.max(48),
                 }
             } else {
-                let label_lines = self.wrap(&row.label, PRISMATIC_INNER_W, 12)?;
-                let tokens = if !row.rewards.is_empty() {
-                    self.reward_token_rows(&row.rewards, PRISMATIC_INNER_W)?
-                } else {
-                    Vec::new()
-                };
-                let tokens_h = if tokens.is_empty() {
-                    0
-                } else {
-                    reward_rows_height(&tokens)
-                };
-                let gap = if !label_lines.is_empty() && tokens_h > 0 { 6 } else { 0 };
-                let h = 8 + label_lines.len() as i32 * 16 + gap + tokens_h + 8;
-                StageLayout {
-                    row,
-                    kind: StageKind::Legacy {
-                        label_lines,
-                        tokens,
-                    },
-                    h: h.max(44),
-                }
+                continue;
             };
             stages_h += layout.h;
             stages.push(layout);
@@ -2643,7 +2599,6 @@ impl Canvas<'_> {
                                     stage_lines.len().max(1) as i32 * 17
                                         + if kind_label.is_some() { 16 } else { 0 }
                                 }
-                                StageKind::Legacy { .. } => 0,
                             };
                             let next_cy = cy + stage.h + (next.h - next_stage_h) / 2 + 8;
                             self.fill(
@@ -2704,28 +2659,6 @@ impl Canvas<'_> {
                                     false,
                                 )?;
                             }
-                        }
-                    }
-                    StageKind::Legacy {
-                        label_lines,
-                        tokens,
-                    } => {
-                        let mut ry = cy + 8;
-                        for line in label_lines {
-                            self.label([PRISMATIC_INNER_X, ry, PRISMATIC_INNER_W, 16], line, 12, MUTED, false)?;
-                            ry += 16;
-                        }
-                        if !label_lines.is_empty() && !tokens.is_empty() {
-                            ry += 6;
-                        }
-                        for row in tokens {
-                            let row_h = reward_row_height(&row);
-                            let mut tx = PRISMATIC_INNER_X;
-                            for &(ri, w, pill_w, chip_h) in row {
-                                self.reward_token(tx, ry, w, pill_w, chip_h, &stage.row.rewards[ri])?;
-                                tx += w + REWARD_GAP;
-                            }
-                            ry += row_h + REWARD_ROW_GAP;
                         }
                     }
                 }
@@ -2794,16 +2727,5 @@ mod prismatic_tests {
         assert!(matches!(goal_visual(Some("units"), INK), Some(GoalVisual::Glyph(Glyph::Group, _))));
         assert_eq!(goal_visual(Some("unknown"), INK), None);
         assert_eq!(goal_visual(None, INK), None);
-    }
-}
-
-#[cfg(test)]
-mod stage_text_tests {
-    use super::*;
-
-    #[test]
-    fn stage_text_keeps_commas_instead_of_middle_dots() {
-        assert_eq!(stage_display("Tank, Fighter, Mage"), "Tank, Fighter, Mage");
-        assert!(!stage_display("Tank, Fighter").contains('\u{00b7}'));
     }
 }

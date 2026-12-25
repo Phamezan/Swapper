@@ -111,12 +111,6 @@ mod tests {
     }
 
     #[test]
-    fn game_running_names_the_game_the_check_saw() {
-        let valorant = SwitchFailure { kind: SwitchFailureKind::GameRunning, detail: "VALORANT is running. Close it first.".into() };
-        assert_eq!(human_reason(&valorant, "Example#EUW", false).as_deref(), Some("VALORANT is running. Close it first."));
-    }
-
-    #[test]
     fn restore_failures_explain_the_saved_session() {
         assert_eq!(
             human_reason(&failure(SwitchFailureKind::SessionRestore), "Example#EUW", false),

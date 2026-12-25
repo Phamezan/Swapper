@@ -82,7 +82,7 @@ pub(crate) fn open_windows_network_settings() -> Result<(), String> {
 
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         std::process::Command::new("cmd.exe")
-            .args(["/C", "start", "", remote::network_settings_page()])
+            .args(["/C", "start", "", remote::network::settings_page()])
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map(|_| ())

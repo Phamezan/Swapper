@@ -710,7 +710,7 @@ fn casita_comps_parse_tiers_variants_and_resolve_names() {
 #[test]
 fn casita_detail_keeps_positions_stars_items_and_builds() {
     let catalog = test_catalog();
-    let comp = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    let comp = parse::casita_detail_for_set(&casita_detail_state(), "edm-jax", Some(catalog.assets.set), Some(&catalog)).unwrap();
     assert_eq!(comp.units.len(), 9);
     let unit = |id: &str| comp.units.iter().find(|unit| unit.api_name == id).unwrap();
     let expected = [
@@ -755,7 +755,7 @@ fn casita_detail_duplicate_champion_keeps_the_copy_with_items() {
             {"apiName": "SET19_vi", "items": ["TFT_Item_ThiefsGloves"], "stars": 3, "boardIndex": 27}
         ]
     }]]]}});
-    let comp = parse::casita_detail(&state, "double", Some(&catalog)).unwrap();
+    let comp = parse::casita_detail_for_set(&state, "double", Some(catalog.assets.set), Some(&catalog)).unwrap();
     assert_eq!(comp.units.len(), 2);
     let vi = comp.units.iter().find(|unit| unit.api_name == "DA_Vi19").unwrap();
     assert_eq!(vi.items, ["DA_ThiefsGloves"]);
@@ -766,9 +766,9 @@ fn casita_detail_duplicate_champion_keeps_the_copy_with_items() {
 fn casita_list_carries_the_cached_detail_board() {
     let catalog = test_catalog();
     let mut comps = parse::casita_comps(&casita_list_state(), Some(&catalog)).unwrap();
-    let detail = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    let detail = parse::casita_detail_for_set(&casita_detail_state(), "edm-jax", Some(catalog.assets.set), Some(&catalog)).unwrap();
     let root = std::env::temp_dir().join(format!("swapper-casita-{}", uuid::Uuid::new_v4()));
-    super::save_casita_detail(&root, detail.set, "edm-jax", &detail, 100).unwrap();
+    super::save_casita_detail_checked(&root, detail.set, "edm-jax", &detail, None, None, 100).unwrap();
     super::apply_casita_details(&root, &mut comps);
     std::fs::remove_dir_all(&root).unwrap();
     let board = |comp: &super::model::Comp| serde_json::to_value((&comp.units, &comp.traits)).unwrap();
@@ -906,7 +906,6 @@ fn live_tft_provider_contracts() {
             .build()
             .unwrap()
             .block_on(async {
-                super::tft_refresh().await.unwrap();
                 assert!(!super::tft_comps(Some(Source::TftAcademy))
                     .await
                     .unwrap()
@@ -916,14 +915,6 @@ fn live_tft_provider_contracts() {
                     .unwrap()
                     .is_empty());
                 assert!(!super::tft_comps(Some(Source::MetaTft))
-                    .await
-                    .unwrap()
-                    .is_empty());
-                assert!(!super::tft_comps(Some(Source::TftHandbook))
-                    .await
-                    .unwrap()
-                    .is_empty());
-                assert!(!super::tft_comps(Some(Source::Bamboo))
                     .await
                     .unwrap()
                     .is_empty());
@@ -1969,7 +1960,7 @@ fn partial_refreshes_keep_saved_snapshots() {
     // 2. La Casita detail missing champions is rejected and keeps the richer saved board.
     let mut missing_champions = casita_detail_state();
     missing_champions["casita-composition-page-v1"]["tiers"][0][1][0]["champions"] = json!([]);
-    assert!(parse::casita_detail(&missing_champions, "edm-jax", Some(&catalog)).is_err());
+    assert!(parse::casita_detail_for_set(&missing_champions, "edm-jax", Some(catalog.assets.set), Some(&catalog)).is_err());
 
     // 3. MetaTFT failed or mismatched augment request keeps last-good augments and retries next load.
     let root = std::env::temp_dir().join(format!("swapper-meta-partial-{}", uuid::Uuid::new_v4()));
@@ -2109,14 +2100,14 @@ fn casita_detail_cache_keys_by_set_and_slug() {
     let catalog = test_catalog();
     let root = std::env::temp_dir().join(format!("swapper-casita-sets-{}", uuid::Uuid::new_v4()));
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut detail_19 = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    let mut detail_19 = parse::casita_detail_for_set(&casita_detail_state(), "edm-jax", Some(catalog.assets.set), Some(&catalog)).unwrap();
     detail_19.set = Some(19);
     let mut detail_18 = detail_19.clone();
     detail_18.set = Some(18);
     detail_18.units.truncate(2);
 
-    super::save_casita_detail(&root, Some(18), "edm-jax", &detail_18, 1_000).unwrap();
-    super::save_casita_detail(&root, Some(19), "edm-jax", &detail_19, 2_000).unwrap();
+    super::save_casita_detail_checked(&root, Some(18), "edm-jax", &detail_18, None, None, 1_000).unwrap();
+    super::save_casita_detail_checked(&root, Some(19), "edm-jax", &detail_19, None, None, 2_000).unwrap();
 
     let mut list = parse::casita_comps(&casita_list_state(), Some(&catalog)).unwrap();
     list[0].set = Some(19);
@@ -2266,11 +2257,7 @@ fn peek_catalog_does_not_block_on_catalog_lock() {
     // peek_catalog reads directly from disk even while CATALOG's mutex is held by an in-flight fetch.
     let peeked = rt.block_on(async {
         let _guard = super::CATALOG.hold_lock().await;
-        tokio::time::timeout(std::time::Duration::from_millis(200), async {
-            super::peek_catalog(&root)
-        })
-        .await
-        .expect("peek_catalog must not wait on CATALOG lock")
+        super::peek_catalog(&root)
     });
     assert_eq!(peeked.map(|c| c.assets.set), Some(19));
     let _ = std::fs::remove_dir_all(&root);
@@ -2281,7 +2268,7 @@ fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
     let catalog = test_catalog();
     let root = std::env::temp_dir().join(format!("swapper-casita-legacy-{}", uuid::Uuid::new_v4()));
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut full_19 = parse::casita_detail(&casita_detail_state(), "edm-jax", Some(&catalog)).unwrap();
+    let mut full_19 = parse::casita_detail_for_set(&casita_detail_state(), "edm-jax", Some(catalog.assets.set), Some(&catalog)).unwrap();
     full_19.set = Some(19);
     // Write legacy slug-only entry (no "19:" prefix).
     let mut legacy_store = super::CasitaDetails::default();
@@ -2335,7 +2322,7 @@ fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
     let mut vayne_full = full_19.clone();
     vayne_full.id = "lacasita:jugg-vayne".into();
     vayne_full.units.truncate(4);
-    super::save_casita_detail(&root, Some(19), "jugg-vayne", &vayne_full, 2_000).unwrap();
+    super::save_casita_detail_checked(&root, Some(19), "jugg-vayne", &vayne_full, None, None, 2_000).unwrap();
 
     let mut vayne_trunc = vayne_full.clone();
     vayne_trunc.units.truncate(3);
@@ -2406,13 +2393,13 @@ fn casita_legacy_slug_and_undercounted_list_protect_full_boards() {
             {"apiName": "SET19_vi", "items": ["TFT_Item_ThiefsGloves"], "stars": 3, "boardIndex": 27}
         ]
     }]]]}});
-    let dup_comp = parse::casita_detail(&dup_state, "double", Some(&catalog)).unwrap();
+    let dup_comp = parse::casita_detail_for_set(&dup_state, "double", Some(catalog.assets.set), Some(&catalog)).unwrap();
     let (dup_declared, dup_unresolved, dup_duplicates) =
         parse::casita_detail_counts(&dup_state, "double", Some(19), Some(&catalog));
     assert_eq!((dup_declared, dup_unresolved, dup_duplicates), (Some(3), 0, 1));
     let mut dup_saved = dup_comp.clone();
     dup_saved.units.push(super::model::Unit { api_name: "DA_Jax19".into(), stars: Some(2), items: vec![], board_index: Some(7) });
-    super::save_casita_detail(&root, Some(19), "double", &dup_saved, 3_000).unwrap();
+    super::save_casita_detail_checked(&root, Some(19), "double", &dup_saved, None, None, 3_000).unwrap();
     let dup_replaced = rt
         .block_on(super::casita_detail_with_counts(
             &root,

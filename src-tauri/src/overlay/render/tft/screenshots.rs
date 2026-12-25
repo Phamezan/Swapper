@@ -731,10 +731,6 @@ fn render_overlay_screenshots() {
         .as_secs();
     p.act(Action::Open(Tab::Comps), None, false);
     p.act(Action::Overview(true), None, false);
-    let saved_casita = (
-        p.comp_state.get(&Source::LaCasita).copied(),
-        p.comp_meta.get(&Source::LaCasita).copied(),
-    );
     p.comp_state.insert(Source::LaCasita, plan::LoadState::Loaded);
     p.comp_meta.insert(
         Source::LaCasita,
@@ -747,20 +743,6 @@ fn render_overlay_screenshots() {
     input.hover = Some(Action::Provider(Source::LaCasita));
     shot(&out, "overlay-source-card-fresh", &mut r, &p, &mut input, game, false, false);
     assert!(input.flyout.is_none());
-    match saved_casita.0 {
-        Some(state) => { p.comp_state.insert(Source::LaCasita, state); }
-        None => { p.comp_state.remove(&Source::LaCasita); }
-    }
-    match saved_casita.1 {
-        Some(meta) => { p.comp_meta.insert(Source::LaCasita, meta); }
-        None => { p.comp_meta.remove(&Source::LaCasita); }
-    }
-
-    let saved_handbook = (
-        p.comp_state.get(&Source::TftHandbook).copied(),
-        p.comp_meta.get(&Source::TftHandbook).copied(),
-        p.comp_failure.get(&Source::TftHandbook).copied(),
-    );
     p.comp_state.insert(Source::TftHandbook, plan::LoadState::Failed);
     p.comp_failure.insert(Source::TftHandbook, crate::tft::FailureKind::Offline);
     p.comp_meta.insert(
@@ -776,19 +758,6 @@ fn render_overlay_screenshots() {
     input.hover = Some(Action::Provider(Source::TftHandbook));
     shot(&out, "overlay-source-card-failed", &mut r, &p, &mut input, game, false, false);
     assert!(input.flyout.is_none());
-    match saved_handbook.0 {
-        Some(state) => { p.comp_state.insert(Source::TftHandbook, state); }
-        None => { p.comp_state.remove(&Source::TftHandbook); }
-    }
-    match saved_handbook.1 {
-        Some(meta) => { p.comp_meta.insert(Source::TftHandbook, meta); }
-        None => { p.comp_meta.remove(&Source::TftHandbook); }
-    }
-    match saved_handbook.2 {
-        Some(kind) => { p.comp_failure.insert(Source::TftHandbook, kind); }
-        None => { p.comp_failure.remove(&Source::TftHandbook); }
-    }
-
     // A comp with Main and Alt builds, so the ribbon switch and its item line show.
     let alt = p.comps.iter()
         .filter(|c| !crate::tft::items::alt_build_carries(c).is_empty())

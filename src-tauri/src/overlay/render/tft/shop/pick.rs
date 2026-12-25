@@ -143,11 +143,8 @@ fn template(light: &GrayImage, alpha: &GrayImage, size: usize) -> Option<Templat
 fn shape_at(row: &Row, templates: &[Template], cx: i32, cy: i32) -> f32 {
     let mut best = 0.0f32;
     for template in templates {
-        let half = template.size / 2;
         let n = template.points.len() as i32;
-        if n < 8 {
-            continue;
-        }
+        let half = template.size / 2;
         for oy in -OFFSET..=OFFSET {
             for ox in -OFFSET..=OFFSET {
                 let left = cx - half + ox;
@@ -268,9 +265,6 @@ fn detect_new_slot(
             .then_with(|| a.2.cmp(&b.2))
     });
     let (shape, id, cx) = scores.first()?;
-    if *shape < MIN_SHAPE {
-        return None;
-    }
     if let Some(second) = scores.get(1) {
         if *shape - second.0 < MIN_MARGIN {
             return None;
