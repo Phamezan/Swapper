@@ -3466,8 +3466,9 @@ async function main() {
     await page.click(".cs-pick-select");
     await page.visible(".cs-lock-in:not(:disabled)");
     assert.equal(await page.evaluate("document.querySelector('.cs-lock-in').dataset.tooltip"), "Lock in Aatrox", "the button locks the selected champion");
-    await key("Tab");
     await page.evaluate("document.querySelector('.cs-lock-in').focus()");
+    await key("Tab");
+    await key("Tab", 8);
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cs-lock-in:focus-visible')).outlineStyle"), "solid");
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.cs-lock-in')).outlineWidth"), "1px");
   });
