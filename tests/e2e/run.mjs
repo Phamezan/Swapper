@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { allowance, Cdp, horizontalOverflow, Page, poll } from "./harness.mjs";
@@ -15,7 +15,28 @@ const started = performance.now();
 const capture = process.argv.includes("--screenshots");
 const matchArg = process.argv.slice(2).find(arg => arg.startsWith("--match="));
 const match = matchArg ? new RegExp(matchArg.slice("--match=".length)) : null;
-const unknown = process.argv.slice(2).filter(arg => arg !== "--screenshots" && arg !== matchArg);
+// The suite runs in groups side by side, each in its own browser. A group starts at one of these
+// checks and runs to the next, so each must open its own page. About 100 s each on a GitHub runner.
+const GROUP_STARTS = [
+  "Dashboard preview",
+  "Matchups champion grid fills the page at desktop widths",
+  "Location history supports compact buttons and Alt left/right",
+  "Palette League review fixes: invalid hides answer, raw # search, lane wait/retry, footer source, picker keys, unavailable, no decorative fetch, 900px size",
+  "A real draft closes the simulator",
+  "Comps filter shows one section at a time and persists across a comp",
+];
+const LAST_CHECK = "No late page or console errors";
+const groupArg = process.argv.slice(2).find(arg => arg.startsWith("--group="));
+const group = groupArg ? Number(groupArg.slice("--group=".length)) : null;
+assert.ok(group === null || GROUP_STARTS[group - 1], `--group must be 1 to ${GROUP_STARTS.length}`);
+assert.ok(!match || group === null, "Use --match or --group, not both");
+// CI starts one job per group, so a group added here without a job would never run.
+assert.equal(Number(process.env.E2E_GROUPS ?? GROUP_STARTS.length), GROUP_STARTS.length, "ci.yml must list every e2e group");
+const runsAll = !match && group === null;
+// Each browser keeps about three cores busy; more at once makes checks time out.
+const PARALLEL_GROUPS = Math.max(1, Math.min(GROUP_STARTS.length, Math.floor(availableParallelism() / 4)));
+let currentGroup = 0;
+const unknown = process.argv.slice(2).filter(arg => arg !== "--screenshots" && arg !== matchArg && arg !== groupArg);
 assert.equal(unknown.length, 0, `Unknown arguments: ${unknown.join(" ")}`);
 assert.ok(Number(process.versions.node.split(".")[0]) >= 22 && typeof WebSocket === "function", "Use Node 22+ with built-in WebSocket");
 const processes = [];
@@ -27,8 +48,8 @@ let issueIndex = 0;
 let profile, screenshots, origin, browser, page, cleanupPromise;
 let current = "startup";
 
-function launch(command, args) {
-  const child = spawn(command, args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+function launch(command, args, env = {}) {
+  const child = spawn(command, args, { cwd: root, env: { ...process.env, ...env }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   child.output = "";
   for (const stream of [child.stdout, child.stderr]) stream.on("data", value => { child.output = (child.output + value).slice(-5000); });
   child.on("error", error => { child.launchError = error; });
@@ -83,7 +104,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
 const SUITE_TIMEOUT_MS = process.env.CI ? 900_000 : 310_000;
 let timedOut = false;
 const cap = new AbortController();
-const watchdog = setTimeout(() => {
+const watchdog = runsAll ? null : setTimeout(() => {
   timedOut = true;
   cap.abort();
   console.error(`TIMEOUT suite exceeded ${Math.round(SUITE_TIMEOUT_MS / 1000)} seconds during ${current}`);
@@ -113,7 +134,8 @@ async function screenshot(name, width = 1280, height = 820) {
 }
 
 async function check(name, work) {
-  if (match && !match.test(name)) return;
+  if (name === GROUP_STARTS[currentGroup]) currentGroup++;
+  if (match ? !match.test(name) : currentGroup !== group && name !== LAST_CHECK) return;
   if (timedOut) {
     results.push({ name, passed: false, notRun: true, ms: 0 });
     console.log(`NOT RUN ${name}`);
@@ -367,6 +389,47 @@ async function swapEvents() {
   });
 }
 
+async function startVite() {
+  assert.ok(existsSync(path.join(root, "node_modules/vite/bin/vite.js")), "Run npm ci first.");
+  const vitePort = await freePort();
+  origin = `http://127.0.0.1:${vitePort}`;
+  const vite = launch(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(vitePort), "--strictPort"]);
+  await poll("Vite startup", async () => {
+    if (vite.launchError || vite.exitCode !== null) throw new Error(vite.launchError?.message ?? vite.output);
+    const response = await fetch(origin + fullApp, { signal: AbortSignal.timeout(500) });
+    return response.ok;
+  }, 12_000);
+}
+
+async function runGroup(number, flags) {
+  const child = launch(process.execPath, [fileURLToPath(import.meta.url), `--group=${number}`, ...flags], { E2E_ORIGIN: origin });
+  child.stdout.on("data", value => process.stdout.write(value));
+  child.stderr.on("data", value => process.stderr.write(value));
+  const [code] = await once(child, "close");
+  const [, passed = 0, failed = 0] = child.output.match(/(\d+) passed, (\d+) failed/) ?? [];
+  return { passed: Number(passed), failed: Number(failed), code };
+}
+
+// All groups, a few at a time, sharing one Vite so its dependency cache is only built once.
+async function runGroups() {
+  await startVite();
+  const flags = capture ? ["--screenshots"] : [];
+  const totals = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < GROUP_STARTS.length) {
+      const index = next++;
+      totals[index] = await runGroup(index + 1, flags);
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL_GROUPS }, worker));
+  const sum = key => totals.reduce((total, result) => total + result[key], 0);
+  const broken = totals.flatMap((result, index) => result.code === 0 ? [] : [index + 1]);
+  console.log(`\nAll groups: ${sum("passed")} passed, ${sum("failed")} failed | ${((performance.now() - started) / 1000).toFixed(2)}s`);
+  if (broken.length) console.error(`FAILED groups: ${broken.join(", ")}`);
+  return broken.length === 0;
+}
+
 async function main() {
   const candidates = [
     process.env.E2E_BROWSER,
@@ -380,17 +443,10 @@ async function main() {
   ].filter(Boolean);
   const executable = candidates.find(existsSync);
   assert.ok(executable, "Edge/Chrome not found. Set E2E_BROWSER to its executable path.");
-  assert.ok(existsSync(path.join(root, "node_modules/vite/bin/vite.js")), "Run npm ci first.");
   profile = await mkdtemp(path.join(tmpdir(), "swapper-e2e-profile-"));
   if (capture) screenshots = await mkdtemp(path.join(tmpdir(), "swapper-e2e-screenshots-"));
-  const vitePort = await freePort();
-  origin = `http://127.0.0.1:${vitePort}`;
-  const vite = launch(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(vitePort), "--strictPort"]);
-  await poll("Vite startup", async () => {
-    if (vite.launchError || vite.exitCode !== null) throw new Error(vite.launchError?.message ?? vite.output);
-    const response = await fetch(origin + fullApp, { signal: AbortSignal.timeout(500) });
-    return response.ok;
-  }, 12_000);
+  origin = process.env.E2E_ORIGIN;
+  if (!origin) await startVite();
   const debugPort = await freePort();
   const endpoint = `http://127.0.0.1:${debugPort}`;
   const edge = launch(executable, ["--headless=new", "--force-prefers-no-reduced-motion", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
@@ -462,6 +518,8 @@ async function main() {
     });
   });
   await cdp.send("Page.enable");
+  // This first-run hint takes the first Escape. Only the first group meets it, as a new user would.
+  if (group !== 1) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { localStorage.setItem("swapper.hint.titlebar-client-dock", "1"); } catch {}' });
   await cdp.send("Runtime.enable");
   await cdp.send("Log.enable");
   await cdp.send("Network.enable");
@@ -3950,9 +4008,15 @@ async function main() {
       await page.wait("document.body.dataset.closed === '1'", "confirmed skip close callback");
     });
   } else console.log("SKIP setup preview: file not present");
-  await check("No late page or console errors", () => page.settle());
+  await check(LAST_CHECK, () => page.settle());
+  assert.equal(currentGroup, GROUP_STARTS.length, `Group start missing or out of order: ${GROUP_STARTS[currentGroup]}`);
 }
 
+if (runsAll) {
+  let passed = false;
+  try { passed = await runGroups(); } finally { await cleanup(); }
+  process.exit(passed ? 0 : 1);
+}
 try { await main(); assert.ok(results.length > 0, "No browser scenarios matched the requested filter."); }
 catch (error) {
   results.push({ name: current, passed: false, failure: error.stack });

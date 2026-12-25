@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  web:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -47,6 +47,20 @@ jobs:
           node-version: 24
           cache: npm
 
+      - run: npm ci
+      - run: npm run build
+      - name: TFT unit tests
+        shell: bash
+        run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs src/full-app/shellHistory.test.mjs tests/palette-model.test.mjs
+
+  rust:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
       # Pinned to a commit, so the toolchain can no longer come from the ref name.
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
@@ -59,10 +73,27 @@ jobs:
           workspaces: src-tauri -> target
           shared-key: windows-msvc
 
-      - run: npm ci
-      - run: npm run build
-      - name: TFT unit tests
-        shell: bash
-        run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs src/full-app/shellHistory.test.mjs tests/palette-model.test.mjs
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
-      - run: npm run test:e2e
+
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # One entry per GROUP_STARTS in tests/e2e/run.mjs, which fails if they differ.
+        group: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run test:e2e -- --group=${{ matrix.group }}
+        env:
+          E2E_GROUPS: ${{ strategy.job-total }}
