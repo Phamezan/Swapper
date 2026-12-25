@@ -50,7 +50,7 @@ struct Flyout {
     trigger: Box2,
     rect: Box2,
     action: Action,
-    /// Pool cards never capture hover or clicks; they only keep the gutter in the window region.
+    /// Hover cards never capture hover or clicks; they only keep the gutter in the window region.
     pass_through: bool,
 }
 
