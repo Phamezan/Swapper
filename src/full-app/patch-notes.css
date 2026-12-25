@@ -101,8 +101,6 @@
 @media (max-width: 760px) {
   .pn-layout { display: block; }
   .pn-rail { display: none; }
-  .pn-hero-stage { min-height: 210px; padding: 20px 20px 18px; }
-  .pn-hero-backdrop { height: 280px; }
   .pn-patch-line h2 { font-size: 26px; }
   .pn-entry-identity h3 { font-size: 26px; }
   .pn-entry.is-champion .pn-context { max-width: 100%; }
@@ -123,6 +121,10 @@
     linear-gradient(180deg, rgb(13 14 19 / .14) 0%, rgb(13 14 19 / .08) 32%, rgb(13 14 19 / .62) 68%, var(--ui-card-fill) 100%); }
 .pn-hero-art { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
 .pn-hero-stage { position: relative; z-index: 1; display: flex; align-items: stretch; min-height: clamp(248px, 25vw, 325px); padding: 24px 28px 18px; }
+@media (max-width: 760px) {
+  .pn-hero-stage { min-height: 210px; padding: 20px 20px 18px; }
+  .pn-hero-backdrop { height: 280px; }
+}
 .pn-hero-copy { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; min-width: 0; max-width: 520px; }
 .pn-patch-tabs { display: inline-flex; flex-wrap: wrap; gap: 10px; }
 .pn-page .pn-patch-tab { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 12px; min-width: 162px; min-height: 58px; padding: 7px 18px 7px 8px; border: 1px solid rgb(255 255 255 / .12); border-radius: 12px; background: rgb(14 15 20 / .68); color: var(--ui-text-2); font: inherit; text-align: left; cursor: pointer; backdrop-filter: blur(14px); box-shadow: 0 6px 18px -10px rgb(0 0 0 / .65); transition: border-color 180ms, background-color 180ms, color 180ms, box-shadow 200ms; }

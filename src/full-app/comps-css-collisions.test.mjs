@@ -70,3 +70,12 @@ test("mutation check: a reintroduced collision is caught, a modifier or descenda
   const descendantOnly = directClassDefs(".cp-tools em { color: red; }");
   assert.equal(descendantOnly.has("cp-tools"), false);
 });
+
+test("Comps does not define the palette footer or split layout classes", () => {
+  const comps = directClassDefs(readFileSync(path.join(dir, "comps.css"), "utf8"));
+  const palette = directClassDefs(readFileSync(path.join(dir, "palette/palette.css"), "utf8"));
+  for (const name of ["cp-foot", "cp-split"]) {
+    assert.ok(palette.has(name));
+    assert.equal(comps.has(name), false);
+  }
+});

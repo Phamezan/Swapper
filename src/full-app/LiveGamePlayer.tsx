@@ -20,6 +20,8 @@ export function LiveGamePlayer({ player: p, championNames, enemy, onClose }: {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus();
+  }, [p.key]);
+  useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);

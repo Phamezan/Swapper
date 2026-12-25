@@ -228,7 +228,7 @@
 .fa-frame .cs-lock-in:disabled::before { opacity: 0; }
 .fa-frame .cs-lock-in:disabled > svg { color: var(--ui-text-3); }
 .fa-frame .cs-lock-in[aria-busy="true"] { cursor: progress; }
-.fa-frame .cs-lock-in:focus-visible { outline: 1px solid var(--gold); outline-offset: 7px; }
+.fa-frame .cs-lock-in:focus-visible { outline: 1px solid var(--ui-focus-color); outline-offset: 7px; }
 @media (prefers-reduced-motion: reduce) {
   .cs-pick, .cs-pick-copy, .cs-pick-art .fa-card-art, .fa-frame .cs-lock-in, .fa-frame .cs-lock-in::before { transition: none; }
   .fa-frame .cs-pick:is(:hover, :focus-within) .fa-card-art, .fa-frame .cs-lock-in:is(:hover, :active) { transform: none; }
