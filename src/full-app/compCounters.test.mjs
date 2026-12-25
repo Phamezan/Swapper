@@ -91,7 +91,6 @@ test("compCounters.json satisfies all 60-comp, pick, token, text, and trait inva
 
 test("Engage and Dive are merged into four styles with exact counts and Engage description", () => {
   assert.deepEqual(STYLES.map(s => s.name), ["Engage", "Pick", "Poke", "Protect the carry"]);
-  const engage = STYLES.find(s => s.name === "Engage");
   const counts = Object.fromEntries(STYLES.map(s => [s.name, VARIATIONS.filter(v => v.style === s.name).length]));
   assert.deepEqual(counts, { Engage: 36, Pick: 11, Poke: 8, "Protect the carry": 5 });
   assert.equal(VARIATIONS.some(v => v.style === "Dive"), false);

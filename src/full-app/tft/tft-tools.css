@@ -399,7 +399,6 @@
 .tool-vault-list .tft-bamboo-tip time { font-size: 13px; }
 .tool-vault-list .tft-bamboo-tip p { color: var(--ui-text-1); font-size: 15px; line-height: 1.55; }
 .tool-vault-list .tft-bamboo-tip header { flex-wrap: wrap; row-gap: 2px; }
-.tool-vault-list .tft-bamboo-tip-credit { display: flex; margin-top: 2px; }
 .tool-vault-list .tft-source.tft-bamboo-credit { gap: 5px; color: var(--ui-text-3); font-size: 12px; }
 .tool-vault-list .tft-source.tft-bamboo-credit:hover { color: var(--ui-text-2); }
 .tool-vault-list .tft-bamboo-avatar { width: 15px; height: 15px; }

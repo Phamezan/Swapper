@@ -3738,6 +3738,8 @@ async function main() {
     await page.click('.cp-counters .ans-roles button:first-child');
     await page.wait("document.querySelectorAll('.pc-row').length === 5", 'All role tab restores every counter');
     assert.equal(await page.evaluate("!!document.querySelector('[data-counter-row=\"taliyah-engage-dash\"] [data-into-id=\"12\"]')"), true, 'Alistar carries the dash trait before swap');
+    await page.click('button[aria-label*="Swap in Bard"]');
+    await page.wait("!document.querySelector('[data-counter-row=\"taliyah-engage-dash\"] [data-into-id=\"12\"]') && !!document.querySelector('[data-counter-row=\"taliyah-engage-dash\"] [data-into-id=\"59\"]')", 'swapping Alistar to Bard updates trait portraits');
     await page.click('.cp-head-back');
     await page.visible('.cp-var strong');
     await page.click('.cp-var strong', 'Yunara + Lulu');

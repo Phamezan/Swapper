@@ -282,7 +282,7 @@ button.location-segment:hover { background: var(--ui-hover); color: var(--ui-tex
 .fa-frame .dash-v2 .performance { gap: 14px; padding: 0; border: 0; background: none; box-shadow: none; }
 .fa-frame .dash-v2 .performance-head h2 { font-size: 20px; letter-spacing: -.02em; }
 .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 0; border-block: 1px solid var(--ui-line-1); }
-.fa-frame .dash-v2 .tile { display: grid; align-content: start; gap: 6px; min-height: 0; padding: 4px 20px; border: 0; border-left: 1px solid var(--ui-line-1); border-radius: 0; background: none; box-shadow: none; }
+.fa-frame .dash-v2 .tile { position: relative; overflow: hidden; display: grid; align-content: start; gap: 6px; min-height: 0; padding: 4px 20px; border: 0; border-left: 1px solid var(--ui-line-1); border-radius: 0; background: none; box-shadow: none; }
 .fa-frame .dash-v2 .tile:first-child { padding-left: 0; border-left: 0; }
 .dash-v2 .tile::after { display: none; }
 .tile-label { font-size: 13px; color: var(--ui-text-1); }

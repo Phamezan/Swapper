@@ -121,12 +121,6 @@
 .cp-counter-tip small { color: var(--ui-text-3); font-size: 12px; }
 
 /* Readable dim cards: never lower text opacity; dim only border, fill, and portrait art. */
-.cp-var.dim { border-color: transparent; background: transparent; }
-.cp-var.dim .cp-var-hero .fa-card-art { opacity: .35; filter: saturate(.45); }
-.cp-var.dim .cp-lineup :is(.champion-icon, .champion-icon-fallback) { opacity: .5; filter: saturate(.45); }
-.cp-var.dim:hover { background: var(--ui-surface-2); border-color: transparent; }
-.cp-var.dim:hover .cp-var-hero .fa-card-art { opacity: .75; filter: none; }
-.cp-var.dim:hover .cp-lineup :is(.champion-icon, .champion-icon-fallback) { opacity: .88; filter: none; }
 
 
 /* Detail header: Hairline Architect back button + neutral style pill + coverage readout. */
@@ -219,10 +213,7 @@
 .pc-trait-rows { display: grid; gap: 8px; min-width: 0; }
 
 /* Shared CounterRow: portrait on left; header line above concise explanation. */
-.pc-row-wrap { display: grid; gap: 0; min-width: 0; }
-.pc-row-wrap.open .pc-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-color: transparent; background: var(--ui-surface-3); }
 .pc-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px; border: 1px solid transparent; border-top-color: var(--ui-line-1); border-radius: 0; background: transparent; transition: background-color var(--ui-fast) var(--ui-ease); min-width: 0; }
-.pc-row-wrap:first-child .pc-row { border-top-color: transparent; }
 .pc-row:hover { background: var(--ui-surface-3); border-radius: var(--ui-radius-sm); }
 
 .pc-portraits { display: inline-flex; align-items: center; gap: 4px; flex: none; padding-top: 2px; }

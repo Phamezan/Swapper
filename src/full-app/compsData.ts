@@ -11,13 +11,12 @@ import counterTextsData from "./counterTexts.json" with { type: "json" };
 // slot fillers are the most frequent real fillers in those games, draft tags are median draft positions
 // in those games, and proExamples are real games from the set. Refresh: re-run the Cargo queries in
 // docs/research/comps-sources.md, rebuild the counts, and replace the affected entries.
-import type { ComboText, CounterNeed, CounterText, Role, Variation } from "./compsModel";
+import type { ComboText, CounterText, Role, Variation } from "./compsModel";
 import type { ProRunePage } from "./proRunePages";
 export type DraftTag = Variation["slots"][number]["draftOrder"];
 export type AnswerTrend = { patch: string; games: number; wins: number; winRate: number };
 export type AnswerProGame = { gameId: string; tournament: string; teams: string; winner: string; patch: string; vod: string | null; result: "Win" | "Loss" };
 export type Answer = { id: string; kind: "lane" | "draft"; role: Role; threat: string[]; answer: string[]; source: "pro" | "soloq"; patch: string; games: number; winRate: number; lift?: number; trend: AnswerTrend[]; why: string; tips: string[]; proGames: AnswerProGame[]; runePages?: ProRunePage[]; olderMeta: boolean; sources: string[]; lowConfidence?: boolean };
-export type ReviewedAnswer = Answer & { text: string; need?: CounterNeed };
 export type ProMetaEntry = { champion: string; presence: number; pickPct: number; banPct: number; answers: string[]; sources: string[] };
 
 export const CHAMPION_IDS: Record<string, number> = {

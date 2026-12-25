@@ -101,7 +101,7 @@
 /* Matchup leads the row: paired portraits, then hero names over the lane. */
 .mv-cell-matchup { display: flex; align-items: center; gap: 11px; }
 .mv-pair { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
-.mv-pair .champion-icon, .mv-any { display: block; width: 36px; height: 36px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 1px var(--ui-line-3); }
+.mv-pair .champion-icon { display: block; width: 36px; height: 36px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 1px var(--ui-line-3); }
 .mv-vs { color: var(--ui-text-1); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
 .mv-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mv-lines > strong { overflow: hidden; color: var(--ui-text-1); font-size: 17px; font-weight: 740; letter-spacing: -.015em; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
@@ -146,7 +146,7 @@
   .mv-table:not(.is-wide).has-result { --mv-cols: var(--mv-thumb) minmax(320px, 460px) 196px 112px 80px; }
   .mv-vod-head, .mv-vod-row { justify-content: space-between; }
   .mv-vod-row { min-height: 88px; padding-block: 0; }
-  .mv-pair .champion-icon, .mv-any { width: 44px; height: 44px; border-radius: 9px; }
+  .mv-pair .champion-icon { width: 44px; height: 44px; border-radius: 9px; }
   .mv-lines > strong { font-size: 20px; }
   .mv-row-photo, .mv-row-initials { flex-basis: 40px; width: 40px; height: 40px; font-size: 13px; }
   .mv-who-line strong { font-size: 16px; }
@@ -180,7 +180,7 @@
   .mv-pair { gap: 0; }
   .mv-pair .mv-vs { display: none; }
   .mv-pair > :nth-child(3) { margin-left: -6px; box-shadow: 0 0 0 2px var(--ui-surface-1); }
-  .mv-pair .champion-icon, .mv-any { width: 26px; height: 26px; border-radius: 6px; }
+  .mv-pair .champion-icon { width: 26px; height: 26px; border-radius: 6px; }
   .mv-cell-matchup { gap: 8px; }
   .mv-lines > strong { font-size: 13px; }
   .mv-cell-rank { flex-direction: column; gap: 1px; }
