@@ -344,17 +344,9 @@ impl Canvas<'_> {
         shared: &BTreeSet<String>,
         small: bool,
     ) -> Result<(), String> {
-        let (w, h, step) = if small { (37, 36, 39) } else { (49, 54, 48) };
-        let origin = center - (w + 3) * 15 / 4;
         for unit in units {
             let Some(i) = unit.board_index else { continue };
-            let row = i as i32 / 7;
-            let b = [
-                origin + (i as i32 % 7) * (w + 3) + (row % 2) * (w + 3) / 2,
-                y + row * step,
-                w,
-                h,
-            ];
+            let (b @ [_, _, w, h], _) = planner::board_cell(center, y, i, small);
             let pip = [b[0] + w * 78 / 100 - 7, b[1] + h * 17 / 100 - 7, 14, 14];
             if shared.contains(&unit.api_name) {
                 self.pip(pip, SAGE)?;

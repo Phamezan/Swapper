@@ -222,7 +222,7 @@ pub(super) fn done_button_box(b: Box2, edit: bool, row_step: Option<i32>) -> Box
     }
 }
 
-fn board_cell(center: i32, y: i32, i: u8, small: bool) -> (Box2, i32) {
+pub(super) fn board_cell(center: i32, y: i32, i: u8, small: bool) -> (Box2, i32) {
     let (w, h, step) = if small { (37, 36, 39) } else { (49, 54, 48) };
     let origin = center - (w + 3) * 15 / 4;
     let row = i as i32 / 7;
@@ -745,17 +745,10 @@ impl Canvas<'_> {
     }
 
     fn board_details(&mut self, center: i32, y: i32, units: &[Unit], small: bool) {
-        let (w, step) = if small { (37, 39) } else { (49, 48) };
-        let origin = center - (w + 3) * 15 / 4;
         for unit in units {
             let Some(i) = unit.board_index.filter(|&i| i < 28) else { continue };
-            let row = i as i32 / 7;
-            let b = [
-                origin + (i as i32 % 7) * (w + 3) + (row % 2) * (w + 3) / 2,
-                y + row * step,
-                w,
-                step,
-            ];
+            let (mut b, step) = board_cell(center, y, i, small);
+            b[3] = step;
             let _ = self.hit(b, Detail(unit.api_name.clone()));
         }
     }

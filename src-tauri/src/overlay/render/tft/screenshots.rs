@@ -16,6 +16,24 @@ fn flash_pixel(rgba: &mut [u8], width: i32, x: i32, y: i32, color: [u8; 4]) {
 }
 
 #[cfg(feature = "d2d")]
+pub(super) fn composite(pixels: &[u8], win_w: usize, win_h: usize, x0: usize, out_w: usize) -> Vec<u8> {
+    let mut rgba = vec![0u8; out_w * win_h * 4];
+    for row in 0..win_h {
+        for col in 0..out_w {
+            let src = (row * win_w + x0 + col) * 4;
+            let dst = (row * out_w + col) * 4;
+            let a = u16::from(pixels[src + 3]);
+            let bg = [0x10u16, 0x11, 0x19];
+            rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
+            rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
+            rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
+            rgba[dst + 3] = 255;
+        }
+    }
+    rgba
+}
+
+#[cfg(feature = "d2d")]
 fn save_shot(
     out_dir: &Path,
     name: &str,
@@ -36,19 +54,7 @@ fn save_shot(
         (left, panel_w.min(win_w - left))
     };
     assert!(out_w > 0 && win_h > 0, "{name}: empty overlay layout");
-    let mut rgba = vec![0u8; (out_w * win_h * 4) as usize];
-    for row in 0..win_h {
-        for col in 0..out_w {
-            let src = ((row * win_w + x0 + col) * 4) as usize;
-            let dst = ((row * out_w + col) * 4) as usize;
-            let a = u16::from(pixels[src + 3]);
-            let bg = [0x10u16, 0x11, 0x19];
-            rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-            rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-            rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-            rgba[dst + 3] = 255;
-        }
-    }
+    let mut rgba = composite(&pixels, win_w as usize, win_h as usize, x0 as usize, out_w as usize);
     if outline {
         let bx = l.x - l.window.x - x0;
         let bw = (l.hit_w as f32 * l.scale).round() as i32;

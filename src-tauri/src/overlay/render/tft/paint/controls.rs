@@ -277,30 +277,18 @@ impl<'a> Canvas<'a> {
                 Height: (r.Height - w).max(1.),
             }
         };
-        match tier {
-            Some(1) => {
-                let w = 1.5 * self.scale;
-                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((0xffb9c3cc, w)))
-            }
-            Some(2) => {
-                let w = 1.5 * self.scale;
-                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((0xffe8c25a, w)))
-            }
-            Some(3) => {
-                let w = 1.5 * self.scale;
-                self.rounded_gradient_edge(
-                    stroke(w),
-                    (rad - w * 0.5).max(1.),
-                    0xffdf96ff,
-                    0xff8fd0e6,
-                    w,
-                )
-            }
-            _ => {
-                let w = self.scale.max(1.);
-                self.rounded(stroke(w), (rad - w * 0.5).max(1.), 0, Some((LINE_2, w)))
-            }
-        }
+        let w = match tier {
+            Some(1..=3) => 1.5 * self.scale,
+            _ => self.scale.max(1.),
+        };
+        let radius = (rad - w * 0.5).max(1.);
+        let ink = match tier {
+            Some(1) => 0xffb9c3cc,
+            Some(2) => 0xffe8c25a,
+            Some(3) => return self.rounded_gradient_edge(stroke(w), radius, 0xffdf96ff, 0xff8fd0e6, w),
+            _ => LINE_2,
+        };
+        self.rounded(stroke(w), radius, 0, Some((ink, w)))
     }
 
     pub(super) fn badge_width(&self, label: &str, icon: Option<Glyph>, max: i32, h: i32) -> Result<i32, String> {
@@ -616,6 +604,14 @@ impl<'a> Canvas<'a> {
         Ok(())
     }
 
+    fn bar_tip(&self, anchor: Box2, label: &str, tip_w: i32) -> Result<(), String> {
+        let x = anchor[0].clamp(8, (self.panel.width() - tip_w - 8).max(8));
+        let y = if anchor[1] < BAR { BAR + 4 } else { (anchor[1] - 30).max(4) };
+        self.flush()?;
+        self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
+        self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
+    }
+
     pub(super) fn dock_hint(&mut self) -> Result<(), String> {
         let Some((anchor, action)) = self.anchor().cloned() else {
             return Ok(());
@@ -639,68 +635,32 @@ impl<'a> Canvas<'a> {
                 Ok(())
             }
             ToggleMini => {
-                let p = self.panel;
                 let label = "Shrink to icon. Drag bar to move";
                 let tip_w = 216;
-                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
-                let y = if anchor[1] < BAR {
-                    BAR + 4
-                } else {
-                    (anchor[1] - 30).max(4)
-                };
-                self.flush()?;
-                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
-                self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
+                self.bar_tip(anchor, label, tip_w)
             }
             Explore(stats::Edit::LevelStep(..) | stats::Edit::Sort(_)) => {
-                let p = self.panel;
                 let label = match &action {
                     Explore(stats::Edit::Sort(column)) => column.tip(),
                     _ => "Click: exact, again: minimum, again: any",
                 };
                 let tip_w = (self.font()?.measure(label, self.px(12), false).map_err(|e| e.to_string())? / self.scale).ceil() as i32 + 22;
-                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
-                let y = if anchor[1] < BAR {
-                    BAR + 4
-                } else {
-                    (anchor[1] - 30).max(4)
-                };
-                self.flush()?;
-                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
-                self.text([x + 8, y, tip_w - 16, 26], label, 12, false, MUTED, true)
+                self.bar_tip(anchor, label, tip_w)
             }
             // The Date cell's label stays Date; its patch-coverage note is the tooltip.
             Explore(stats::Edit::Pick(stats::Picker::Days)) => {
-                let p = self.panel;
-                let s = &p.stats;
+                let s = &self.panel.stats;
                 let now = s.result.as_ref().and_then(|r| r.as_ref().ok()).map(|r| r.fetched_at as i64)
                     .filter(|&t| t > 0).unwrap_or_else(|| chrono::Utc::now().timestamp());
                 let Some(label) = s.date_note(now) else { return Ok(()); };
                 let tip_w = (self.font()?.measure(&label, self.px(12), false).map_err(|e| e.to_string())? / self.scale).ceil() as i32 + 22;
-                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
-                let y = if anchor[1] < BAR {
-                    BAR + 4
-                } else {
-                    (anchor[1] - 30).max(4)
-                };
-                self.flush()?;
-                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
-                self.text([x + 8, y, tip_w - 16, 26], &label, 12, false, MUTED, true)
+                self.bar_tip(anchor, &label, tip_w)
             }
             // Like ItemFamilyChips in src/full-app/tft/TftExplorerAnswer.tsx, only named families have tips.
             Explore(stats::Edit::ItemFilter(kind, _)) if *kind != stats::ItemType::All => {
-                let p = self.panel;
                 let label = kind.label().to_owned();
                 let tip_w = 160;
-                let x = anchor[0].clamp(8, (p.width() - tip_w - 8).max(8));
-                let y = if anchor[1] < BAR {
-                    BAR + 4
-                } else {
-                    (anchor[1] - 30).max(4)
-                };
-                self.flush()?;
-                self.slab([x, y, tip_w, 26], 6, RAIL, Some(LINE_2))?;
-                self.text([x + 8, y, tip_w - 16, 26], &label, 12, false, MUTED, true)
+                self.bar_tip(anchor, &label, tip_w)
             }
             _ => Ok(()),
         }

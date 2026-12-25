@@ -29,44 +29,24 @@ fn order_comp_rows<'a>(
     catalog: Option<&crate::tft::model::Catalog>,
     held: &crate::tft::items::HeldItems,
 ) {
-    let filtering = !held.is_empty() && catalog.is_some();
-    if is_tiered_source(provider) {
-        if filtering {
-            if let Some(catalog) = catalog {
-                let mut scored: Vec<(u32, &'a Comp)> = rows
-                    .iter()
-                    .filter_map(|&c| {
-                        item_start_match(c, held, catalog).map(|m| (m.score, c))
-                    })
-                    .collect();
-                scored.sort_by_key(|&(score, c)| {
-                    (std::cmp::Reverse(score), tier_order(grade(c)))
-                });
-                *rows = scored.into_iter().map(|(_, c)| c).collect();
-            }
-        } else {
-            rows.sort_by_key(|c| tier_order(grade(c)));
+    let tiered = is_tiered_source(provider);
+    let cmp = |a: &Comp, b: &Comp| {
+        if tiered {
+            return tier_order(grade(a)).cmp(&tier_order(grade(b)));
         }
+        let da = a.found_at.as_deref().filter(|s| !s.is_empty());
+        let db = b.found_at.as_deref().filter(|s| !s.is_empty());
+        db.cmp(&da).then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
+    };
+    if let Some(catalog) = catalog.filter(|_| !held.is_empty()) {
+        let mut scored: Vec<_> = rows
+            .iter()
+            .filter_map(|&c| item_start_match(c, held, catalog).map(|m| (m.score, c)))
+            .collect();
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| cmp(a.1, b.1)));
+        *rows = scored.into_iter().map(|(_, c)| c).collect();
     } else {
-        let cmp_exp = |a: &Comp, b: &Comp| {
-            let da = a.found_at.as_deref().filter(|s| !s.is_empty());
-            let db = b.found_at.as_deref().filter(|s| !s.is_empty());
-            db.cmp(&da).then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
-        };
-        if filtering {
-            if let Some(catalog) = catalog {
-                let mut scored: Vec<(u32, &'a Comp)> = rows
-                    .iter()
-                    .filter_map(|&c| {
-                        item_start_match(c, held, catalog).map(|m| (m.score, c))
-                    })
-                    .collect();
-                scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| cmp_exp(a.1, b.1)));
-                *rows = scored.into_iter().map(|(_, c)| c).collect();
-            }
-        } else {
-            rows.sort_by(|a, b| cmp_exp(a, b));
-        }
+        rows.sort_by(|a, b| cmp(a, b));
     }
 }
 
@@ -283,23 +263,12 @@ struct CompRowFitLayout {
 fn comp_row_fit_layout(y: i32, text_x: i32, text_w: i32, indirect: bool) -> CompRowFitLayout {
     let held_icon = [text_x, y + 45, 16, 16];
     let arrow = [text_x + 18, y + 44, 12, 18];
-    if indirect {
-        let target_icon = [text_x + 32, y + 45, 16, 16];
-        let label_x = text_x + 53;
-        CompRowFitLayout {
-            held_icon,
-            arrow,
-            target_icon: Some(target_icon),
-            label: [label_x, y + 44, (text_x + text_w - label_x).max(0), 18],
-        }
-    } else {
-        let label_x = text_x + 33;
-        CompRowFitLayout {
-            held_icon,
-            arrow,
-            target_icon: None,
-            label: [label_x, y + 44, (text_x + text_w - label_x).max(0), 18],
-        }
+    let label_x = text_x + if indirect { 53 } else { 33 };
+    CompRowFitLayout {
+        held_icon,
+        arrow,
+        target_icon: indirect.then(|| [text_x + 32, y + 45, 16, 16]),
+        label: [label_x, y + 44, (text_x + text_w - label_x).max(0), 18],
     }
 }
 

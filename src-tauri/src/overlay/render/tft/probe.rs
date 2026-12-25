@@ -2455,30 +2455,19 @@ fn input_probe() {
             .join("overlay-input");
         std::fs::create_dir_all(&out_dir).unwrap();
         let b = layout(game, &p).window;
-        let mut pixels = {
-            #[cfg(feature = "d2d")]
-            if let Some(g) = &r.gpu {
-                g.pixels().unwrap()
-            } else {
-                let mut bytes = vec![0; (b.width * b.height * 4) as usize];
-                GdiFlush();
-                assert_ne!(
-                    GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
-                    0
-                );
-                bytes
-            }
-            #[cfg(not(feature = "d2d"))]
-            {
-                let mut bytes = vec![0; (b.width * b.height * 4) as usize];
-                GdiFlush();
-                assert_ne!(
-                    GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
-                    0
-                );
-                bytes
-            }
-        };
+        #[cfg(feature = "d2d")]
+        let d2d_pixels = r.gpu.as_ref().map(|g| g.pixels().unwrap());
+        #[cfg(not(feature = "d2d"))]
+        let d2d_pixels = None;
+        let mut pixels = d2d_pixels.unwrap_or_else(|| {
+            let mut bytes = vec![0; (b.width * b.height * 4) as usize];
+            GdiFlush();
+            assert_ne!(
+                GetBitmapBits(r.surface.as_ref().unwrap().bitmap, bytes.len() as i32, bytes.as_mut_ptr().cast()),
+                0
+            );
+            bytes
+        });
         for px in pixels.chunks_exact_mut(4) {
             px.swap(0, 2);
             for i in 0..3 {
@@ -3416,19 +3405,7 @@ fn comp_row_fit_preview_probe() {
         let win_w = l.window.width as usize;
         let win_h = l.window.height as usize;
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11u16, 0x19u16];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         image::save_buffer(
             out.join(format!("comps-held-{scale}.png")),
             &rgba,
@@ -3464,19 +3441,7 @@ fn item_tiers_filter_preview_probe() {
         let win_w = l.window.width as usize;
         let win_h = l.window.height as usize;
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11u16, 0x19u16];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         image::save_buffer(
             out.join(format!("items-tiers-{scale}.png")),
             &rgba,
@@ -3529,16 +3494,7 @@ fn item_tooltip_stats_preview_probe() {
         let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
         let win_w = l.window.width as usize;
         let win_h = l.window.height as usize;
-        let mut rgba = vec![0u8; win_w * win_h * 4];
-        for i in 0..(win_w * win_h) {
-            let src = i * 4;
-            let a = pixels[src + 3] as u16;
-            let bg = [0x10u16, 0x11u16, 0x19u16];
-            rgba[src] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-            rgba[src + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-            rgba[src + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-            rgba[src + 3] = 255;
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, 0, win_w);
         image::save_buffer(
             out.join(format!("item-tooltip-{slug}-100.png")),
             &rgba,
@@ -3581,16 +3537,7 @@ fn item_users_preview_probe() {
         let l = layout(game, p);
         let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
-        let mut rgba = vec![0u8; win_w * win_h * 4];
-        for i in 0..(win_w * win_h) {
-            let src = i * 4;
-            let a = pixels[src + 3] as u16;
-            let bg = [0x10u16, 0x11, 0x19];
-            rgba[src] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-            rgba[src + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-            rgba[src + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-            rgba[src + 3] = 255;
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, 0, win_w);
         let path = out.join(format!("{name}-100.png"));
         image::save_buffer(&path, &rgba, win_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -3602,19 +3549,7 @@ fn item_users_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11, 0x19];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -3702,19 +3637,7 @@ fn comp_items_tips_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                let bg = [0x10u16, 0x11, 0x19];
-                rgba[dst] = pixels[src + 2].saturating_add(((255 - a) * bg[0] / 255) as u8);
-                rgba[dst + 1] = pixels[src + 1].saturating_add(((255 - a) * bg[1] / 255) as u8);
-                rgba[dst + 2] = pixels[src].saturating_add(((255 - a) * bg[2] / 255) as u8);
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         for ([x, y, w, h], action) in &input.hits {
             assert!(
                 *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,

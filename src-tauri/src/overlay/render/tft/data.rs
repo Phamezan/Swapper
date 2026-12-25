@@ -648,19 +648,7 @@ pub(super) async fn load(tx: Sender<Update>) {
     let catalog_work = Box::pin(async move {
         match Box::pin(retryable_catalog(&cat_tx)).await {
             Ok(catalog) => {
-                let a = &catalog.assets;
-                let wanted: Vec<Job> = [&a.champions, &a.traits, &a.items]
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|(id, asset)| Some(Job::plain(id.clone(), asset.icon_url.clone()?)))
-                    .chain(a.augments.iter().filter_map(|(id, asset)| {
-                        let tier = catalog.augment_tiers.get(id).copied().or(asset.tier);
-                        Some(Job::augment(id.clone(), asset.icon_url.clone()?, tier))
-                    }))
-                    .chain(super::tools::DATA.art.iter()
-                        .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
-                        .map(|(id, url)| Job::plain(id.clone(), url.clone())))
-                    .collect();
+                let wanted = catalog_icon_jobs(&catalog);
                 let sent = catalog.clone();
                 if cat_tx.send(Update::Catalog(Box::new(sent))).is_err() {
                     return None;
@@ -908,6 +896,22 @@ pub(super) async fn retry_catalog(tx: Sender<Update>) {
     retry_catalog_with(tx, tft::overlay_catalog, true).await;
 }
 
+fn catalog_icon_jobs(catalog: &Catalog) -> Vec<Job> {
+    let a = &catalog.assets;
+    [&a.champions, &a.traits, &a.items]
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, asset)| Some(Job::plain(id.clone(), asset.icon_url.clone()?)))
+        .chain(a.augments.iter().filter_map(|(id, asset)| {
+            let tier = catalog.augment_tiers.get(id).copied().or(asset.tier);
+            Some(Job::augment(id.clone(), asset.icon_url.clone()?, tier))
+        }))
+        .chain(super::tools::DATA.art.iter()
+            .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
+            .map(|(id, url)| Job::plain(id.clone(), url.clone())))
+        .collect()
+}
+
 async fn retry_catalog_with<F, Fut>(
     tx: Sender<Update>,
     fetch: F,
@@ -920,19 +924,7 @@ where
     let icon_dir = crate::vault::data_root().map(|root| root.join("tft-cache").join("overlay-icons"));
     match retryable_catalog_with(&tx, fetch).await {
         Ok(catalog) => {
-            let a = &catalog.assets;
-            let wanted: Vec<Job> = [&a.champions, &a.traits, &a.items]
-                .into_iter()
-                .flatten()
-                .filter_map(|(id, asset)| Some(Job::plain(id.clone(), asset.icon_url.clone()?)))
-                .chain(a.augments.iter().filter_map(|(id, asset)| {
-                    let tier = catalog.augment_tiers.get(id).copied().or(asset.tier);
-                    Some(Job::augment(id.clone(), asset.icon_url.clone()?, tier))
-                }))
-                .chain(super::tools::DATA.art.iter()
-                    .filter(|(id, _)| !a.champions.contains_key(*id) && !a.items.contains_key(*id) && !a.augments.contains_key(*id))
-                    .map(|(id, url)| Job::plain(id.clone(), url.clone())))
-                .collect();
+            let wanted = catalog_icon_jobs(&catalog);
             if tx.send(Update::Catalog(Box::new(catalog))).is_ok() && fetch_icons {
                 if let Ok(dir) = &icon_dir {
                     if !wanted.is_empty() {
@@ -1099,19 +1091,8 @@ fn decode_emblem(bytes: &[u8]) -> Option<RgbaImage> {
     }
     let cw = max_x - min_x + 1;
     let ch = max_y - min_y + 1;
-    let side = cw.max(ch);
-    let mut square = RgbaImage::new(side, side);
-    let ox = (side - cw) / 2;
-    let oy = (side - ch) / 2;
-    for y in 0..ch {
-        for x in 0..cw {
-            square.put_pixel(ox + x, oy + y, *img.get_pixel(min_x + x, min_y + y));
-        }
-    }
-    let mut out = image::imageops::resize(&square, 64, 64, image::imageops::FilterType::Triangle);
-    for px in out.pixels_mut() {
-        px.0.swap(0, 2);
-    }
+    let mut out = resize_square(&img, [min_x, min_y, cw, ch]);
+    straighten_bgra(&mut out, false);
     Some(out)
 }
 
@@ -1122,26 +1103,22 @@ fn decode_stat(bytes: &[u8]) -> Option<RgbaImage> {
     if w == 0 || h == 0 {
         return None;
     }
+    let mut pixels = resize_square(&img, [0, 0, w, h]);
+    straighten_bgra(&mut pixels, true);
+    Some(pixels)
+}
+
+fn resize_square(img: &RgbaImage, [left, top, w, h]: [u32; 4]) -> RgbaImage {
     let side = w.max(h);
     let mut square = RgbaImage::new(side, side);
     let ox = (side - w) / 2;
     let oy = (side - h) / 2;
     for y in 0..h {
         for x in 0..w {
-            square.put_pixel(ox + x, oy + y, *img.get_pixel(x, y));
+            square.put_pixel(ox + x, oy + y, *img.get_pixel(left + x, top + y));
         }
     }
-    let mut pixels = image::imageops::resize(&square, 64, 64, image::imageops::FilterType::Triangle);
-    for px in pixels.pixels_mut() {
-        let a = u16::from(px.0[3]);
-        if a != 0 && a != 255 {
-            for c in &mut px.0[..3] {
-                *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
-            }
-        }
-        px.0.swap(0, 2);
-    }
-    Some(pixels)
+    image::imageops::resize(&square, 64, 64, image::imageops::FilterType::Triangle)
 }
 
 /// 64 px BGRA. Trait art is a mask for the metal chips.
@@ -1150,25 +1127,31 @@ fn decode(bytes: &[u8], mask: bool) -> Option<RgbaImage> {
 }
 
 // The resize weights colour by alpha, so soft edges come out premultiplied.
-// `straighten` undoes that; the GPU upload premultiplies exactly once.
-// MetaTFT channel masks keep their raw channels.
+// Straightening undoes that; the GPU upload premultiplies exactly once.
+fn straighten_bgra(pixels: &mut RgbaImage, straighten: bool) {
+    for px in pixels.pixels_mut() {
+        let a = u16::from(px.0[3]);
+        if straighten && a != 0 && a != 255 {
+            for c in &mut px.0[..3] {
+                *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+        px.0.swap(0, 2);
+    }
+}
+
 fn decode_art(bytes: &[u8], mask: bool, straighten: bool) -> Option<RgbaImage> {
     let img = image::load_from_memory(bytes).ok()?;
     // A 64 px source is copied, not resized, so its colour is already straight.
     let straighten = straighten && (img.width(), img.height()) != (64, 64);
     let mut pixels = img.thumbnail_exact(64, 64).to_rgba8();
-    for px in pixels.pixels_mut() {
-        if mask {
+    if mask {
+        // MetaTFT channel masks keep their raw channels.
+        for px in pixels.pixels_mut() {
             px.0[..3].fill(10);
-        } else {
-            let a = u16::from(px.0[3]);
-            if straighten && a != 0 && a != 255 {
-                for c in &mut px.0[..3] {
-                    *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
-                }
-            }
-            px.0.swap(0, 2);
         }
+    } else {
+        straighten_bgra(&mut pixels, straighten);
     }
     Some(pixels)
 }
