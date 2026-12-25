@@ -47,6 +47,8 @@ pub struct DraftMatchupTable {
     pub role: String,
     pub vs_role: String,
     pub avg_win_pct: f64,
+    #[serde(default)]
+    pub stale: bool,
     pub rows: Vec<DraftMatchupRow>,
 }
 
@@ -118,32 +120,32 @@ pub fn cache_key(slug: &str, lane: &str, vs_lane: &str, tier: &str, patch: &str)
 
 /// Parses an untrusted `ep=counter` JSON response. Rejects oversized, malformed,
 /// empty, or mismatched-champion payloads.
-pub fn parse_counter_json(
+fn parse_counter_json(
     body: &str,
     champion_id: i64,
     role: &str,
     vs_role: &str,
-) -> Option<DraftMatchupTable> {
+) -> Result<Option<DraftMatchupTable>, ProviderError> {
     if body.is_empty() || body.len() > MAX_RESPONSE_BYTES {
-        return None;
+        return Err(ProviderError::Format);
     }
-    let root: Value = serde_json::from_str(body).ok()?;
-    let stats = root.get("stats")?.as_object()?;
-    if stats
-        .get("cid")
-        .and_then(as_i64)
-        .is_some_and(|cid| cid != champion_id)
-    {
-        return None;
+    let root: Value = serde_json::from_str(body).map_err(|_| ProviderError::Format)?;
+    let stats = root.get("stats").and_then(Value::as_object).ok_or(ProviderError::Format)?;
+    if stats.get("cid").and_then(as_i64) != Some(champion_id) {
+        return Err(ProviderError::Format);
+    }
+    let counters = root.get("counters").and_then(Value::as_array).ok_or(ProviderError::Format)?;
+    if counters.is_empty() {
+        return Ok(None);
+    }
+    if counters.len() > MAX_ROWS {
+        return Err(ProviderError::Format);
     }
     let avg_win_pct = stats
         .get("avgWr")
         .and_then(number)
-        .filter(|v| v.is_finite() && (20.0..=80.0).contains(v))?;
-    let counters = root.get("counters")?.as_array()?;
-    if counters.is_empty() || counters.len() > MAX_ROWS {
-        return None;
-    }
+        .filter(|v| v.is_finite() && (20.0..=80.0).contains(v))
+        .ok_or(ProviderError::Format)?;
     let rows: Vec<DraftMatchupRow> = counters
         .iter()
         .filter_map(|entry| {
@@ -166,15 +168,16 @@ pub fn parse_counter_json(
         })
         .collect();
     if rows.is_empty() {
-        return None;
+        return Err(ProviderError::Format);
     }
-    Some(DraftMatchupTable {
+    Ok(Some(DraftMatchupTable {
         champion_id,
         role: role.to_string(),
         vs_role: vs_role.to_string(),
         avg_win_pct,
+        stale: false,
         rows,
-    })
+    }))
 }
 
 pub fn total_games(table: &DraftMatchupTable) -> u64 {
@@ -224,31 +227,11 @@ async fn fetch_patch_table(
         swapper_role(lane),
         swapper_role(vs_lane),
     );
-    if parsed.is_some() {
-        health::ok(Source::Lolalytics);
+    match &parsed {
+        Ok(_) => health::ok(Source::Lolalytics),
+        Err(_) => health::format_changed(Source::Lolalytics, "draft matchup table"),
     }
-    Ok(parsed)
-}
-
-fn mem_lookup(key: &str) -> Cached<DraftMatchupTable> {
-    mem_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .lookup(key)
-}
-
-fn mem_store(key: String, table: DraftMatchupTable) {
-    mem_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .store(key, table);
-}
-
-fn mem_fail(key: String) {
-    mem_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .fail(key);
+    parsed
 }
 
 async fn load_with<F, Fut>(
@@ -258,56 +241,59 @@ async fn load_with<F, Fut>(
     mem: &Mutex<BuildCache<DraftMatchupTable>>,
     disk: &LastGoodCache<DraftMatchupTable>,
     mut fetch_patch: F,
-) -> Result<DraftMatchupTable, String>
+) -> Result<Option<DraftMatchupTable>, String>
 where
     F: FnMut(String) -> Fut,
     Fut: std::future::Future<Output = Result<Option<DraftMatchupTable>, ProviderError>>,
 {
-    let lookup_mem = || mem.lock().unwrap_or_else(|e| e.into_inner()).lookup(key);
-    match lookup_mem() {
-        Cached::Fresh(table) => return Ok(table),
-        Cached::Unavailable => {
-            return disk
-                .lookup(key)
-                .map(|c| c.value)
-                .ok_or_else(|| "Matchup data is temporarily unavailable.".into());
-        }
-        Cached::Miss => {}
+    if let Cached::Fresh(table) = mem.lock().unwrap_or_else(|e| e.into_inner()).lookup(key) {
+        return Ok(Some(table));
     }
     if let Some(found) = disk.fresh(key) {
-        mem.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .store(key.to_string(), found.value.clone());
-        return Ok(found.value);
+        mem.lock().unwrap_or_else(|e| e.into_inner()).store(key.to_string(), found.value.clone());
+        return Ok(Some(found.value));
     }
-    let current_ok = fetch_patch(patches.current.clone()).await.ok().flatten();
-    let need_prev = current_ok
-        .as_ref()
-        .is_none_or(|table| total_games(table) < MIN_TABLE_GAMES);
-    let previous_ok = if need_prev {
-        if let Some(prev_patch) = patches.previous.as_ref() {
-            let prev_key = patch::prior_key(base_key, prev_patch);
-            patch::prior(disk, &prev_key, fetch_patch(prev_patch.clone())).await
-        } else {
-            None
+    let current = fetch_patch(patches.current.clone()).await;
+    let previous_key = patches.previous.as_ref().map(|p| patch::prior_key(base_key, p));
+    let saved = disk.lookup(key);
+    let need_prev = match &current {
+        Err(_) => saved.is_none(),
+        Ok(table) => table.as_ref().is_none_or(|table| total_games(table) < MIN_TABLE_GAMES),
+    };
+    let mut previous_failed = false;
+    let previous = if need_prev {
+        match (&patches.previous, &previous_key) {
+            (Some(patch), Some(key)) => {
+                let fetch = fetch_patch(patch.clone());
+                patch::prior(disk, key, async {
+                    let found = fetch.await;
+                    previous_failed = found.is_err();
+                    found
+                }).await
+            }
+            _ => None,
         }
     } else {
         None
     };
-    if let Some(chosen) = choose_patch_table(current_ok, previous_ok) {
-        mem.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .store(key.to_string(), chosen.clone());
-        disk.store(key.to_string(), chosen.clone());
-        Ok(chosen)
-    } else {
-        mem.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .fail(key.to_string());
-        disk.lookup(key)
-            .map(|c| c.value)
-            .ok_or_else(|| "Matchup data unavailable.".into())
+    let Ok(current) = current else {
+        let mut table = saved.map(|hit| hit.value).or(previous)
+            .ok_or("Matchup data is temporarily unavailable.")?;
+        table.stale = true;
+        return Ok(Some(table));
+    };
+    let chosen = choose_patch_table(current, previous);
+    if chosen.is_none() && previous_failed {
+        // An empty new patch with a failed fallback is a failure, not "no data".
+        let mut table = saved.map(|hit| hit.value).ok_or("Matchup data is temporarily unavailable.")?;
+        table.stale = true;
+        return Ok(Some(table));
     }
+    if let Some(table) = &chosen {
+        mem.lock().unwrap_or_else(|e| e.into_inner()).store(key.to_string(), table.clone());
+        disk.store(key.to_string(), table.clone());
+    }
+    Ok(chosen)
 }
 
 /// Matchup table for `champion_id` in `role` against every opponent in `vs_role`.
@@ -317,7 +303,7 @@ pub async fn draft_matchups(
     role: String,
     vs_role: String,
     tier: String,
-) -> Result<DraftMatchupTable, String> {
+) -> Result<Option<DraftMatchupTable>, String> {
     let (lane, vs_lane, tier) = validate_inputs(champion_id, &role, &vs_role, &tier)?;
     let names = data::champion_names().await.map_err(|e| e.to_string())?;
     let name = names
@@ -330,46 +316,8 @@ pub async fn draft_matchups(
     let key = cache_key(&slug, lane, vs_lane, tier, &patches.current);
     let base_key = format!("draft-v1|{slug}|{lane}|{vs_lane}|{tier}");
 
-    match mem_lookup(&key) {
-        Cached::Fresh(table) => return Ok(table),
-        Cached::Unavailable => {
-            return last_good()
-                .lookup(&key)
-                .map(|c| c.value)
-                .ok_or_else(|| "Matchup data is temporarily unavailable.".into());
-        }
-        Cached::Miss => {}
-    }
-
     let flight_gate = gate(&key);
     let _guard = flight_gate.lock().await;
-
-    match mem_lookup(&key) {
-        Cached::Fresh(table) => return Ok(table),
-        Cached::Unavailable => {
-            return last_good()
-                .lookup(&key)
-                .map(|c| c.value)
-                .ok_or_else(|| "Matchup data is temporarily unavailable.".into());
-        }
-        Cached::Miss => {}
-    }
-    if let Some(found) = last_good().fresh(&key) {
-        mem_store(key, found.value.clone());
-        return Ok(found.value);
-    }
-
-    let _permit = fetch_semaphore()
-        .acquire()
-        .await
-        .expect("draft matchup semaphore is never closed");
-    let Ok(client) = LolalyticsClient::new() else {
-        mem_fail(key.clone());
-        return last_good()
-            .lookup(&key)
-            .map(|c| c.value)
-            .ok_or_else(|| "Matchup data unavailable.".into());
-    };
 
     load_with(
         &key,
@@ -378,10 +326,11 @@ pub async fn draft_matchups(
         mem_cache(),
         last_good(),
         |patch_str| {
-            let client = &client;
             let slug = slug.clone();
             async move {
-                fetch_patch_table(client, &slug, champion_id, lane, vs_lane, tier, &patch_str).await
+                let _permit = fetch_semaphore().acquire().await.expect("draft matchup semaphore is never closed");
+                let client = LolalyticsClient::new()?;
+                fetch_patch_table(&client, &slug, champion_id, lane, vs_lane, tier, &patch_str).await
             }
         },
     )
@@ -422,7 +371,7 @@ mod tests {
 
     #[test]
     fn parses_recorded_real_response_accurately() {
-        let table = parse_counter_json(MALPHITE_FIXTURE, 54, "top", "mid")
+        let table = parse_counter_json(MALPHITE_FIXTURE, 54, "top", "mid").unwrap()
             .expect("fixture should parse");
         assert_eq!(table.champion_id, 54);
         assert_eq!(table.role, "top");
@@ -456,12 +405,12 @@ mod tests {
     #[test]
     fn oversized_malformed_or_wrong_champion_responses_are_rejected() {
         let oversized = " ".repeat(MAX_RESPONSE_BYTES + 1);
-        assert!(parse_counter_json(&oversized, 54, "top", "mid").is_none());
-        assert!(parse_counter_json("not json", 54, "top", "mid").is_none());
-        assert!(parse_counter_json(r#"{"stats":{"cid":54,"avgWr":51.66},"counters":[]}"#, 54, "top", "mid").is_none());
-        assert!(parse_counter_json(MALPHITE_FIXTURE, 99, "top", "mid").is_none());
+        assert!(parse_counter_json(&oversized, 54, "top", "mid").is_err());
+        assert!(parse_counter_json("not json", 54, "top", "mid").is_err());
+        assert!(parse_counter_json(r#"{"stats":{"cid":54,"avgWr":51.66},"counters":[]}"#, 54, "top", "mid").unwrap().is_none());
+        assert!(parse_counter_json(MALPHITE_FIXTURE, 99, "top", "mid").is_err());
         let bad_wr = MALPHITE_FIXTURE.replace("51.66", "150.0");
-        assert!(parse_counter_json(&bad_wr, 54, "top", "mid").is_none());
+        assert!(parse_counter_json(&bad_wr, 54, "top", "mid").is_err());
     }
 
     #[test]
@@ -471,6 +420,7 @@ mod tests {
             role: "top".into(),
             vs_role: "mid".into(),
             avg_win_pct: 51.66,
+            stale: false,
             rows: vec![DraftMatchupRow {
                 champion_id: 517,
                 win_pct: 48.13,
@@ -493,19 +443,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn caches_successes_remembers_failures_and_uses_previous_patch_once() {
+    async fn caches_successes_and_serves_stale_tables_during_failures() {
         let mem = Mutex::new(BuildCache::default());
         let disk = LastGoodCache::open(None, Duration::from_secs(60), 16, 1 << 20);
         let patches = Patches {
             current: "16.23".into(),
             previous: Some("16.22".into()),
         };
-        let fetches = AtomicUsize::new(0);
         let table = |games| DraftMatchupTable {
             champion_id: 54,
             role: "top".into(),
             vs_role: "mid".into(),
             avg_win_pct: 51.66,
+            stale: false,
             rows: vec![DraftMatchupRow {
                 champion_id: 517,
                 win_pct: 48.13,
@@ -514,21 +464,34 @@ mod tests {
             }],
         };
 
-        // Failure is remembered in memory without hitting network again.
-        let err = load_with("fail-key", "fail-base", &patches, &mem, &disk, |_| {
-            fetches.fetch_add(1, Ordering::SeqCst);
-            async { Err(ProviderError::Unavailable) }
-        })
-        .await;
-        assert!(err.is_err());
-        let after_first_fail = fetches.load(Ordering::SeqCst);
-        let err2 = load_with("fail-key", "fail-base", &patches, &mem, &disk, |_| {
-            fetches.fetch_add(1, Ordering::SeqCst);
-            async { Ok(Some(table(20_000))) }
-        })
-        .await;
-        assert!(err2.is_err());
-        assert_eq!(fetches.load(Ordering::SeqCst), after_first_fail);
+        let unavailable = load_with("fail-key", "fail-base", &patches, &mem, &disk, |_| async {
+            Err(ProviderError::Unavailable)
+        }).await;
+        assert!(unavailable.is_err());
+
+        disk.store_at("offline-key".into(), table(30_000), 1);
+        let offline = load_with("offline-key", "offline-base", &patches, &mem, &disk, |_| async {
+            Err(ProviderError::Unavailable)
+        }).await.unwrap().unwrap();
+        assert!(offline.stale);
+        assert_eq!(offline.rows[0].games, 30_000);
+        assert!(!disk.lookup("offline-key").unwrap().fresh);
+        let recovered = load_with("offline-key", "offline-base", &patches, &mem, &disk, |_| async {
+            Ok(Some(table(31_000)))
+        }).await.unwrap().unwrap();
+        assert!(!recovered.stale);
+
+        let previous = load_with("prior-key", "prior-base", &patches, &mem, &disk, |p| async move {
+            if p == "16.23" { Err(ProviderError::Format) } else { Ok(Some(table(25_000))) }
+        }).await.unwrap().unwrap();
+        assert!(previous.stale);
+        assert_eq!(previous.rows[0].games, 25_000);
+        assert!(disk.lookup("prior-key").is_none());
+
+        let failed_fallback = load_with("empty-key", "empty-base", &patches, &mem, &disk, |p| async move {
+            if p == "16.23" { Ok(None) } else { Err(ProviderError::Format) }
+        }).await;
+        assert!(failed_fallback.is_err());
 
         // Small current patch falls back to previous patch, caches both, and second call skips network.
         let calls = AtomicUsize::new(0);
@@ -538,7 +501,7 @@ mod tests {
                 async move { Ok(Some(if p == "16.23" { table(200) } else { table(25_000) })) }
             })
             .await
-            .expect("should fall back to previous patch");
+            .expect("should use a valid answer").unwrap();
             assert_eq!(res.rows[0].games, 25_000);
         }
         assert_eq!(calls.load(Ordering::SeqCst), 2, "one current + one previous, then served from cache");

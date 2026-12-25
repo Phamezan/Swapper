@@ -467,7 +467,7 @@ pub fn region_slug(region: &str) -> Option<&'static str> {
         "TH" | "TH2" => Some("th"),
         "SG" | "SG2" => Some("sg"),
         "PH" | "PH2" => Some("ph"),
-        "ME1" => Some("me"),
+        "ME" | "ME1" => Some("me"),
         _ => None,
     }
 }
@@ -640,6 +640,7 @@ mod tests {
         assert_eq!(region_slug("eun1"), Some("eune"));
         assert_eq!(region_slug("NA1"), Some("na"));
         assert_eq!(region_slug("KR"), Some("kr"));
+        assert_eq!(region_slug("ME"), Some("me"));
         assert_eq!(region_slug("unknown-region"), None);
     }
 

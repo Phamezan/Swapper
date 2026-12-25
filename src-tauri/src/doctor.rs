@@ -885,6 +885,7 @@ mod tests {
         fn snapshot(state: updater::UpdateStateKind) -> updater::UpdateSnapshot {
             updater::UpdateSnapshot {
                 state,
+                checking: state == updater::UpdateStateKind::Checking,
                 current_version: "0.4.0".into(),
                 available_version: None,
                 notes: None,

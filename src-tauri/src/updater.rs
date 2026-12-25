@@ -51,6 +51,7 @@ pub enum UpdateStateKind {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSnapshot {
     pub state: UpdateStateKind,
+    pub checking: bool,
     pub current_version: String,
     pub available_version: Option<String>,
     /// First line of the release notes for the announced version.
@@ -61,10 +62,36 @@ pub struct UpdateSnapshot {
     pub last_check: Option<u64>,
 }
 
+impl UpdateSnapshot {
+    fn transition(
+        &mut self,
+        state: UpdateStateKind,
+        available_version: Option<String>,
+        notes: Option<String>,
+        message: Option<String>,
+        mark_checked: bool,
+    ) {
+        self.checking = state == UpdateStateKind::Checking;
+        // Keep a known update actionable during checks and transient check failures.
+        if self.state != UpdateStateKind::Available
+            || !matches!(state, UpdateStateKind::Checking | UpdateStateKind::Failed)
+        {
+            self.state = state;
+            self.available_version = available_version;
+            self.notes = notes;
+        }
+        self.message = message;
+        if mark_checked {
+            self.last_check = Some(unix_now());
+        }
+    }
+}
+
 pub struct UpdateState {
     app: AppHandle,
     snapshot: Mutex<UpdateSnapshot>,
     last_scheduled_check: Mutex<Option<Instant>>,
+    operation: tokio::sync::Mutex<()>,
     /// The version the user was last notified about.
     notified: Mutex<Option<String>>,
 }
@@ -81,6 +108,7 @@ impl UpdateState {
             app,
             snapshot: Mutex::new(UpdateSnapshot {
                 state,
+                checking: state == UpdateStateKind::Checking,
                 current_version,
                 available_version: None,
                 notes: None,
@@ -88,6 +116,7 @@ impl UpdateState {
                 last_check: None,
             }),
             last_scheduled_check: Mutex::new(None),
+            operation: tokio::sync::Mutex::new(()),
             notified: Mutex::new(None),
         }
     }
@@ -112,13 +141,7 @@ impl UpdateState {
                 .snapshot
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            snapshot.state = state;
-            snapshot.available_version = available_version;
-            snapshot.notes = notes;
-            snapshot.message = message;
-            if mark_checked {
-                snapshot.last_check = Some(unix_now());
-            }
+            snapshot.transition(state, available_version, notes, message, mark_checked);
             snapshot.clone()
         };
         let _ = self.app.emit(UPDATE_EVENT, snapshot);
@@ -244,10 +267,11 @@ fn unix_now() -> u64 {
 
 /// Checks the feed once and publishes the result. Used by the scheduler and by
 /// the manual check command.
-async fn run_check(app: &AppHandle) {
+async fn run_check(app: &AppHandle, scheduled: bool) {
     let Some(state) = app.try_state::<UpdateState>() else {
         return;
     };
+    let Some(_operation) = begin_check(&state.operation, scheduled.then_some(&state.last_scheduled_check)) else { return };
     if !configured(app) {
         state.publish(UpdateStateKind::NotConfigured, None, None, None, false);
         return;
@@ -269,12 +293,23 @@ async fn run_check(app: &AppHandle) {
         Ok(None) => state.set_up_to_date(),
         // A missing manifest means the newest published release predates the
         // updater — there is nothing to update to, so this is not a failure.
-        Err(error) if is_missing_feed_error(&error) => state.set_up_to_date(),
+        Err(error) if is_missing_feed_error(&error) && state.snapshot().state != UpdateStateKind::Available => state.set_up_to_date(),
         Err(error) => {
             let message = friendly_check_error(&error);
             state.set_failed(message);
         }
     }
+}
+
+fn begin_check<'a>(
+    operation: &'a tokio::sync::Mutex<()>,
+    scheduled_at: Option<&Mutex<Option<Instant>>>,
+) -> Option<tokio::sync::MutexGuard<'a, ()>> {
+    let guard = operation.try_lock().ok()?;
+    if let Some(scheduled_at) = scheduled_at {
+        *scheduled_at.lock().unwrap_or_else(|error| error.into_inner()) = Some(Instant::now());
+    }
+    Some(guard)
 }
 
 /// Runs one scheduled check if the schedule and the current activity allow it.
@@ -296,11 +331,7 @@ async fn run_scheduled_check(app: &AppHandle) {
     if !should_run_check(configured(app), switching, installing) {
         return;
     }
-    *state
-        .last_scheduled_check
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = Some(Instant::now());
-    run_check(app).await;
+    run_check(app, true).await;
 }
 
 /// The background scheduler: one check shortly after startup, then a tick
@@ -365,7 +396,7 @@ pub async fn update_check_now(app: AppHandle) -> Result<UpdateSnapshot, String> 
     let state = app
         .try_state::<UpdateState>()
         .ok_or("Swapper is still starting. Try again in a moment.")?;
-    run_check(&app).await;
+    run_check(&app, false).await;
     Ok(state.snapshot())
 }
 
@@ -378,6 +409,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
     let state = app
         .try_state::<UpdateState>()
         .ok_or("Swapper is still starting. Try again in a moment.")?;
+    let _operation = state.operation.lock().await;
     match state.snapshot().state {
         UpdateStateKind::Installing => {
             return Err("An update is already installing. Wait for it to finish.".into());
@@ -430,6 +462,43 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn skipped_scheduled_check_does_not_consume_the_interval() {
+        let operation = tokio::sync::Mutex::new(());
+        let last = Mutex::new(None);
+        let held = operation.try_lock().unwrap();
+        assert!(begin_check(&operation, Some(&last)).is_none());
+        assert!(last.lock().unwrap().is_none());
+        drop(held);
+        assert!(begin_check(&operation, Some(&last)).is_some());
+        assert!(last.lock().unwrap().is_some());
+    }
+
+
+    #[test]
+    fn running_or_failed_check_keeps_the_available_update() {
+        let mut snapshot = UpdateSnapshot {
+            state: UpdateStateKind::Available,
+            checking: false,
+            current_version: "1.0".into(),
+            available_version: Some("2.0".into()),
+            notes: Some("Release notes".into()),
+            message: None,
+            last_check: None,
+        };
+        snapshot.transition(UpdateStateKind::Checking, None, None, None, false);
+        assert!(snapshot.checking);
+        assert_eq!(snapshot.state, UpdateStateKind::Available);
+        snapshot.transition(UpdateStateKind::Failed, None, None, Some("Offline".into()), true);
+        assert!(!snapshot.checking);
+        assert_eq!(snapshot.message.as_deref(), Some("Offline"));
+        assert_eq!(snapshot.state, UpdateStateKind::Available);
+        assert_eq!(snapshot.available_version.as_deref(), Some("2.0"));
+        assert_eq!(snapshot.notes.as_deref(), Some("Release notes"));
+        assert!(snapshot.last_check.is_some());
+    }
+
     use super::*;
 
     #[test]

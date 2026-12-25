@@ -86,14 +86,16 @@ fn shop_pickers_require_positive_cost_and_a_known_positive_trait() {
 }
 
 impl Panel {
-    pub fn receive(&mut self, update: Update) {
+    pub fn receive(&mut self, update: Update) -> Vec<Job> {
+        let mut rating_art = Vec::new();
         match update {
-            Update::Catalog(c) => {
+            Update::Catalog(mut c) => {
                 self.catalog_state = LoadState::Loaded;
                 self.catalog_failure = None;
                 self.retrying.remove(&RetryTarget::Catalog);
                 self.recovery_at.remove(&RetryTarget::Catalog);
                 self.retry_ready = None;
+                rating_art = merge_rating_art(&mut c, &mut self.augments);
                 self.catalog = Some(*c);
                 self.smeech_gen = self.smeech_gen.wrapping_add(1);
                 self.smeech_dirty = !self.comps.is_empty();
@@ -177,7 +179,7 @@ impl Panel {
                     if self.catalog.is_some() && !self.comps.is_empty() {
                         self.smeech_dirty = true;
                     }
-                    return;
+                    return rating_art;
                 }
                 self.smeech_pick = super::smeech_plan::prune_pick(self.smeech_pick.take(), &unlock.rows);
                 self.tools.smeech_version = self.tools.smeech_version.wrapping_add(1);
@@ -191,8 +193,10 @@ impl Panel {
                     self.smeech_dirty = true;
                 }
             }
-            Update::RatingSource(source, rows) => {
-                self.add_missing_augments(&rows);
+            Update::RatingSource(source, mut rows) => {
+                if let Some(catalog) = &mut self.catalog {
+                    rating_art = merge_rating_art(catalog, &mut rows);
+                }
                 self.augment_state.insert(source, LoadState::Loaded);
                 self.augment_failure.remove(&source);
                 self.waiting_for_catalog.remove(&RetryTarget::Ratings(source));
@@ -263,6 +267,7 @@ impl Panel {
             Update::Icons(batch) => self.icons.extend(batch),
             Update::Loaded => self.loaded = true,
         }
+        rating_art
     }
 
     // Mirrors recheckCompListSet in src/full-app/tft/model.ts.
@@ -286,20 +291,6 @@ impl Panel {
         }
     }
 
-    fn add_missing_augments(&mut self, rows: &[AugmentRating]) {
-        if let Some(catalog) = &mut self.catalog {
-            for rating in rows {
-                let id = &rating.augment_api_name;
-                catalog.assets.augments.entry(id.clone()).or_insert_with(|| Asset {
-                    name: rating_label(id),
-                    description: Some("Description unavailable".into()),
-                    icon_url: Some(rating_icon(id)), tier: None, composition: vec![], stats: Default::default(),
-                    effects: vec![], rules: vec![],
-                });
-            }
-        }
-    }
-
     fn refresh_pin_guide(&mut self) {
         if self.guide.is_some() || self.pin.is_none() {
             return;
@@ -317,6 +308,31 @@ impl Panel {
         } else {
             self.guide = Some(found);
         }
+    }
+}
+
+fn merge_rating_art(catalog: &mut Catalog, rows: &mut Vec<AugmentRating>) -> Vec<Job> {
+    rows.retain(|row| row.tier.is_some() && !catalog.legends.contains(&row.augment_api_name.to_ascii_lowercase()));
+    let mut jobs = Vec::new();
+    for row in rows {
+        let id = &row.augment_api_name;
+        catalog.assets.augments.entry(id.clone()).or_insert_with(|| {
+            let url = rating_icon(id);
+            jobs.push(Job::augment(id.clone(), url.clone(), None));
+            Asset {
+                name: rating_label(id),
+                description: Some("Description unavailable".into()),
+                icon_url: Some(url), tier: None, composition: vec![], stats: Default::default(),
+                effects: vec![], rules: vec![],
+            }
+        });
+    }
+    jobs
+}
+
+pub(super) async fn fetch_rating_art(tx: Sender<Update>, jobs: Vec<Job>) {
+    if let Ok(root) = crate::vault::data_root() {
+        icons(tx, &root.join("tft-cache").join("overlay-icons"), jobs).await;
     }
 }
 
@@ -682,11 +698,9 @@ pub(super) async fn load(tx: Sender<Update>) {
                 retry_delay_ms,
             )),
         );
-        let mut received = Vec::new();
         for (source, result) in outcomes {
             match result {
                 Ok(rows) => {
-                    received.push((source, rows.clone()));
                     let _ = ratings_tx.send(Update::RatingSource(source, rows));
                 }
                 Err(error) => {
@@ -698,40 +712,16 @@ pub(super) async fn load(tx: Sender<Update>) {
             Ok(rows) => { let _ = ratings_tx.send(Update::Items(rows)); }
             Err(error) => { let _ = ratings_tx.send(Update::Failed(RetryTarget::Items, error.kind())); }
         }
-        received
     });
     let emblems = Box::pin(load_emblems(tx.clone()));
-    // Icons can wait out rate limits for minutes, so `Loaded` never waits for them.
     let icons_work = Box::pin(async {
         if let Ok(wanted) = icon_rx.await {
             fetch_icons(wanted).await;
         }
     });
     let data_work = Box::pin(async {
-        let (catalog, _rows, received_ratings, _) =
-            tokio::join!(catalog_work, comps_work, ratings_work, emblems);
-        if let Some(catalog) = catalog {
-            let legends = catalog.legends.clone();
-            let mut known_augments: std::collections::BTreeSet<_> =
-                catalog.assets.augments.keys().cloned().collect();
-            let mut extra = Vec::new();
-            for (source, mut rating_rows) in received_ratings {
-                rating_rows.retain(|r| {
-                    r.tier.is_some() && !legends.contains(&r.augment_api_name.to_ascii_lowercase())
-                });
-                for row in &rating_rows {
-                    let id = &row.augment_api_name;
-                    if known_augments.insert(id.clone()) {
-                        extra.push(Job::augment(id.clone(), rating_icon(id), None));
-                    }
-                }
-                let _ = tx.send(Update::RatingSource(source, rating_rows));
-            }
-            let _ = tx.send(Update::Loaded);
-            Box::pin(fetch_icons(extra)).await;
-        } else {
-            let _ = tx.send(Update::Loaded);
-        }
+        tokio::join!(catalog_work, comps_work, ratings_work, emblems);
+        let _ = tx.send(Update::Loaded);
     });
     tokio::join!(data_work, icons_work);
 }
@@ -1052,7 +1042,7 @@ fn old_set_feed_before_catalog_becomes_old_set_stale_without_refetch() {
     assert_eq!(p.take_recovery_retry(), None);
 }
 
-pub(super) async fn retry_feed(tx: Sender<Update>, catalog: Option<Catalog>, target: RetryTarget) {
+pub(super) async fn retry_feed(tx: Sender<Update>, target: RetryTarget) {
     match target {
         RetryTarget::Comps(source) => {
             match fetch_with_retries(|| tft::overlay_comps(source), retry_delay_ms).await {
@@ -1067,34 +1057,7 @@ pub(super) async fn retry_feed(tx: Sender<Update>, catalog: Option<Catalog>, tar
         }
         RetryTarget::Ratings(source) => {
             match fetch_with_retries(|| tft::overlay_ratings(source), retry_delay_ms).await {
-                Ok(mut rows) => {
-                    if let Some(catalog) = catalog.as_ref() {
-                        rows.retain(|r| {
-                            r.tier.is_some()
-                                && !catalog.legends.contains(&r.augment_api_name.to_ascii_lowercase())
-                        });
-                        let known: std::collections::BTreeSet<_> =
-                            catalog.assets.augments.keys().cloned().collect();
-                        let extra: Vec<Job> = rows
-                            .iter()
-                            .map(|r| &r.augment_api_name)
-                            .filter(|id| !known.contains(*id))
-                            .cloned()
-                            .map(|id| Job::augment(id.clone(), rating_icon(&id), None))
-                            .collect();
-                        let _ = tx.send(Update::RatingSource(source, rows));
-                        if !extra.is_empty() {
-                            if let Ok(dir) = crate::vault::data_root()
-                                .map(|root| root.join("tft-cache").join("overlay-icons"))
-                            {
-                                icons(tx.clone(), &dir, extra).await;
-                            }
-                        }
-                    } else {
-                        rows.retain(|r| r.tier.is_some());
-                        let _ = tx.send(Update::RatingSource(source, rows));
-                    }
-                }
+                Ok(rows) => { let _ = tx.send(Update::RatingSource(source, rows)); }
                 Err(error) => {
                     let _ = tx.send(Update::Failed(RetryTarget::Ratings(source), error.kind()));
                 }
@@ -1636,4 +1599,28 @@ fn bundled_stat_icons_decode_to_64x64() {
         assert_eq!(img.dimensions(), (64, 64), "{}", stat.key);
         assert!(img.pixels().any(|px| px.0[3] > 0), "blank stat icon {}", stat.key);
     }
+}
+
+#[test]
+fn catalog_recovery_reconciles_ratings_and_returns_missing_art() {
+    let source = Source::MetaTft;
+    let rating = |id: &str, tier: Option<&str>| AugmentRating {
+        augment_api_name: id.into(), provider: source, tier: tier.map(str::to_owned),
+        source_url: String::new(), avg_placement: None, pick_rate: None,
+    };
+    let mut panel = Panel::default();
+    panel.receive(Update::RatingSource(source, vec![
+        rating("known", Some("S")),
+        rating("unknown", Some("A")),
+        rating("Legend", Some("B")),
+        rating("tierless", None),
+    ]));
+    let catalog: Catalog = serde_json::from_value(serde_json::json!({
+        "assets": { "set": 19, "champions": {}, "items": {}, "augments": {"known": {"name": "Known"}}, "wisps": {}, "traits": {} },
+        "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": ["legend"]
+    })).unwrap();
+    let art = panel.receive(Update::Catalog(Box::new(catalog)));
+    assert_eq!(art.len(), 1);
+    assert_eq!(panel.augments.iter().map(|r| r.augment_api_name.as_str()).collect::<Vec<_>>(), ["known", "unknown"]);
+    assert!(panel.catalog.unwrap().assets.augments.contains_key("unknown"));
 }

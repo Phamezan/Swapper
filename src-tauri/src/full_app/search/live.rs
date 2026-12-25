@@ -13,7 +13,7 @@ const GAME: &str = "query($n:String!,$t:String!,$r:String!){getLiveGame(riotUser
 static FRIENDS: Mutex<Option<(Instant, Vec<Player>)>> = Mutex::new(None);
 static FRIEND_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static PRESENCE: Mutex<Option<online::Cache<Option<bool>>>> = Mutex::new(None);
-static GAMES: Mutex<Option<online::Cache<Option<View>>>> = Mutex::new(None);
+static GAMES: Mutex<Option<online::Cache<LiveStatus>>> = Mutex::new(None);
 static KNOWN: Mutex<BTreeMap<String, (Instant, bool)>> = Mutex::new(BTreeMap::new());
 static GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
@@ -181,35 +181,84 @@ pub(super) async fn status(client: &crate::runes::Lcu, id: &str, details: bool) 
         return result;
     }
     let key = format!("{region}:{}", id.to_lowercase());
+    game_status(&GAMES, key, result, id, request(GAME, region, id), async |view| {
+        enrich(client, view).await;
+    }).await
+}
+
+async fn game_status(
+    games: &Mutex<Option<online::Cache<LiveStatus>>>,
+    key: String,
+    mut result: LiveStatus,
+    id: &str,
+    fetch: impl std::future::Future<Output = Option<Value>>,
+    enrich: impl AsyncFnOnce(&mut View),
+) -> LiveStatus {
     {
-        let Ok(mut guard) = GAMES.lock() else { return result };
+        let Ok(mut guard) = games.lock() else { return result };
         let cache = guard.get_or_insert_with(online::Cache::default);
-        if let Some(view) = cache.get(&key, FRESH) {
-            result.live |= view.is_some(); result.view = view;
-            result.message = result.view.is_none().then_some("Live players are unavailable. Try again shortly.");
-            return result;
+        if let Some(mut cached) = cache.get(&key, FRESH) {
+            cached.live |= result.live;
+            return cached;
         }
-        if !cache.reserve(12) { result.message = Some("Live players are unavailable. Try again shortly."); return result; }
-        cache.put(key.clone(), None);
+        result.message = Some("Live players are unavailable. Try again shortly.");
+        if !cache.reserve(12) { return result; }
+        cache.put(key.clone(), LiveStatus { live: false, ..result.clone() });
     }
-    let response = request(GAME, region, id).await;
+    let presence = result.live;
+    result.live = false;
+    let response = fetch.await;
     if let Some(mut view) = response.as_ref().and_then(|v| parse_game(v, id)) {
         result.live = true;
         remember(id, true);
         // Keep the roster even if the optional rank/history reads exceed the total budget.
-        enrich(client, &mut view).await;
+        enrich(&mut view).await;
         result.view = Some(view);
+        result.message = None;
     } else if let Some(reason) = response.as_ref().and_then(unsupported_mode) {
         // They are in a game, just not one with a 5v5 roster to show.
         result.live = true;
         result.message = Some(reason);
     } else { result.message = Some("Live players unavailable. The game may have ended \u{2014} retry soon."); }
-    if let Ok(mut cache) = GAMES.lock() { cache.get_or_insert_with(online::Cache::default).put(key, result.view.clone()); }
+    if let Ok(mut cache) = games.lock() { cache.get_or_insert_with(online::Cache::default).put(key, result.clone()); }
+    result.live |= presence;
     result
 }
 
 #[cfg(test)]
 mod tests {
+
+    #[tokio::test]
+    async fn failed_roster_cache_does_not_keep_old_friend_presence() {
+        let games = Mutex::new(None);
+        let status = LiveStatus { live: true, view: None, message: None };
+        let first = game_status(&games, "key".into(), status.clone(), "Example#TEST",
+            async { None }, async |_| {},
+        ).await;
+        let second = game_status(&games, "key".into(), LiveStatus { live: false, ..status }, "Example#TEST",
+            async { panic!("cached response should skip fetch") }, async |_| {},
+        ).await;
+        assert!(first.live);
+        assert!(!second.live);
+    }
+
+
+    #[tokio::test]
+    async fn repeated_arena_lookup_preserves_live_status_and_reason() {
+        let games = Mutex::new(None);
+        let status = LiveStatus { live: false, view: None, message: None };
+        let first = game_status(&games, "key".into(), status.clone(), "Example#TEST",
+            async { Some(serde_json::json!({"data":{"getLiveGame":{"queueId":1700,"teamA":[],"teamB":[]}}})) },
+            async |_| {},
+        ).await;
+        let second = game_status(&games, "key".into(), status, "Example#TEST",
+            async { panic!("cached response should skip fetch") }, async |_| {},
+        ).await;
+        assert!(first.live && second.live);
+        assert!(second.message.unwrap().starts_with("Arena games"));
+        assert_eq!(first.message, second.message);
+    }
+
     use super::*;
     use serde_json::json;
     #[tokio::test]

@@ -749,18 +749,13 @@ pub fn save_settings(
             return Err("That file isn't Riot Client. Pick RiotClientServices.exe.".into());
         }
     }
-    let previous = (config.use_deceive, config.riot_exe.clone());
-    config.use_deceive = use_deceive;
-    config.riot_exe = riot_exe;
-    if use_deceive && deceive_path(config, bundled_deceive).is_none() {
-        (config.use_deceive, config.riot_exe) = previous;
+    let mut next = config.clone();
+    next.use_deceive = use_deceive;
+    next.riot_exe = riot_exe;
+    if use_deceive && deceive_path(&next, bundled_deceive).is_none() {
         return Err("Deceive is missing. Reinstall Swapper.".into());
     }
-    if let Err(e) = vault::save(config) {
-        (config.use_deceive, config.riot_exe) = previous;
-        return Err(e);
-    }
-    Ok(())
+    crate::state::save_config(config, next)
 }
 
 #[cfg(test)]

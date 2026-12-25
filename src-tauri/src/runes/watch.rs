@@ -124,6 +124,7 @@ impl WatchState {
         crate::overlay::observe(app, phase);
         crate::ranked5s::observe(phase);
         if phase != "ChampSelect" {
+            super::prefetch::clear();
             self.emit_draft(app, None);
             set_applied_key(None);
         }
@@ -209,6 +210,12 @@ pub fn spawn_watch(app: tauri::AppHandle) {
                         state.observe(&app, &phase);
                         state.emit_draft(&app, draft);
                         state.emit(&app, champ_event(&phase, context.as_ref()));
+                        // Schedule under the phase lock so a newer phase cannot clear the key first.
+                        if phase == "ChampSelect" {
+                            if let Some(context) = context.as_ref() {
+                                super::prefetch::spawn(&app, context);
+                            }
+                        }
                         context
                     }
                     Err(_) => {
@@ -219,13 +226,6 @@ pub fn spawn_watch(app: tauri::AppHandle) {
                     }
                 }
             };
-            // Warm the runes and pro builds for the pick in the background, so
-            // opening a tab during champion select does not wait on op.gg/u.gg.
-            if let Some(context) = context.as_ref() {
-                if context.champion_id > 0 {
-                    super::prefetch::spawn(&app, context);
-                }
-            }
             let ready = context.as_ref().is_some_and(|c| c.auto_apply_ready());
             if ready {
                 if let Some(context) = context.as_ref() {

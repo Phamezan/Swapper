@@ -288,17 +288,20 @@ static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 pub fn init(app: &tauri::AppHandle) -> Result<(), String> {
     let _ = APP.set(app.clone());
     let state = app.state::<crate::AppState>();
-    let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+    let (settings, tier) = {
+        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        (config.overlay, config.rune_tier.clone())
+    };
     let mut worker = None;
     // The only spawn is below the active gate. Disabled startup allocates just
     // this empty mutex: no runtime, client, timer, native resources or thread.
     Controller::apply(
         &mut worker,
-        config.overlay,
-        config.rune_tier.as_deref().unwrap_or("emerald_plus"),
+        settings,
+        tier.as_deref().unwrap_or("emerald_plus"),
     )?;
     let tft = render::tft::Controller::default();
-    tft.apply(config.overlay.tft)?;
+    tft.apply(settings.tft)?;
     app.manage(tft);
     app.manage(Controller(Mutex::new(worker)));
     Ok(())
@@ -339,23 +342,25 @@ pub fn set_overlay_settings(
 ) -> Result<Settings, String> {
     settings.validate()?;
     let mut worker = overlay.0.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    let previous = config.overlay;
+    // The controller lock serializes overlay saves without blocking the worker's config reads.
+    let (previous, tier) = {
+        let config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        (config.overlay, config.rune_tier.clone())
+    };
     settings.tft = settings.tft.with_position(previous.tft, reset_position == Some(true));
-    let tier = config.rune_tier.as_deref().unwrap_or("emerald_plus");
+    let tier = tier.as_deref().unwrap_or("emerald_plus");
     Controller::apply(&mut worker, settings, tier)?;
-    if let Err(error) = tft.apply(settings.tft) {
-        let _ = Controller::apply(&mut worker, previous, tier);
-        return Err(error);
-    }
-    let mut saved = config.clone();
-    saved.overlay = settings;
-    if let Err(error) = crate::vault::save(&saved) {
+    let result = tft.apply(settings.tft).and_then(|()| {
+        let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
+        let mut saved = config.clone();
+        saved.overlay = settings;
+        crate::state::save_config(&mut config, saved)
+    });
+    if let Err(error) = result {
         let _ = tft.apply(previous.tft);
         let _ = Controller::apply(&mut worker, previous, tier);
         return Err(error);
     }
-    *config = saved;
     Ok(settings)
 }
 
@@ -363,6 +368,8 @@ pub fn set_overlay_settings(
 fn save_tft_position(position: Option<[u16; 2]>) {
     let Some(app) = APP.get() else { return };
     tauri::async_runtime::spawn_blocking(move || {
+        let overlay = app.state::<Controller>();
+        let _worker = overlay.0.lock().unwrap_or_else(|e| e.into_inner());
         let state = app.state::<crate::AppState>();
         let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
         let mut saved = config.clone();
@@ -382,6 +389,8 @@ fn save_tft_cheat_banner(settings: TftSettings) {
     let Some(app) = APP.get() else { return };
     let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
     tauri::async_runtime::spawn_blocking(move || {
+        let overlay = app.state::<Controller>();
+        let _worker = overlay.0.lock().unwrap_or_else(|e| e.into_inner());
         let state = app.state::<crate::AppState>();
         let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
         // A later click or drop may already have scheduled a newer save.
@@ -400,6 +409,8 @@ fn save_tft_cheat_banner(settings: TftSettings) {
 fn save_tft_minimized(minimized: bool) {
     let Some(app) = APP.get() else { return };
     tauri::async_runtime::spawn_blocking(move || {
+        let overlay = app.state::<Controller>();
+        let _worker = overlay.0.lock().unwrap_or_else(|e| e.into_inner());
         let state = app.state::<crate::AppState>();
         let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
         let mut saved = config.clone();

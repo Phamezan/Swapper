@@ -105,8 +105,9 @@ impl AppState {
 
     pub(crate) fn set_auto_apply_top_preset(&self, enabled: bool) -> Result<(), String> {
         let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-        config.auto_apply_top_preset = enabled;
-        vault::save(&config)
+        let mut next = config.clone();
+        next.auto_apply_top_preset = enabled;
+        save_config(&mut config, next)
     }
 
     /// The op.gg rank bracket, defaulting to Emerald+ when unset or unknown.
@@ -127,8 +128,9 @@ impl AppState {
         if config.rune_tier.as_deref() == Some(slug) {
             return Ok(());
         }
-        config.rune_tier = Some(slug.to_string());
-        vault::save(&config)
+        let mut next = config.clone();
+        next.rune_tier = Some(slug.to_string());
+        save_config(&mut config, next)
     }
 
     /// The League page id Swapper owns, if it has created one yet.
@@ -144,8 +146,9 @@ impl AppState {
         if config.rune_page_id == Some(id) {
             return Ok(());
         }
-        config.rune_page_id = Some(id);
-        vault::save(&config)
+        let mut next = config.clone();
+        next.rune_page_id = Some(id);
+        save_config(&mut config, next)
     }
 
     pub(crate) fn publish_runes(&self, applied: runes::AppliedView) {
@@ -167,13 +170,11 @@ impl AppState {
         if config.apply_spells_with_runes == Some(enabled) {
             return Ok(());
         }
-        config.apply_spells_with_runes = Some(enabled);
-        vault::save(&config)
+        let mut next = config.clone();
+        next.apply_spells_with_runes = Some(enabled);
+        save_config(&mut config, next)
     }
 
-    /// Whether applying a recommended preset also imports its item build.
-    /// Defaults to on until the user changes it.
-    /// "d", "f", or "keep" (the default): where recommended spells put Flash.
     pub(crate) fn rune_presets(&self, champion_id: i64) -> Vec<vault::SavedRunes> {
         self.config.lock().ok().and_then(|config| config.rune_presets.get(&champion_id).cloned()).unwrap_or_default()
     }
@@ -183,11 +184,11 @@ impl AppState {
         let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
         let mut next = config.clone();
         change(&mut next)?;
-        vault::save(&next)?;
-        *config = next;
+        save_config(&mut config, next)?;
         Ok(config.rune_presets.get(&champion_id).cloned().unwrap_or_default())
     }
 
+    /// "d", "f", or "keep" (the default): where recommended spells put Flash.
     pub(crate) fn flash_key(&self) -> String {
         self.config.lock().ok().and_then(|config| config.flash_key.clone()).unwrap_or_else(|| "keep".into())
     }
@@ -199,12 +200,15 @@ impl AppState {
             _ => return Err("Pick D, F, or Keep for Flash.".into()),
         };
         let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-        config.flash_key = value;
-        vault::save(&config)?;
+        let mut next = config.clone();
+        next.flash_key = value;
+        save_config(&mut config, next)?;
         crate::runes::spells::set_flash_key(key);
         Ok(())
     }
 
+    /// Whether applying a recommended preset also imports its item build.
+    /// Defaults to on until the user changes it.
     pub(crate) fn import_items_with_runes(&self) -> bool {
         self.config
             .lock()
@@ -218,8 +222,9 @@ impl AppState {
         if config.import_items_with_runes == Some(enabled) {
             return Ok(());
         }
-        config.import_items_with_runes = Some(enabled);
-        vault::save(&config)
+        let mut next = config.clone();
+        next.import_items_with_runes = Some(enabled);
+        save_config(&mut config, next)
     }
 
     /// Whether gameflow notifications (ready check, champion select) are on.
@@ -237,8 +242,9 @@ impl AppState {
         if config.notifications_enabled == Some(enabled) {
             return Ok(());
         }
-        config.notifications_enabled = Some(enabled);
-        vault::save(&config)
+        let mut next = config.clone();
+        next.notifications_enabled = Some(enabled);
+        save_config(&mut config, next)
     }
 
     /// Whether ready-check notifications are on, independently of champion
@@ -256,8 +262,9 @@ impl AppState {
         if config.ready_check_notifications == Some(enabled) {
             return Ok(());
         }
-        config.ready_check_notifications = Some(enabled);
-        vault::save(&config)
+        let mut next = config.clone();
+        next.ready_check_notifications = Some(enabled);
+        save_config(&mut config, next)
     }
 
     /// Whether Ranked 5s enemies are looked up on OP.GG and u.gg. On until the user changes it.
@@ -269,8 +276,7 @@ impl AppState {
         let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
         let mut next = config.clone();
         next.ranked5s_lookup = Some(enabled);
-        vault::save(&next)?;
-        *config = next;
+        save_config(&mut config, next)?;
         Ok(())
     }
 
@@ -279,8 +285,9 @@ impl AppState {
         if config.korean_font == enabled {
             return Ok(());
         }
-        config.korean_font = enabled;
-        vault::save(&config)
+        let mut next = config.clone();
+        next.korean_font = enabled;
+        save_config(&mut config, next)
     }
 
     /// Whether custom mods are on. Off until the user turns them on (or while paused).
@@ -291,12 +298,19 @@ impl AppState {
     pub(crate) fn set_custom_mods_enabled(&self, enabled: bool, risk_ack: bool) -> Result<(), String> {
         check_custom_mods_change(enabled)?;
         let mut config = self.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-        config.custom_mods = enabled;
+        let mut next = config.clone();
+        next.custom_mods = enabled;
         if risk_ack {
-            config.custom_mods_risk_ack = true;
+            next.custom_mods_risk_ack = true;
         }
-        vault::save(&config)
+        save_config(&mut config, next)
     }
+}
+
+pub(crate) fn save_config(current: &mut vault::Config, next: vault::Config) -> Result<(), String> {
+    vault::save(&next)?;
+    *current = next;
+    Ok(())
 }
 
 #[derive(Clone, Serialize)]
@@ -415,6 +429,23 @@ pub(crate) fn view(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn failed_settings_save_keeps_config_and_allows_retry() {
+        vault::with_test_data(|root| {
+            let path = root.join("Swapper/state.json");
+            std::fs::create_dir_all(&path).unwrap();
+            let mut config = vault::Config::default();
+            let next = vault::Config { auto_apply_top_preset: true, ..config.clone() };
+            assert!(save_config(&mut config, next.clone()).is_err());
+            assert!(!config.auto_apply_top_preset);
+            std::fs::remove_dir(&path).unwrap();
+            save_config(&mut config, next).unwrap();
+            assert!(config.auto_apply_top_preset);
+            assert!(path.is_file());
+        });
+    }
+
     use super::*;
 
     #[test]

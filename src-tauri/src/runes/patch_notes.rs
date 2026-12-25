@@ -838,8 +838,7 @@ fn strip_tags(html: &str) -> String {
 
 /// Splits a captured block on line breaks into clean paragraphs.
 fn split_paragraphs(raw: &str) -> Vec<String> {
-    decode_entities(raw)
-        .split('\n')
+    raw.split('\n')
         .map(clean_text)
         .filter(|p| !p.is_empty())
         .map(|p| cap(&p, 1200))
@@ -924,6 +923,12 @@ fn cap(text: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn blockquote_paragraphs_decode_entities_once() {
+        assert_eq!(split_paragraphs("One &amp;lt;\nTwo &amp;gt;"), ["One &lt;", "Two &gt;"]);
+    }
+
     use super::*;
 
     #[test]

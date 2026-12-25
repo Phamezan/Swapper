@@ -1,5 +1,5 @@
 use crate::state::{view, AppView};
-use crate::{remote, vault, AppState};
+use crate::{remote, AppState};
 use std::sync::atomic::Ordering;
 use tauri::State;
 
@@ -8,13 +8,7 @@ pub(crate) fn set_remote_enabled(
     state: State<'_, AppState>,
     enabled: bool,
 ) -> Result<remote::RemoteStatus, String> {
-    {
-        let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-        config.remote_enabled = enabled;
-        vault::save(&config)?;
-    }
-    state.remote.clone().set_enabled(enabled);
-    Ok(state.remote.status())
+    state.remote.clone().set_enabled(&state.config, enabled)
 }
 
 #[tauri::command]

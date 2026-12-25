@@ -23,6 +23,10 @@ export function useDraftMatchups(tier: string, requests: readonly MatchupRequest
   const mounted = useRef(true);
   const [version, setVersion] = useState(0);
   const retry = useRetry();
+  const activeKeys = useRef(new Set<string>());
+  const failedAt = useRef(new Map<string, number>());
+  const retryTick = useRef(retry.tick);
+  retryTick.current = retry.tick;
 
   const requestSig = `${tier}|${requests.map(r => r.key).join(",")}`;
 
@@ -34,17 +38,35 @@ export function useDraftMatchups(tier: string, requests: readonly MatchupRequest
   useEffect(() => {
     if (!tier || !requests.length) {
       queue.current = [];
+      activeKeys.current.clear();
+      failedAt.current.clear();
+      retry.settled();
       return;
     }
+    const ready = (key: string) => {
+      const table = cache.current.get(key);
+      return (!table || (table !== NO_DATA && table.stale)) && failedAt.current.get(key) !== retryTick.current;
+    };
+    const retryKey = (key: string) => {
+      if (!mounted.current || !activeKeys.current.has(key)) return;
+      const pending = [...failedAt.current.values()].includes(retryTick.current);
+      failedAt.current.set(key, retryTick.current);
+      if (!pending) retry.retry(key);
+    };
+
     // Replace the pending queue with the newest draft's missing tables in priority order.
     queue.current = requests
       .map(req => ({ fullKey: `${tier}:${req.key}`, req, tier }))
-      .filter(({ fullKey }) => !cache.current.has(fullKey) && !inFlight.current.has(fullKey));
+      .filter(({ fullKey }) => ready(fullKey) && !inFlight.current.has(fullKey));
+    activeKeys.current = new Set(requests.map(req => tier + ":" + req.key));
+    for (const key of failedAt.current.keys()) {
+      if (!activeKeys.current.has(key)) failedAt.current.delete(key);
+    }
 
     const pump = () => {
       while (inFlight.current.size < MAX_CONCURRENT && queue.current.length > 0) {
         const next = queue.current.shift()!;
-        if (cache.current.has(next.fullKey) || inFlight.current.has(next.fullKey)) continue;
+        if (!ready(next.fullKey) || inFlight.current.has(next.fullKey)) continue;
         inFlight.current.add(next.fullKey);
         void invoke<DraftMatchupTable>("draft_matchups", {
           championId: next.req.championId,
@@ -55,20 +77,24 @@ export function useDraftMatchups(tier: string, requests: readonly MatchupRequest
           .then(table => {
             const result = draftMatchupResult(table);
             if (result) {
-              retry.settled();
               if (cache.current.size >= MAX_CACHED_TABLES) {
                 const oldest = cache.current.keys().next().value;
                 if (oldest) cache.current.delete(oldest);
               }
               cache.current.set(next.fullKey, result);
-              if (mounted.current) setVersion(v => v + 1);
             } else {
               // No provider data is final for this draft: cache it and do not retry.
-              retry.settled();
               cache.current.set(next.fullKey, NO_DATA);
             }
+            if (mounted.current) setVersion(v => v + 1);
+            if (result?.stale) {
+              retryKey(next.fullKey);
+            } else {
+              failedAt.current.delete(next.fullKey);
+              if (failedAt.current.size === 0) retry.settled();
+            }
           })
-          .catch(() => { retry.retry(next.fullKey); })
+          .catch(() => { retryKey(next.fullKey); })
           .finally(() => {
             inFlight.current.delete(next.fullKey);
             if (mounted.current) pump();

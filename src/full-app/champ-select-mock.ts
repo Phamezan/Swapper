@@ -183,7 +183,7 @@ mockIPC(async (cmd, args) => {
     case "full_app_matchups": return { championId: a.championId, championName: "Darius", position: "top", bestInto: [], unavailable: false, stale: false, updatedAt: null, beats: counters.map(([id, winPct, games]) => ({ championId: id, name: CHAMPIONS[id][0], winPct, delta: winPct - 50.4, games, lowSample: false })) };
     case "draft_matchups": {
       const entry = DRAFT_MATCHUPS[`${a.championId}:${a.role}:${a.vsRole}`];
-      return { championId: a.championId, role: a.role, vsRole: a.vsRole, avgWinPct: entry?.avgWinPct ?? 51.66, rows: entry?.rows ?? [] };
+      return { championId: a.championId, role: a.role, vsRole: a.vsRole, avgWinPct: entry?.avgWinPct ?? 51.66, stale: false, rows: entry?.rows ?? [] };
     }
     case "get_tier_list": {
       const ids = ROLE_POOLS[a.position ?? "top"] ?? ROLE_POOLS.top;

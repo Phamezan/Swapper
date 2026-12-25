@@ -213,9 +213,10 @@ pub fn outcome_for(detection: &Detection, config: &mut vault::Config) -> Result<
         .iter()
         .find(|a| a.puuid.as_deref() == Some(identity.puuid.as_str()))
         .map(|a| a.id);
+    let mut next = config.clone();
     let mut dirty = false;
-    if let Some(active_id) = config.active_id {
-        if let Some(active) = config.accounts.iter_mut().find(|a| a.id == active_id) {
+    if let Some(active_id) = next.active_id {
+        if let Some(active) = next.accounts.iter_mut().find(|a| a.id == active_id) {
             if can_update_from_detection(active, identity) {
                 dirty |= apply_identity(active, identity);
                 saved_account_id = Some(active.id);
@@ -223,7 +224,7 @@ pub fn outcome_for(detection: &Detection, config: &mut vault::Config) -> Result<
         }
     }
     if dirty {
-        vault::save(config)?;
+        crate::state::save_config(config, next)?;
     }
     Ok(DetectOutcome::Identified {
         identity: identity.clone(),
@@ -425,6 +426,23 @@ pub fn region_label(platform: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn failed_identity_save_does_not_change_live_account() {
+        vault::with_test_data(|root| {
+            let account = account("Example", Some("PUUID-A"));
+            let mut config = vault::Config { active_id: Some(account.id), accounts: vec![account], ..Default::default() };
+            let state_path = root.join("Swapper/state.json");
+            std::fs::create_dir_all(&state_path).unwrap();
+            let detection = Detection::Identified(identity());
+            assert!(outcome_for(&detection, &mut config).is_err());
+            assert!(config.accounts[0].game_name.is_none());
+            std::fs::remove_dir(&state_path).unwrap();
+            assert!(outcome_for(&detection, &mut config).is_ok());
+            assert_eq!(config.accounts[0].game_name.as_deref(), Some("Example"));
+        });
+    }
+
     use super::*;
 
     fn identity() -> DetectedIdentity {

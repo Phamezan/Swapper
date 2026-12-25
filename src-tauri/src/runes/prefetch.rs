@@ -40,20 +40,27 @@ pub fn spawn(app: &tauri::AppHandle, context: &ChampSelectContext) {
     let tier = super::watch::configured_tier(app);
     let position = context.position().unwrap_or("jungle").to_string();
     let key = format!("{}|{}|{}", context.champion_id, position, tier);
-    {
-        let mut current = CURRENT_KEY
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if current.as_deref() == Some(key.as_str()) {
-            return;
-        }
-        *current = Some(key);
-    }
-    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(generation) = claim(key) else { return };
     let context = context.clone();
     tauri::async_runtime::spawn(async move {
         run(context, tier, generation).await;
     });
+}
+
+fn claim(key: String) -> Option<u64> {
+    let mut current = CURRENT_KEY.lock().unwrap_or_else(|error| error.into_inner());
+    if current.as_deref() == Some(key.as_str()) {
+        return None;
+    }
+    *current = Some(key);
+    Some(GENERATION.fetch_add(1, Ordering::SeqCst) + 1)
+}
+
+pub(super) fn clear() {
+    let mut current = CURRENT_KEY.lock().unwrap_or_else(|error| error.into_inner());
+    if current.take().is_some() {
+        GENERATION.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 /// Whether a newer prefetch has started, so this one should stop.
@@ -267,4 +274,15 @@ mod tests {
             vec![8100, 8200, 8112, 8139, 8140, 8106, 8237, 8226, 5005, 5008, 5011]
         );
     }
+}
+
+#[test]
+fn same_pick_can_prefetch_in_the_next_champion_select() {
+    clear();
+    let first = claim("test-key".into()).unwrap();
+    assert!(claim("test-key".into()).is_none());
+    clear();
+    assert!(stale(first));
+    assert!(claim("test-key".into()).is_some());
+    clear();
 }

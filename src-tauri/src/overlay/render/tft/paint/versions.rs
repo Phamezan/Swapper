@@ -16,17 +16,6 @@ fn shares_board(a: &Comp, b: &Comp) -> bool {
 }
 
 fn related<'a>(comp: &'a Comp, comps: &[&'a Comp]) -> Vec<&'a Comp> {
-    if comp.variant_group.is_some() {
-        let mut rows: Vec<&Comp> = comps
-            .iter()
-            .filter(|c| c.source == comp.source && c.variant_group == comp.variant_group)
-            .copied()
-            .collect();
-        if rows.len() > 1 {
-            rows.sort_by_key(|c| c.variant_order.unwrap_or(0));
-            return rows;
-        }
-    }
     // Two comps can also be linked through a third board that sits between them.
     let mut seen = BTreeSet::from([comp.id.as_str()]);
     let mut queue = vec![comp];
@@ -49,18 +38,41 @@ pub(super) struct Versions<'a> {
 
 impl<'a> Versions<'a> {
     pub(super) fn new(comps: &[&'a Comp]) -> Self {
-        let mut groups: Vec<Vec<&Comp>> = Vec::new();
-        let mut index = BTreeMap::new();
+        // Like compGroups in src/full-app/tft/model.ts, explicit families claim their members first.
+        let mut families: Vec<Vec<&Comp>> = Vec::new();
         for comp in comps {
-            if index.contains_key(comp.id.as_str()) {
+            if let Some(family) = comp.variant_group.as_deref() {
+                if let Some(members) = families.iter_mut().find(|members| {
+                    members[0].source == comp.source && members[0].variant_group.as_deref() == Some(family)
+                }) {
+                    members.push(*comp);
+                } else {
+                    families.push(vec![*comp]);
+                }
+            }
+        }
+        let mut groups: Vec<Vec<&Comp>> = families.into_iter().filter(|family| family.len() > 1).collect();
+        for group in &mut groups {
+            group.sort_by_key(|comp| comp.variant_order.unwrap_or(0));
+        }
+        let mut claimed: BTreeSet<&str> = groups.iter().flatten().map(|c| c.id.as_str()).collect();
+        let remaining: Vec<_> = comps.iter().copied().filter(|c| !claimed.contains(c.id.as_str())).collect();
+        for comp in &remaining {
+            if claimed.contains(comp.id.as_str()) {
                 continue;
             }
-            let mut group = related(comp, comps);
-            group.sort_by_key(|c| tier_order(c.tier.as_deref().unwrap_or("X")));
-            for c in &group {
-                index.insert(c.id.as_str(), groups.len());
-            }
+            let group = related(comp, &remaining);
+            claimed.extend(group.iter().map(|c| c.id.as_str()));
             groups.push(group);
+        }
+        let positions: BTreeMap<_, _> = comps.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
+        groups.sort_by_key(|group| group.iter().map(|c| positions[c.id.as_str()]).min());
+        let mut index = BTreeMap::new();
+        for (i, group) in groups.iter_mut().enumerate() {
+            group.sort_by_key(|c| tier_order(c.tier.as_deref().unwrap_or("X")));
+            for comp in group {
+                index.insert(comp.id.as_str(), i);
+            }
         }
         Self { groups, index }
     }
@@ -88,6 +100,20 @@ impl<'a> Versions<'a> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn explicit_family_claims_members_before_earlier_inferred_overlap() {
+        let inferred = comp("first", "S", &["v", "a", "b"]);
+        let mut a = comp("second", "A", &["v", "a", "b"]);
+        let mut b = comp("third", "S", &["v", "c", "d"]);
+        a.variant_group = Some("explicit".into());
+        b.variant_group = a.variant_group.clone();
+        let versions = Versions::new(&[&inferred, &a, &b]);
+        assert_eq!(versions.groups.iter().map(Vec::len).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(versions.groups[0][0].id, "first");
+        assert_eq!(versions.of("second").iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["third", "second"]);
+    }
+
     use super::*;
 
     fn comp(id: &str, tier: &str, units: &[&str]) -> Comp {

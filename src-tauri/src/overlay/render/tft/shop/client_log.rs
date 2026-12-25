@@ -182,10 +182,10 @@ struct Replay {
     stars: Vec<(String, u8)>,
 }
 
-fn replay_match(mut log: impl BufRead) -> Replay {
+fn replay_match(mut log: impl BufRead) -> io::Result<Replay> {
     let mut line = Vec::new();
     let mut replay = Replay::default();
-    while log.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+    while log.read_until(b'\n', &mut line)? > 0 {
         if let Some((stamp, event)) = parse(&line) {
             let at = stamp.and_utc().timestamp_millis().max(0) as u64;
             match event {
@@ -206,7 +206,7 @@ fn replay_match(mut log: impl BufRead) -> Replay {
         }
         line.clear();
     }
-    replay
+    Ok(replay)
 }
 
 enum Message {
@@ -251,20 +251,19 @@ impl Tail {
         let id = file_id(&file)?;
         let len = file.metadata()?.len();
         if self.id.is_none() {
+            let replay = replay_match(BufReader::new(file.take(len)))?;
             self.offset = len;
             self.id = Some(id);
             self.replayed_through = 0;
-            on_replay(replay_match(BufReader::new(file.take(len))), false);
+            on_replay(replay, false);
             return Ok(());
         }
         if self.id != Some(id) || len < self.offset {
+            let replay = replay_match(BufReader::new((&file).take(len)))?;
             self.id = Some(id);
             self.offset = 0;
             self.line.clear();
             self.discard = false;
-            file.seek(SeekFrom::Start(0))?;
-            let replay = replay_match(BufReader::new((&file).take(len)));
-            file.seek(SeekFrom::Start(0))?;
             self.replayed_through = if replay.match_id.is_some() { len } else { 0 };
             on_replay(replay, true);
         }
@@ -362,11 +361,18 @@ impl ClientLog {
         let (tx, messages) = mpsc::sync_channel(64);
         std::thread::Builder::new().name("tft-client-log".into()).spawn(move || {
             let mut tail = Tail::default();
+            let mut reported = false;
             loop {
                 // Both callbacks flag a closed receiver; Cell lets them share the flag.
                 let disconnected = std::cell::Cell::new(false);
                 let send = |m| if matches!(tx.try_send(m), Err(TrySendError::Disconnected(_))) { disconnected.set(true) };
-                let _ = tail.poll(&path, |line| send(message(line)), |replay, reattach| send(Message::Replay { replay, reattach }));
+                let result = tail.poll(&path, |line| send(message(line)), |replay, reattach| send(Message::Replay { replay, reattach }));
+                if let Err(error) = result {
+                    if !reported {
+                        eprintln!("Couldn't read TFT.log: {error}");
+                        reported = true;
+                    }
+                }
                 if disconnected.get() || !matches!(closed.recv_timeout(TAIL_POLL), Err(mpsc::RecvTimeoutError::Timeout)) {
                     break;
                 }
@@ -511,6 +517,19 @@ pub(super) fn augment(flags: [u8; 6]) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn replay_propagates_a_read_error() {
+        struct Unreadable;
+        impl io::Read for Unreadable {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            }
+        }
+        let result = replay_match(BufReader::new(Unreadable));
+        assert_eq!(result.err().unwrap().kind(), io::ErrorKind::PermissionDenied);
+    }
+
     use super::*;
 
     fn event(body: &str) -> Option<Event> {
@@ -567,13 +586,13 @@ mod tests {
             stamp("2026.12.19-04.05.00:000"),
             line(0, &buy("DA_Ahri19")),
         );
-        let replay = replay_match(log.as_bytes());
+        let replay = replay_match(log.as_bytes()).unwrap();
         assert_eq!(replay.match_id.as_deref(), Some("00000000-0000-0000-0000-000000000003"));
         let earliest = NaiveDateTime::parse_from_str("2026.12.19-04.00.00:000", "%Y.%m.%d-%H.%M.%S:%3f")
             .unwrap().and_utc().timestamp_millis() as u64;
         assert_eq!(replay.joined_at, Some(earliest));
         let trail = format!("{}{}", log, line(0, &star_up("DA_Viego19", 2)));
-        let replay = replay_match(trail.as_bytes());
+        let replay = replay_match(trail.as_bytes()).unwrap();
         assert_eq!(replay.stars, [("DA_Viego19".to_string(), 2)]);
         let now = earliest as i64 + MAX_IDENTITY_AGE_MS;
         assert!(identity_fresh(earliest, now));

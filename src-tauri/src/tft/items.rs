@@ -84,9 +84,10 @@ fn is_radiant(id: &str) -> bool {
 
 /// A Radiant item answers to the completed item it upgrades.
 pub(crate) fn base_item<'a>(id: &'a str, catalog: &Catalog) -> &'a str {
+    // Mirrors radiantBase in src/full-app/tft/model.ts.
     let base = id
-        .strip_suffix("Radiant")
-        .or_else(|| id.strip_suffix("_Radiant"));
+        .strip_suffix("_Radiant")
+        .or_else(|| id.strip_suffix("Radiant"));
     base.filter(|base| catalog.assets.items.contains_key(*base))
         .unwrap_or(id)
 }
@@ -289,6 +290,12 @@ pub(crate) fn item_start_match(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn underscored_radiant_id_matches_base_item() {
+        assert_eq!(base_item("DA_GuinsoosRageblade_Radiant", &catalog()), "DA_GuinsoosRageblade");
+    }
+
     use super::*;
 
     fn catalog() -> Catalog {

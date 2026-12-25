@@ -16,6 +16,7 @@ type UpdateStateKind =
 
 export type UpdateSnapshot = {
   state: UpdateStateKind;
+  checking: boolean;
   currentVersion: string;
   availableVersion: string | null;
   notes: string | null;
@@ -65,7 +66,8 @@ export function UpdateSection() {
 
   if (!native || !snapshot) return null;
 
-  const waiting = snapshot.state === "checking" || snapshot.state === "installing";
+  const checking = snapshot.checking || snapshot.state === "checking";
+  const waiting = checking || snapshot.state === "installing";
 
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
@@ -120,8 +122,8 @@ export function UpdateSection() {
           Swapper {snapshot.currentVersion}: updates not configured in this build.
         </p>
       )}
-      {snapshot.state === "checking" && (
-        <div className="setting-status"><LoaderCircle className="spin" size={13} /> Checking for updates…</div>
+      {checking && (
+        <div className="setting-status" role="status"><LoaderCircle className="spin" size={13} /> Checking for updates…</div>
       )}
       {snapshot.state === "upToDate" && (
         <div className="setting-status"><span className="update-dot is-good" />Swapper {snapshot.currentVersion} is up to date</div>
@@ -138,8 +140,8 @@ export function UpdateSection() {
       {snapshot.state === "installing" && (
         <div className="setting-status"><LoaderCircle className="spin" size={13} /> Installing update. Swapper restarts after…</div>
       )}
-      {snapshot.state === "failed" && (
-        <div className="setting-status update-failed">
+      {(snapshot.state === "failed" || (snapshot.state === "available" && snapshot.message)) && (
+        <div className="setting-status update-failed" role="status">
           <CircleAlert size={13} />
           <span>{snapshot.message ?? "Update check failed. Try again."}</span>
         </div>

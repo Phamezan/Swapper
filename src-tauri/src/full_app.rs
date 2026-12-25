@@ -89,13 +89,9 @@ fn save_setting(
 ) -> Result<(), String> {
     let state = app.state::<crate::AppState>();
     let mut config = state.config.lock().map_err(|e| { eprintln!("Settings lock poisoned: {e}"); "Couldn't read your settings. Restart Swapper.".to_string() })?;
-    let previous = config.clone();
-    change(&mut config);
-    if let Err(error) = crate::vault::save(&config) {
-        *config = previous;
-        return Err(error);
-    }
-    Ok(())
+    let mut next = config.clone();
+    change(&mut next);
+    crate::state::save_config(&mut config, next)
 }
 
 fn clear<T>(pending: &Mutex<Option<T>>) {

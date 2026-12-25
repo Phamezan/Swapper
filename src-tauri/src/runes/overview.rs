@@ -279,6 +279,11 @@ fn with_wider_build(merged: Option<Sourced<Overview>>, wider: Sourced<Overview>,
         wider.value.item_stats_tier = Some(tier.to_string());
         return wider;
     };
+    merged.stale |= wider.stale;
+    merged.fetched_at = match (merged.fetched_at, wider.fetched_at) {
+        (Some(stats), Some(build)) => Some(stats.min(build)),
+        (stats, build) => stats.or(build),
+    };
     merged.value.build = wider.value.build;
     merged.value.win = wider.value.win;
     merged.value.runes = wider.value.runes;
@@ -424,6 +429,16 @@ fn stale(key: &str) -> Option<Sourced<Overview>> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn wider_stale_build_marks_the_overview_stale() {
+        let stats = Sourced::fresh(Overview::default(), Provider::Ugg);
+        let wider = Sourced::stale(Overview::default(), Provider::Lolalytics, 7);
+        let merged = with_wider_build(Some(stats), wider, "emerald_plus");
+        assert!(merged.stale);
+        assert_eq!(merged.fetched_at, Some(7));
+    }
+
     use super::*;
 
     #[test]

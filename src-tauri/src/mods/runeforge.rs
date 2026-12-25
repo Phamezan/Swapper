@@ -382,11 +382,16 @@ pub async fn champions() -> Vec<RfChampion> {
 /// with negative indices meaning "no value". Deferred `P<n>:...` lines only
 /// append chunks. Returns `Null` on anything unexpected.
 pub fn decode_data_payload(text: &str) -> Value {
+    parse_chunks(text).map_or(Value::Null, |chunks| {
+        decode_chunk(&chunks, 0, 0, &mut HashSet::new())
+    })
+}
+
+fn parse_chunks(text: &str) -> Option<Vec<Value>> {
     let mut lines = text.lines();
-    let Some(first) = lines.next() else { return Value::Null };
-    let Ok(mut chunks) = serde_json::from_str::<Vec<Value>>(first) else { return Value::Null };
+    let mut chunks: Vec<Value> = serde_json::from_str(lines.next()?).ok()?;
     if chunks.is_empty() || chunks.len() > 20_000 {
-        return Value::Null;
+        return None;
     }
     for line in lines.take(64) {
         if let Some(payload) = line.split_once(':').map(|(_, p)| p) {
@@ -397,7 +402,7 @@ pub fn decode_data_payload(text: &str) -> Value {
             }
         }
     }
-    decode_chunk(&chunks, 0, 0, &mut HashSet::new())
+    Some(chunks)
 }
 
 fn decode_chunk(chunks: &[Value], idx: i64, depth: usize, stack: &mut HashSet<usize>) -> Value {
@@ -497,16 +502,7 @@ fn collect_objects(value: &Value, key: &str, depth: usize, out: &mut Vec<Value>)
 /// The author only arrives in a deferred payload chunk, so scan every
 /// chunk object for a `username` when the mod tree itself has none.
 fn username_in_payload(text: &str) -> Option<String> {
-    let mut lines = text.lines();
-    let first = lines.next()?;
-    let mut chunks: Vec<Value> = serde_json::from_str(first).ok()?;
-    for line in lines.take(64) {
-        if let Some(payload) = line.split_once(':').map(|(_, p)| p) {
-            if let Ok(extra) = serde_json::from_str::<Vec<Value>>(payload) {
-                chunks.extend(extra);
-            }
-        }
-    }
+    let chunks = parse_chunks(text)?;
     for (i, chunk) in chunks.iter().enumerate() {
         if chunk.is_object() {
             let decoded = decode_chunk(&chunks, i as i64, 0, &mut HashSet::new());
@@ -542,7 +538,8 @@ fn gallery_urls(mod_root: &Value, thumbnail: Option<&str>) -> Vec<String> {
 pub fn parse_detail(mod_body: &str, releases_body: &str, slug: &str) -> Result<RfDetail, String> {
     let mod_root = decode_data_payload(mod_body);
     let rel_root = decode_data_payload(releases_body);
-    if mod_root.is_null() && rel_root.is_null() {
+    let empty_releases = releases_body.trim() == "[]" && !mod_root.is_null();
+    if !(rel_root.is_array() || rel_root.is_object() || empty_releases) {
         return Err(UNREACHABLE.to_string());
     }
     let meta = find_object(&mod_root, "licenseSpdxId", 0)
@@ -647,11 +644,21 @@ pub async fn mod_detail(slug: &str) -> Result<RfDetail, String> {
                 .map_err(|_| UNREACHABLE.to_string())
         }
     };
+    fetch_detail(slug, fetch).await
+}
+
+async fn fetch_detail<Fut>(
+    slug: &str,
+    fetch: impl Fn(String) -> Fut,
+) -> Result<RfDetail, String>
+where
+    Fut: std::future::Future<Output = Result<String, String>>,
+{
     let (mod_body, rel_body) = tokio::join!(
         fetch(format!("{BASE}/mods/{slug}.data")),
         fetch(format!("{BASE}/mods/{slug}/releases.data"))
     );
-    parse_detail(&mod_body.unwrap_or_default(), &rel_body.unwrap_or_default(), slug)
+    parse_detail(&mod_body?, &rel_body?, slug)
 }
 
 fn size_allowed(bytes: u64) -> bool {
@@ -695,6 +702,18 @@ async fn download_link(mod_id: &str, release_id: &str, artifact_id: &str, slug: 
 
 /// Downloads one artifact to a temp file (browser headers, size-capped).
 /// Returns the temp path; the caller validates and then removes it.
+fn package_extension(filename: &str) -> Result<String, String> {
+    let ext = Path::new(filename)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("fantome")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "fantome" | "modpkg" => Ok(ext),
+        _ => Err("Only .fantome and .modpkg files are supported.".into()),
+    }
+}
+
 pub async fn download_to_temp(
     detail: &RfDetail,
     release: &RfRelease,
@@ -703,6 +722,7 @@ pub async fn download_to_temp(
     if !size_allowed(artifact.size) {
         return Err("That mod is too large to download.".to_string());
     }
+    let ext = package_extension(&artifact.filename)?;
     let signed = download_link(&detail.id, &release.id, &artifact.id, &detail.slug).await?;
     let client = browser_client()?;
     let resp = client
@@ -721,14 +741,9 @@ pub async fn download_to_temp(
     if !size_allowed(bytes.len() as u64) {
         return Err("That mod is too large to download.".to_string());
     }
-    let ext = Path::new(&artifact.filename)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("fantome")
-        .to_lowercase();
     let dir = std::env::temp_dir().join("swapper-runeforge");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("{}-{}.{}", detail.id, artifact.id, ext));
+    let path = dir.join(format!("{}.{ext}", uuid::Uuid::new_v4()));
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
     Ok(path)
 }
@@ -803,6 +818,35 @@ fn prune_thumb_cache(dir: &Path) {
 
 #[cfg(test)]
 mod tests {
+
+    #[tokio::test]
+    async fn releases_outage_is_distinct_from_an_empty_release_list() {
+        let result = fetch_detail("example", |url| async move {
+            if url.ends_with("/releases.data") {
+                Err(UNREACHABLE.into())
+            } else {
+                Ok(r#"[{"_1":2},"name","Example"]"#.into())
+            }
+        }).await;
+        assert_eq!(result.err().as_deref(), Some(UNREACHABLE));
+    }
+
+
+    #[test]
+    fn author_scan_uses_the_chunk_cap() {
+        let mut chunks = vec![Value::Null; 20_001];
+        chunks[0] = serde_json::json!({"_1":2});
+        chunks[1] = serde_json::json!("username");
+        chunks[2] = serde_json::json!("example");
+        assert!(username_in_payload(&serde_json::to_string(&chunks).unwrap()).is_none());
+    }
+
+    #[test]
+    fn temp_download_uses_supported_package_extensions() {
+        assert_eq!(package_extension("mod.MODPKG").unwrap(), "modpkg");
+        assert!(package_extension("mod.other").is_err());
+    }
+
     use super::*;
 
     #[test]
@@ -866,6 +910,7 @@ mod tests {
         assert_eq!(detail.name, "");
         assert_eq!(detail.licence.as_deref(), Some("MIT"));
         assert!(detail.releases.is_empty());
+        assert!(parse_detail(r#"[{"_1":2},"name","Example"]"#, "not json", "x").is_err());
     }
 
     #[test]

@@ -221,13 +221,17 @@ pub(super) struct Live {
     layer: Option<Renderer>,
     marks: Marks,
     at: Option<Instant>,
-    drawn: Option<Marks>,
+    drawn: Option<(Bounds, Marks)>,
 }
 
 impl Live {
     pub(super) fn update(&mut self, marks: Marks) {
         self.marks = marks;
         self.at = Some(Instant::now());
+    }
+
+    fn draw_changed(&self, game: Bounds) -> bool {
+        self.drawn.as_ref().is_none_or(|(bounds, marks)| *bounds != game || marks != &self.marks)
     }
 
     pub(super) fn poll(&mut self, game: Bounds, hidden: bool) -> Result<(), String> {
@@ -239,18 +243,27 @@ impl Live {
             }
             return Ok(());
         };
-        if self.drawn.as_ref() == Some(&self.marks) { return Ok(()); }
+        if !self.draw_changed(game) { return Ok(()); }
         if self.layer.is_none() { self.layer = Some(Renderer::new()?); }
         let layer = self.layer.as_mut().unwrap();
         paint(super::super::layer_surface(layer, bounds)?, &list)?;
         super::super::show_layer(layer, bounds)?;
-        self.drawn = Some(self.marks.clone());
+        self.drawn = Some((game, self.marks.clone()));
         Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn unchanged_marks_need_redraw_when_the_game_window_moves() {
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let live = Live { drawn: Some((game, Marks::default())), ..Default::default() };
+        assert!(!live.draw_changed(game));
+        assert!(live.draw_changed(Bounds { x: 32, ..game }));
+    }
+
     use super::*;
     use image::{imageops, Rgba, RgbaImage};
 

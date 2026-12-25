@@ -1192,7 +1192,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
       typeof pos === "string" && pos in UGG_TIERLIST_16_23 ? (pos as Role) : fallback;
 
     return {
-      update_status: () => ({ state: "upToDate", currentVersion: "1.0.26", availableVersion: null, notes: null, message: null, lastCheck: null }),
+      update_status: () => ({ state: "upToDate", checking: false, currentVersion: "1.0.26", availableVersion: null, notes: null, message: null, lastCheck: null }),
       update_check_now: () => null,
       get_current_patch: () => REAL_DATA_PATCH,
       newest_patch_notes: () => REAL_NOTES_PATCH,
@@ -1340,7 +1340,7 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
           championId: Number(enemyId), winPct, delta, games,
         }));
         const first = rows[0];
-        return { championId, role, vsRole, avgWinPct: first ? first.winPct - first.delta : 50, rows };
+        return { championId, role, vsRole, avgWinPct: first ? first.winPct - first.delta : 50, stale: false, rows };
       },
       get_tier_list: (a) => {
         const pos = resolveRole(a.position, "top");

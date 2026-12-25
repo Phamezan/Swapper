@@ -105,19 +105,57 @@ fn runeforge_path(data_root: &Path) -> PathBuf {
     data_root.join("mods").join("runeforge.json")
 }
 
-pub fn load_runeforge(data_root: &Path) -> HashMap<String, RuneForgeMeta> {
-    fs::read_to_string(runeforge_path(data_root))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+static RECORD_FILES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(super) fn load_record<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+    let _files = RECORD_FILES.lock().unwrap_or_else(|error| error.into_inner());
+    match fs::read(path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(record) => Ok(record),
+            Err(error) => {
+                let damaged = path.with_extension(format!("json.damaged-{}", uuid::Uuid::new_v4()));
+                fs::rename(path, &damaged).map_err(|rename| {
+                    eprintln!("Couldn't preserve damaged mod record: {rename}");
+                    "Couldn't read the mod record.".to_string()
+                })?;
+                eprintln!("Preserved damaged mod record at {}: {error}", damaged.display());
+                Ok(T::default())
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => {
+            eprintln!("Mod record read failed: {error}");
+            Err("Couldn't read the mod record.".into())
+        }
+    }
+}
+
+pub(super) fn save_record(path: &Path, record: &impl Serialize) -> Result<(), String> {
+    let _files = RECORD_FILES.lock().unwrap_or_else(|error| error.into_inner());
+    let text = serde_json::to_vec_pretty(record).map_err(|error| error.to_string())?;
+    let pending = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let result = (|| -> std::io::Result<()> {
+        fs::create_dir_all(path.parent().expect("mod record has a parent"))?;
+        fs::write(&pending, text)?;
+        fs::rename(&pending, path)
+    })();
+    result.map_err(|error| {
+        let _ = fs::remove_file(pending);
+        eprintln!("Mod record save failed: {error}");
+        "Couldn't save the mod record.".into()
+    })
+}
+
+pub fn load_runeforge(data_root: &Path) -> Result<HashMap<String, RuneForgeMeta>, String> {
+    load_record(&runeforge_path(data_root))
 }
 
 pub fn save_runeforge(data_root: &Path, sha256: &str, meta: RuneForgeMeta) -> Result<(), String> {
-    let mut all = load_runeforge(data_root);
+    static SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _save = SAVE.lock().unwrap_or_else(|error| error.into_inner());
+    let mut all = load_runeforge(data_root)?;
     all.insert(sha256.to_string(), meta);
-    let path = runeforge_path(data_root);
-    let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
-    path.parent().map(fs::create_dir_all).transpose().and_then(|_| fs::write(&path, text)).map_err(|e| e.to_string())
+    save_record(&runeforge_path(data_root), &all)
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -296,6 +334,26 @@ pub fn region_blocked(platform: Option<&str>, region: Option<&str>) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn runeforge_quarantines_corrupt_records_but_refuses_io_errors() {
+        crate::vault::with_test_data(|root| {
+            let path = runeforge_path(root);
+            assert!(load_runeforge(root).unwrap().is_empty());
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, b"{\xff").unwrap();
+            let meta = serde_json::from_str(r#"{"modId":"example"}"#).unwrap();
+            save_runeforge(root, "hash", meta).unwrap();
+            let backup = fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().path())
+                .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("runeforge.json.damaged-")).unwrap();
+            assert_eq!(fs::read(backup).unwrap(), b"{\xff");
+            assert!(load_runeforge(root).unwrap().contains_key("hash"));
+            fs::remove_file(&path).unwrap();
+            fs::create_dir(&path).unwrap();
+            assert!(load_runeforge(root).is_err());
+        });
+    }
+
     use super::*;
     use std::io::Write as _;
 

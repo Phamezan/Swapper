@@ -6,7 +6,7 @@ import ts from "typescript";
 function harness(invokeImpl) {
   const states = [], effects = [];
   const calls = [];
-  let retries = 0, cursor = 0, pending = [], result;
+  let retries = 0, tick = 0, cursor = 0, pending = [], result;
   const changed = (a, b) => !a || a.length !== b.length || a.some((value, index) => !Object.is(value, b[index]));
   const hooks = {
     useState(initial) {
@@ -35,7 +35,7 @@ function harness(invokeImpl) {
   const modules = {
     react: hooks,
     "@tauri-apps/api/core": { invoke: async (...args) => { calls.push(args); return invokeImpl(...args); } },
-    "../lib/retryReact": { useRetry: () => ({ tick: 0, retry: () => { retries += 1; }, settled() {} }) },
+    "../lib/retryReact": { useRetry: () => ({ tick, retry: () => { retries += 1; }, settled() {} }) },
   };
   const code = ts.transpileModule(readFileSync(new URL("./useDraftMatchups.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -52,6 +52,7 @@ function harness(invokeImpl) {
     render,
     calls,
     retries: () => retries,
+    advanceRetry: () => { tick += 1; },
     async flush() {
       for (let i = 0; i < 4; i += 1) await new Promise(resolve => setImmediate(resolve));
       return render({ tier: "emerald_plus", requests });
@@ -79,4 +80,24 @@ test("a rejected fetch schedules a retry", async () => {
   await h.flush();
   equal(h.calls.length, 1);
   equal(h.retries(), 1);
+});
+
+test("stale rows stay visible until the scheduled retry returns fresh data", async () => {
+  let fetches = 0;
+  const h = harness(async () => ({
+    championId: 103, role: "mid", vsRole: "top", avgWinPct: 51,
+    stale: ++fetches === 1,
+    rows: [{ championId: 54, winPct: 51, games: fetches * 100, delta: 1 }],
+  }));
+  h.render({ tier: "emerald_plus", requests });
+  const stale = await h.flush();
+  equal(stale.get("mid|top").stale, true);
+  equal(h.retries(), 1);
+  equal(h.calls.length, 1);
+  h.advanceRetry();
+  h.render({ tier: "emerald_plus", requests });
+  const fresh = await h.flush();
+  equal(fresh.get("mid|top").stale, false);
+  equal(fresh.get("mid|top").rows[0].games, 200);
+  equal(h.calls.length, 2);
 });

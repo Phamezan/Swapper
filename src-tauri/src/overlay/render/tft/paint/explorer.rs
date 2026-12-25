@@ -1661,6 +1661,9 @@ pub(super) fn explorer_teams_notes(
     let mut failed = Vec::new();
     let mut partial = Vec::new();
     let mut stale = Vec::new();
+    if p.pin_failed {
+        failed.push("Pin failed".into());
+    }
     for s in super::super::plan::COMP_SOURCES {
         let meta = p.comp_meta(s);
         if p.comp_failed(s) {
@@ -1687,6 +1690,15 @@ pub(super) fn explorer_teams_notes(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn explorer_teams_reports_a_failed_pin() {
+        let mut panel = Panel::default();
+        assert!(!explorer_teams_notes(&panel).0.iter().any(|note| note == "Pin failed"));
+        panel.pin_failed = true;
+        assert!(explorer_teams_notes(&panel).0.iter().any(|note| note == "Pin failed"));
+    }
+
     use super::*;
     use crate::overlay::render::tft::data::Update;
     use crate::overlay::render::tft::plan::{FeedMeta, RetryTarget};
