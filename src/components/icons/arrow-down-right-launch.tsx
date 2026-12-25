@@ -4,7 +4,6 @@ import {
   forwardRef,
   useImperativeHandle,
   useCallback,
-  useEffect,
   useId,
 } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
@@ -58,21 +57,6 @@ export const ArrowDownRightLaunchIcon = forwardRef<
       stopAnimation: stop,
     }));
 
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 2200);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
-
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click") start();
-      onClick?.(e);
-    };
-
     const isSolidDark = (filled === "dark" || filled === true) && !originalColor;
     const strokeCol = originalColor ? "#10B981" : color;
 
@@ -91,7 +75,7 @@ export const ArrowDownRightLaunchIcon = forwardRef<
         className={`inline-block select-none ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={handleClick}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

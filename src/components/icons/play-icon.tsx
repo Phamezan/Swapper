@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useCallback, useEffect } from "react";
+import { forwardRef, useImperativeHandle, useCallback } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
 import { motion, useAnimate } from "motion/react";
 
@@ -101,16 +101,6 @@ export const PlayIcon = forwardRef<AnimatedIconHandle, PlayIconProps>(
       stopAnimation: stop,
     }));
 
-    // trigger="loop": replay continuously until unmounted or trigger changes
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
     return (
       <motion.svg
@@ -127,10 +117,7 @@ export const PlayIcon = forwardRef<AnimatedIconHandle, PlayIconProps>(
         className={`inline-block select-none ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={(e: React.MouseEvent<SVGSVGElement>) => {
-          if (trigger === "click") start();
-          onClick?.(e);
-        }}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

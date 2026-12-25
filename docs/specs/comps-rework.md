@@ -1,5 +1,7 @@
 # Comps rework: roster + Answers
 
+**Dropped 2026-12-25:** The team planning feature (roster bar, role assignment, player pools, tailored playable filters, and swap hints) was removed. The Comps list, detail, and counters remain.
+
 Status: agreed 2026-11-16. Wireframes pending, then revise this spec, then build M1–M3.
 
 ## Problem
