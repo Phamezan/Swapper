@@ -177,10 +177,7 @@ fn timeline_from_participants(
         .iter()
         .filter_map(|p| Some((p["participantId"].as_u64()?, p["teamId"].as_u64()?)))
         .collect();
-    if sides.len() != 10
-        || sides.values().filter(|&&side| side == 100).count() != 5
-        || sides.values().filter(|&&side| side == 200).count() != 5
-    {
+    if !five_a_side(&sides) {
         return None;
     }
     let source = value["frames"].as_array()?;
@@ -572,15 +569,18 @@ fn ugg_timeline_position(value: &Value) -> Option<TimelinePosition> {
     None
 }
 
+fn five_a_side(sides: &BTreeMap<u64, u64>) -> bool {
+    sides.len() == 10
+        && sides.values().filter(|&&side| side == 100).count() == 5
+        && sides.values().filter(|&&side| side == 200).count() == 5
+}
+
 fn parse_ugg_timeline(historical: &Value, players: &[Player]) -> Option<Timeline> {
     let sides: BTreeMap<u64, u64> = players
         .iter()
         .map(|p| (p.participant_id, p.team_id))
         .collect();
-    if sides.len() != 10
-        || sides.values().filter(|&&side| side == 100).count() != 5
-        || sides.values().filter(|&&side| side == 200).count() != 5
-    {
+    if !five_a_side(&sides) {
         return None;
     }
     let id_by_name: BTreeMap<String, u64> = players

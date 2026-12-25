@@ -56,16 +56,6 @@ pub(super) fn crop_region(pixels: &[u32], width: usize, x: i32, y: i32, w: i32, 
     Some(out)
 }
 
-fn gray_crop(pixels: &[u32], width: usize, x: i32, y: i32, w: i32, h: i32) -> Option<GrayImage> {
-    if x < 0 || y < 0 || w <= 0 || h <= 0 { return None; }
-    let height = pixels.len() / width;
-    if x + w > width as i32 || y + h > height as i32 { return None; }
-    Some(GrayImage::from_fn(w as u32, h as u32, |dx, dy| {
-        let p = pixels[(y as usize + dy as usize) * width + x as usize + dx as usize];
-        image::Luma([(p >> 8) as u8])
-    }))
-}
-
 fn occupied(crop: &GrayImage) -> bool {
     crop.as_raw().iter().filter(|&&p| p > 145).take(4).count() == 4
 }
@@ -194,11 +184,10 @@ pub(super) struct Scene {
 impl Scene {
     pub(super) fn sample(game: Bounds, pixels: &[u32]) -> Option<Self> {
         if game.width <= 0 || game.height <= 0 || pixels.len() != game.width as usize * game.height as usize { return None; }
-        let [x, y, w, h] = round_bounds(game);
         let mut icons = icon::sample(game, pixels);
         super::corpus::mask_icons(game, &mut icons);
         Some(Self {
-            round: gray_crop(pixels, game.width as usize, x, y, w, h),
+            round: super::choice::crop(game, pixels, round_bounds(game)),
             bench: bench_grid(pixels, game),
             icons,
         })
@@ -700,16 +689,13 @@ impl Detector {
             self.raw_round_seen = None;
             return self.round;
         };
-        let raw = if let Some((old, value)) = &self.stage_cache {
-            if old == crop { *value } else {
+        let raw = match &self.stage_cache {
+            Some((old, value)) if old == crop => *value,
+            _ => {
                 let value = read_round(engine, crop);
                 self.stage_cache = Some((crop.clone(), value));
                 value
             }
-        } else {
-            let value = read_round(engine, crop);
-            self.stage_cache = Some((crop.clone(), value));
-            value
         };
         self.raw_round_seen = raw;
         if let Some(round) = raw {

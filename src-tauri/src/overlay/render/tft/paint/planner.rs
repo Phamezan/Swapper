@@ -908,9 +908,7 @@ fn comp_augment_rows<'a>(p: &'a Panel, ids: &'a [String]) -> Vec<(Option<&'a str
         .iter()
         .map(|id| {
             let tier = p.augment_grade(id, provider);
-            let rarity = p.catalog.as_ref()
-                .and_then(|c| c.augment_tiers.get(id).copied().or_else(|| c.assets.augments.get(id)?.tier))
-                .unwrap_or(0);
+            let rarity = reference::augment_rarity(p, id);
             (tier, rarity, id.as_str())
         })
         .filter(|row| p.kind.is_none_or(|k| k == row.1))

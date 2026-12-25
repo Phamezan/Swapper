@@ -135,7 +135,7 @@ impl Ranked<'_> {
     }
 }
 
-fn augment_rarity(p: &Panel, id: &str) -> u8 {
+pub(super) fn augment_rarity(p: &Panel, id: &str) -> u8 {
     p.catalog
         .as_ref()
         .and_then(|catalog| {

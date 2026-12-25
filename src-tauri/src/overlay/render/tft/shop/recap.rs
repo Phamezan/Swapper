@@ -582,9 +582,7 @@ impl Recorder {
             prev.last_hud
         };
         if let Some((older, _)) = self.closing.take() {
-            let unresolved = self.pending_names.iter().any(|p| p.round == Some(older.label));
-            self.pending_names.retain(|p| p.round != Some(older.label));
-            out.push(self.make_output(Some(older.finish(unresolved)), None));
+            out.push(self.finish_closing(older));
         }
         self.closing = Some((prev, at_ms + CLOSING_HOLD_MS));
         let mut next = OpenRound::new(new_label, at_ms);
@@ -601,16 +599,14 @@ impl Recorder {
     fn flush_split_closing(&mut self, out: &mut Vec<Output>) {
         if let Some((mut closing, _)) = self.closing.take() {
             closing.data.partial = true;
-            let unresolved = self.pending_names.iter().any(|p| p.round == Some(closing.label));
-            self.pending_names.retain(|p| p.round != Some(closing.label));
-            out.push(self.make_output(Some(closing.finish(unresolved)), None));
+            out.push(self.finish_closing(closing));
         }
     }
 
     /// Saves the held free reroll when its cards were read and really differ from the shop before it.
     fn commit_free_roll(&mut self) {
         let Some((_, label, shop)) = self.held_free_roll.take() else { return };
-        let Some(target) = self.round_mut(Some(label)) else { return };
+        let Some(target) = self.round_mut(label) else { return };
         let named = shop.units.iter().flatten().count();
         let repeated = target.pending_shop.as_ref().map_or(0, |old| {
             old.units.iter().zip(&shop.units).filter(|(a, b)| a.is_some() && a == b).count()
@@ -638,7 +634,7 @@ impl Recorder {
         if frame.uncertain_ambiguous {
             self.mark_neighbours_partial();
         } else if let Some(label) = frame.uncertain_round {
-            if let Some(target) = self.round_mut(Some(label)) { target.data.partial = true; }
+            if let Some(target) = self.round_mut(label) { target.data.partial = true; }
         }
         for entry in &frame.timed_actions {
             // Ambiguous action round: count in NEITHER round and mark both neighbours partial.
@@ -646,7 +642,7 @@ impl Recorder {
                 self.mark_neighbours_partial();
                 continue;
             };
-            if !self.has_round(label) { continue; }
+            if self.round_mut(label).is_none() { continue; }
             // Anything bought in the same round proves the shop was not the next round's.
             if entry.action != Action::Sell { self.commit_free_roll(); }
             if let Some(shop) = entry.roll_shop.as_ref().filter(|shop| shop.free) {
@@ -657,7 +653,7 @@ impl Recorder {
                 Action::Roll => {
                     let roll_shop = entry.roll_shop.clone();
                     let mut next_last_shop = None;
-                    if let Some(target) = self.round_mut(Some(label)) {
+                    if let Some(target) = self.round_mut(label) {
                         match roll_shop {
                             Some(shop) => {
                                 target.data.rolls = target.data.rolls.saturating_add(1);
@@ -678,14 +674,14 @@ impl Recorder {
                     }
                 }
                 Action::Lvl => {
-                    if let Some(target) = self.round_mut(Some(label)) {
+                    if let Some(target) = self.round_mut(label) {
                         target.data.xp_buys = target.data.xp_buys.saturating_add(1);
                     }
                 }
                 Action::Buy => {
                     let matched_name = self.take_pending_name_for(label);
                     let had_pending = matched_name.is_some();
-                    if let Some(target) = self.round_mut(Some(label)) {
+                    if let Some(target) = self.round_mut(label) {
                         target.data.buys = target.data.buys.saturating_add(1);
                         if let Some(Some(id)) = matched_name {
                             if target.data.bought.len() < target.data.buys as usize {
@@ -700,7 +696,7 @@ impl Recorder {
                 }
                 Action::Sell => {
                     // `sells` records gold rises of unknown source; never clear or confirm a boundary balance.
-                    if let Some(target) = self.round_mut(Some(label)) {
+                    if let Some(target) = self.round_mut(label) {
                         target.data.sells = target.data.sells.saturating_add(1);
                     }
                 }
@@ -826,19 +822,18 @@ impl Recorder {
         }
     }
 
+    fn finish_closing(&mut self, closing: OpenRound) -> Output {
+        let unresolved = self.pending_names.iter().any(|p| p.round == Some(closing.label));
+        self.pending_names.retain(|p| p.round != Some(closing.label));
+        self.make_output(Some(closing.finish(unresolved)), None)
+    }
+
     fn flush_closing_if_due(&mut self, at_ms: u64) -> Vec<Output> {
         if self.closing.as_ref().is_some_and(|(_, due)| at_ms >= *due) {
             let (closing, _) = self.closing.take().unwrap();
-            let unresolved = self.pending_names.iter().any(|p| p.round == Some(closing.label));
-            self.pending_names.retain(|p| p.round != Some(closing.label));
-            return vec![self.make_output(Some(closing.finish(unresolved)), None)];
+            return vec![self.finish_closing(closing)];
         }
         Vec::new()
-    }
-
-    fn has_round(&self, label: (u8, u8)) -> bool {
-        self.closing.as_ref().is_some_and(|(r, _)| r.label == label)
-            || self.current.as_ref().is_some_and(|r| r.label == label)
     }
 
     fn mark_neighbours_partial(&mut self) {
@@ -846,16 +841,11 @@ impl Recorder {
         if let Some(current) = self.current.as_mut() { current.data.partial = true; }
     }
 
-    fn round_mut(&mut self, label: Option<(u8, u8)>) -> Option<&mut OpenRound> {
-        if let Some(label) = label {
-            if self.closing.as_ref().is_some_and(|(r, _)| r.label == label) {
-                return self.closing.as_mut().map(|(r, _)| r);
-            }
-            if self.current.as_ref().is_some_and(|r| r.label == label) {
-                return self.current.as_mut();
-            }
+    fn round_mut(&mut self, label: (u8, u8)) -> Option<&mut OpenRound> {
+        if let Some((round, _)) = self.closing.as_mut().filter(|(r, _)| r.label == label) {
+            return Some(round);
         }
-        None
+        self.current.as_mut().filter(|round| round.label == label)
     }
 
     fn take_pending_name_for(&mut self, label: (u8, u8)) -> Option<Option<String>> {
@@ -866,7 +856,7 @@ impl Recorder {
     }
 
     fn fill_unnamed_buy(&mut self, label: (u8, u8), id: String) -> bool {
-        if let Some(round) = self.round_mut(Some(label)) {
+        if let Some(round) = self.round_mut(label) {
             if round.data.bought.len() < round.data.buys as usize {
                 round.data.bought.push(id);
                 return true;
@@ -992,7 +982,7 @@ impl Recorder {
             keep
         });
         for label in expired {
-            if let Some(round) = self.round_mut(Some(label)) { round.data.partial = true; }
+            if let Some(round) = self.round_mut(label) { round.data.partial = true; }
         }
         self.recent_buys.retain(|(at, _, _, _)| at_ms.saturating_sub(*at) <= BUY_MATCH_MS);
     }

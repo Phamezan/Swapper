@@ -1345,17 +1345,7 @@ impl Canvas<'_> {
             .into_iter()
             .filter(|&s| p.comp_unavailable(s))
             .count();
-        let mut notes = Vec::new();
-        if !failed.is_empty() {
-            notes.push(failed.join(". "));
-        }
-        if !partial.is_empty() {
-            notes.push(partial.join(". "));
-        }
-        if !stale.is_empty() {
-            notes.push(stale.join(". "));
-        }
-        let note_text = notes.join(". ");
+        let note_text = [failed, partial, stale].concat().join(". ");
         if teams.is_empty() {
             let msg = if !p.comps_loaded {
                 "Loading comps…"

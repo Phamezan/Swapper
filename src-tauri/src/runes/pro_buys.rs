@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use super::items::Catalog;
 use super::matchup::MatchupRunes;
 use super::page::RuneSelection;
-use super::pro_completion::SUPPORT_QUEST_ITEMS;
+use super::pro_completion::is_support_quest;
 use super::probuilds::{self, ItemPathEntry, ProMatch};
 
 const TIER1_BOOTS: i64 = 1001;
@@ -105,10 +105,6 @@ pub fn for_stats_build(
         buy_first,
         boots_after: boots_after_for(&role_pool, catalog),
     }
-}
-
-fn is_support_quest(id: i64) -> bool {
-    SUPPORT_QUEST_ITEMS.contains(&id)
 }
 
 fn is_finished_non_boot(id: i64, finished: &HashSet<i64>, catalog: &Catalog) -> bool {

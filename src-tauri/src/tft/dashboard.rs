@@ -881,7 +881,7 @@ fn dak_matches(body: &Value, who: &Who) -> Result<Vec<SavedGame>, String> {
             games.push(game);
         }
     }
-    validate_matches(rows, games)
+    validate_matches(!rows.is_empty(), games)
 }
 
 fn meta_matches(body: &Value, who: &Who, set: u32) -> Result<Vec<SavedGame>, String> {
@@ -905,14 +905,11 @@ fn meta_matches(body: &Value, who: &Who, set: u32) -> Result<Vec<SavedGame>, Str
         game.lobby.clear();
         Some(game)
     }).collect();
-    if games.is_empty() && !rows.is_empty() {
-        return Err("Match feed had no usable matches".into());
-    }
-    Ok(games)
+    validate_matches(!rows.is_empty(), games)
 }
 
-fn validate_matches(rows: &[Value], games: Vec<SavedGame>) -> Result<Vec<SavedGame>, String> {
-    if games.is_empty() && !rows.is_empty() {
+fn validate_matches(has_rows: bool, games: Vec<SavedGame>) -> Result<Vec<SavedGame>, String> {
+    if games.is_empty() && has_rows {
         return Err("Match feed had no usable matches".into());
     }
     Ok(games)

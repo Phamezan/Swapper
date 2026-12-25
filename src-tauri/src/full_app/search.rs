@@ -1,5 +1,5 @@
 //! Player search merges saved data with optional, bounded online suggestions.
-use super::{model, LABEL};
+use super::{lp::APEX, model, LABEL};
 use base64::Engine;
 use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -583,8 +583,6 @@ fn saved_profile(snapshot: Option<&model::Snapshot>, profiles: Vec<Profile>, id:
         message: None,
     }
 }
-
-const APEX: [&str; 3] = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 
 /// Without League Client: who the player is and their Solo/Duo rank from u.gg.
 /// Season totals follow through `full_app_player_summary`, games through `full_app_player_season`.
