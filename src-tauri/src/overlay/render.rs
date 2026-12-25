@@ -219,37 +219,7 @@ impl Renderer {
             }
             let surface = self.surface.as_mut().expect("surface created");
             surface.draw(data)?;
-            unsafe {
-                let point = POINT {
-                    x: bounds.x,
-                    y: bounds.y,
-                };
-                let size = SIZE {
-                    cx: bounds.width,
-                    cy: bounds.height,
-                };
-                let source = POINT::default();
-                let blend = BLENDFUNCTION {
-                    BlendOp: AC_SRC_OVER as u8,
-                    BlendFlags: 0,
-                    SourceConstantAlpha: 255,
-                    AlphaFormat: AC_SRC_ALPHA as u8,
-                };
-                if UpdateLayeredWindow(
-                    self.hwnd,
-                    null_mut(),
-                    &point,
-                    &size,
-                    surface.dc,
-                    &source,
-                    0,
-                    &blend,
-                    ULW_ALPHA,
-                ) == 0
-                {
-                    return Err("Could not update overlay window".into());
-                }
-            }
+            self.update_layer(bounds, 255, "Could not update overlay window")?;
             self.last = Some((bounds, data.clone()));
         } else if let Some((previous, _)) = self.last.as_mut() {
             if previous.x != bounds.x || previous.y != bounds.y {
@@ -268,6 +238,36 @@ impl Renderer {
                 *previous = bounds;
             }
         }
+        self.show_if_hidden();
+        std::result::Result::Ok(())
+    }
+
+    fn update_layer(&self, bounds: Bounds, opacity: u8, error: &str) -> Result<(), String> {
+        let surface = self.surface.as_ref().unwrap();
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: opacity,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let success = unsafe {
+            UpdateLayeredWindow(
+                self.hwnd,
+                null_mut(),
+                &POINT { x: bounds.x, y: bounds.y },
+                &SIZE { cx: bounds.width, cy: bounds.height },
+                surface.dc,
+                &POINT::default(),
+                0,
+                &blend,
+                ULW_ALPHA,
+            )
+        };
+        if success == 0 { return Err(error.into()); }
+        std::result::Result::Ok(())
+    }
+
+    fn show_if_hidden(&mut self) {
         if !self.visible {
             unsafe {
                 SetWindowPos(
@@ -282,7 +282,6 @@ impl Renderer {
             }
             self.visible = true;
         }
-        std::result::Result::Ok(())
     }
 }
 

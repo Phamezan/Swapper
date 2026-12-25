@@ -1609,44 +1609,8 @@ fn show_layer(r: &mut Renderer, b: Bounds) -> Result<(), String> {
 }
 
 fn show_layer_alpha(r: &mut Renderer, b: Bounds, opacity: u8) -> Result<(), String> {
-    let surface = r.surface.as_ref().unwrap();
-    unsafe {
-        let alpha = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            BlendFlags: 0,
-            SourceConstantAlpha: opacity,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-        };
-        if UpdateLayeredWindow(
-            r.hwnd,
-            null_mut(),
-            &POINT { x: b.x, y: b.y },
-            &SIZE {
-                cx: b.width,
-                cy: b.height,
-            },
-            surface.dc,
-            &POINT::default(),
-            0,
-            &alpha,
-            ULW_ALPHA,
-        ) == 0
-        {
-            return Err("TFT panel update failed".into());
-        }
-        if !r.visible {
-            SetWindowPos(
-                r.hwnd,
-                HWND_TOPMOST,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-            );
-            r.visible = true;
-        }
-    }
+    r.update_layer(b, opacity, "TFT panel update failed")?;
+    r.show_if_hidden();
     Ok(())
 }
 

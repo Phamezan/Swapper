@@ -150,6 +150,15 @@ fn set19_shop_roster_matches_ocr_without_guessing_neighbours() {
     assert_eq!(identify([("a", "Lo"), ("b", "Io")].into_iter(), "10"), None);
 }
 
+fn match_changed(previous: Option<&str>, previous_start: u64, next: Option<&str>, next_start: u64) -> bool {
+    match (previous, next) {
+        (Some(a), Some(b)) => a != b,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        (None, None) => previous_start != 0 && next_start != 0 && previous_start != next_start,
+    }
+}
+
 #[cfg(test)]
 fn fixture_roster() -> Vec<(String, String)> {
     serde_json::from_slice(include_bytes!("shop/fixtures/set19-shop-roster.json")).unwrap()

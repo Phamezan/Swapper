@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use super::{asset_cache, ranks::{fetch, looks_like_svg}};
+use super::{asset_cache, ranks::{fetch, first_from_lcu, looks_like_svg}};
 use super::RuneError;
 
 const CDRAGON_BASE: &str =
@@ -62,21 +62,7 @@ pub async fn icon(role: &str) -> Result<Vec<u8>, RuneError> {
         super::shared().role_icons.insert(name.to_string(), bytes.clone());
         return Ok(bytes);
     }
-    let from_lcu = match super::lcu().await {
-        Ok(lcu) => {
-            let mut found = None;
-            for path in lcu_paths(name) {
-                if let Ok(bytes) = super::lcu_get_bytes(&lcu, &path).await {
-                    if looks_like_svg(&bytes) {
-                        found = Some(bytes);
-                        break;
-                    }
-                }
-            }
-            found
-        }
-        Err(_) => None,
-    };
+    let from_lcu = first_from_lcu(|| lcu_paths(name), looks_like_svg).await;
     let bytes = match from_lcu {
         Some(bytes) => bytes,
         None => from_cdragon(name).await?,

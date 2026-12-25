@@ -191,6 +191,7 @@ pub(super) fn apply(root: &Path, source: Source, comps: &mut [Comp], now: u64) {
 mod tests {
     use super::super::model::{Comp, CompChangeKind, Source};
     use super::*;
+    use std::fs;
 
     fn comp(id: &str, tier: Option<&str>) -> Comp {
         Comp {

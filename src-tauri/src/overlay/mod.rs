@@ -356,21 +356,31 @@ pub fn set_overlay_settings(
     Ok(settings)
 }
 
-/// Saves where the TFT panel was dropped, off the overlay's input loop.
-fn save_tft_position(position: Option<[u16; 2]>) {
-    let Some(app) = APP.get() else { return };
+fn save_tft(
+    app: &'static tauri::AppHandle,
+    label: &'static str,
+    is_current: impl FnOnce() -> bool + Send + 'static,
+    update: impl FnOnce(&mut TftSettings) + Send + 'static,
+) {
     tauri::async_runtime::spawn_blocking(move || {
         let overlay = app.state::<Controller>();
         let _worker = overlay.0.lock().unwrap_or_else(|e| e.into_inner());
         let state = app.state::<crate::AppState>();
         let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
+        if !is_current() { return; }
         let mut saved = config.clone();
-        saved.overlay.tft.position = position;
+        update(&mut saved.overlay.tft);
         match crate::vault::save(&saved) {
             Ok(_) => *config = saved,
-            Err(e) => eprintln!("TFT overlay position: {e}"),
+            Err(e) => eprintln!("{label}: {e}"),
         }
     });
+}
+
+/// Saves where the TFT panel was dropped, off the overlay's input loop.
+fn save_tft_position(position: Option<[u16; 2]>) {
+    let Some(app) = APP.get() else { return };
+    save_tft(app, "TFT overlay position", || true, move |settings| settings.position = position);
 }
 
 /// Saves the Cheat Code banner position and collapsed state, off the overlay's input loop.
@@ -380,38 +390,17 @@ fn save_tft_cheat_banner(settings: TftSettings) {
 
     let Some(app) = APP.get() else { return };
     let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
-    tauri::async_runtime::spawn_blocking(move || {
-        let overlay = app.state::<Controller>();
-        let _worker = overlay.0.lock().unwrap_or_else(|e| e.into_inner());
-        let state = app.state::<crate::AppState>();
-        let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
-        // A later click or drop may already have scheduled a newer save.
-        if REVISION.load(Ordering::Acquire) != revision { return; }
-        let mut saved = config.clone();
-        saved.overlay.tft.cheat_banner = settings.cheat_banner;
-        saved.overlay.tft.cheat_banner_collapsed = settings.cheat_banner_collapsed;
-        match crate::vault::save(&saved) {
-            Ok(_) => *config = saved,
-            Err(e) => eprintln!("TFT cheat banner settings: {e}"),
-        }
+    // A later click or drop may already have scheduled a newer save.
+    save_tft(app, "TFT cheat banner settings", move || REVISION.load(Ordering::Acquire) == revision, move |saved| {
+        saved.cheat_banner = settings.cheat_banner;
+        saved.cheat_banner_collapsed = settings.cheat_banner_collapsed;
     });
 }
 
 /// Saves whether the TFT panel is collapsed to the brand socket puck, off the overlay's input loop.
 fn save_tft_minimized(minimized: bool) {
     let Some(app) = APP.get() else { return };
-    tauri::async_runtime::spawn_blocking(move || {
-        let overlay = app.state::<Controller>();
-        let _worker = overlay.0.lock().unwrap_or_else(|e| e.into_inner());
-        let state = app.state::<crate::AppState>();
-        let mut config = state.config.lock().unwrap_or_else(|e| e.into_inner());
-        let mut saved = config.clone();
-        saved.overlay.tft.minimized = minimized;
-        match crate::vault::save(&saved) {
-            Ok(_) => *config = saved,
-            Err(e) => eprintln!("TFT overlay minimized: {e}"),
-        }
-    });
+    save_tft(app, "TFT overlay minimized", || true, move |settings| settings.minimized = minimized);
 }
 
 /// The active player's champion and lane ("" in practice tool), or `None` for

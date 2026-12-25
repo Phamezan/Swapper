@@ -1390,22 +1390,7 @@ fn click_dispatch_uses_the_painted_layout_snapshot() {
 }
 
 fn probe_canvas<'a>(surface: &'a Surface, panel: &'a Panel, height: i32) -> paint::Canvas<'a> {
-    paint::Canvas {
-        surface: paint::Target::Gdi(surface),
-        panel,
-        hits: vec![],
-        scale: 1.,
-        offset: 0,
-        gutter: CARD,
-        height,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    }
+    paint::Canvas { gutter: CARD, ..paint::Canvas::new(paint::Target::Gdi(surface), panel, height) }
 }
 
 const EXPLORER_FIXTURE_UNIT: &str = "DA_Kayle19";
@@ -2455,11 +2440,7 @@ fn input_probe() {
             .join("overlay-input");
         std::fs::create_dir_all(&out_dir).unwrap();
         let b = layout(game, &p).window;
-        #[cfg(feature = "d2d")]
-        let d2d_pixels = r.gpu.as_ref().map(|g| g.pixels().unwrap());
-        #[cfg(not(feature = "d2d"))]
-        let d2d_pixels = None;
-        let mut pixels = d2d_pixels.unwrap_or_else(|| {
+        let gdi_pixels = || {
             let mut bytes = vec![0; (b.width * b.height * 4) as usize];
             GdiFlush();
             assert_ne!(
@@ -2467,7 +2448,11 @@ fn input_probe() {
                 0
             );
             bytes
-        });
+        };
+        #[cfg(feature = "d2d")]
+        let mut pixels = r.gpu.as_ref().map_or_else(gdi_pixels, |g| g.pixels().unwrap());
+        #[cfg(not(feature = "d2d"))]
+        let mut pixels = gdi_pixels();
         for px in pixels.chunks_exact_mut(4) {
             px.swap(0, 2);
             for i in 0..3 {
@@ -3809,18 +3794,7 @@ fn planner_augments_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
-                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
-                }
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -3874,18 +3848,7 @@ fn planner_traits_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
-                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
-                }
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());
@@ -4016,18 +3979,7 @@ fn smeech_planner_preview_probe() {
         let panel_w = (p.width() as f32 * l.scale).round() as usize;
         let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
         let left = (l.x - l.window.x).max(0) as usize;
-        let mut rgba = vec![0u8; panel_w * win_h * 4];
-        for row in 0..win_h {
-            for col in 0..panel_w {
-                let src = (row * win_w + left + col) * 4;
-                let dst = (row * panel_w + col) * 4;
-                let a = pixels[src + 3] as u16;
-                for (i, bg) in [0x10u16, 0x11, 0x19].into_iter().enumerate() {
-                    rgba[dst + i] = pixels[src + 2 - i].saturating_add(((255 - a) * bg / 255) as u8);
-                }
-                rgba[dst + 3] = 255;
-            }
-        }
+        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
         let path = out.join(format!("{name}.png"));
         image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
         println!("saved {}", path.display());

@@ -165,6 +165,27 @@ pub(super) struct Canvas<'a> {
     pub flyout: Option<Flyout>,
 }
 
+impl<'a> Canvas<'a> {
+    pub(super) fn new(surface: Target<'a>, panel: &'a Panel, height: i32) -> Self {
+        Self {
+            surface,
+            panel,
+            hits: vec![],
+            scale: 1.,
+            offset: 0,
+            gutter: 0,
+            height,
+            focus: None,
+            hover_index: None,
+            scrollbar: None, picker_hits: None,
+            clip_y: None,
+            hover: None,
+            drag: None,
+            flyout: None,
+        }
+    }
+}
+
 fn active_sheet<'a>(_p: &'a Panel, i: usize) -> &'a tools::Sheet {
     #[cfg(test)]
     if let Some(s) = &_p.tools.fixture {
@@ -791,22 +812,7 @@ fn matte_floor_applies_only_to_surfaces() {
     let _running = Renderer::create(false).unwrap();
     let mut surface = Surface::new(200, 100).unwrap();
     surface.tft_text = Some(Type::new().unwrap());
-    let canvas = Canvas {
-        surface: Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: 1.,
-        offset: 0,
-        gutter: 0,
-        height: 100,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let canvas = Canvas::new(Target::Gdi(&surface), &p, 100);
     unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
     canvas.pane([0, 0, 200, 100], 8, BASE, Some(LINE)).unwrap();
     canvas.pane([10, 10, 40, 40], 4, WELL, None).unwrap();
@@ -855,22 +861,7 @@ fn full_colour_augment_art_renders_untinted_over_the_backdrop() {
     let _running = Renderer::create(false).unwrap();
     let mut surface = Surface::new(64, 64).unwrap();
     surface.tft_text = Some(Type::new().unwrap());
-    let canvas = Canvas {
-        surface: Target::Gdi(&surface),
-        panel: &p,
-        hits: vec![],
-        scale: 1.,
-        offset: 0,
-        gutter: 0,
-        height: 64,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let canvas = Canvas::new(Target::Gdi(&surface), &p, 64);
     const BACKDROP: u32 = 0xff202428;
     unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
     canvas.fill([0, 0, 64, 64], BACKDROP).unwrap();
@@ -918,21 +909,6 @@ pub(super) fn cheat_layer_with_camera(
         unsafe { status(GdipGraphicsClear(s.graphics, 0))?; }
     }
     let height = super::cheat::banner_height(view);
-    let mut canvas = Canvas {
-        surface,
-        panel,
-        hits: vec![],
-        scale,
-        offset: 0,
-        gutter: 0,
-        height,
-        focus: None,
-        hover_index: None,
-        scrollbar: None, picker_hits: None,
-        clip_y: None,
-        hover: None,
-        drag: None,
-        flyout: None,
-    };
+    let mut canvas = Canvas { scale, ..Canvas::new(surface, panel, height) };
     canvas.cheat_banner(view, now, reduced, camera_seconds)
 }

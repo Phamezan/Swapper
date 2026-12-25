@@ -196,6 +196,7 @@ pub fn position_from_request(requested: &str) -> Option<&'static str> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename = "Summary")]
 pub struct ChampionSummary {
     pub id: i64,
     #[serde(default)]

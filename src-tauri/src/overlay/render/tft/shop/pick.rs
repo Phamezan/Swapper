@@ -346,12 +346,7 @@ impl Tracker {
     /// the current in-progress match.
     pub(super) fn sync_match(&mut self, match_id: Option<&str>, match_started_at: u64) {
         let new_match = self.match_key.as_ref().is_some_and(|(prev_id, prev_start)| {
-            match (prev_id.as_deref(), match_id) {
-                (Some(a), Some(b)) => a != b,
-                (Some(_), None) => true,
-                (None, Some(_)) => false,
-                (None, None) => *prev_start != 0 && match_started_at != 0 && *prev_start != match_started_at,
-            }
+            super::match_changed(prev_id.as_deref(), *prev_start, match_id, match_started_at)
         });
         if new_match {
             self.clear();

@@ -302,6 +302,33 @@ pub(super) struct AutoApplyRequest {
     enabled: bool,
 }
 
+// The vault save is blocking file I/O; keep it off the axum runtime.
+async fn save_rune_setting(
+    app: tauri::AppHandle,
+    change: impl FnOnce(&crate::AppState) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app
+            .try_state::<crate::AppState>()
+            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
+        change(&state)
+    })
+    .await
+    .unwrap_or_else(|error| Err(error.to_string()))
+}
+
+fn changed_setting(core: &RemoteCore, result: Result<(), String>, error_status: StatusCode) -> Response {
+    match result {
+        Ok(()) => {
+            core.notify_runes_changed();
+            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
+            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
+        }
+        Err(message) => (error_status, Json(control::ActionResult::error(&message))).into_response(),
+    }
+}
+
 pub(super) async fn set_auto_apply(
     State(core): State<Arc<RemoteCore>>,
     headers: HeaderMap,
@@ -312,16 +339,7 @@ pub(super) async fn set_auto_apply(
     }
     let app = core.app.clone();
     let enabled = body.enabled;
-    // The vault save is blocking file I/O; keep it off the axum runtime.
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_auto_apply_top_preset(enabled)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
+    let result = save_rune_setting(app, move |state| state.set_auto_apply_top_preset(enabled)).await;
     match result {
         Ok(()) => {
             // Turning the setting on with the champion already locked applies
@@ -357,29 +375,9 @@ pub(super) async fn set_rune_tier(
     }
     let app = core.app.clone();
     let tier = body.tier.clone();
-    // The vault save is blocking file I/O; keep it off the axum runtime.
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_rune_tier(&tier)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
-    match result {
-        Ok(()) => {
-            // Let the desktop flyout and the phone reload with the new bracket.
-            core.notify_runes_changed();
-            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
-            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
-        }
-        Err(message) => (
-            StatusCode::BAD_REQUEST,
-            Json(control::ActionResult::error(&message)),
-        )
-            .into_response(),
-    }
+    let result = save_rune_setting(app, move |state| state.set_rune_tier(&tier)).await;
+    // Let the desktop flyout and the phone reload with the new bracket.
+    changed_setting(&core, result, StatusCode::BAD_REQUEST)
 }
 
 pub(super) async fn rune_icon(Path(id): Path<i64>) -> Response {
@@ -461,27 +459,8 @@ pub(super) async fn set_spells_with_runes(
     }
     let app = core.app.clone();
     let enabled = body.enabled;
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_apply_spells_with_runes(enabled)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
-    match result {
-        Ok(()) => {
-            core.notify_runes_changed();
-            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
-            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
-        }
-        Err(message) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(control::ActionResult::error(&message)),
-        )
-            .into_response(),
-    }
+    let result = save_rune_setting(app, move |state| state.set_apply_spells_with_runes(enabled)).await;
+    changed_setting(&core, result, StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[derive(Deserialize)]
@@ -499,27 +478,8 @@ pub(super) async fn set_import_items_with_runes(
     }
     let app = core.app.clone();
     let enabled = body.enabled;
-    let result = tokio::task::spawn_blocking(move || {
-        use tauri::Manager;
-        let state = app
-            .try_state::<crate::AppState>()
-            .ok_or_else(|| "Swapper is unavailable.".to_string())?;
-        state.set_import_items_with_runes(enabled)
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
-    match result {
-        Ok(()) => {
-            core.notify_runes_changed();
-            let _ = core.app.emit("runes_changed", serde_json::Value::Null);
-            (StatusCode::OK, Json(control::ActionResult::success())).into_response()
-        }
-        Err(message) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(control::ActionResult::error(&message)),
-        )
-            .into_response(),
-    }
+    let result = save_rune_setting(app, move |state| state.set_import_items_with_runes(enabled)).await;
+    changed_setting(&core, result, StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[cfg(test)]
