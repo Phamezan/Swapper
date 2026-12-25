@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useCallback, useEffect } from "react";
+import { forwardRef, useImperativeHandle, useCallback } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
 import { motion, useAnimate } from "motion/react";
 
@@ -100,22 +100,7 @@ export const FlagIcon = forwardRef<AnimatedIconHandle, FlagIconProps>(
       stopAnimation: stop,
     }));
 
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1900);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click") {
-        start();
-      }
-      onClick?.(e);
-    };
 
     const isSolidDark = filled === "dark" || filled === true;
     const isSolid = isSolidDark || originalColor;
@@ -138,7 +123,7 @@ export const FlagIcon = forwardRef<AnimatedIconHandle, FlagIconProps>(
         className={`inline-block select-none ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={handleClick}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

@@ -59,12 +59,11 @@ function installUpdate() {
  *  announced update, and the Update & Restart action. Failures keep the
  *  section usable — the message explains and Check for updates retries. */
 export function UpdateSection() {
-  const native = isTauri();
   const snapshot = useUpdateSnapshot();
   const [busy, setBusy] = useState(false);
   const [openInfo, setOpenInfo] = useState(false);
 
-  if (!native || !snapshot) return null;
+  if (!snapshot) return null;
 
   const checking = snapshot.checking || snapshot.state === "checking";
   const waiting = checking || snapshot.state === "installing";
@@ -182,11 +181,10 @@ export function UpdatePill() {
 /** The slim banner on the accounts view, shown only while an update is
  *  waiting. The text opens Settings for the details; the button installs. */
 export function UpdateBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const native = isTauri();
   const snapshot = useUpdateSnapshot();
   const [busy, setBusy] = useState(false);
 
-  if (!native || !snapshot || snapshot.state !== "available" || !snapshot.availableVersion) {
+  if (!snapshot || snapshot.state !== "available" || !snapshot.availableVersion) {
     return null;
   }
 

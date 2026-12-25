@@ -3,7 +3,7 @@ import type { Assets } from "../tft/model";
 import type { PlayerHit } from "../playerModel";
 import { RECIPE_GRID, TOOL_TABLES } from "../tft/toolsData";
 import {
-  COMPONENT_CODES, compactName, feedTool, LEAGUE_TOOLS, matchChampions, norm, parseComponentWord, refuseMessage,
+  compactName, feedTool, LEAGUE_TOOLS, matchChampions, norm, parseComponentWord, refuseMessage,
   TFT_TOOLS, toolByPhrase, toolDef, toolFromTyping, toolValues,
   type ChampEntry, type PaletteGame, type ToolArg, type ToolId,
 } from "./model";
@@ -277,5 +277,3 @@ export function tryRows(game: PaletteGame): Result[] {
 
 /** The tool name and remaining text when typing has committed to a tool ("shop 4 8", "matchup ahri zed"). */
 export const committedTool = (game: PaletteGame, text: string, champions: ChampEntry[] = []) => toolFromTyping(game, text, knownNames(), champions);
-
-export { COMPONENT_CODES };

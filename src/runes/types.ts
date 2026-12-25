@@ -316,7 +316,6 @@ export type RunesView = {
   position: string;
   mode: string;
   source: string;
-  sourceLabel: string;
   message: string | null;
   presets: Preset[];
   /** Most played page for each observed keystone at this champion/lane/tier. */
@@ -498,10 +497,6 @@ export function shopNoticeFrom(result: ItemsImported): ShopNotice {
   };
 }
 
-/** A rune tree's display name, or an empty string when the id is unknown. */
-export function treeName(trees: RuneTree[], id: number): string {
-  return trees.find((tree) => tree.id === id)?.name ?? "";
-}
 
 /** A signed one-decimal difference, e.g. "+0.7". */
 export function fmtDelta(value: number): string {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { ANY_VOD, facetCounts, isPlaceholderPhoto, adjacentMoment, comparePatch, currentMomentIndex, filterVods, formatVodTime, groupMarkers, idleTimer, playerKeyAction, rankTier, segmentOf, uploadAge, vodKey, vodMatches, vodRegion, vodRow, vodUrl } from "./matchupVodModel.ts";
+import { ANY_VOD, facetCounts, isPlaceholderPhoto, adjacentMoment, comparePatch, currentMomentIndex, filterVods, formatVodTime, groupMarkers, playerKeyAction, rankTier, segmentOf, uploadAge, vodKey, vodMatches, vodRegion, vodRow, vodUrl } from "./matchupVodModel.ts";
 
 test("VOD timestamps use minutes, pad seconds, and support hour-long games", () => {
   assert.deepEqual([0, 9, 61.9, 184, 3605, -1, NaN].map(formatVodTime), ["0:00", "0:09", "1:01", "3:04", "1:00:05", "0:00", "0:00"]);
@@ -175,23 +175,6 @@ test("filters combine named players, rank, patch, opponent and lane", () => {
   assert.deepEqual(matching({ patch: '26.1' }), []);
 });
 
-test("the HUD idle timer hides after the delay, wakes on activity and restarts its countdown", () => {
-  const timers = new Map(); let next = 0;
-  const clock = { setTimeout: (fn, ms) => { timers.set(++next, { fn, ms }); return next; }, clearTimeout: id => timers.delete(id) };
-  const changes = [];
-  const idle = idleTimer(3000, value => changes.push(value), clock);
-  assert.deepEqual([...timers.values()].map(t => t.ms), [3000], "counting starts immediately");
-  idle.activity(); idle.activity();
-  assert.equal(timers.size, 1, "activity replaces the countdown instead of stacking timers");
-  assert.deepEqual(changes, [], "activity while visible changes nothing");
-  [...timers.values()][0].fn();
-  assert.deepEqual(changes, [true]);
-  idle.activity();
-  assert.deepEqual(changes, [true, false], "the next activity shows the HUD again");
-  assert.equal(timers.size, 1);
-  idle.stop();
-  assert.equal(timers.size, 0);
-});
 
 test("the server region is read next to the rank, from the claim first and then the title", () => {
   const region = (title, rankClaim = "Challenger") => vodRegion({ title, rankClaim });

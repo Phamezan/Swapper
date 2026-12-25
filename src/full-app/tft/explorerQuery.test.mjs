@@ -4,7 +4,7 @@ import test from "node:test";
 import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
   allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
-  addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemUse, itemUseQuestion, itemFamilyChoices, itemGroup, itemRowIds, itemSlotStates, itemTerm, itemTypeChoices, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemUse, itemUseQuestion, itemGroup, itemSlotStates, itemTerm, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor, requireThreeItems, withVariants } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -497,23 +497,6 @@ test("item type filter groups items, hides empty groups and hides itself for one
   assert.equal(itemGroup("DA_Component_BFSword", assets), null);
   assert.equal(itemGroup("DA_MysteryItem", assets), "Other");
 
-  assert.deepEqual(itemTypeChoices([GUINSOO, ARTIFACT, RADIANT, EMBLEM, ARTIFACT], assets), [
-    { key: "All", count: 5 },
-    { key: "Craftable", count: 1 },
-    { key: "Artifacts", count: 2 },
-    { key: "Radiant", count: 1 },
-    { key: "Emblems", count: 1 },
-  ]);
-  assert.deepEqual(itemTypeChoices([GUINSOO, ARTIFACT], assets), [
-    { key: "All", count: 2 },
-    { key: "Craftable", count: 1 },
-    { key: "Artifacts", count: 1 },
-  ]);
-  assert.equal(itemTypeChoices([GUINSOO, "DA_RedBuff"], assets), null);
-  assert.equal(itemTypeChoices([ARTIFACT], assets), null);
-  assert.equal(itemTypeChoices([ARTIFACT, "DA_Component_BFSword"], assets), null);
-  assert.equal(itemTypeChoices([], assets), null);
-
   assert.equal(itemTypeMatches(GUINSOO, "All", assets), true);
   assert.equal(itemTypeMatches(GUINSOO, "Craftable", assets), true);
   assert.equal(itemTypeMatches(GUINSOO, "Artifacts", assets), false);
@@ -566,40 +549,10 @@ test("suggested filters rank by how much more a unit is played here than usual",
 });
 
 test("family chips stay all five when the result has only one group", () => {
-  assert.deepEqual(itemFamilyChoices([GUINSOO, ARTIFACT, ARTIFACT, EMBLEM], assets), [
-    { key: "All", count: 4 },
-    { key: "Craftable", count: 1 },
-    { key: "Artifacts", count: 2 },
-    { key: "Radiant", count: 0 },
-    { key: "Emblems", count: 1 },
-  ]);
-  assert.deepEqual(itemFamilyChoices([GUINSOO], assets).map(choice => choice.key), ["All", "Craftable", "Artifacts", "Radiant", "Emblems"]);
   assert.equal(buildMatchesItemType([GUINSOO, "DA_RedBuff"], "Craftable", assets), true);
   assert.equal(buildMatchesItemType([GUINSOO, ARTIFACT], "Craftable", assets), false);
   assert.equal(buildMatchesItemType([ARTIFACT, ARTIFACT], "Artifacts", assets), true);
   assert.equal(buildMatchesItemType([ARTIFACT], "All", assets), true);
-});
-
-test("item rows drop noise and count rows after row search, before group selection", () => {
-  const question = holdItem(addUnit(emptyQuestion, KAYLE), KAYLE, GUINSOO);
-  const rows = [
-    { key: `${KAYLE}&${GUINSOO}-1` },
-    { key: `${KAYLE}&${ARTIFACT}-1` },
-    { key: `${KAYLE}&${ARTIFACT}-2` },
-    { key: `${KAYLE}&${GUINSOO}-2` },
-    { key: null },
-  ];
-  const ids = itemRowIds(rows, question, KAYLE);
-  assert.deepEqual(ids, [ARTIFACT, ARTIFACT, GUINSOO]);
-  assert.deepEqual(itemTypeChoices(ids, assets), [
-    { key: "All", count: 3 },
-    { key: "Craftable", count: 1 },
-    { key: "Artifacts", count: 2 },
-  ]);
-  assert.deepEqual(itemRowIds(rows, question, KAYLE, "statikk", assets), [ARTIFACT, ARTIFACT]);
-  assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "statikk", assets), assets), null);
-  assert.deepEqual(itemRowIds(rows, question, KAYLE, "zzzz", assets), []);
-  assert.equal(itemTypeChoices(itemRowIds(rows, question, KAYLE, "zzzz", assets), assets), null);
 });
 
 test("holder rows keep item scope for Add filter and Exclude", () => {

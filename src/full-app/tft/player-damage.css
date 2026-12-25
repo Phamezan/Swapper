@@ -18,4 +18,3 @@
 .fa-frame .pd-row button:disabled { cursor: default; opacity: .75; }
 .pd-units { display: inline-flex; align-items: center; gap: 5px; }
 .pd-units img { width: 14px; height: 14px; object-fit: contain; }
-@media (prefers-reduced-motion: reduce) { .pd-row button { transition: none; } }

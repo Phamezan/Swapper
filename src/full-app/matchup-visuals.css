@@ -52,7 +52,6 @@
 .mg-spike-marker b { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid currentColor; border-radius: 50%; font-size: 13px; }
 .mg-spike-marker small { max-width: 100%; overflow: hidden; color: var(--ui-text-1); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .mg-spike-marker.is-first-item, .mg-spike-axis > span:nth-child(5) { border-left: 1px dashed var(--ui-line-3); }
-.mg-visual-text { position: absolute; width: 1px; height: 1px; overflow: hidden; margin: -1px; padding: 0; clip-path: inset(50%); white-space: nowrap; }
 .mg-slide.is-visual-slide { display: flex; flex-direction: column; overflow: hidden; padding: 18px 22px; }
 .mg-slide.is-visual-slide[hidden] { display: none; }
 .mg-slide.is-visual-slide > .mg-slide-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; margin: -1px; clip-path: inset(50%); white-space: nowrap; }

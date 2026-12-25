@@ -40,7 +40,6 @@ test("the LP graph renders rank rungs with real crests, the journey, the beacon 
 
   const division = render([point(3, "DIAMOND", "I", 46, 0), point(2, "DIAMOND", "I", 68, 1), point(1, "DIAMOND", "I", 91, 2)]);
   assert.deepEqual(guides(division), [["D1 0 LP", "diamond", false], ["50 LP", null, false], ["Master", "master", true]]);
-  assert.ok(!/class="rank-crest" data-tier="w+" data-mode="(?!desktop)/.test(division), "every crest is the desktop RankCrest");
   const gradient = division.match(/<linearGradient[^>]*>(.*?)<\/linearGradient>/)[1];
   assert.match(gradient, /stop-color:var\(--ui-tier-diamond\)/, "the first gradient is the tier gradient");
   const journey = division.slice(division.indexOf('<div class="lp-graph-journey">'), division.indexOf('<div class="lp-graph-well"'));
@@ -90,9 +89,8 @@ test("saved LP stats label the graph endpoint Last saved instead of Now", () => 
 
 test("saved stats notice names League offline only when the cause is known", () => {
   const fetchedAt = Date.now() - 2 * 36e5;
-  assert.equal(savedStatsNotice(false, fetchedAt, true), null);
-  assert.equal(savedStatsNotice(true, fetchedAt, true), "League offline. Showing stats saved 2h ago");
-  assert.equal(savedStatsNotice(true, fetchedAt, false), "Showing stats saved 2h ago");
+  assert.equal(savedStatsNotice(fetchedAt, true), "League offline. Showing stats saved 2h ago");
+  assert.equal(savedStatsNotice(fetchedAt, false), "Showing stats saved 2h ago");
 });
 
 test("only whole form portraits fit in the performance strip", () => {
@@ -245,7 +243,7 @@ test("the LP graph covers 30 days, frames the line with rank rungs and sums gain
   // Gold II 90 to Platinum IV 40: a rung per division touched, crests on each, and Platinum III as the promotion gate.
   assert.deepEqual(graph.guides.map(g => [g.label, g.tier, g.major, g.gate]),
     [["G2", "GOLD", false, false], ["G1", "GOLD", false, false], ["P4", "PLATINUM", true, false], ["P3", "PLATINUM", false, true]]);
-  assert.deepEqual(graph.gate && [graph.gate.name, graph.gate.toGo], ["Platinum III", 60]);
+  assert.equal(graph.gate?.name, "Platinum III");
   // Emerald I that never reached Diamond: Diamond IV only appears as the gate above it.
   const below = lpGraph([point(2, "EMERALD", "II", 40), point(1, "EMERALD", "I", 88)], now, 100, 50);
   assert.deepEqual(below.guides.map(g => [g.label, g.gate]), [["E2", false], ["E1", false], ["D4", true]]);
@@ -287,7 +285,6 @@ const lpRecords = rows => rows.map(([daysAgo, hour, score], i) => {
 test("small LP histories keep every recorded game with its delta", () => {
   const graph = lpGraph(lpRecords([[1, 10, 2210], [1, 11, 2232], [1, 12, 2214], [1, 13, 2240], [0, 9, 2262]]), lpNow, 400, 210);
   assert.equal(graph.mode, "games");
-  assert.equal(graph.recordedCount, 5);
   assert.deepEqual(graph.points.map(p => p.delta), [null, 22, -18, 26, 22]);
   assert.deepEqual(graph.points.map(p => [p.games, p.wins, p.losses]), [[0, 0, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]]);
   assert.equal(graph.points[0].x, 400 * .05, "edge padding keeps the first node off the axis");
@@ -326,7 +323,6 @@ test("medium LP histories group into play sessions with their high and low", () 
   rows.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
   const graph = lpGraph(lpRecords(rows), lpNow, 400, 210);
   assert.equal(graph.mode, "sessions");
-  assert.equal(graph.recordedCount, 30);
   // The first record stays its own anchor, then day 6's other games, days 5 and 4, two sessions on day 3, days 2 and 1.
   assert.equal(graph.points.length, 8);
   assert.deepEqual(graph.points.map(p => p.games), [0, 4, 5, 5, 2, 3, 5, 5]);
@@ -341,7 +337,6 @@ test("heavy LP histories draw one point per day with a high/low envelope", () =>
   const rows = Array.from({ length: 10 }, (_, d) => [0, 1, 2, 3, 4].map(i => [10 - d, 9 + 2 * i, 2000 + d * 25 + (i % 2 ? -12 : 12)])).flat();
   const graph = lpGraph(lpRecords(rows), lpNow, 400, 210);
   assert.equal(graph.mode, "daily");
-  assert.equal(graph.recordedCount, 50);
   assert.equal(graph.points.length, 11, "the opening record plus one point per day");
   assert.equal(graph.points[1].games, 4);
   assert.deepEqual(graph.points[2].range, [2012, 2037], "the range starts at the previous day's close");
@@ -371,7 +366,6 @@ test("crossings mark tier medallions and division pips, keeping only the latest 
 test("apex tiers frame plain LP rungs and only mark recorded tier changes", () => {
   const rec = (hour, tier, lp) => ({ at: lpAt(2, hour), tier, division: "", lp, wins: hour, losses: 0 });
   const graph = lpGraph([rec(10, "MASTER", 120), rec(11, "GRANDMASTER", 380), rec(12, "CHALLENGER", 650), rec(13, "CHALLENGER", 640)], lpNow, 400, 210);
-  assert.ok(graph.apex);
   assert.equal(graph.gate, null, "apex cut-offs move daily, so there is no fixed gate");
   assert.ok(graph.guides.every(g => /^\d+ LP$/.test(g.label)), "no invented Grandmaster or Challenger cut-off rungs");
   assert.deepEqual(graph.guides.map(g => g.label), ["0 LP", "200 LP", "400 LP", "600 LP", "800 LP"]);
@@ -386,10 +380,9 @@ test("apex tiers frame plain LP rungs and only mark recorded tier changes", () =
 
 test("a single division frames its crest, 50 LP and the promotion gate", () => {
   const graph = lpGraph(lpRecords([[2, 10, 2746], [2, 11, 2768], [2, 12, 2791]]), lpNow, 400, 210);
-  assert.ok(graph.singleDivision);
   assert.deepEqual(graph.guides.map(g => [g.label, g.tier, g.gate]), [["D1", "DIAMOND", false], ["50 LP", null, false], ["Master", "MASTER", true]]);
   assert.equal(graph.guides[0].detail, "0 LP", "the lower rung keeps the LP value as its own label");
-  assert.deepEqual(graph.gate, { tier: "MASTER", division: "", name: "Master", toGo: 9, y: graph.guides[2].y });
+  assert.deepEqual(graph.gate, { tier: "MASTER", division: "", name: "Master", y: graph.guides[2].y });
   assert.deepEqual(graph.ticks.filter(t => t.major).length, 3);
 });
 

@@ -4,9 +4,6 @@ import { readFileSync } from "node:fs";
 import { GUIDE_SECTIONS, guideStep, itemChanges } from "./matchupGuide.ts";
 import { ahriVsZed } from "./fixtures/ahriVsZed.ts";
 
-test("guide contains only the four reading sections in order", () => {
-  assert.deepEqual(GUIDE_SECTIONS, [["overview", "Overview"], ["early-lane", "Early lane"], ["mid-lane", "Mid lane"], ["win-condition", "Win condition"]]);
-});
 
 test("fixture uses four sections, separate itemization and never flags a live cooldown as outdated", () => {
   assert.deepEqual(Object.keys(ahriVsZed.sections), GUIDE_SECTIONS.map(([id]) => id));

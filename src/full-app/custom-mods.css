@@ -32,7 +32,6 @@
 .cm-seg button.on, .cm-seg button[aria-pressed="true"] { color: var(--ui-btn-primary-hover); background: var(--ui-surface-3); font-weight: 650; box-shadow: none; }
 .cm-seg.is-icons button { width: 28px; padding: 0; justify-content: center; }
 .cm-tabs button:focus-visible, .cm-seg button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
-.cm-search-clear:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 
 /* Cards. */
 .cm-grid, .cm-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }

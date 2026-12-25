@@ -946,8 +946,6 @@ export function buildUnitItemsRankQuestion(unit: Unit, rankPreset: RankPreset): 
 // ---------- Round breakdown math (Gold detail) ----------
 
 export type RoundBreakdown = {
-  round: string;
-  level: number | null;
   partial: boolean;
   startGold: number | null;
   endGold: number | null;
@@ -957,8 +955,6 @@ export type RoundBreakdown = {
   income: number | null;
   rolls: number;
   xpBuys: number;
-  buys: number;
-  bought: string[];
   kind: "roll" | "xp" | "save";
   sentence: string;
   /** No gold, rolls or XP were read, so there is nothing to say about spending. */
@@ -1054,8 +1050,6 @@ export function roundBreakdown(
       : "Round details were not fully recorded.";
 
   return {
-    round: round.round,
-    level: round.level,
     partial: round.partial,
     startGold,
     endGold,
@@ -1065,8 +1059,6 @@ export function roundBreakdown(
     income,
     rolls,
     xpBuys,
-    buys,
-    bought: round.bought,
     kind,
     sentence,
     goldUnread,

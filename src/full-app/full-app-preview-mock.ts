@@ -64,7 +64,6 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
   const names = Object.fromEntries(Object.entries(CHAMPIONS).map(([id, [name]]) => [id, name]));
   const now = Date.now();
   const params = new URLSearchParams(location.search);
-  const shellState = params;
   let live = params.has("live");
   let flashKey: FlashKey = "keep";
   const startsInDraft = !live && (params.has("draft") || params.has("draft-guide") || params.has("glass-draft"));
@@ -212,7 +211,7 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
     isSwitching: false,
     useDeceive: false, riotExe: null, riotDetected: true, deceiveDetected: true, autoApplyTopPreset: false, runeTier: "emerald_plus",
     applySpellsWithRunes: true, importItemsWithRunes: true, hotkey: initialHotkey, hotkeyActive: Boolean(initialHotkey), notificationsEnabled: true, readyCheckNotifications: true, ranked5sLookup: true,
-    koreanFont: false, customMods: shellState.has("mods"), customModsPaused: false, customModsRiskAck: shellState.has("mods"), modsRegionBlocked: false, ltkInstalled: shellState.has("mods"),
+    koreanFont: false, customMods: params.has("mods"), customModsPaused: false, customModsRiskAck: params.has("mods"), modsRegionBlocked: false, ltkInstalled: params.has("mods"),
     ltkVersion: null, ltkOutdated: false, ltkLatestVersion: null, ltkNeedsSetup: false, ltkNotice: null,
     remote: {
       enabled: false, state: "disabled", address: null, tailscaleAddress: null, lanAddress: null, lanMessage: null, lanFirewallNeeded: false, message: null,
@@ -330,9 +329,9 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       if (result !== undefined) return result;
     }
     const snap = currentSnapshot();
-    if ((shellState.has("glass-draft") || shellState.has("draft-guide") || gamePhase === "ChampSelect") && (cmd === "get_runes" || cmd === "full_app_draft")) {
+    if ((params.has("glass-draft") || params.has("draft-guide") || gamePhase === "ChampSelect") && (cmd === "get_runes" || cmd === "full_app_draft")) {
       const { fixtureView, fixtureDraft } = await import("./champ-select-fixtures");
-      const fixture = shellState.has("draft-guide") ? "locked-guide" : "locked";
+      const fixture = params.has("draft-guide") ? "locked-guide" : "locked";
       return cmd === "get_runes" ? fixtureView(fixture) : { ...fixtureDraft(fixture), queueId: gameQueue, supported: gameSupported };
     }
     switch (cmd) {
@@ -401,13 +400,13 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
           message: params.has("search-partial") ? "Some profile data could not be loaded. Try again shortly." : null,
         };
       }
-      case "get_state": return shellState.has("empty-accounts") ? { ...state, accounts: [], activeId: null } : { ...state, accounts: state.accounts.map(x => ({ ...x })) };
+      case "get_state": return params.has("empty-accounts") ? { ...state, accounts: [], activeId: null } : { ...state, accounts: state.accounts.map(x => ({ ...x })) };
       case "dashboard_snapshot":
         if (params.has("slow")) await new Promise(resolve => setTimeout(resolve, 6000));
-        if (shellState.has("loading")) await new Promise(resolve => setTimeout(resolve, 600000));
-        if (shellState.has("disconnected")) return { snapshot: null, cards, stale: false, message: null };
+        if (params.has("loading")) await new Promise(resolve => setTimeout(resolve, 600000));
+        if (params.has("disconnected")) return { snapshot: null, cards, stale: false, message: null };
         if (params.has("matchup-roles")) return { snapshot: { ...snap, games: [{ ...snap.games[0], championId: 7, role: "top" }] }, cards, stale: false, message: null };
-        return { snapshot: snap, cards, stale: (shellState.has("stale") || params.has("stale")), message: (shellState.has("stale") || params.has("stale")) ? "League Client is not running." : null };
+        return { snapshot: snap, cards, stale: params.has("stale"), message: params.has("stale") ? "League Client is not running." : null };
       case "full_app_match_detail": {
         if (params.has("detail-error")) throw new Error("Preview: match details unavailable");
         const original = snap.games.find(g => g.id === a.gameId) ?? snap.games[0];
@@ -479,10 +478,6 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       }
       case "get_champion_list": return Object.entries(CHAMPIONS).map(([id, [name]]) => ({ id: Number(id), name, roles: TANK_IDS.has(Number(id)) ? ["tank"] : ["fighter"] }));
       case "champion_icon": return `${DD}/${VERSION}/img/champion/${key(a.id)}.png`;
-      case "ambient_background":
-        if (a.name !== "client") throw new Error("Unknown ambient background.");
-        if (shellState.has("art-offline")) throw new Error("Preview artwork offline.");
-        return "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/day1-background.jpg";
       case "champion_art": return `${DD}/img/champion/${a.kind === "splash" ? "splash" : a.kind === "loading" ? "loading" : "tiles"}/${key(a.id)}_0.jpg`;
       case "item_icon": return `${DD}/${VERSION}/img/item/${a.id}.png`;
       case "spell_icon": return `${DD}/${VERSION}/img/spell/${({ 1: "SummonerBoost", 3: "SummonerExhaust", 4: "SummonerFlash", 6: "SummonerHaste", 7: "SummonerHeal", 11: "SummonerSmite", 12: "SummonerTeleport", 14: "SummonerDot", 21: "SummonerBarrier" } as Record<number, string>)[a.id] ?? "SummonerFlash"}.png`;
@@ -664,34 +659,6 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "champ_select_status": return { phase: gamePhase, championId: 0, championName: "", position: "", locked: false };
       case "live_game_active": return live;
       case "live_game_view": case "live_game_live": return live ? { ...liveView, supported: gameSupported } : null;
-      case "comps_team": {
-        const me = { puuid: "preview-self", riotId: snap.summoner.riotId };
-        if (params.get("comps") === "solo") return { me, lobby: [], roster: [], suggested: [], overrides: { added: [], hidden: [] } };
-        if (params.get("comps") === "lobby") return { me, lobby: [me, { puuid: "preview-1", riotId: "Player 1#DEMO" }, { puuid: "preview-2", riotId: "Player 2#DEMO" }, { puuid: "preview-3", riotId: "Player 3#DEMO" }, { puuid: "preview-4", riotId: "Player 4#DEMO" }], roster: [], suggested: [], overrides: { added: [], hidden: [] } };
-        return {
-          me, lobby: [],
-          roster: [{ puuid: "preview-1", riotId: "Player 1#DEMO", nickname: null, roles: ["jungle"] }, { puuid: "preview-2", riotId: "Player 2#DEMO", nickname: null, roles: ["bot"] }, { puuid: "preview-3", riotId: "Player 3#DEMO", nickname: null, roles: ["support"] }, { puuid: "preview-4", riotId: "Player 4#DEMO", nickname: null, roles: ["top"] }],
-          suggested: [{ puuid: "preview-1", riotId: "Player 1#DEMO", games: 23 }, { puuid: "preview-2", riotId: "Player 2#DEMO", games: 12 }, { puuid: "preview-3", riotId: "Player 3#DEMO", games: 6 }],
-          overrides: { added: [], hidden: [] },
-        };
-      }
-      case "comps_resolve": { const riotId = String(a.riotId ?? ""); if (!riotId.includes("#")) throw new Error("No player found for that Riot ID."); return { puuid: "preview-added", riotId }; }
-      case "comps_pools": {
-        const pools: Record<string, unknown> = {
-          "preview-self": { puuid: "preview-self", error: null, profileIconId: 4568, entries: [{ championId: 61, role: "mid", reason: "Played 9 of last 20", games: 9 }, { championId: 103, role: "mid", reason: "Played 4 of last 20", games: 4 }, { championId: 115, role: "mid", reason: "Mastery 150k", masteryPoints: 150000, masteryLevel: 5 }, { championId: 268, role: "mid", reason: "Mastery 120k", masteryPoints: 120000, masteryLevel: 4 }] },
-          "preview-1": { puuid: "preview-1", error: null, profileIconId: 29, entries: [{ championId: 113, role: "jungle", reason: "Played 6 of last 20", games: 6 }, { championId: 254, role: "jungle", reason: "Mastery 130k", masteryPoints: 130000, masteryLevel: 4 }] },
-          "preview-2": { puuid: "preview-2", error: null, profileIconId: 5432, entries: [{ championId: 498, role: "bot", reason: "Played 5 of last 20", games: 5 }, { championId: 222, role: "bot", reason: "Played 3 of last 20", games: 3 }, { championId: 145, role: "bot", reason: "Mastery 110k", masteryPoints: 110000, masteryLevel: 4 }] },
-          "preview-3": { puuid: "preview-3", error: null, profileIconId: 6271, entries: [{ championId: 497, role: "support", reason: "Mastery 340k", masteryPoints: 340000, masteryLevel: 11 }, { championId: 111, role: "support", reason: "Played 4 of last 20", games: 4 }, { championId: 117, role: "support", reason: "Mastery 130k", masteryPoints: 130000, masteryLevel: 4 }] },
-          "preview-4": { puuid: "preview-4", error: null, profileIconId: 4652, entries: [{ championId: 516, role: "top", reason: "Mastery 210k", masteryPoints: 210000, masteryLevel: 7 }, { championId: 54, role: "top", reason: "Played 3 of last 20", games: 3 }, { championId: 126, role: "top", reason: "Played 2 of last 20", games: 2 }, { championId: 164, role: "top", reason: "Mastery 105k", masteryPoints: 105000, masteryLevel: 4 }] },
-        };
-        pools["preview-added"] = { puuid: "preview-added", error: null, profileIconId: 4568, entries: [{ championId: 58, role: "top", reason: "Played 5 of last 20", games: 5 }] };
-        if (params.get("comps") === "empty-pools") return (a.puuids as string[]).map(id => ({ puuid: id, entries: [], error: null }));
-        return (a.puuids as string[]).map(id => pools[id] ?? { puuid: id, entries: [], error: "Pool unavailable" });
-      }
-      case "comps_save_overrides": return null;
-      case "comps_roster_load": return [];
-      case "comps_roster_save": return a.members ?? [];
-      case "comps_prefill_roles": return ["mid"];
       case "save_rune_preset": return [];
       default: throw new Error(`Not mocked: ${cmd}`);
     }

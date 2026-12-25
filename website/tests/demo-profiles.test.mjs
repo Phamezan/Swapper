@@ -294,8 +294,6 @@ for (const cfg of REALISTIC_ACCOUNTS) {
     assertCleanText(v.player, `vod ${v.videoId}`);
     assertCleanText(v.team, `vod ${v.videoId}`);
   }
-  const comps = handlers.comps_team({});
-  for (const m of comps.roster) assertCleanText(m.riotId, "comps roster");
   const patch = handlers.get_latest_patch_notes({});
   assert.equal(patch.patch, "26.23");
   const prevPatch = handlers.get_latest_patch_notes({ version: "26.22" });

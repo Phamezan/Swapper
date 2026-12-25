@@ -271,13 +271,9 @@ export type LpGraph = {
   ticks: { y: number; major: boolean }[];
   crossings: LpCrossing[];
   /** The next division or tier above the latest point; null at apex tiers, whose cut-offs move daily. */
-  gate: { tier: string; division: string; name: string; toGo: number; y: number } | null;
+  gate: { tier: string; division: string; name: string; y: number } | null;
   /** Per-game LP changes to print on the line, when every game is drawn and there is room. */
   pills: { x: number; y: number; delta: number; games: number }[];
-  singleDivision: boolean;
-  apex: boolean;
-  /** Records inside the 30-day window, before grouping. */
-  recordedCount: number;
   /** LP gained (negative when lost) over the last 30 and 7 days; null without a point to compare with. */
   month: number | null;
   week: number | null;
@@ -435,7 +431,7 @@ function frameY(nodes: Node[], height: number) {
   const tiers = bands.map((b, i) => ({ from: i ? y(b.top) / height : 0, to: i === bands.length - 1 ? 1 : y(b.bottom) / height,
     tier: b.floor >= APEX_SCORE ? apexTier : rankAt(b.floor).tier }));
   const progress = target == null ? null : rankProgress(last.point);
-  const gate = progress?.next && target != null ? { tier: progress.nextTier!, division: progress.nextDivision!, name: progress.next, toGo: target - last.score, y: y(target) } : null;
+  const gate = progress?.next && target != null ? { tier: progress.nextTier!, division: progress.nextDivision!, name: progress.next, y: y(target) } : null;
   return { y, guides, ticks, tiers, gate, apex, singleDivision };
 }
 
@@ -459,7 +455,11 @@ function crossingsOf(pieces: { piece: Piece; a: GraphPoint; b: GraphPoint }[], y
   return all.filter(c => c.major || medals.every(m => Math.hypot(m.x - c.x, m.y - c.y) > 16)).sort((a, b) => a.x - b.x);
 }
 
-/** The Solo/Duo LP line over the last 30 days; null below two points, where there is nothing to draw. */
+/** One warning above saved League stats, naming the outage only when the shell knows the cause. */
+export function savedStatsNotice(fetchedAt: number, offline: boolean): string {
+  return `${offline ? "League offline. " : ""}Showing stats saved ${fmtAgo(fetchedAt)}`;
+}
+
 export function lpGraph(history: LpPoint[] | undefined, now: number, width: number, height: number): LpGraph | null {
   const sorted = (history ?? []).filter(p => onLadder(p.tier) && Number.isFinite(p.at) && Number.isFinite(p.lp) && p.lp >= 0 && p.at <= now)
     .sort((a, b) => a.at - b.at);
@@ -507,17 +507,11 @@ export function lpGraph(history: LpPoint[] | undefined, now: number, width: numb
     envelope: mode === "games" ? null : segments.filter(s => s.length > 1).map(band).join(" ") || null,
     tiers: frame.tiers, guides: frame.guides, ticks: frame.ticks, gate: frame.gate,
     crossings: frame.singleDivision ? [] : crossingsOf(pieces, frame.y),
-    singleDivision: frame.singleDivision, apex: frame.apex, recordedCount: ranged.length,
     month: gain(GRAPH_DAYS), week: gain(7),
     peak: ranged.reduce((best, p) => ladderScore(p) > ladderScore(best) ? p : best),
   };
 }
 
-/** One warning above saved League stats, naming the outage only when the shell knows the cause. */
-export function savedStatsNotice(stale: boolean, fetchedAt: number, offline: boolean): string | null {
-  if (!stale) return null;
-  return `${offline ? "League offline. " : ""}Showing stats saved ${fmtAgo(fetchedAt)}`;
-}
 
 /** How many whole form portraits fit in a strip of the given content width. */
 export const FORM_PORTRAIT = 24;

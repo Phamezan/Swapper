@@ -107,10 +107,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-miso-sheet {
-    animation: none !important;
-    transform: none !important;
-  }
   .ui-dash-empty .ui-miso-hero .ui-miso-sheet {
     background-position: 0 0 !important;
   }

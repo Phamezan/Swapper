@@ -36,9 +36,6 @@ export function augmentDescription(asset?: Asset): string {
   return abilityParts(asset?.description ?? "").map(part => part.text).join("").replace(/\s+/g, " ").trim();
 }
 
-export function augmentCount(ids: readonly string[]): number {
-  return new Set(ids).size;
-}
 
 /** Display-row identity; mirrors augment_identity in the overlay's paint/reference.rs. */
 export function augmentIdentity(id: string, asset?: Asset): string {

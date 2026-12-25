@@ -120,23 +120,7 @@ export const BookmarkIcon = forwardRef<AnimatedIconHandle, BookmarkIconProps>(
       stopAnimation: stop,
     }));
 
-    // trigger="loop": replay continuously until unmounted or trigger changes
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click") {
-        start();
-      }
-      onClick?.(e);
-    };
 
     return (
       <motion.svg
@@ -153,7 +137,7 @@ export const BookmarkIcon = forwardRef<AnimatedIconHandle, BookmarkIconProps>(
         className={`inline-block select-none transition-colors ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" && !isFilledActive ? stop : undefined}
-        onClick={handleClick}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

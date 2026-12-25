@@ -13,7 +13,6 @@ export function clampMini(value: MiniPlacement | null, bounds: MiniBounds): Mini
 export function parseMini(raw: string | null): MiniPlacement | null {
   try { const value = JSON.parse(raw ?? 'null'); return value && ['x', 'y', 'width'].every(key => typeof value[key] === 'number' && Number.isFinite(value[key])) && value.width > 0 ? value : null; } catch { return null; }
 }
-export function serializeMini(value: MiniPlacement | null): string { return JSON.stringify(value); }
 
 export type MiniCorner = 'nw' | 'ne' | 'sw' | 'se';
 export function resizeMini(rect: MiniPlacement, corner: MiniCorner, dx: number, dy: number, bounds: MiniBounds): MiniPlacement {

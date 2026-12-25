@@ -21,7 +21,6 @@ Contact sheet (dev only): `/src/full-app/ui/icons/icons-preview.html`.
 | `TierlistIcon` | Ranked rows with tier badges | Sidebar nav |
 | `MatchupsIcon` | Crossed blades | Sidebar nav, Dashboard empty match history |
 | `DraftIcon` | Two pick cards, front one locked in | Sidebar nav, Draft waiting emblem, empty draft slots |
-| `LiveGameIcon` | Map frame with live signal | Sidebar nav |
 | `AccountsIcon` | Two profiles | Sidebar nav |
 | `SettingsIcon` | Hex nut | Sidebar nav, tray flyout header |
 | `SwitchIcon` | The brand's two half-barb arrows | Podium "Switch account", account card switch button |

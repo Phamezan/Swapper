@@ -112,4 +112,3 @@
 @container r5 (max-width: 900px) {
   .fa-frame .r5-likely { flex: none; height: 480px; }
 }
-@media (prefers-reduced-motion: reduce) { .r5-pick > u, .r5-pick, .r5-row, .r5-cell { transition: none; } }

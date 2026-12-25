@@ -133,7 +133,6 @@ export type RealisticAccountConfig = {
   mmr: Mmr;
   todayCount?: number;
   duoPartner: { riotId: string; role: Role; iconId: number };
-  squadRoster: { puuid: string; riotId: string; role: Role; iconId: number; champs: number[] }[];
   matchScripts: {
     queue: "solo" | "flex";
     win: boolean;
@@ -167,12 +166,6 @@ export const REALISTIC_ACCOUNTS: RealisticAccountConfig[] = [
     mmr: { tier: "EMERALD", division: "I", lp: 48, games: 10, trend: 0 },
     todayCount: 10,
     duoPartner: { riotId: "brambleleaf#EUW", role: "jungle", iconId: 5432 },
-    squadRoster: [
-      { puuid: "sq-k-1", riotId: "brambleleaf#EUW", role: "jungle", iconId: 5432, champs: [64, 254, 59] },
-      { puuid: "sq-k-2", riotId: "rivermist#EUW", role: "mid", iconId: 6271, champs: [61, 103, 112] },
-      { puuid: "sq-k-3", riotId: "duskharbor#EUW", role: "adc", iconId: 4652, champs: [222, 145, 51] },
-      { puuid: "sq-k-4", riotId: "wrenhollow#EUW", role: "support", iconId: 4219, champs: [412, 111, 902] },
-    ],
     matchScripts: [
       // Today (10-game win streak: 10W 0L, +216 LP total, Emerald IV 48 LP -> Emerald III -> Emerald II 64 LP)
       { queue: "solo", win: true, duration: 1712, lpChange: 23, myChamp: 266, oppChamp: 122, myKda: [9, 2, 7], withDuo: true },
@@ -217,12 +210,6 @@ export const REALISTIC_ACCOUNTS: RealisticAccountConfig[] = [
     rank: { tier: "PLATINUM", division: "I", lp: 28, wins: 54, losses: 46 },
     mmr: { tier: "PLATINUM", division: "I", lp: 64, games: 10, trend: 18 },
     duoPartner: { riotId: "cindervale#EUW", role: "support", iconId: 4791 },
-    squadRoster: [
-      { puuid: "sq-v-1", riotId: "flintcrest#108", role: "top", iconId: 4901, champs: [516, 266, 98] },
-      { puuid: "sq-v-2", riotId: "ashbarrow#771", role: "jungle", iconId: 5024, champs: [59, 113, 64] },
-      { puuid: "sq-v-3", riotId: "amberford#EUW", role: "adc", iconId: 5142, champs: [498, 202, 22] },
-      { puuid: "sq-v-4", riotId: "cindervale#EUW", role: "support", iconId: 4791, champs: [497, 117, 43] },
-    ],
     matchScripts: [
       // Today (3 games: 2W 1L, +22 -18 +21 = +25 LP)
       { queue: "solo", win: true,  duration: 1648, lpChange: 22,   myChamp: 103, oppChamp: 238, myKda: [9, 2, 8], withDuo: true },
@@ -264,12 +251,6 @@ export const REALISTIC_ACCOUNTS: RealisticAccountConfig[] = [
     rank: { tier: "DIAMOND", division: "IV", lp: 42, wins: 63, losses: 51 },
     mmr: { tier: "DIAMOND", division: "IV", lp: 78, games: 10, trend: 22 },
     duoPartner: { riotId: "harborbell#NA1", role: "support", iconId: 5274 },
-    squadRoster: [
-      { puuid: "sq-s-1", riotId: "granitepeak#415", role: "top", iconId: 5611, champs: [164, 897, 150] },
-      { puuid: "sq-s-2", riotId: "silverdrake#512", role: "jungle", iconId: 5912, champs: [254, 104, 5] },
-      { puuid: "sq-s-3", riotId: "cobaltpine#NA1", role: "mid", iconId: 6034, champs: [112, 163, 61] },
-      { puuid: "sq-s-4", riotId: "harborbell#NA1", role: "support", iconId: 5274, champs: [902, 117, 201] },
-    ],
     matchScripts: [
       // Today (3 games: 2W 1L, +24 -19 +22 = +27 LP)
       { queue: "solo", win: true,  duration: 1824, lpChange: 24,   myChamp: 222, oppChamp: 145, myKda: [11, 2, 9], withDuo: true },
@@ -849,7 +830,6 @@ function buildAccountBundle(cfg: RealisticAccountConfig, accIndex: number, now: 
     position: cfg.role,
     mode: "ranked",
     source: "lolalytics",
-    sourceLabel: "lolalytics",
     message: null,
     presets,
     trees: [],
@@ -1670,51 +1650,6 @@ export function createRealisticDemoRuntime(now = Date.now()): RealisticDemoRunti
       get_all_vods: () => DEMO_VODS,
       get_champion_vods: (a) => DEMO_VODS.filter(v => v.champion === Number(a.championId)),
       get_matchup_vods: (a) => DEMO_VODS.filter(v => v.champion === Number(a.championId) && v.enemy === Number(a.enemyChampionId)),
-      comps_team: () => {
-        const b = activeBundle(getActiveId());
-        const me = { puuid: `self-${b.config.account.id}`, riotId: b.config.account.riotId! };
-        return {
-          me,
-          lobby: [],
-          roster: b.config.squadRoster.map(m => ({ puuid: m.puuid, riotId: m.riotId, nickname: null, roles: [m.role === "adc" ? "bot" : m.role] })),
-          suggested: [
-            { puuid: b.config.squadRoster[0].puuid, riotId: b.config.squadRoster[0].riotId, games: 19 },
-            { puuid: b.config.squadRoster[1].puuid, riotId: b.config.squadRoster[1].riotId, games: 11 },
-            { puuid: b.config.squadRoster[2].puuid, riotId: b.config.squadRoster[2].riotId, games: 7 },
-          ],
-          overrides: { added: [], hidden: [] },
-        };
-      },
-      comps_pools: (a) => {
-        const b = activeBundle(getActiveId());
-        const selfId = `self-${b.config.account.id}`;
-        const selfRole = b.config.role === "adc" ? "bot" : b.config.role;
-        const selfChamps = [...new Set(b.config.matchScripts.map(s => s.myChamp))].slice(0, 6);
-        const byPuuid = new Map<string, unknown>();
-        byPuuid.set(selfId, {
-          puuid: selfId,
-          error: null,
-          profileIconId: b.config.account.profileIconId ?? 5367,
-          entries: selfChamps.map((cid, i) => ({
-            championId: cid, role: selfRole,
-            reason: i < 2 ? `Played ${6 - i * 2} of last 20` : `Mastery ${140 - i * 20}k`,
-            ...(i < 2 ? { games: 6 - i * 2 } : { masteryPoints: (140 - i * 20) * 1000, masteryLevel: 7 - i }),
-          })),
-        });
-        for (const m of b.config.squadRoster) {
-          byPuuid.set(m.puuid, {
-            puuid: m.puuid,
-            error: null,
-            profileIconId: m.iconId,
-            entries: m.champs.map((cid, i) => ({
-              championId: cid, role: m.role === "adc" ? "bot" : m.role,
-              reason: i === 0 ? "Played 7 of last 20" : `Mastery ${135 - i * 25}k`,
-              ...(i === 0 ? { games: 7 } : { masteryPoints: (135 - i * 25) * 1000, masteryLevel: 6 - i }),
-            })),
-          });
-        }
-        return ((a.puuids ?? []) as string[]).map(id => byPuuid.get(id) ?? { puuid: id, entries: [], error: "Pool unavailable" });
-      },
       full_app_item_names: () => ITEM_NAMES,
       full_app_item_details: () => Object.fromEntries(Object.entries(ITEM_NAMES).map(([id, name]) => [id, { name, price: 0, description: "" }])),
       champion_icon: (a) => `${DEMO_DDRAGON}/${DEMO_VERSION}/img/champion/${champKeyOf(Number(a.id))}.png`,

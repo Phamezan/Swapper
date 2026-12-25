@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, defaultSortAscending, frequencyShare, inlineRows, MIN_GAMES, PAGE, pagedRows, placeTone, rankRows, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
+import { compare, defaultSortAscending, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, sortRows, splitRow, summarize, toggleSort, verdict, withoutPlaces } from "./explorerStats.ts";
 
 const times = (places, factor) => places.map(count => count * factor);
 const even = [1, 1, 1, 1, 1, 1, 1, 1];
@@ -39,15 +39,6 @@ test("two answers differ only when both have the games to show it", () => {
   assert.equal(compare(times(edge, 4), times(even, 40)).verdict, "even");
   assert.equal(compare(times(good, 5), times(even, 500)).verdict, "thin");
   assert.equal(compare([0, 0, 0, 0, 0, 0, 0, 0], even), null);
-});
-
-test("the default order puts a proven row above a lucky one, and thin rows apart", () => {
-  const row = (name, places) => ({ name, stats: summarize(places) });
-  const rows = [row("thin", [30, 0, 0, 0, 0, 0, 0, 0]), row("lucky", times(good, 9)), row("proven", times(good, 900).map((n, i) => i === 7 ? n + 100 : n))];
-  const names = list => list.map(item => item.name);
-  assert.deepEqual(names(rankRows(rows, "proven").solid), ["proven", "lucky"]);
-  assert.deepEqual(names(rankRows(rows, "avg").solid), ["lucky", "proven"]);
-  assert.deepEqual(names(rankRows(rows, "avg").thin), ["thin"]);
 });
 
 test("place colours follow the overlay's five thresholds", () => {
@@ -100,27 +91,6 @@ test("sorting reverses on Avg Place, Place Change, Top 4 Rate, Win Rate and Freq
   }
   assert.deepEqual(toggleSort({ key: "delta", ascending: true }, "delta"), { key: "delta", ascending: false });
   assert.equal(defaultSortAscending("share"), false);
-});
-
-test("low-confidence rows page and expand on their own", () => {
-  const solid = Array.from({ length: 80 }, (_, i) => `solid${i}`);
-  const thin = Array.from({ length: 80 }, (_, i) => `thin${i}`);
-  assert.equal(PAGE, 40);
-
-  // Both groups: thin stays hidden until opened, then shows all of them even if solid is still paged.
-  const bothClosed = pagedRows(solid, thin, false, false);
-  assert.deepEqual([bothClosed.solid.length, bothClosed.thin.length], [40, 0]);
-  const thinOnlyOpen = pagedRows(solid, thin, false, true);
-  assert.deepEqual([thinOnlyOpen.solid.length, thinOnlyOpen.thin.length], [40, 80]);
-  const solidAll = pagedRows(solid, thin, true, false);
-  assert.deepEqual([solidAll.solid.length, solidAll.thin.length], [80, 0]);
-
-  // Only thin groups: the first page shows, and expanding belongs to the thin group alone.
-  const thinOnly = pagedRows([], thin, false, false);
-  assert.deepEqual([thinOnly.solid.length, thinOnly.thin.length], [0, 40]);
-  assert.equal(pagedRows([], thin, true, false).thin.length, 40);
-  const thinExpanded = pagedRows([], thin, false, true);
-  assert.deepEqual([thinExpanded.solid.length, thinExpanded.thin.length], [0, 80]);
 });
 
 test("frequency bars are relative to the most frequent row", () => {

@@ -37,7 +37,7 @@ import { PageHeader } from "./ui/PageHeader";
 import { pageLabel } from "./ui/pageNames";
 import { AccountPicker, Podium, SwitchOverlay, type PodiumIdentity } from "./ui/Podium";
 import { useChampionArt } from "./art";
-import { AmbientArt, AmbientArtContext, useAmbientArt } from './AmbientArt';
+import { AmbientArt, AmbientArtContext } from './AmbientArt';
 import compsClashArena from "../assets/comps-backdrops/landing.jpg";
 import { contextualChampion, type AmbientChampions } from './lookModel';
 import { EmptyState, Notice, Skeleton } from "./ui/States";
@@ -538,7 +538,7 @@ function App() {
   const mainChampion = contextualChampion(current, ambientIds, selectedMatch?.championId ?? null);
   const isCompsBackdrop = current === "Comps";
   const backdropKind = isCompsBackdrop ? "comps" : current === "Matchups" ? "matchups" : undefined;
-  const pageArt = useAmbientArt(mainChampion);
+  const pageArt = useChampionArt(mainChampion, "splash");
   // Player profiles sit on a solid matte canvas so their stats never compete with artwork.
   const activeBackdropSrc = game !== "league" || playerId != null ? null : isCompsBackdrop ? compsClashArena : pageArt;
   const profileChampions = snapshot?.summaries.all?.champions;
@@ -639,12 +639,11 @@ function App() {
         </Popover.Root>
         <nav aria-label={`${gameInfo.label} pages`}>
           {gameGroups(game).map(group => <div className="nav-group" key={group.label} role="group" aria-label={group.label}>
-            {group.pages.every(item => item.later) && <span className="nav-later-label" aria-hidden>{group.label}</span>}
             {group.pages.filter(item => isPageVisible(item, visibility))
-              .map(({ id, label = id === DRAFT_PAGE ? draftLabel : pageLabel(id), icon: Icon, later }) => {
+              .map(({ id, label = id === DRAFT_PAGE ? draftLabel : pageLabel(id), icon: Icon }) => {
                 const isTftNotes = id === "TFT Patch notes";
-                const button = <button key={id} type="button" aria-label={label} disabled={later}
-                  aria-current={navActive === id ? "page" : undefined} onClick={later ? undefined : () => sidebarGo(id as Location)}>
+                const button = <button key={id} type="button" aria-label={label}
+                  aria-current={navActive === id ? "page" : undefined} onClick={() => sidebarGo(id as Location)}>
                   <Icon size={19} aria-hidden /><span className="nav-item-label">{label}</span>
                   {id === "Patch notes" && leagueNotesPatch && <Tooltip label={`Patch ${displayPatch(leagueNotesPatch)} notes are out`}><span className="nav-badge new">New</span></Tooltip>}
                   {isTftNotes && tftNotesPatch && <span className="nav-badge new">New</span>}
@@ -682,7 +681,7 @@ function App() {
               names={snapshot?.championNames ?? Object.fromEntries(championNames)} onBack={() => travel(-1)} onOpenPlayer={riotId => go(`Player:${riotId}`)}
               onOpenMatch={(game, region) => { const target = `Match:${game.id}:${encodeURIComponent(playerId)}` as const; visitedMatches.current.set(target, game); visitedMatchRegions.current.set(target, region ?? null); go(target); }} /></Suspense>
           : selectedMatch ? <Suspense fallback={<Skeleton label="Loading match details" rows={4} height={64} />}><MatchDetail key={leaguePage} game={selectedMatch} riotId={matchPlayer} region={selectedMatchRegion} names={snapshot?.championNames ?? Object.fromEntries(championNames)} onOpenPlayer={riotId => go(`Player:${riotId}`)} onGameLoaded={setDetailGame} /></Suspense>
-          : leaguePage === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} signedIn={Boolean(signedIn)} onOpenVods={openVods} homeSignal={compsHome} returnState={compsReturn} onConsumeReturn={consumeCompsReturn} /></Suspense>
+          : leaguePage === "Comps" ? <Suspense fallback={<Skeleton label="Loading comps" rows={6} height={72} />}><CompsPage snapshot={snapshot ?? null} champions={champions} onOpenVods={openVods} homeSignal={compsHome} returnState={compsReturn} onConsumeReturn={consumeCompsReturn} /></Suspense>
           : leaguePage === "Patch notes" ? <Suspense fallback={<Skeleton label="Loading patch notes" rows={6} height={72} />}><PatchNotes /></Suspense>
           : leaguePage === "Custom mods" ? <CustomModsPage ltkInstalled={accounts?.ltkInstalled ?? false} ltkOutdated={accounts?.ltkOutdated ?? false} ltkNeedsSetup={accounts?.ltkNeedsSetup ?? false} ltkInstalling={false} onInstallLtk={() => { void invoke("install_ltk_manager").then(() => refresh()).catch(reason => { toast({ tone: "error", title: String(reason) }); refresh(); }); }} koreanFont={accounts?.koreanFont ?? false} onKoreanFont={enabled => { void invoke("set_korean_font", { enabled }).then(() => refresh()).catch(reason => { toast({ tone: "error", title: String(reason) }); refresh(); }); }} />
           : <Suspense fallback={<Skeleton label="Loading champion tools" rows={6} height={52} />}>

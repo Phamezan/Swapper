@@ -90,7 +90,7 @@ export function fixtureView(name: FixtureName): RunesView {
   const runes = guide ? { primaryPageId: 8100, keystone: 8112, primaryRunes: [8126, 8138, 8106], secondaryPageId: 8200, secondaryRunes: [8226, 8210], shards: [5008, 5008, 5001] } : selection;
   return {
     phase: name === "idle" ? "None" : "ChampSelect", championId: own, championName: guide ? "Ahri" : own ? "Aatrox" : "", position: guide || name === "ranked5s" ? "mid" : supportPlan ? "support" : "top", mode: "ranked",
-    source: "lolalytics", sourceLabel: "lolalytics", message: null,
+    source: "lolalytics", message: null,
     presets: own ? [{ index: 0, title: guide ? "Electrocute" : "Conqueror", ...runes, winPct: 51.2, play: 41000, spells: [4, 12] }] : [],
     trees: [], shards: [],
     applied: locked ? { name: `Swapper: ${guide ? "Ahri" : "Aatrox"}`, championId: own, ...runes, presetIndex: 0 } : null,

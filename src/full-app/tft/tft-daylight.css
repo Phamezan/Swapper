@@ -35,4 +35,3 @@
   70% { opacity: var(--alpha); transform: translate(calc(.64 * var(--dx)), 18cqw) rotate(321deg) scaleY(.26); }
   100% { transform: translate(var(--dx), 28cqw) rotate(491deg); opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .tft-daylight * { animation: none; } }

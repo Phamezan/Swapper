@@ -114,12 +114,6 @@ export function rankLabel(rank: Rank) {
   return division ? `${tier} ${division}` : tier;
 }
 
-/** Share of the current division, 0–1. Apex tiers have no division bar. */
-export function divisionFill(rank: Rank) {
-  if (LADDER.indexOf(rank.tier.toUpperCase()) < 0) return null;
-  if (DIVISIONS.indexOf((rank.division ?? "").toUpperCase()) < 0) return null;
-  return Math.min(1, Math.max(0, rank.lp / 100));
-}
 
 export function serverRank(rank: Rank) {
   const place = rank.server_rank && rank.server_rank > 0 ? rank.server_rank : null;

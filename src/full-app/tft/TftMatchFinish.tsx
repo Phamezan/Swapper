@@ -322,7 +322,6 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
         {recapOpen ? (
           <TftRecapView
             game={game}
-            lp={lpHistory}
             games={games}
             ranked={ranked}
             assets={assets}

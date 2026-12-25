@@ -9,7 +9,7 @@ import { GuideSourceButton } from './GuideSourceButton';
 import type { ChampionOption } from '../runes/types';
 import { embedUrl, playerMessage, startHandshake, YOUTUBE_ORIGIN, type PlayerInfo } from './youtubePlayer';
 
-import { clampMini, resizeMini, parseMini, serializeMini, MINI_KEY, type MiniPlacement, type MiniCorner } from './miniPlayer';
+import { clampMini, resizeMini, parseMini, MINI_KEY, type MiniPlacement, type MiniCorner } from './miniPlayer';
 import { Tooltip } from './ui/Tooltip';
 
 type Moment = MatchupVod['moments'][number];
@@ -80,7 +80,7 @@ export function YoutubeVodPlayer({ vod, seek, mini = false, champions = [], onMo
   };
   const savePlacement = (value: MiniPlacement | null) => {
     setPlacement(value);
-    try { localStorage.setItem(MINI_KEY, serializeMini(value)); } catch { /* Storage may be unavailable. */ }
+    try { localStorage.setItem(MINI_KEY, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }
   };
   useEffect(() => {
     if (!mini) return;

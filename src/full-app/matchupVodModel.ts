@@ -196,20 +196,6 @@ export function isPlaceholderPhoto(rgba: ArrayLike<number>): boolean {
   return !opaque || bright / opaque < PHOTO_MIN_BRIGHT;
 }
 
-type Clock = { setTimeout: (fn: () => void, ms: number) => unknown; clearTimeout: (id: never) => void };
-
-/** Reports idle after `delayMs` without `activity()`, and active again on the next one. */
-export function idleTimer(delayMs: number, onIdle: (idle: boolean) => void, clock: Clock) {
-  let timer: unknown, idle = false;
-  const activity = () => {
-    if (idle) { idle = false; onIdle(false); }
-    clock.clearTimeout(timer as never);
-    timer = clock.setTimeout(() => { idle = true; onIdle(true); }, delayMs);
-  };
-  activity();
-  return { activity, stop: () => clock.clearTimeout(timer as never) };
-}
-
 export function crestTier(claim: string): string | null {
   return /\b(challenger|grandmaster|master|diamond|emerald|platinum|gold|silver|bronze|iron)\b/i.exec(claim)?.[1].toLowerCase() ?? null;
 }

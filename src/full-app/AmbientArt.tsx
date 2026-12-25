@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect } from 'react';
-import { useChampionArt } from './art';
 import { RetryImg } from './ui/RetryImg';
 import type { AmbientChampions } from './lookModel';
 
@@ -14,9 +13,6 @@ export function useAmbientChampion(kind: keyof AmbientChampions, id: number | nu
   }, [kind, id, publish]);
 }
 
-export function useAmbientArt(championId: number | null) {
-  return useChampionArt(championId, 'splash');
-}
 
 export function AmbientArt({ src, kind }: { src: string; kind?: "comps" | "matchups" }) {
   return <div className={kind ? `ui-ambient is-${kind}` : "ui-ambient"} aria-hidden="true">

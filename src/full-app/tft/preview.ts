@@ -592,7 +592,6 @@ export function tftPreview(params: URLSearchParams) {
       if (params.get("tft-table") === "smeech-unlock") return getSmeechPreviewCatalog();
       if (params.get("tft-tab") === "explorer" || params.get("page") === "TFT Stats explorer") return explorer.catalog;
       const withAugments = { ...catalog, augments: { ...catalog.augments, ...patchAssets[19].augments } };
-      if (params.has("tft-tab")) return withAugments;
       return withAugments;
     },
     // Real MetaTFT answers for a short list of questions (scripts/build-tft-explorer-fixture.mjs).

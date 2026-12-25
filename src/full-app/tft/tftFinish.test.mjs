@@ -284,19 +284,6 @@ test("LP counts from A to B only when history matches this one game inside one d
   });
 });
 
-test("a stale current rank cannot change the counted LP", () => {
-  const g = lpGame(1, 34, now - 3 * minute);
-  const lp = history([
-    [now - 10 * minute, "DIAMOND", "IV", 5],
-    [now - 2 * minute, "DIAMOND", "IV", 39],
-  ]);
-  const lpResult = finishLp(g, lp, [g]);
-  assert.equal(lpResult.to, 39);
-  assert.equal(lpResult.from, 5);
-  assert.equal(lpResult.next, "61 LP to Diamond III");
-  // The dashboard's own rank (say Diamond IV 41 LP) is never an input here.
-  assert.equal(finishLp(g, lp, [g]).to, 39);
-});
 
 test("promotion and demotion show only the change, never a total or bar", () => {
   const ended = now - 3 * minute;

@@ -187,7 +187,7 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     if (!rows.length) return;
     const byId = new Map(rows.map(comp => [comp.id, comp]));
     let active = true;
-    const load = (id: string) => loadTftCompDetail(id, expectedSetOf(id)).then(row => {
+    const load = (id: string) => loadTftCompDetail(id, byId.get(id)?.set ?? null).then(row => {
       const expected = byId.get(id);
       if (row && expected && active && detailGenRef.current === gen && row.set === expected.set) {
         const key = casitaDetailKey(expected, casitaVersion);
@@ -195,9 +195,6 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
       }
       return row;
     });
-    function expectedSetOf(id: string) {
-      return byId.get(id)?.set ?? null;
-    }
     void fillDetails(rows.map(comp => comp.id), load, () => {}, () => active && detailGenRef.current === gen).catch(() => {});
     return () => { active = false; };
   }, [comps, details, casitaVersion]);

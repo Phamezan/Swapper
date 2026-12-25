@@ -3,21 +3,11 @@ import type { CompsReturnState, VodRequest } from "./MatchupVodEntry";
 import type { ChampionOption } from "../runes/types";
 import { ChampionArt } from "./MatchupStrip";
 import { CURRENT_PATCH, PRO_META, VARIATIONS, championId } from "./compsData";
-import {
-  coverageFor,
-  type TeamPlayer,
-  type Variation,
-} from "./compsModel";
+import type { Variation } from "./compsModel";
 import { CompDetail } from "./CompDetail";
 import { CompsList } from "./CompsList";
 import type { Snapshot } from "./types";
 import "./comps.css";
-
-const EMPTY_TEAM: TeamPlayer[] = [];
-const EMPTY_HINTS = new Map<string, { out: TeamPlayer; inn: TeamPlayer } | null>();
-const EMPTY_COVER = new Map(VARIATIONS.map(v => [v.id, coverageFor(v, EMPTY_TEAM)]));
-const NOOP = () => {};
-const NEVER_PLAYABLE = () => false;
 
 export function Comps({
   snapshot,
@@ -29,7 +19,6 @@ export function Comps({
 }: {
   snapshot: Snapshot | null;
   champions: ChampionOption[];
-  signedIn?: boolean;
   onOpenVods?: (request: VodRequest) => void;
   homeSignal?: number;
   returnState?: CompsReturnState | null;
@@ -81,9 +70,6 @@ export function Comps({
     return (
       <CompDetail
         variation={selected}
-        cov={EMPTY_COVER.get(selected.id)!}
-        team={EMPTY_TEAM}
-        poolsLoaded={false}
         names={champName}
         initialScrollTop={detailScrollRestore}
         onBack={() => {
@@ -110,23 +96,8 @@ export function Comps({
     </header>
     {tab === "meta" ? <ProMeta /> : (
       <CompsList
-        cover={EMPTY_COVER}
-        hints={EMPTY_HINTS}
-        includedTeam={EMPTY_TEAM}
-        tailored={false}
-        canJudgeComps={false}
-        poolsLoadedCount={0}
-        loadingPools={false}
-        hasTeam={false}
-        hideRest={false}
-        onToggleHideRest={NOOP}
-        peekLanes={new Set<string>()}
-        onPeekLane={NOOP}
-        isPlayableComp={NEVER_PLAYABLE}
-        playableCount={0}
         names={champName}
         onSelect={v => { savedScrollRef.current = scroller()?.scrollTop ?? 0; setDetailScrollRestore(undefined); setSelected(v); }}
-        onApplySwap={NOOP}
         filter={compsFilter}
         onFilterChange={setCompsFilter}
       />

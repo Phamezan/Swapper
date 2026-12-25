@@ -11,24 +11,14 @@
 .fa-frame .champion-tools .tool-bar { align-items: center; }
 
 /* ---------- Leading picks: a scrim keeps the text off the face ---------- */
-.fa-frame .champion-tools .fa-featured-picks { gap: 14px; margin-bottom: 14px; }
-.fa-frame .champion-tools .fa-featured-pick { min-height: 128px; padding: 16px 20px; align-items: flex-end; }
 /* The art sits in the right 58%; the scrim is solid under the text and only fades out past it. */
 .fa-frame .champion-tools .fa-featured-art { inset: 0 0 0 42%; opacity: 1; -webkit-mask-image: linear-gradient(90deg, transparent, #000 38%); mask-image: linear-gradient(90deg, transparent, #000 38%); }
 .fa-frame .champion-tools .fa-featured-art img { object-position: 62% 18%; }
-.fa-frame .champion-tools .fa-featured-pick::after { background: linear-gradient(90deg, rgb(15 15 18 / .96) 0 40%, rgb(15 15 18 / .55) 62%, transparent 100%), linear-gradient(0deg, rgb(11 11 13 / .6), transparent 55%); }
-.fa-frame .champion-tools .fa-featured-pick strong { font-size: 24px; }
-.fa-frame .champion-tools .fa-featured-pick small { font-size: 13px; font-weight: 500; color: var(--text-primary); }
-.fa-frame .champion-tools .fa-featured-pick .fa-tier { top: 14px; left: 18px; min-width: 32px; height: 28px; font-size: 15px; }
-.fa-frame .champion-tools .fa-featured-pick > span:last-child { padding-top: 40px; }
 
 /* ---------- Tier table (solo and duo) ---------- */
 .fa-frame .champion-tools .tier-table td { padding: 6px 14px; font-size: 14px; }
 .fa-frame .champion-tools .tier-table tbody tr { cursor: pointer; transition: background-color var(--ui-fast) var(--ui-ease); }
 .fa-frame .champion-tools .tier-table .col-rank { width: 56px; }
-.fa-frame .champion-tools .tier-champ strong { font-size: 14.5px; }
-.fa-frame .champion-tools .fa-tier-portrait, .fa-frame .champion-tools .tier-champ .champion-icon { width: 36px; height: 36px; border-radius: 9px; }
-.fa-frame .champion-tools .fa-tier { min-width: 30px; height: 26px; font-size: 14px; }
 .fa-frame .champion-tools .col-wr { white-space: nowrap; }
 .fa-frame .champion-tools .col-wr small { margin-left: 8px; padding: 1px 7px; border-radius: 99px; font-size: 12px; font-weight: 600; background: rgb(255 255 255 / .05); }
 .fa-frame .champion-tools .col-wr small.up { background: rgb(95 207 180 / .12); }
@@ -38,50 +28,6 @@
 .fa-rate-bar::after { content: ""; display: block; width: var(--rate); height: 100%; border-radius: inherit; background: var(--fa-you); }
 .fa-frame .champion-tools .tier-table-wrap .skeleton-row { height: 52px; }
 
-/* ---------- Solo tier list: heat grid ----------
-   Each row carries its tier on the left edge; in rank order a tinted rule with a small tag starts each tier.
-   The win-rate cell is tinted by its distance from the role average; pick and ban get a hairline bar under the
-   number, drawn against the list's highest rate. */
-/* Fixed layout: rank, champion and tier keep their widths, win rate takes a share and pick, ban and games split
-   the rest, so a wide window spreads its free width over the numbers instead of leaving a gap after the name. */
-.fa-frame .champion-tools .fa-solo-table { table-layout: fixed; }
-.fa-frame .champion-tools .fa-solo-table .col-champ { width: 270px; }
-.fa-frame .champion-tools .fa-solo-table .col-tier { width: 110px; }
-.fa-frame .champion-tools .fa-solo-table .col-wr { width: 20%; }
-.fa-frame .champion-tools .fa-solo-table :is(th, td).col-num { text-align: right; }
-.fa-frame .champion-tools .fa-solo-table :is(th, td).col-games { color: var(--ui-text-3); font-size: 13.5px; }
-.fa-frame .champion-tools .fa-solo-table td { height: 50px; padding-block: 0; font-variant-numeric: tabular-nums; }
-.fa-frame .champion-tools .fa-solo-table th.col-rank { padding-inline: 6px; }
-.fa-frame .champion-tools .fa-solo-table th button.is-sorted { position: relative; align-self: stretch; }
-.fa-frame .champion-tools .fa-solo-table th button.is-sorted::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -13px; height: 2px; border-radius: 2px; background: var(--ui-text-1); }
-/* Rank: top three in gold, silver and bronze, as in the duo list. */
-.fa-frame .champion-tools .fa-solo-table .col-rank { color: var(--ui-text-1); }
-.fa-frame .champion-tools .fa-solo-table td.col-rank { position: relative; }
-.fa-frame .champion-tools .fa-solo-table .col-rank:is(.is-top-1, .is-top-2, .is-top-3) { font-size: 15px; font-weight: 750; }
-.fa-frame .champion-tools .fa-solo-table .col-rank.is-top-1 { color: #e8b45a; }
-.fa-frame .champion-tools .fa-solo-table .col-rank.is-top-2 { color: #a8c8f0; text-shadow: 0 0 10px rgb(168 200 240 / 0.35); }
-.fa-frame .champion-tools .fa-solo-table .col-rank.is-top-3 { color: #c98a5a; }
-.fa-frame .champion-tools .fa-solo-table tr.is-tier-start td { border-top: 1px solid color-mix(in srgb, var(--tier, transparent) 45%, transparent); }
-.fa-tier-rule { position: absolute; top: -10px; left: 8px; display: inline-flex; align-items: center; height: 19px; padding: 0 8px; border-radius: 99px; background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier, transparent) 50%, transparent); color: var(--tier); font-size: 12px; font-weight: 750; line-height: 1; white-space: nowrap; }
-.fa-frame .champion-tools .fa-solo-table .tier-champ { width: 100%; }
-.fa-frame .champion-tools .fa-solo-table .tier-champ strong { min-width: 0; overflow: hidden; font-size: 15px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
-.fa-role-chip { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border: 1px solid var(--ui-line-2); border-radius: 99px; background: rgb(255 255 255 / .05); color: var(--ui-text-1); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.fa-role-chip .role-icon, .fa-role-chip img { opacity: .95; }
-.fa-frame .champion-tools .fa-solo-table td.col-wr { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fa-win) var(--heat, 0%), transparent)); }
-.fa-frame .champion-tools .fa-solo-table td.col-wr.is-below { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fa-loss) var(--heat, 0%), transparent)); }
-.fa-frame .champion-tools .fa-solo-table td.col-wr > div { display: flex; align-items: center; gap: 10px; }
-.fa-frame .champion-tools .fa-solo-table .col-wr strong { display: inline-flex; align-items: center; font-size: 15.5px; font-weight: 720; }
-.fa-frame .champion-tools .fa-solo-table .col-wr small { margin-left: 0; background: rgb(0 0 0 / .22); }
-.fa-frame .champion-tools .fa-solo-table td.col-num:not(.col-games) { position: relative; color: var(--ui-text-1); }
-.fa-frame .champion-tools .fa-solo-table td.col-num .fa-rate-bar { position: absolute; left: 14px; right: 14px; bottom: 8px; height: 2px; background: rgb(255 255 255 / .05); transform: scaleX(-1); }
-.fa-frame .champion-tools .fa-solo-table td.col-num .fa-rate-bar::after { background: color-mix(in srgb, var(--ui-brand) 65%, transparent); }
-.fa-frame .champion-tools .fa-solo-table td.ban .fa-rate-bar::after { background: var(--stat-ban); }
-@media (max-width: 1200px) {
-  .fa-frame .champion-tools .fa-solo-table :is(th, td) { padding-inline: 10px; }
-  .fa-frame .champion-tools .fa-solo-table .col-champ { width: 236px; }
-  .fa-frame .champion-tools .fa-solo-table .col-tier { width: 96px; }
-  .fa-frame .champion-tools .fa-solo-table td.col-num .fa-rate-bar { left: 10px; right: 10px; }
-}
 
 /* Duos: compact vertical list. Each row's identity is a split banner (bot left,
    support right, slanted seam) using wide splash art so faces survive the short
@@ -270,7 +216,6 @@
 .fa-frame .champion-tools .fa-lane-tag { font-size: 12px; text-transform: none; letter-spacing: 0; }
 .fa-frame .champion-tools .fa-matchup-slot.is-noisy::before { font-size: 12px; letter-spacing: 0; text-transform: none; }
 @media (max-width: 1100px) {
-  .fa-frame .champion-tools .fa-featured-picks { grid-template-columns: 1fr; }
   .fa-frame .champion-tools .fa-versus { grid-template-columns: 1fr; }
   .fa-versus-stat { padding: 14px 0; }
 }
@@ -279,8 +224,6 @@
 /* ---------- Versus banner: one card, each splash fading in from its side toward a dark centre ---------- */
 .fa-frame .champion-tools .fa-versus { grid-template-columns: minmax(0, 1fr) minmax(240px, auto) minmax(0, 1fr); min-height: 168px; border: 1px solid var(--ui-line-2); border-top-color: var(--ui-line-3); border-radius: var(--fa-radius); background: var(--ui-surface-1); box-shadow: var(--ui-elev-2); }
 .fa-frame .champion-tools .fa-versus .fa-versus-side { min-height: 0; padding: 22px 28px; border: 0; border-radius: 0; background: none; align-items: center; }
-.fa-frame .champion-tools .fa-versus .fa-versus-art { -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent 98%); mask-image: linear-gradient(90deg, #000 30%, transparent 98%); }
-.fa-frame .champion-tools .fa-versus .fa-versus-side.is-end .fa-versus-art { -webkit-mask-image: linear-gradient(270deg, #000 30%, transparent 98%); mask-image: linear-gradient(270deg, #000 30%, transparent 98%); }
 .fa-frame .champion-tools .fa-versus .fa-versus-side::after { background: linear-gradient(90deg, rgb(11 11 13 / .78), rgb(11 11 13 / .25) 60%, transparent); }
 .fa-frame .champion-tools .fa-versus .fa-versus-side.is-end::after { background: linear-gradient(270deg, rgb(11 11 13 / .78), rgb(11 11 13 / .25) 60%, transparent); }
 .fa-frame .champion-tools .fa-versus .fa-versus-side small { color: var(--ui-text-1); font-size: 13px; }
@@ -331,45 +274,16 @@
 .fa-frame .champion-tools :is(.fa-featured-pick, .tier-table tr).is-c { --tier: var(--tier-c); }
 .fa-frame .champion-tools :is(.fa-featured-pick, .tier-table tr).is-d { --tier: var(--tier-d); }
 
-.fa-frame .champion-tools .fa-featured-picks { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
-.fa-frame .champion-tools .fa-featured-pick { min-height: 176px; border-radius: var(--ui-radius-lg); border-color: var(--ui-line-2); border-top-color: var(--ui-line-3);
-  background: radial-gradient(70% 90% at 0% 0%, color-mix(in srgb, var(--tier, #888) 20%, transparent), transparent 70%), linear-gradient(180deg, var(--ui-surface-3), #141417);
-  box-shadow: var(--ui-inner-hi), inset 0 -2px 0 color-mix(in srgb, var(--tier, #888) 70%, transparent), 0 22px 48px -26px rgb(0 0 0 / .95);
-  transition: transform var(--ui-base) var(--ui-ease), border-color var(--ui-base) var(--ui-ease); }
-.fa-frame .champion-tools .fa-featured-pick:hover { border-color: color-mix(in srgb, var(--tier, #888) 55%, var(--ui-line-2)); }
-.fa-frame .champion-tools .fa-featured-pick .fa-featured-art { inset: 0 0 0 34%; }
 .fa-frame .champion-tools .fa-featured-art img { transition: transform 420ms var(--ui-ease); }
-.fa-frame .champion-tools .fa-featured-pick:hover .fa-featured-art img { transform: scale(1.05); }
 .fa-frame .champion-tools .fa-quick-pick .fa-featured-art img { transition-duration: 240ms; }
 .fa-frame .champion-tools .fa-quick-pick:hover .fa-featured-art img { transform: scale(1.03); }
-.fa-frame .champion-tools .fa-featured-pick::after { background: linear-gradient(90deg, rgb(15 15 18 / .94) 0 30%, rgb(15 15 18 / .5) 56%, transparent 100%), linear-gradient(0deg, rgb(11 11 13 / .55), transparent 55%); }
-.fa-frame .champion-tools .fa-featured-pick strong { font-size: 28px; }
-.fa-frame .champion-tools .fa-featured-pick:first-child strong { font-size: 34px; }
-.fa-frame .champion-tools .fa-featured-pick b { font-size: 20px; }
-.fa-frame .champion-tools .fa-featured-pick .fa-featured-meta { margin-top: 2px; color: var(--ui-text-3); font-variant-numeric: tabular-nums; }
-/* The ghost numeral sits behind the copy, over the art's dark side. */
-.fa-featured-rank { position: absolute; z-index: -1; right: 14px; bottom: -22px; font-size: 150px; font-style: normal; font-weight: 800; line-height: 1; letter-spacing: -.06em; color: transparent; -webkit-text-stroke: 2px color-mix(in srgb, var(--tier, #888) 45%, rgb(255 255 255 / .55)); pointer-events: none; }
 
 .fa-frame .champion-tools .tier-table td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tier, transparent) 75%, transparent); }
 .fa-frame .champion-tools .tier-table tbody tr:hover { background: var(--ui-surface-3); }
-.fa-frame .champion-tools .tier-table tbody tr:hover .tier-champ strong { color: var(--ui-text-1); }
 .fa-frame .champion-tools .tier-table.fa-duo-table tbody tr:hover { background: var(--ui-surface-3); }
-.fa-frame .champion-tools .fa-tier-portrait { box-shadow: 0 0 0 1px var(--ui-line-2); overflow: hidden; }
-@media (max-width: 1100px) { .fa-frame .champion-tools .fa-featured-picks { grid-template-columns: 1fr; } }
 
 /* ---------- Tier movement: tier vs last patch, win rate vs a week ago ---------- */
 .fa-frame .champion-tools .tier-table .col-tier { white-space: nowrap; }
-.fa-tier-move { display: inline-flex; vertical-align: middle; margin-left: 6px; border-radius: 99px; }
-.fa-tier-move > span { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: inherit; font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.fa-tier-move i { font-size: 12px; font-style: normal; }
-.fa-tier-move.up > span { color: var(--fa-win); background: color-mix(in srgb, var(--fa-win) 13%, transparent); }
-.fa-tier-move.down > span { color: var(--fa-loss); background: color-mix(in srgb, var(--fa-loss) 13%, transparent); }
-.fa-tier-move.is-glow { animation: fa-tier-move-glow 1.4s var(--ui-ease, ease-out) 1; }
-.fa-tier-move.down.is-glow { --glow: var(--fa-loss); }
-@keyframes fa-tier-move-glow { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 35% { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--glow, var(--fa-win)) 55%, transparent); } }
-.fa-frame .champion-tools .col-wr .fa-week-move { display: inline-flex; vertical-align: middle; margin-left: 6px; font-style: normal; }
-.fa-week-move.up { color: var(--fa-win); } .fa-week-move.down { color: var(--fa-loss); }
-@media (prefers-reduced-motion: reduce) { .fa-tier-move.is-glow { animation: none; } }
 /* Tier list and read-only champion workspace. */
 .cv-page {
   --cv-canvas: #121317;

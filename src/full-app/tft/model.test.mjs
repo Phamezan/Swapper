@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compCarry, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, isCompListReady, listColumns, matchesPlayStyle, mergeDetailMap, orderedVersions, pinnedVariant, playStyleKeys, rankGroups, restOfBoard, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, previewSelection, returnPreviewId, sortExperimentalGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compCarry, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, isCompListReady, listColumns, matchesPlayStyle, mergeDetailMap, orderedVersions, pinnedVariant, playStyleKeys, rankGroups, restOfBoard, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, previewSelection, returnPreviewId, sortExperimentalGroups, unitAltBuild, unitSplashUrls, isBoardChampion, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -109,12 +109,6 @@ test("orderedBoardUnits sorts placed champions by board_index, skips props, keep
   assert.deepEqual(orderedBoardUnits(row, assets).map(u => u.api_name), ["front", "back", "unplaced"]);
 });
 
-test("itemsFirst moves itemized units left and keeps order inside both groups", () => {
-  const row = (api_name, ...items) => ({ api_name, stars: null, items, board_index: null });
-  const units = [row("a"), row("b", "x"), row("c"), row("d", "x", "y", "z")];
-  assert.deepEqual(itemsFirst(units).map(u => u.api_name), ["b", "d", "a", "c"]);
-});
-
 test("variantDiff highlights added units, changed items, and style shifts", () => {
   const base = { ...graves, style: "4-Cost Fast 8", units: [{ api_name: "v", stars: 2, items: ["A"], board_index: 27 }, ...unit("g", "z")] };
   const alt = { ...jazz, style: "Fast 9", units: [{ api_name: "v", stars: 2, items: ["A", "B"], board_index: 27 }, ...unit("g", "alune")] };
@@ -192,49 +186,6 @@ test("stat numbers keep their stat and runtime-only numbers drop with their sent
   const curve = '<TFTCurveTable row="BaseHealth" format="percent" icon="icon.AD, icon.AP"/>';
   assert.equal(plain(`${curve}, ${curve}x Hype`), "");
   assert.equal(plain(`Gain Health. They generate ${curve}/${curve} Hype.\n\nHit 1.5 levels!`), "Gain Health.\n\nHit 1.5 levels!");
-});
-
-const recipes = {
-  items: {
-    DA_Shojin: { composition: ["DA_Component_TearOfTheGoddess", "DA_Component_BFSword"] },
-    DA_Steraks: { composition: ["DA_Component_BFSword", "DA_Component_GiantsBelt"] },
-    DA_Warmogs: { composition: ["DA_Component_GiantsBelt", "DA_Component_GiantsBelt"] },
-    DA_Artifact: {},
-  },
-};
-const built = (...items) => comp("i", "Items", "A", [{ api_name: "v", stars: null, items, board_index: null }]);
-
-test("component ids come from the recipes, in bench order", () => {
-  assert.deepEqual(componentIds(recipes), ["DA_Component_BFSword", "DA_Component_TearOfTheGoddess", "DA_Component_GiantsBelt"]);
-  assert.deepEqual(componentIds(undefined), []);
-});
-
-test("overlap counts held components the items use, copies included", () => {
-  const held = { DA_Component_BFSword: 2, DA_Component_GiantsBelt: 1 };
-  assert.equal(componentOverlap(built("DA_Shojin", "DA_Steraks"), held, recipes), 3);
-  assert.equal(componentOverlap(built("DA_Shojin", "DA_Warmogs"), held, recipes), 2);
-  assert.equal(componentOverlap(built("DA_Warmogs"), { DA_Component_GiantsBelt: 3 }, recipes), 2);
-  assert.equal(componentOverlap(built("DA_Artifact", "DA_Unknown"), { DA_Component_BFSword: 1 }, recipes), 0);
-  assert.equal(componentOverlap(built("DA_Component_BFSword"), { DA_Component_BFSword: 1 }, recipes), 1);
-  assert.equal(componentOverlap(built("DA_Shojin"), { DA_Component_BFSword: 1 }, undefined), 0);
-});
-
-test("fits mark the top overlap best, ties included, and a row takes its best variant", () => {
-  const row = (id, ...variants) => ({ comp: { ...variants[0], id }, variants });
-  const both = row("both", built("DA_Shojin", "DA_Steraks"));
-  const tie = row("tie", built("DA_Steraks", "DA_Shojin"));
-  const belt = row("belt", built("DA_Warmogs"));
-  const none = row("none", built("DA_Artifact"));
-  const family = row("family", built("DA_Artifact"), built("DA_Warmogs"));
-  const held = { DA_Component_BFSword: 2, DA_Component_GiantsBelt: 1 };
-  const fits = componentFits([both, tie, belt, none, family], held, () => recipes);
-  assert.deepEqual([...fits], [["both", "best"], ["tie", "best"], ["belt", "some"], ["none", "none"], ["family", "some"]]);
-});
-
-test("no held components or no overlap gives no best fit", () => {
-  const rows = [{ comp: built("DA_Artifact"), variants: [built("DA_Artifact")] }];
-  assert.deepEqual([...componentFits(rows, {}, () => recipes).values()], ["none"]);
-  assert.deepEqual([...componentFits(rows, { DA_Component_BFSword: 1 }, () => recipes).values()], ["none"]);
 });
 
 test("Beach Pop spawns at 3 and 5, stays at 2 for 7, removes on drop, and avoids duplicates", () => {

@@ -6,7 +6,7 @@ import { ComboChain, ComboText, warmChampionAssets } from "./ComboText";
 import { comboTextChampionIds } from "./comboTextModel";
 import { ChampionArt } from "./MatchupStrip";
 import type { VodRequest } from "./MatchupVodEntry";
-import { ChampTip, slotPick } from "./CompsList";
+import { slotPick } from "./CompsList";
 import { CounterRow } from "./CounterRow";
 import {
   compCountersFor,
@@ -15,19 +15,14 @@ import {
   formatCounterNeed,
   groupSharedByTrait,
   roleFilterCounts,
-  teamPlayersForChampion,
   type RoleFilter,
 } from "./compCountersModel";
 import { CHAMPION_NAMES, COMBO_TEXT_BY_ID, CURRENT_PATCH, STYLES } from "./compsData";
 import {
   ROLES,
   peakLabel,
-  playerLabel,
-  teamMode,
   type CompSlot,
-  type Coverage,
   type Role,
-  type TeamPlayer,
   type Variation,
 } from "./compsModel";
 import { PageHeader } from "./ui/PageHeader";
@@ -41,7 +36,6 @@ const ORDER_CLASS: Record<CompSlot["draftOrder"], string> = {
   "Pick together": "together",
   Flexible: "flex",
 };
-const profileIcon = (id: number) => `https://cdn.communitydragon.org/latest/profile-icon/${id}`;
 const MAX_PRO_GAMES = 3;
 
 function formatStartSec(sec?: number): string | null {
@@ -56,25 +50,18 @@ function formatStartSec(sec?: number): string | null {
 
 export function CompDetail({
   variation: v,
-  cov,
-  team,
-  poolsLoaded,
   names,
   onBack,
   onOpenVods,
   initialScrollTop,
 }: {
   variation: Variation;
-  cov: Coverage;
-  team: TeamPlayer[];
-  poolsLoaded: boolean;
   names: ReadonlyMap<number, string>;
   onBack: () => void;
   onOpenVods?: (request: VodRequest) => void;
   initialScrollTop?: number;
 }) {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
-  const [onlyMine, setOnlyMine] = useState(false);
   const [swap, setSwap] = useState<Partial<Record<Role, number>>>({});
   const [showAllGames, setShowAllGames] = useState(false);
   const railRef = useRef<HTMLElement>(null);
@@ -82,7 +69,6 @@ export function CompDetail({
 
   useEffect(() => {
     setRoleFilter("all");
-    setOnlyMine(false);
     setSwap({});
     setShowAllGames(false);
     const scroller = railRef.current?.closest(".dashboard-main");
@@ -119,42 +105,29 @@ export function CompDetail({
   const cores = v.slots.flatMap(s => s.options.filter(o => o.core));
   const art = (cores.length ? cores : [v.slots[2].options[0]]).slice(0, 2);
   const peak = Math.max(v.power.early, v.power.mid, v.power.late);
-  const browse = teamMode(team) !== "team";
-  const hasLocalSwap = Object.keys(swap).length > 0;
 
   useEffect(() => {
     if (!comboText) return;
     warmChampionAssets(comboTextChampionIds(comboText.text, comboText.chain));
   }, [comboText]);
 
-  const playerFor = (id: number) => teamPlayersForChampion(id, team)[0] ?? null;
-
   const resolvedSlots = useMemo(
     () =>
       v.slots.map(slot => {
-        const a = cov.assignments.find(x => x.role === slot.role);
         const isCore = slot.options.some(o => o.core);
-        const shown = slot.options.find(o => o.championId === swap[slot.role]) ?? slotPick(v, slot.role, cov).champion;
-        const who = a?.champion?.championId === shown.championId ? a.player : playerFor(shown.championId);
+        const shown = slot.options.find(o => o.championId === swap[slot.role]) ?? slotPick(v, slot.role);
         const alts = isCore ? [] : slot.options.filter(o => o.championId !== shown.championId);
-        return { slot, isCore, shown, who, alts };
+        return { slot, isCore, shown, alts };
       }),
-    [v, cov, swap, team],
+    [v, swap],
   );
 
   const shownLineupIds = useMemo(() => resolvedSlots.map(s => s.shown.championId), [resolvedSlots]);
   const allCounters = useMemo(() => compCountersFor(v.id), [v.id]);
-  const roleCounts = useMemo(
-    () => roleFilterCounts(allCounters, poolsLoaded && onlyMine, team),
-    [allCounters, poolsLoaded, onlyMine, team],
-  );
-  const teamCounterTotal = useMemo(
-    () => allCounters.filter(c => teamPlayersForChampion(c.pick, team).length > 0).length,
-    [allCounters, team],
-  );
+  const roleCounts = useMemo(() => roleFilterCounts(allCounters), [allCounters]);
   const filteredCounters = useMemo(
-    () => filterCompCounters(allCounters, roleFilter, poolsLoaded && onlyMine, team),
-    [allCounters, roleFilter, poolsLoaded, onlyMine, team],
+    () => filterCompCounters(allCounters, roleFilter),
+    [allCounters, roleFilter],
   );
   const { specific, traitGroups } = useMemo(() => groupSharedByTrait(filteredCounters), [filteredCounters]);
 
@@ -162,7 +135,6 @@ export function CompDetail({
   const hiddenGames = Math.max(0, v.proExamples.length - MAX_PRO_GAMES);
 
   const renderCounter = (c: (typeof allCounters)[number]) => {
-    const players = teamPlayersForChampion(c.pick, team).map(player => ({ player }));
     const targets = counterTargetsForLineup(c, shownLineupIds).map(cid => ({
       championId: cid,
       name: resolvedNames.get(cid) ?? `Champion ${cid}`,
@@ -176,8 +148,6 @@ export function CompDetail({
         text={c.text}
         names={resolvedNames}
         condition={formatCounterNeed(c.need, resolvedNames)}
-        who={players}
-        highlight={players.length > 0}
         into={targets}
       />
     );
@@ -194,22 +164,6 @@ export function CompDetail({
             </button>
             <span className="cp-pill">{v.style}</span>
           </span>
-        }
-        actions={
-          !browse && poolsLoaded ? (
-            <span className="cp-detail-cov">
-              {hasLocalSwap && <span className="cp-cv-meta">Recommended lineup</span>}
-              <span className={`cp-cv${cov.count === 5 ? " full" : cov.count === 4 ? " near" : ""}`}>
-                {cov.count}/5
-              </span>
-              {!hasLocalSwap && <span className="cp-cv-meta">on your team</span>}
-              {hasLocalSwap && (
-                <button type="button" className="cp-link" onClick={() => setSwap({})}>
-                  Reset swaps
-                </button>
-              )}
-            </span>
-          ) : undefined
         }
       />
 
@@ -247,10 +201,10 @@ export function CompDetail({
           </section>
 
           <section className="cp-rail-lineup ui-card" aria-label="Comp lineup">
-            {resolvedSlots.map(({ slot, isCore, shown, who, alts }) => {
+            {resolvedSlots.map(({ slot, isCore, shown, alts }) => {
               return (
                 <div key={slot.role} className="cp-rail-slot-wrap">
-                  <div className={`cp-rail-slot${who ? " lit" : ""}`}>
+                  <div className="cp-rail-slot">
                     <Tooltip label={ROLE_NAME[slot.role]}>
                       <span className="cp-rail-role" aria-label={ROLE_NAME[slot.role]}>
                         <RoleIcon role={slot.role === "bot" ? "adc" : slot.role} size={16} mode="desktop" />
@@ -263,30 +217,20 @@ export function CompDetail({
                         {isCore && <span className="cp-core-mark">Core</span>}
                       </div>
                       <div className="cp-rail-slot-sub">
-                        {who ? (
-                          <span className="cp-rail-who">
-                            {who.profileIconId != null && <img src={profileIcon(who.profileIconId)} alt="" />}
-                            <span>{playerLabel(who)}</span>
-                          </span>
-                        ) : (
-                          !browse && poolsLoaded && <span>Nobody plays this yet</span>
-                        )}
                         <span className={`cp-order ${ORDER_CLASS[slot.draftOrder]}`}>{slot.draftOrder}</span>
                       </div>
                     </div>
                     {alts.length > 0 && (
                       <div className="cp-rail-swaps" role="group" aria-label={`${ROLE_NAME[slot.role]} alternatives`}>
                         {alts.map(o => {
-                          const pl = playerFor(o.championId);
                           return (
                             <button
                               key={o.championId}
                               type="button"
-                              className={pl ? "lit" : undefined}
-                              aria-label={pl ? `Swap in ${o.name} (${playerLabel(pl)})` : `Swap in ${o.name}`}
+                              aria-label={`Swap in ${o.name}`}
                               onClick={() => setSwap(prev => ({ ...prev, [slot.role]: o.championId }))}
                             >
-                              <ChampionIcon id={o.championId} name={o.name} mode="desktop" tip={<ChampTip name={o.name} player={pl} />} />
+                              <ChampionIcon id={o.championId} name={o.name} mode="desktop" />
                             </button>
                           );
                         })}
@@ -305,24 +249,22 @@ export function CompDetail({
               </div>
               <div className="cp-rail-pro-list">
                 {proGames.map(g => {
-                  const teams = g.title;
-                  const sub = g.tournament;
                   const stamp = formatStartSec(g.vodStart);
-                  const meta = [sub, stamp].filter(Boolean).join(", ");
+                  const meta = [g.tournament, stamp].filter(Boolean).join(", ");
                   const play = g.vod
                     ? { videoId: g.vod, title: `${g.title}, ${g.tournament}`, rankClaim: "Pro play", patch: CURRENT_PATCH, durationSec: 0, startSec: g.vodStart, moments: [] }
                     : null;
                   return (
                     <div key={`${g.title}|${g.tournament}|${g.detail}`} className="cp-rail-pro-row">
                       <span className="cp-rail-pro-copy">
-                        <span className="cp-rail-pro-teams">{teams}</span>
-                        {meta && <small className="cp-rail-pro-meta">{sub && <span>{sub}</span>}{stamp && <span>{stamp}</span>}</small>}
+                        <span className="cp-rail-pro-teams">{g.title}</span>
+                        {meta && <small className="cp-rail-pro-meta">{g.tournament && <span>{g.tournament}</span>}{stamp && <span>{stamp}</span>}</small>}
                       </span>
                       {play && onOpenVods && (
                         <button
                           type="button"
                           className="cp-vod-btn"
-                          aria-label={`Watch ${teams}${meta ? ` (${meta})` : ""}`}
+                          aria-label={`Watch ${g.title}${meta ? ` (${meta})` : ""}`}
                           onClick={() => {
                             const scrollTop = railRef.current?.closest(".dashboard-main")?.scrollTop ?? 0;
                             onOpenVods({
@@ -389,19 +331,6 @@ export function CompDetail({
                     </button>
                   ))}
                 </div>
-                {poolsLoaded && (
-                  <button
-                    type="button"
-                    className="f-switch"
-                    role="switch"
-                    aria-checked={onlyMine}
-                    onClick={() => setOnlyMine(prev => !prev)}
-                  >
-                    <i aria-hidden="true" />
-                    Active players&apos; picks
-                    <em>{teamCounterTotal}</em>
-                  </button>
-                )}
               </div>
             )}
           </header>
@@ -417,14 +346,13 @@ export function CompDetail({
                   className="cp-btn primary"
                   onClick={() => {
                     setRoleFilter("all");
-                    setOnlyMine(false);
                   }}
                 >
                   Show all {allCounters.length} counters
                 </button>
               }
             >
-              Try showing all roles or turning off the team filter.
+              Try showing all roles.
             </EmptyState>
           ) : (
             <div className="pc-list">

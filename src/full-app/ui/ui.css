@@ -16,17 +16,12 @@
 .ui-card { border: 1px solid; border-color: var(--ui-line-2) var(--ui-line-1) var(--ui-line-1); border-radius: var(--ui-radius-md); background: var(--ui-card-fill); box-shadow: var(--ui-elev-1); }
 .ui-card.is-raised { box-shadow: var(--ui-elev-2); border-top-color: var(--ui-line-3); }
 .ui-well { border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-sm); background: rgb(255 255 255 / .025); }
-.ui-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.ui-section-head > :first-child { margin: 0; color: var(--ui-text-1); font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
-.ui-section-head > small { color: var(--ui-text-3); font-size: var(--ui-caption); }
 
 /* ---------- Interaction (G7) ---------- */
 .ui-row, .ui-lift { transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease), box-shadow var(--ui-base) var(--ui-ease), transform var(--ui-base) var(--ui-ease); }
 .ui-row { cursor: pointer; }
 .ui-row:hover { background-color: var(--ui-hover); }
 .ui-row:active { background-color: var(--ui-press); }
-.ui-lift:hover { transform: translateY(-2px); border-color: var(--ui-line-3); box-shadow: var(--ui-elev-2); }
-.ui-lift:active { transform: translateY(0); }
 :is(.ui-row, .ui-lift):focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 
 /* ---------- Slot: item / spell / rune / champion frame (G5) ---------- */

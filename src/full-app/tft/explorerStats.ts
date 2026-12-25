@@ -102,33 +102,6 @@ export function toggleSort(current: Sort, key: SortKey): Sort {
     : { key, ascending: defaultSortAscending(key) };
 }
 
-function orderRow(sort: Sort) {
-  return (a: { stats: Summary }, b: { stats: Summary }) => {
-    const raw = (row: Summary): number | null => {
-      switch (sort.key) {
-        case "proven": return row.high;
-        case "avg": return row.avg;
-        case "top4": return row.top4;
-        case "win": return row.win;
-        case "share": return row.games;
-        case "delta": return null;
-      }
-    };
-    const av = raw(a.stats), bv = raw(b.stats);
-    if (av == null || bv == null) return av == null && bv == null ? b.stats.games - a.stats.games : av == null ? 1 : -1;
-    return (sort.ascending ? av - bv : bv - av) || b.stats.games - a.stats.games;
-  };
-}
-
-/** Ranked rows, and the thin ones apart. Accepts a bare key for the default direction. */
-export function rankRows<T extends { stats: Summary }>(rows: T[], sort: SortKey | Sort): { solid: T[]; thin: T[] } {
-  const order = typeof sort === "string" ? { key: sort, ascending: defaultSortAscending(sort) } : sort;
-  const compare = orderRow(order);
-  return {
-    solid: rows.filter(row => row.stats.games >= MIN_GAMES).sort(compare),
-    thin: rows.filter(row => row.stats.games < MIN_GAMES).sort(compare),
-  };
-}
 
 /** Sorts answer rows by any ledger column; missing Place Change values stay last in both directions.
  * Mirrors sort_rows in src-tauri/src/overlay/render/tft/stats.rs. */
@@ -162,14 +135,6 @@ export function frequencyShare(games: number, mostGames: number): number {
 }
 
 export const PAGE = 40;
-
-/** High-confidence and low-confidence rows page and expand on their own. */
-export function pagedRows<T>(solid: T[], thin: T[], allSolid: boolean, thinOpen: boolean): { solid: T[]; thin: T[] } {
-  return {
-    solid: allSolid ? solid : solid.slice(0, PAGE),
-    thin: thinOpen ? thin : solid.length ? [] : thin.slice(0, PAGE),
-  };
-}
 
 /** When an item type group is selected, low-sample rows stay in the same list instead of below the fold.
  *  Mirrors `inline_thin` in `src-tauri/src/overlay/render/tft/stats.rs`. */

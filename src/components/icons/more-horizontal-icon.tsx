@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle } from "react";
+import { forwardRef, useCallback, useImperativeHandle } from "react";
 import { motion, useAnimate } from "motion/react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
 
@@ -52,15 +52,6 @@ export const MoreHorizontalIcon = forwardRef<AnimatedIconHandle, MoreHorizontalI
 
     useImperativeHandle(ref, () => ({ startAnimation: start, stopAnimation: stop }));
 
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
     return (
       <motion.svg
@@ -77,10 +68,7 @@ export const MoreHorizontalIcon = forwardRef<AnimatedIconHandle, MoreHorizontalI
         className={`inline-block select-none ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={(e: React.MouseEvent<SVGSVGElement>) => {
-          if (trigger === "click") start();
-          onClick?.(e);
-        }}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

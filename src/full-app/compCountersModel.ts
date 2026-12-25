@@ -1,6 +1,6 @@
 /** Pure Comp Counters logic: data lookup, filtering, trait grouping, lineup portrait resolution. No IO. */
 import compCountersRaw from "./compCounters.json" with { type: "json" };
-import type { CounterNeed, Role, TeamPlayer } from "./compsModel.ts";
+import type { CounterNeed, Role } from "./compsModel.ts";
 
 export const TRAIT_HEADINGS = {
   dashes: "Against dashes",
@@ -48,47 +48,29 @@ export function compCountersFor(compId: string): CompCounter[] {
   return out;
 }
 
-/** Included teammates whose active pool contains `championId` (hidden entries excluded). */
-export function teamPlayersForChampion(championId: number, team: readonly TeamPlayer[]): TeamPlayer[] {
-  return team.filter(
-    p => p.included && (p.pool ?? []).some(e => e.championId === championId && !e.hidden),
-  );
-}
-
 export type RoleFilter = "all" | Role;
 
-/** Filters comp counters by role and/or active team pool. Both filters combine. */
+/** Filters comp counters by role. */
 export function filterCompCounters(
   counters: readonly CompCounter[],
   role: RoleFilter,
-  onlyTeamPlays: boolean,
-  team: readonly TeamPlayer[],
 ): CompCounter[] {
-  return counters.filter(
-    c =>
-      (role === "all" || c.role === role) &&
-      (!onlyTeamPlays || teamPlayersForChampion(c.pick, team).length > 0),
-  );
+  return counters.filter(c => role === "all" || c.role === role);
 }
 
-/** Counts per role filter button under the current team-pool filter. */
+/** Counts per role filter button. */
 export function roleFilterCounts(
   counters: readonly CompCounter[],
-  onlyTeamPlays: boolean,
-  team: readonly TeamPlayer[],
 ): Record<RoleFilter, number> {
-  const poolFiltered = onlyTeamPlays
-    ? counters.filter(c => teamPlayersForChampion(c.pick, team).length > 0)
-    : counters;
   const counts: Record<RoleFilter, number> = {
-    all: poolFiltered.length,
+    all: counters.length,
     top: 0,
     jungle: 0,
     mid: 0,
     bot: 0,
     support: 0,
   };
-  for (const c of poolFiltered) counts[c.role]++;
+  for (const c of counters) counts[c.role]++;
   return counts;
 }
 

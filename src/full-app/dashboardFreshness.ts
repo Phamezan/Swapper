@@ -43,20 +43,19 @@ export function dashboardFreshness(view: DashboardView | null, connection: Dashb
   const freshResponse = viewHasLiveIdentity(view);
   const seasonStats = message.includes("season stats from u.gg");
   const seasonGames = message.includes("season games from u.gg");
-  const identityLive = freshResponse;
   const statsSaved = view.stale && !freshResponse && !seasonStats;
   let gamesSource: DashboardGamesSource = "live";
   if (seasonStats || seasonGames) gamesSource = "ugg";
   else if (statsSaved) gamesSource = "saved";
   else if (view.stale && message.includes("showing saved games")) gamesSource = "saved";
-  const historyPending = identityLive && view.stale && (gamesSource === "saved" || gamesSource === "ugg");
+  const historyPending = freshResponse && view.stale && (gamesSource === "saved" || gamesSource === "ugg");
   let notice: string | null = null;
-  if (statsSaved) notice = savedStatsNotice(true, view.snapshot.fetchedAt, offline);
+  if (statsSaved) notice = savedStatsNotice(view.snapshot.fetchedAt, offline);
   else if (seasonStats) notice = `${offline ? "League offline. " : ""}Showing season stats from u.gg.`;
   else if (gamesSource === "saved") notice = `${offline ? "League offline. " : ""}Showing saved games.`;
   else if (gamesSource === "ugg") notice = `${offline ? "League offline. " : ""}Showing season games from u.gg.`;
   return {
-    identityLive, statsSaved, gamesSource, offline, historyPending, notice,
+    identityLive: freshResponse, statsSaved, gamesSource, offline, historyPending, notice,
     headerLabel: statsSaved ? "Saved" : "Updated",
     graphStale: statsSaved,
   };

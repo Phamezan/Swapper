@@ -417,7 +417,6 @@ export function makeSmeechSolver(assets: SmeechCatalog) {
 
       function choose(start: number, left: number, freshLeft: number, totalDeficit: number): boolean {
         if (left === 0) {
-          if (totalDeficit > board.length) return false;
           reqs.length = 0;
           for (const o of picked) {
             for (let k = 0; k < o.ownedUsed; k++) {

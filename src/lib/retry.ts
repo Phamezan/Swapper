@@ -12,8 +12,6 @@ let bound = false;
 const listeners = new Set<Listener>();
 const clearers = new Set<() => void>();
 
-/** Per-resource retry budget: a few attempts, then wait for `online`. */
-export type RetryGate = ReturnType<typeof createRetryGate>;
 
 export function createRetryGate() {
   let attempts = 0;
@@ -62,7 +60,7 @@ export function retryEpoch() {
 
 export function subscribeOnlineRetry(listener: Listener) {
   listeners.add(listener);
-  bindOnlineRetry();
+  startOnlineRetry();
   return () => { listeners.delete(listener); };
 }
 
@@ -85,19 +83,11 @@ export function triggerOnlineRetry() {
   notify();
 }
 
-function onlineRetry() {
-  triggerOnlineRetry();
-}
-
-function bindOnlineRetry() {
-  if (bound || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
-  bound = true;
-  window.addEventListener("online", onlineRetry);
-}
-
 /** Binds the app-wide `online` listener before any error-state subscriber exists. */
 export function startOnlineRetry() {
-  bindOnlineRetry();
+  if (bound || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  bound = true;
+  window.addEventListener("online", triggerOnlineRetry);
 }
 
 /** Cache-busts a URL that has failed before. Data URLs never change. */

@@ -629,7 +629,6 @@ function scoreCandidate(args: {
 
   let denyScore = 0;
   for (const hit of denyHits) {
-    if (hit.ally.championId === id) continue;
     const allyName = names.get(hit.ally.championId) ?? `Champion ${hit.ally.championId}`;
     allyBadges.push({
       kind: "deny", team: "ally", targetId: hit.ally.championId, targetName: allyName, locked: hit.ally.locked,

@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useCallback, useEffect } from "react";
+import { forwardRef, useImperativeHandle, useCallback } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
 import { motion, useAnimate } from "motion/react";
 
@@ -102,22 +102,7 @@ export const InfoIcon = forwardRef<AnimatedIconHandle, InfoIconProps>(
       stopAnimation: stop,
     }));
 
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click") {
-        start();
-      }
-      onClick?.(e);
-    };
 
     const isSolid = filled === "dark" || filled === true;
     const cutoutColor = isSolid ? "var(--snapicon-cutout, var(--card, #FFFFFF))" : color;
@@ -137,7 +122,7 @@ export const InfoIcon = forwardRef<AnimatedIconHandle, InfoIconProps>(
         className={`inline-block select-none ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={handleClick}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

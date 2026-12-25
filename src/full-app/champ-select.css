@@ -267,15 +267,7 @@
 }
 
 /* ---------- Build grid: runes left; spells + skill order above items right ---------- */
-.fa-build-grid.cs-build-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "runes skill" "runes items"; grid-template-rows: auto 1fr; }
 .cs-build-grid > .fa-rune-area { grid-area: runes; }
-.cs-build-grid > .cs-skill-area { grid-area: skill; display: flex; flex-wrap: wrap; gap: 20px 40px; }
-.cs-build-grid > .fa-item-area { grid-area: items; border-top: 1px solid var(--fa-line); }
-.cs-skill-area .fa-spells { margin-bottom: 0; }
-@media (max-width: 1100px) {
-  .fa-build-grid.cs-build-grid { grid-template-columns: 1fr; grid-template-areas: "runes" "skill" "items"; }
-  .fa-build-grid.cs-build-grid > div + div { border-left: 0; border-top: 1px solid var(--fa-line); }
-}
 
 .cs-picks-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .cs-picks-tools .fa-picker { min-height: 36px; }
@@ -296,7 +288,6 @@
 .fa-frame .cs-build-entries > button[aria-pressed="true"] { border-color: transparent; background: var(--ui-brand-tint); box-shadow: none; }
 .cs-build-entries strong { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; }
 .cs-build-entries small { font-size: 12px; color: var(--text-muted); }
-.cs-build-entries small b { float: right; color: var(--fa-win); }
 .cs-build-icons { display: flex; gap: 5px; min-height: 27px; margin-top: 4px; }
 .cs-build-icons img, .cs-build-icons :is(.rune-icon-fallback, .item-icon-fallback) { width: 27px; height: 27px; border-radius: 4px; }
 .cs-build-icons > :first-child { margin-right: 5px; }
@@ -305,19 +296,6 @@
 .cs-build-selected { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; padding: 3px 0 0; }
 .cs-build-selected strong { font-size: 18px; font-weight: 600; }
 .cs-build-selected small { font-size: 12px; color: var(--text-muted); }
-.cs-build-content .cs-apply-bar { margin-top: 12px; }
-.cs-build-content .cs-auto-apply { margin-left: 0; }
-.cs-build-browser .cs-build-grid { border-radius: var(--fa-radius-sm); grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
-.cs-build-browser .cs-build-grid > div { padding: 20px 16px; }
-.cs-build-browser .fa-rune-page { gap: 16px; }
-.cs-build-browser .cs-skill-row { grid-template-columns: 18px repeat(18, minmax(16px, 1fr)); gap: 2px; }
-.cs-build-browser .cs-skill-row > b { font-size: 12px; }
-.cs-build-browser .cs-skill-area { gap: 20px; }
-@media (max-width: 1250px) {
-  .cs-build-browser { grid-template-columns: 214px minmax(0, 1fr); gap: 12px; }
-  .cs-build-browser .cs-build-grid { grid-template-columns: 1fr; grid-template-areas: "runes" "skill" "items"; }
-  .cs-build-browser .cs-build-grid > div + div { border-left: 0; border-top: 1px solid var(--fa-line); }
-}
 
 /* ---------- Visual identity pass: quiet labels, 12px floor, grouped toolbar ---------- */
 .fa-draft-page .cs-band-label { font-size: 13px; }

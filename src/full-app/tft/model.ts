@@ -688,10 +688,6 @@ export function orderedBoardUnits(comp: Comp, assets?: Assets): Unit[] {
   return [...placed.map(entry => entry.unit), ...unplaced];
 }
 
-/** Units that carry items lead. Each group keeps its incoming order. */
-export function itemsFirst(units: Unit[]): Unit[] {
-  return [...units.filter(unit => unit.items.length > 0), ...units.filter(unit => unit.items.length === 0)];
-}
 
 export type VariantDiff = {
   addedUnits: Unit[];
@@ -752,12 +748,12 @@ export function variantDiff(base: Comp, variant: Comp, assets?: Assets): Variant
   return { addedUnits, removedUnits, itemChanges, styleChanged, summary: parts };
 }
 
-/** Component id to how many the player holds. */
-export type Held = Record<string, number>;
-
 export function isThiefsGloves(id: string) {
   return id === "DA_ThiefsGloves" || id === "DA_ThiefsGlovesRadiant";
 }
+
+/** Component id to how many the player holds. */
+export type Held = Record<string, number>;
 
 /** Thief's Gloves locks all three slots, so it is shown alone. */
 export function buildItems(items: string[]): string[] {
@@ -951,42 +947,9 @@ export function matchCompGroups(
   return { groups: entries.map(row => row.group), matches, fits };
 }
 
-// In-game bench order. Anything the catalog adds later sorts after these.
-const COMPONENT_ORDER = ["BFSword", "RecurveBow", "NeedlesslyLargeRod", "TearOfTheGoddess", "ChainVest", "NegatronCloak", "GiantsBelt", "SparringGloves", "Spatula", "FryingPan"];
-
-/** Every part some item recipe names. */
-export function componentIds(assets?: Assets | null): string[] {
-  const rank = (id: string) => {
-    const index = COMPONENT_ORDER.findIndex(name => id.endsWith(name));
-    return index < 0 ? COMPONENT_ORDER.length : index;
-  };
-  const ids = new Set(Object.values(assets?.items ?? {}).flatMap(item => item.composition ?? []));
-  return [...ids].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-}
-
-/** How many held components (copies included) the comp's recommended items use. */
-export function componentOverlap(comp: Comp, held: Held, assets?: Assets): number {
-  const parts = new Set(componentIds(assets));
-  const needed: Held = {};
-  for (const item of comp.units.flatMap(unit => unit.items)) {
-    // A bare component in a build counts as itself.
-    for (const part of parts.has(item) ? [item] : assets?.items[item]?.composition ?? []) {
-      needed[part] = (needed[part] ?? 0) + 1;
-    }
-  }
-  return Object.entries(held).reduce((sum, [id, count]) => sum + Math.min(count, needed[id] ?? 0), 0);
-}
 
 /** `none` shares no held component, `best` ties for the top overlap, `some` is the rest. */
 export type Fit = "best" | "some" | "none";
-
-/** Per row, the best overlap over its variants. Empty when nothing is held. */
-export function componentFits(groups: CompGroup[], held: Held, assetsOf: (comp: Comp) => Assets | undefined): Map<string, Fit> {
-  const scores = new Map(groups.map(group =>
-    [group.comp.id, Math.max(...group.variants.map(variant => componentOverlap(variant, held, assetsOf(variant))))] as const));
-  const top = Math.max(0, ...scores.values());
-  return new Map([...scores].map(([id, score]) => [id, score === 0 ? "none" : score === top ? "best" : "some"]));
-}
 
 export function readStored(key: string) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -994,14 +957,6 @@ export function readStored(key: string) {
 
 export function writeStored(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* private mode */ }
-}
-
-export function styleGroup(style: string | null) {
-  if (!style) return "";
-  if (/reroll/i.test(style)) return "Reroll";
-  if (/fast\s*8/i.test(style)) return "Fast 8";
-  if (/fast\s*9/i.test(style)) return "Fast 9";
-  return style;
 }
 
 export function caption(value: string) {

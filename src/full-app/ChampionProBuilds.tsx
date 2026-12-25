@@ -34,7 +34,6 @@ function useProFeed(championId: number, lane: string, isOtp: boolean) {
     ? query.data.pages.reduce<ProBuildsView | null>((merged, page) => mergeProPage(merged, page), null)
     : null, [query.data]);
   return {
-    page: view?.page ?? 1,
     view,
     pending: query.isFetching,
     error: query.isError || query.isFetchNextPageError,

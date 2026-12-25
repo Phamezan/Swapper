@@ -1,17 +1,14 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { ChampionIcon } from "../runes/ChampionIcon";
 import { RoleIcon } from "../runes/RoleIcon";
 import { ComboText, warmChampionAssets } from "./ComboText";
 import { comboTextChampionIds } from "./comboTextModel";
-import { playerLabel, type Role, type TeamPlayer } from "./compsModel";
+import type { Role } from "./compsModel";
 import { Tooltip } from "./ui/Tooltip";
 
 const ROLE_NAME: Record<Role, string> = { top: "Top", jungle: "Jungle", mid: "Mid", bot: "Bot", support: "Support" };
-const profileIcon = (id: number) => `https://cdn.communitydragon.org/latest/profile-icon/${id}`;
 
 export type CounterRowPick = { championId: number; name: string };
-export type CounterRowPlayer = { player: TeamPlayer; sub?: boolean; champions?: readonly string[] };
-
 export type CounterRowProps = {
   id: string;
   picks: readonly CounterRowPick[];
@@ -19,12 +16,7 @@ export type CounterRowProps = {
   text: string;
   names: ReadonlyMap<number, string>;
   condition?: string | null;
-  who?: readonly CounterRowPlayer[];
-  highlight?: boolean;
   into?: readonly CounterRowPick[];
-  action?: ReactNode;
-  drawer?: ReactNode;
-  open?: boolean;
 };
 
 /** Shared counter row used on both the Comp detail page and the Counters tab. */
@@ -35,12 +27,7 @@ export function CounterRow({
   text,
   names,
   condition,
-  who = [],
-  highlight = false,
   into = [],
-  action,
-  drawer,
-  open = false,
 }: CounterRowProps) {
   const rowRef = useRef<HTMLElement>(null);
   const warmIdsKey = [
@@ -74,7 +61,7 @@ export function CounterRow({
   const article = (
     <article
       ref={rowRef}
-      className={`pc-row${highlight ? " mine" : ""}`}
+      className="pc-row"
       data-counter-row={id}
     >
       <div className={`pc-portraits${picks.length > 1 ? " is-duo" : ""}`}>
@@ -95,26 +82,6 @@ export function CounterRow({
         <div className="pc-head">
           <strong className="pc-name">{title}</strong>
           {condition && <span className="cp-pill cond">{condition}</span>}
-          {who.map(({ player, sub, champions }) => {
-            const label = playerLabel(player);
-            const champNote = champions && champions.length > 0 && picks.length > 1 ? ` (${champions.join(" + ")})` : "";
-            const display = sub ? `${label} (sub)` : label;
-            const chip = (
-              <span key={player.puuid} className={`pc-who-chip${sub ? " is-sub" : ""}`}>
-                {player.profileIconId != null ? (
-                  <img src={profileIcon(player.profileIconId)} alt="" />
-                ) : (
-                  <i aria-hidden="true">{label.charAt(0).toUpperCase()}</i>
-                )}
-                <span>{display}{champNote}</span>
-              </span>
-            );
-            return champions && champions.length > 0 && picks.length > 1 ? (
-              <Tooltip key={player.puuid} label={`${label} plays ${champions.join(" and ")}`}>
-                {chip}
-              </Tooltip>
-            ) : chip;
-          })}
           {hasInto && (
             <div className="pc-into" aria-label={`Applies into ${into.map(t => t.name).join(", ")}`}>
               <span className="pc-into-icons">
@@ -128,7 +95,6 @@ export function CounterRow({
               </span>
             </div>
           )}
-          {action && <div className="pc-action">{action}</div>}
         </div>
         <p className="pc-text">
           <ComboText text={text} names={names} />
@@ -136,12 +102,5 @@ export function CounterRow({
       </div>
     </article>
   );
-
-  if (!drawer) return article;
-  return (
-    <div className={`pc-row-wrap${open ? " open" : ""}`}>
-      {article}
-      {open && drawer}
-    </div>
-  );
+  return article;
 }

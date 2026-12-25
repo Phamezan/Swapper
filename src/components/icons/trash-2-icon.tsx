@@ -177,22 +177,7 @@ export const Trash2Icon = forwardRef<AnimatedIconHandle, Trash2IconProps>(
       stopAnimation: stop,
     }));
 
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 2200);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click") {
-        start();
-      }
-      onClick?.(e);
-    };
 
     return (
       <motion.svg
@@ -209,7 +194,7 @@ export const Trash2Icon = forwardRef<AnimatedIconHandle, Trash2IconProps>(
         className={`inline-block select-none ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={handleClick}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

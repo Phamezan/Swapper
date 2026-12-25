@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useCallback, useEffect, useId } from "react";
+import { forwardRef, useImperativeHandle, useCallback, useId } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
 import { motion, useAnimate, stagger } from "motion/react";
 
@@ -126,22 +126,7 @@ export const QrCodeIcon = forwardRef<AnimatedIconHandle, QrCodeIconProps>(
       stopAnimation: stop,
     }));
 
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click") {
-        start();
-      }
-      onClick?.(e);
-    };
 
     const activeColor = originalColor ? "#0EA5E9" : color;
     const laserColor = originalColor ? "#06B6D4" : activeColor;
@@ -159,7 +144,7 @@ export const QrCodeIcon = forwardRef<AnimatedIconHandle, QrCodeIconProps>(
         className={`inline-block select-none ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={handleClick}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >
