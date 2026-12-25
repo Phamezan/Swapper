@@ -18,6 +18,12 @@ import { scenes } from "./screenshot-scenes.mjs";
 import { collectDeps, hashFile, mergeManifest, sceneEntry, sceneKey, staleReasons } from "./screenshot-manifest.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+// A mistyped filter ("--only X") would otherwise retake every scene.
+const unknown = process.argv.slice(2).filter(a => !/^--(only|out|scale)=./.test(a) && !["--changed", "--check"].includes(a));
+if (unknown.length) {
+  console.error(`Unknown arguments: ${unknown.join(" ")}. Use --only=<regex>, --out=<folder>, --scale=<n>, --changed or --check.`);
+  process.exit(2);
+}
 const arg = name => process.argv.slice(2).find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 // --out=DIR and --scale=N capture hi-res stills elsewhere (e.g. for a video) without touching the docs set.
 const out = path.resolve(root, arg("out") ?? "docs/screenshots");
