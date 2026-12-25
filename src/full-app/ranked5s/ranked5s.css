@@ -223,7 +223,6 @@
 }
 /* The build header tightens before it takes a second row. */
 @container draft (max-width: 1000px) {
-  .fa-frame .fa-draft-page.r5-page .fa-build-section .cs-build-head-row { column-gap: 8px; }
   .r5-page .cs-build-identity { gap: 8px; }
   .r5-page .cs-build-identity > :is(.champion-icon, .champion-icon-fallback) { width: 36px; height: 36px; }
   .fa-frame .r5-page .fa-build-section .cs-build-title-line { column-gap: 8px; }
@@ -234,8 +233,6 @@
   .fa-frame .r5-page .cs-build-controls .cs-role-buttons { padding: 4px; }
   .fa-frame .r5-page .cs-build-controls .cs-role-buttons button { width: 32px; min-width: 0; padding: 0; }
   .fa-frame .fa-draft-page.r5-page .cs-build-controls .fa-picker { gap: 4px; padding: 4px 8px; }
-  .fa-frame .r5-page .fa-build-section.has-toolbar .cs-build-controls .cs-apply-bar { gap: 8px; }
-  .fa-frame .r5-page .fa-build-section.has-toolbar .cs-build-controls .cs-auto-apply { gap: 4px; margin-left: 0; }
   .fa-frame .r5-page .fa-build-section .cs-apply-bar .fa-primary { padding: 8px 12px; letter-spacing: 0; }
 }
 /* The band already shows the champion. */

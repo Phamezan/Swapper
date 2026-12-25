@@ -3,12 +3,6 @@
 .fa-frame .title-bar:has(.is-searching) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .location-trail { animation: location-appear var(--ui-fast) var(--ui-ease); }
 @keyframes location-appear { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .title-location { transition: none; }
-  .location-trail { animation: none; }
-  .location-refresh .spin { animation: none; }
-  .palette-scrim { animation: none; }
-}
 .search-profile-icon { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; object-fit: cover; border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); background: var(--ui-well); color: var(--ui-text-3); }
 
 /* ---------- Title bar, 46px (ADR 2026-12-05-titlebar-client-dock) ----------

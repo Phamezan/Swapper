@@ -1,7 +1,6 @@
 .mv-view { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; container: matchup-vods / inline-size; }
 .mv-library, .mv-player-view { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 16px; }
 .mv-eyebrow { display: block; color: var(--ui-text-1); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.mv-scope { display: flex; align-items: center; gap: 10px; }
 .segmented.mv-segment { display: inline-flex; align-items: center; white-space: nowrap; gap: 2px; padding: 3px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-xs); background: var(--ui-well); }
 .segmented.mv-segment > button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid transparent; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-1); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; cursor: pointer; transition: none; }
 .segmented.mv-segment > button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
@@ -103,7 +102,6 @@
 .mv-cell-matchup { display: flex; align-items: center; gap: 11px; }
 .mv-pair { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .mv-pair .champion-icon, .mv-any { display: block; width: 36px; height: 36px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 1px var(--ui-line-3); }
-.mv-any { display: grid; place-items: center; box-shadow: none; border: 1px dashed var(--ui-line-3); color: var(--ui-text-3); font-size: 13px; font-weight: 600; }
 .mv-vs { color: var(--ui-text-1); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
 .mv-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mv-lines > strong { overflow: hidden; color: var(--ui-text-1); font-size: 17px; font-weight: 740; letter-spacing: -.015em; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
@@ -213,9 +211,6 @@
 .mv-player-name { overflow: hidden; color: var(--ui-text-1); font-size: 14px; font-weight: 600; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
 .mv-affiliation { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--ui-text-1); font-size: 13px; }
 .mv-facts { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--ui-text-1); font-size: 13px; line-height: 18px; white-space: nowrap; }
-.mv-result { font-weight: 600; }
-.mv-result.is-win { color: var(--ui-win); }
-.mv-result.is-loss { color: var(--ui-loss); }
 .mv-stage { grid-row: 2; grid-column: 1; display: grid; place-items: start center; min-width: 0; min-height: 0; container-type: size; }
 /* Fit by width and height; each rail or notice row below the picture is 32px (--mv-bars counts them). */
 .mv-screen { width: min(100cqw, (100cqh - var(--mv-bars, 0) * 32px) * 16 / 9); }
