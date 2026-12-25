@@ -52,7 +52,7 @@ function Links({ title, links }: { title: string; links: OverviewLink[] }) {
 }
 
 /** The patch at a glance: champions by verdict, then items and systems; everything jumps to its card. */
-export function PatchOverview({ sections, champions }: { sections: PatchSection[]; champions: { id: number; name: string }[] }) {
+export function PatchOverview({ sections, champions, embedded = false }: { sections: PatchSection[]; champions: { id: number; name: string }[]; embedded?: boolean }) {
   const overview = useMemo(() => patchOverview(sections, champions), [sections, champions]);
   if (!GROUPS.some(group => overview[group.key].length) && !overview.items.length && !overview.systems.length) return null;
   const content = <>
@@ -68,5 +68,6 @@ export function PatchOverview({ sections, champions }: { sections: PatchSection[
       </div>}
     </div>
   </>;
+  if (embedded) return <div className="pov is-embedded" aria-labelledby="pov-title">{content}</div>;
   return <section className="pov" aria-labelledby="pov-title">{content}</section>;
 }

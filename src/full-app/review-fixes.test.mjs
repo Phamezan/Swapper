@@ -232,7 +232,7 @@ function harness(file, exportName, commands = {}, visibility = "visible", enviro
     "radix-ui": { Popover: { Root: "popover", Trigger: "popover-trigger", Portal: "popover-portal", Content: "popover-content" }, HoverCard: { Root: "hover-root", Trigger: "hover-trigger", Portal: "hover-portal", Content: "hover-content" } },
     "@tauri-apps/api/event": { listen: async (name, fn) => { handlers.set(name, fn); return () => handlers.delete(name); } },
     "../runes/types": runeTypes, "./champ-select-model": model, "./buildLogic": buildLogic, "./championsModel": championsModel, "./ui/format": format,
-    "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds, "./proRows": { useProRows: () => 3, pageStart: offset => offset, ...pageMath },
+    "./types": runeTypes, "../full-app/champ-select-pro": proBuilds, "./champ-select-pro": proBuilds, "./proRows": { useProRows: () => 3, ...pageMath },
     "./runesPanelModel": runesPanelModel, "../runes/runesPanelModel": runesPanelModel,
     "./ui/Toast": { useToast: () => toast => calls.push({ name: "toast", args: toast }) },
     "../full-app/ui/Toast": { useToast: () => toast => calls.push({ name: "toast", args: toast }) },

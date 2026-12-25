@@ -456,8 +456,7 @@ function crossingsOf(pieces: { piece: Piece; a: GraphPoint; b: GraphPoint }[], y
 }
 
 /** One warning above saved League stats, naming the outage only when the shell knows the cause. */
-export function savedStatsNotice(stale: boolean, fetchedAt: number, offline: boolean): string | null {
-  if (!stale) return null;
+export function savedStatsNotice(fetchedAt: number, offline: boolean): string {
   return `${offline ? "League offline. " : ""}Showing stats saved ${fmtAgo(fetchedAt)}`;
 }
 

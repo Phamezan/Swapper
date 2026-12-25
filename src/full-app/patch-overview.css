@@ -10,9 +10,9 @@
 .pov-group h3 > span { color: var(--pov-tone); font-size: 14px; }
 .pov-group h3 small { margin-left: auto; color: var(--ui-text-3); font-size: 12px; font-weight: 600; letter-spacing: 0; }
 .pov-group ul, .pov-links ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.pov-champion { display: grid; justify-items: center; gap: 6px; width: 84px; padding: 6px 2px; border: 0; border-radius: var(--ui-radius-sm); background: none; color: var(--ui-text-1); font: inherit; cursor: pointer; }
-.pov-champion:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
-.pov-champion:focus-visible, .pov-links button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
+.pov-champion, .pov-item { display: grid; justify-items: center; gap: 6px; width: 84px; padding: 6px 2px; border: 0; border-radius: var(--ui-radius-sm); background: none; color: var(--ui-text-1); font: inherit; cursor: pointer; }
+.pov-champion:hover, .pov-item:hover { background: var(--ui-surface-hover); color: var(--ui-text-1); }
+.pov-champion:focus-visible, .pov-item:focus-visible, .pov-links button:focus-visible { outline: 2px solid var(--ui-focus-color); outline-offset: 2px; }
 .pov-portrait { display: grid; place-items: center; width: 54px; height: 54px; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, var(--pov-tone) 70%, transparent), 0 4px 14px -6px color-mix(in srgb, var(--pov-tone) 60%, transparent); background: var(--ui-surface-2); }
 .pov-portrait :is(.champion-icon, .champion-icon-fallback) { width: 100%; height: 100%; object-fit: cover; transform: scale(1.12); }
 .pov-initial { color: var(--ui-text-1); font-size: 20px; font-weight: 700; }

@@ -752,6 +752,9 @@ export function isThiefsGloves(id: string) {
   return id === "DA_ThiefsGloves" || id === "DA_ThiefsGlovesRadiant";
 }
 
+/** Component id to how many the player holds. */
+export type Held = Record<string, number>;
+
 /** Thief's Gloves locks all three slots, so it is shown alone. */
 export function buildItems(items: string[]): string[] {
   const gloves = items.find(isThiefsGloves);

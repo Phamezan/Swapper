@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampMini, resizeMini, parseMini, serializeMini, MINI_HEADER } from './miniPlayer.ts';
+import { clampMini, resizeMini, parseMini, MINI_HEADER } from './miniPlayer.ts';
 const bounds = { left: 180, top: 40, right: 1280, bottom: 820 };
 test('mini placement clamps position and size within app bounds', () => {
   const rect = clampMini({ x: -900, y: 9000, width: 9000 }, bounds);
@@ -13,10 +13,10 @@ test('mini placement clamps position and size within app bounds', () => {
 });
 test('mini placement persists, rejects invalid storage and resets to bottom right', () => {
   const moved = { x: 200, y: 100, width: 300 };
-  assert.deepEqual(parseMini(serializeMini(moved)), moved);
+  assert.deepEqual(parseMini(JSON.stringify(moved)), moved);
   for (const raw of [null, 'bad', '{}', '{"x":0,"y":0,"width":-1}', '{"x":"0","y":0,"width":300}']) assert.equal(parseMini(raw), null);
-  assert.equal(parseMini(serializeMini(null)), null);
-  const reset = clampMini(parseMini(serializeMini(null)), bounds);
+  assert.equal(parseMini(JSON.stringify(null)), null);
+  const reset = clampMini(parseMini(JSON.stringify(null)), bounds);
   assert.equal(reset.width, 360); assert.equal(reset.x + reset.width, bounds.right - 24);
   assert.equal(reset.y + reset.width * 9 / 16 + MINI_HEADER, bounds.bottom - 24);
 });

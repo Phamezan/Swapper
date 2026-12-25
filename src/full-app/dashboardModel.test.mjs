@@ -89,9 +89,8 @@ test("saved LP stats label the graph endpoint Last saved instead of Now", () => 
 
 test("saved stats notice names League offline only when the cause is known", () => {
   const fetchedAt = Date.now() - 2 * 36e5;
-  assert.equal(savedStatsNotice(false, fetchedAt, true), null);
-  assert.equal(savedStatsNotice(true, fetchedAt, true), "League offline. Showing stats saved 2h ago");
-  assert.equal(savedStatsNotice(true, fetchedAt, false), "Showing stats saved 2h ago");
+  assert.equal(savedStatsNotice(fetchedAt, true), "League offline. Showing stats saved 2h ago");
+  assert.equal(savedStatsNotice(fetchedAt, false), "Showing stats saved 2h ago");
 });
 
 test("only whole form portraits fit in the performance strip", () => {

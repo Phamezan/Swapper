@@ -50,7 +50,7 @@ export function dashboardFreshness(view: DashboardView | null, connection: Dashb
   else if (view.stale && message.includes("showing saved games")) gamesSource = "saved";
   const historyPending = freshResponse && view.stale && (gamesSource === "saved" || gamesSource === "ugg");
   let notice: string | null = null;
-  if (statsSaved) notice = savedStatsNotice(true, view.snapshot.fetchedAt, offline);
+  if (statsSaved) notice = savedStatsNotice(view.snapshot.fetchedAt, offline);
   else if (seasonStats) notice = `${offline ? "League offline. " : ""}Showing season stats from u.gg.`;
   else if (gamesSource === "saved") notice = `${offline ? "League offline. " : ""}Showing saved games.`;
   else if (gamesSource === "ugg") notice = `${offline ? "League offline. " : ""}Showing season games from u.gg.`;
