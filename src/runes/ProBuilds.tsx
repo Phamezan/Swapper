@@ -366,10 +366,10 @@ export function ProBuilds({
     return (
       <div className="pro-list">
         {toggle}
-        <p className="runes-note pro-unavailable">
-          {view.message ?? "Pro builds are unavailable. Try again shortly."}
+        <p className="runes-note pro-unavailable" role="status">
+          {error ?? view.message ?? "Pro builds are unavailable. Try again shortly."}
         </p>
-        <button type="button" className="pro-retry" onClick={onRetry}>Try again</button>
+        <button type="button" className="pro-retry" disabled={loading} onClick={onRetry}>Try again</button>
       </div>
     );
   }

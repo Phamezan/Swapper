@@ -282,7 +282,7 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
           const extra = group.variants.length - 1;
           const pinnedComp = pinnedVariant(group, pin.pinned);
           return <TeamRow key={comp.id} comp={comp} assets={assetsFor(comp)} question={question} extra={extra}
-            pinned={Boolean(pinnedComp)} busy={pin.busy} onOpen={() => setDetail(comp)} onPin={() => void pin.togglePin(pinnedComp?.id ?? comp.id)} />;
+            pinned={Boolean(pinnedComp)} busy={pin.busy} onOpen={() => { setError(""); setDetail(comp); }} onPin={() => void pin.togglePin(pinnedComp?.id ?? comp.id)} />;
         })}
       </ul>
     </div>

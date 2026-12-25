@@ -451,11 +451,10 @@ export default function TftComps({
   );
   const matchedGroups = startFilter ? startFilter.groups : orderedGroups;
   // A search is one list in relevance order; each row then carries its own tier.
-  const visibleGroups = useMemo(() => {
-    const ranked = search ? rankGroups(matchedGroups, search, comp => assetsFor(comp, assets), holding) : matchedGroups;
-    const versions = new Map(families.flatMap(group => group.variants.map(member => [member.id, group.variants] as const)));
-    return ranked.map(group => ({ ...group, variants: versions.get(group.comp.id) ?? group.variants }));
-  }, [families, matchedGroups, search, assets, holding]);
+  const visibleGroups = useMemo(
+    () => search ? rankGroups(matchedGroups, search, comp => assetsFor(comp, assets), holding) : matchedGroups,
+    [matchedGroups, search, assets, holding],
+  );
   const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(visibleGroups, tier) })) : [], [visibleGroups, tiered]);
   const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
   const showRail = tiered && tiers.length > 0 && view === "cards";

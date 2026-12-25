@@ -2321,6 +2321,9 @@ async function main() {
     await page.wait("typeof window.rejectGuideLink === 'function'");
     await page.evaluate("window.rejectGuideLink('offline')");
     await page.text(".xp-team-main [role=alert]", "open the source link");
+    await page.click(".xp-team-details");
+    await page.visible(".tft-detail");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('[role=alert]')].some(node => node.textContent.includes('open the source link'))"), false);
   });
 
   await check("Expanded TFT strip pins the displayed variant", async () => {
@@ -3363,8 +3366,10 @@ async function main() {
     await page.visible(".match-row");
     await emitEvent("game_ended", ended);
     await page.visible(".md-hero-champion");
+    const before = await page.evaluate("document.querySelector('.podium-wrap').textContent");
     await page.evaluate("window.previewSwitchAccount('b')");
     await page.wait("window.__TAURI_INTERNALS__.invoke('get_state').then(state => state.activeId === 'b')", "new active account stored");
+    await page.wait(`document.querySelector('.podium-wrap').textContent !== ${JSON.stringify(before)}`, "new active account shown");
     await page.settle();
     await page.visible(".md-hero-champion");
   });

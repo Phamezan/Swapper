@@ -51,7 +51,7 @@ jobs:
       - run: npm run build
       - name: TFT unit tests
         shell: bash
-        run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs src/full-app/shellHistory.test.mjs src/full-app/account-detect-retry.test.mjs src/full-app/app-audit.test.mjs src/full-app/rankPicker.test.mjs src/full-app/review-fixes.test.mjs tests/palette-model.test.mjs
+        run: node --test src/full-app/tft/*.test.mjs src/full-app/gameSwitchKeys.test.mjs src/full-app/shellHistory.test.mjs src/full-app/account-detect-retry.test.mjs src/full-app/app-audit.test.mjs src/full-app/MatchDetailModel.test.mjs src/full-app/comps-css-collisions.test.mjs src/full-app/rankPicker.test.mjs src/full-app/review-fixes.test.mjs tests/palette-model.test.mjs
 
   rust:
     runs-on: windows-latest

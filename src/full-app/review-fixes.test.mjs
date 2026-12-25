@@ -1417,3 +1417,13 @@ test("pro builds restart on a session change and retry the failed page without c
   assert.deepEqual(calls, [1, 1, 2, 2]);
   assert.deepEqual(list().view.matches.map(match => match.matchId), ["game-1", "game-2"]);
 });
+
+test("a failed retry of unavailable pro builds shows the new error", () => {
+  const h = harness("../runes/ProBuilds.tsx", "ProBuilds");
+  const view = { unavailable: true, message: "Source is down.", matches: [] };
+  const props = { view, loading: false, error: null, otp: false, active: null };
+  h.render(props);
+  assert.match(textOf(h.tree()), /Source is down/);
+  h.render({ ...props, error: "You are offline." });
+  assert.match(textOf(h.tree()), /You are offline/);
+});
