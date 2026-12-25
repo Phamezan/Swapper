@@ -461,6 +461,10 @@ export function relatedComps(comp: Comp, comps: Comp[]) {
 
 export type CompGroup = { comp: Comp; variants: Comp[] };
 
+export function pinnedVariant(group: CompGroup, pinnedId: string | null): Comp | undefined {
+  return group.variants.find(variant => variant.id === pinnedId);
+}
+
 /** Main carry: the named carry, else the most itemized unit, else the first unit. */
 export function compCarry(comp: Comp): Unit | undefined {
   return carries(comp)[0] ?? comp.units[0];
@@ -510,7 +514,8 @@ export function compGroups(comps: Comp[]): CompGroup[] {
   const groups: CompGroup[] = [];
   for (const comp of comps) {
     if (claimed.has(comp.id)) continue;
-    const variants = relatedComps(comp, comps);
+    // The overlay equivalent is Versions::new in src-tauri/src/overlay/render/tft/paint/versions.rs.
+    const variants = relatedComps(comp, comps).filter(member => !claimed.has(member.id));
     const members = variants.length > 0 ? variants : [comp];
     for (const member of members) claimed.add(member.id);
     const best = pickGroupLead(members);

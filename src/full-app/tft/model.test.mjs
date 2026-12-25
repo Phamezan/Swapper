@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compCarry, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, isCompListReady, listColumns, matchesPlayStyle, mergeDetailMap, orderedVersions, playStyleKeys, rankGroups, restOfBoard, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, previewSelection, returnPreviewId, sortExperimentalGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
+import { abilityParts, availableFamilyIds, availableItemFamilies, STATS, TONE_STAT, buildItems, carryBuildOptions, CLOSED_PREVIEW, compCarry, compChangeChip, compGroups, compListAgeLabel, drawnCompGroups, failureCopy, failureKindOf, isCompListReady, listColumns, matchesPlayStyle, mergeDetailMap, orderedVersions, pinnedVariant, playStyleKeys, rankGroups, restOfBoard, recheckCompListSet, retryAfterMs, searchRank, shouldAutoRefetch, isTieredSource, mainVersion, itemFamily, itemFamilyIds, itemHolders, itemStartMatch, itemStartNote, isThiefsGloves, effectRows, fillDetails, itemStats, matchCompGroups, pickGroupLead, previewSelection, returnPreviewId, sortExperimentalGroups, unitAltBuild, unitSplashUrls, isBoardChampion, itemsFirst, manaLabel, orderedBoardUnits, relatedComps, tierGroups, unplacedIds, variantDiff, versionFit, componentIds, componentOverlap, componentFits, syncBeachPopInstruments, isBeachPopInstrument, traitRows, BEACH_POP_TRAIT, BEACH_POP_EMBLEM } from "./model.ts";
 
 const unit = (...ids) => ids.map(api_name => ({ api_name, stars: null, items: [], board_index: null }));
 
@@ -779,4 +779,16 @@ test("isCompListReady rejects missing, loading, errored, stale and failed respon
   assert.equal(isCompListReady({ result: fresh, isPending: false, isFetching: false, hasError: true }), false);
   assert.equal(isCompListReady({ result: { stale: true, failure: null }, isPending: false, isFetching: false, hasError: false }), false);
   assert.equal(isCompListReady({ result: { stale: false, failure: "offline" }, isPending: false, isFetching: false, hasError: false }), false);
+});
+
+test("an inferred cluster cannot reclaim an explicit group's variants", () => {
+  const named = [graves, juggs].map(row => ({ ...row, variant_group: "named" }));
+  const groups = compGroups([...named, jazz]);
+  assert.deepEqual(groups.map(group => group.variants.map(row => row.id)), [["a", "b"], ["c"]]);
+});
+
+test("a pinned comp resolves to its exact variant even when another version leads", () => {
+  const [group] = compGroups([graves, juggs]);
+  assert.equal(pinnedVariant(group, juggs.id), juggs);
+  assert.equal(pinnedVariant(group, "elsewhere"), undefined);
 });

@@ -851,7 +851,7 @@ export const scenes = [
           const gdi = await ctx.page.evaluate(recapAudit); if (gdi.length) throw new Error("tft-recap-gold-detail: " + gdi.join("; "));
           await ctx.shot("tft-recap-gold-detail");
 
-          await ctx.page.click(".tft-recap-chapter-tab", "Diamond boards");
+          await ctx.page.click(".tft-recap-chapter-tab", "Diamond+ boards");
           await ctx.page.wait('document.querySelector(".tft-recap-finding h2")?.textContent.includes("average")');
           await settleRecap(ctx);
           const rki = await ctx.page.evaluate(recapAudit); if (rki.length) throw new Error("tft-recap-rank: " + rki.join("; "));

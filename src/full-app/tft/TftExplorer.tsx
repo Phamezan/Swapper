@@ -107,6 +107,7 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
   stateRef.current = state;
   const appliedRequest = useRef<number | null>(null);
   const [trail, setTrail] = useState<{ now: Saved | null; before: Saved | null }>({ now: null, before: null });
+  const [siteError, setSiteError] = useState(false);
   const [rowFilter, setRowFilter] = useState("");
   const [itemType, setItemType] = useState<ItemType>("All");
   const [minGames, setMinGames] = useState(10);
@@ -189,7 +190,10 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
     setState(last => ({ ...last, focus: { kind: "unit", id } }));
   }
 
-  const openSite = (url: string) => void invoke("open_guide_source", { url }).catch(() => {});
+  const openSite = (url: string) => {
+    setSiteError(false);
+    void invoke("open_guide_source", { url }).catch(() => setSiteError(true));
+  };
   const site = siteUrl(activeQuestion, view);
 
   useEffect(() => { memory = state; }, [state]);
@@ -337,6 +341,7 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
       <div className="xp-results">
         <div className="xp-answer" aria-busy={busy || undefined}>
           {!question.terms.length ? <ExplorerStart assets={assets} onPick={add} /> : <>
+            {siteError && <Notice tone="error">Couldn’t open MetaTFT.</Notice>}
             {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
             {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
             {answer && stats && <Headline places={answer.total} stats={stats} share={share} pool={pool > 0 ? pool : null} />}

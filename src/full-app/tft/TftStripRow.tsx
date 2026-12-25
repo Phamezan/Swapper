@@ -9,7 +9,7 @@ import { TftVersionTabs, VersionCount, versionTabId } from "./TftVersionTabs";
 import {
   tierGroup, tierLabel,
   carries, compChangeChip, orderedVersions, planLabel, styleHint, styleIcon, traitRows,
-  type Assets, type Comp, type CompGroup, type Fit,
+  pinnedVariant, type Assets, type Comp, type CompGroup, type Fit,
 } from "./model";
 
 function formatPct(value: number) {
@@ -90,7 +90,8 @@ export function TftStripRow({
   const bodyId = `${baseId}-body`;
   const planHintId = `${baseId}-plan-hint`;
   const comp = expanded && activeComp ? activeComp : group.comp;
-  const pinned = pinnedId === comp.id;
+  const pinnedComp = pinnedVariant(group, pinnedId);
+  const pinned = Boolean(pinnedComp);
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
   const versions = orderedVersions(main, group.variants);
@@ -159,7 +160,7 @@ export function TftStripRow({
           <Button type="button" variant="ghost"
             className={`tft-button tft-strip-pin ${pinned ? "is-pinned" : ""}`}
             aria-pressed={pinned} aria-disabled={busy} aria-label={pinned ? "Unpin comp" : "Pin comp"}
-            onClick={event => { event.stopPropagation(); if (!busy) onPin(comp.id); }}>
+            onClick={event => { event.stopPropagation(); if (!busy) onPin(pinnedComp?.id ?? comp.id); }}>
             <Pin size={14} aria-hidden />
           </Button>
         </Tooltip>

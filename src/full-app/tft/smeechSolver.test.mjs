@@ -382,6 +382,7 @@ test("reviewer regression: mixed owned+fresh emblems never drop owned emblems or
     DA_Renegade19: 1, DA_Virtuosos19: 1, DA_Choreographer19: 1, DA_Manager19: 1, DA_Mosher19: 1, DA_Prodigy19: 1,
   };
   const resA = realSolve({ units: unitsA, owned: ownedA });
+  ok(resA.boards.length > 0, "case a must find a board");
   for (const board of resA.boards) {
     ok(verifySmeechBoard(realCat, board), "case a board failed verifySmeechBoard");
     ok(independentActiveCount(realCat, board.kept.concat(board.add), board.give) >= 9, "case a must have >=9 active traits");

@@ -23,7 +23,7 @@ import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
   applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, mainVersion, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, relatedComps, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, syncBeachPopInstruments, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
-  type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
+  pinnedVariant, type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
 import "./tft-comps-list.css";
@@ -98,7 +98,8 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
   onOpen: (comp: Comp) => void; onPin: (id: string) => void;
 }) {
   const comp = group.comp;
-  const pinned = pinnedId === comp.id;
+  const pinnedComp = pinnedVariant(group, pinnedId);
+  const pinned = Boolean(pinnedComp);
   const featured = carries(comp);
   const traits = traitRows(comp, assets).slice(0, 4);
   const boardUnits = comp.units.some(unit => unit.board_index != null && unit.board_index < 28)
@@ -118,7 +119,7 @@ function CompCard({ group, assets, pinnedId, busy, fit, fitMatch, fitNote, eager
         <Button type="button" variant="ghost" className="tft-button tft-card-pin"
           aria-pressed={pinned} aria-disabled={busy}
           aria-label={pinned ? `Unpin ${comp.name}` : `Pin ${comp.name}`}
-          onClick={event => { event.stopPropagation(); if (!busy) onPin(comp.id); }}>
+          onClick={event => { event.stopPropagation(); if (!busy) onPin(pinnedComp?.id ?? comp.id); }}>
           <Pin size={16} aria-hidden />
         </Button>
       </Tooltip>

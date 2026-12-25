@@ -9,7 +9,7 @@ import { Art } from "./TftBoard";
 import { PinButton, TftCompDetail } from "./TftCompDetail";
 import { level10Exclude, pickLevelAdd, type LevelAddMeta, type LevelPick } from "./levelAdds";
 import {
-  assetName, buildItems, compGroups, dataAge, failureCopy, fillDetails, isBoardChampion, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
+  assetName, buildItems, compGroups, dataAge, failureCopy, fillDetails, isBoardChampion, pinnedVariant, planLabel, relatedComps, styleHint, styleIcon, tierGroup, tierLabel, traitRows,
   type Assets, type Comp, type Unit, type Source,
 } from "./model";
 import { invalidateCompListCache, loadGuideCompsProgress, loadTftCompDetail, type GuideSourceFailure } from "./tftGuideData";
@@ -237,10 +237,10 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
   >{noticeParts.join(" ")}</Notice> : null;
 
   function openDetail(comp: Comp) {
+    setError("");
     setDetail(comp);
   }
 
-  if (error) return <Notice tone="error">{error}</Notice>;
   if (loading && !comps.length) return <Skeleton label="Loading guide comps" rows={5} height={84} />;
   if (!comps.length && failedNotice) return failedNotice;
   if (!units.length) return <EmptyState title="Pick a unit to match guide comps">Add a unit to the question to see comps whose final board includes it.</EmptyState>;
@@ -255,6 +255,10 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
     return <TftCompDetail comp={open} assets={assetsFor(open)} traits={traitRows(open, assetsFor(open))} variants={variants}
       onOpen={openDetail} onBack={() => setDetail(null)} onError={setError}
       pin={<PinButton pinned={pin.pinned === detail.id} busy={pin.busy} onPin={() => void pin.togglePin(detail.id)} />}
+      detailNotice={<>
+        {error && <Notice tone="error">{error}</Notice>}
+        {pin.error && <Notice tone="error">{pin.error}</Notice>}
+      </>}
       backLabel="Teams" hideLevelPlan />;
   }
 
@@ -273,8 +277,9 @@ export function TftExplorerTeams({ assets, question }: { assets: Assets; questio
         {groups.map(group => {
           const comp = group.comp;
           const extra = Math.max(0, relatedComps(comp, merged).length - 1);
+          const pinnedComp = pinnedVariant(group, pin.pinned);
           return <TeamRow key={comp.id} comp={comp} assets={assetsFor(comp)} question={question} extra={extra}
-            pinned={pin.pinned === comp.id} busy={pin.busy} onOpen={() => openDetail(comp)} onPin={() => void pin.togglePin(comp.id)} />;
+            pinned={Boolean(pinnedComp)} busy={pin.busy} onOpen={() => openDetail(comp)} onPin={() => void pin.togglePin(pinnedComp?.id ?? comp.id)} />;
         })}
       </ul>
     </div>
