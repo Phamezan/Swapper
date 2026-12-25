@@ -295,17 +295,18 @@ function boardTraits(game: SavedGame): MetaTrait[] {
     .map(trait => ({ id: trait.api_name, count: trait.count ?? undefined, style: trait.style }));
 }
 
+const sortedCarries = (game: SavedGame) => [...(game.units ?? [])].sort((a, b) =>
+  (b.items?.length ?? 0) - (a.items?.length ?? 0) || (b.stars ?? 0) - (a.stars ?? 0));
+
 /** The main unit: most items first, then stars, then board order. */
 export function carryUnit(game: SavedGame): Unit | null {
-  const units = [...(game.units ?? [])];
-  units.sort((a, b) => (b.items?.length ?? 0) - (a.items?.length ?? 0) || (b.stars ?? 0) - (a.stars ?? 0));
-  return units[0] ?? null;
+  return sortedCarries(game)[0] ?? null;
 }
 
 export function meta(games: SavedGame[]) {
   const comps = new Map<string, { id: string; second?: string; traits: MetaTrait[]; places: number[] }>();
   for (const game of games) {
-    const units = [...(game.units ?? [])].sort((a, b) => (b.items?.length ?? 0) - (a.items?.length ?? 0) || (b.stars ?? 0) - (a.stars ?? 0));
+    const units = sortedCarries(game);
     const unit = units[0];
     if (!unit) continue;
     const traits = boardTraits(game);

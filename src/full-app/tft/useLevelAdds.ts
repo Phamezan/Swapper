@@ -2,14 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { levelAddRequest, type LevelAddMeta, type LevelCount } from "./levelAdds";
 import type { Question } from "./explorerQuery";
+import type { Reply } from "./useExplorer";
 
-type Reply = {
-  rows: { key: string | null; places: number[] }[];
-  patch: string | null;
-  ranks_used: string | null;
-  fetched_at: number;
-  stale: boolean;
-};
 export type LevelRowsState =
   | { status: "loading" }
   | ({ status: "ready"; rows: LevelCount[] } & LevelAddMeta)

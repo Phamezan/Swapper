@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { assetName, type Assets } from "./model";
 import { finishOwnBoard, finishPlaceTitle } from "./tftFinish";
 import { Portrait } from "./TftDashUnits";
 import { TraitChip } from "./TftBoard";
-import { Place } from "./TftPlace";
+import { ordinal, Place } from "./TftPlace";
 import {
   RANK_MIN_BOARDS,
   buildCarryRankQuestion,
@@ -19,6 +19,7 @@ import {
   isTrackedGame,
   pickStableChapter,
   rankPresetForTier,
+  queueName,
   recapBoardUnits,
   resultBasisLabel,
   resultFinding,
@@ -32,17 +33,8 @@ import { useExplorer } from "./useExplorer";
 import { summarize } from "./explorerStats";
 import { rankLabel } from "./explorerQuery";
 import { GoldDetail, RankDetail, ShopLuckDetail } from "./TftRecapDetails";
+import { useMainBox } from "./useMainBox";
 import "./tft-recap.css";
-
-type Box = { top: number; left: number; width: number; height: number };
-
-function queueLabel(queue: string) {
-  return queue === "double" ? "Double Up" : queue === "ranked" ? "Ranked" : "TFT";
-}
-
-function ordinal(place: number) {
-  return ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-}
 
 /** Count a headline number up once, stopping immediately on user click/key or reduced motion. */
 function useCountUp(target: number | null, reduced: boolean, cutShort: boolean, key: string, ms = 360) {
@@ -424,7 +416,7 @@ export function TftRecapView({
         <strong className="tft-recap-strip-place">{ordinal(game.placement)}</strong>
         {lpDelta != null && <b className={lpDelta >= 0 ? "up" : "down"}>{lpDelta > 0 ? "+" : ""}{lpDelta} LP</b>}
         <span className="tft-recap-strip-meta">
-          <span>{queueLabel(game.queue)}</span>
+          <span>{queueName(game.queue)}</span>
           {game.level != null && <span>Level {game.level}</span>}
           {duration && <span>{duration}</span>}
         </span>
@@ -513,19 +505,6 @@ export function TftRecapView({
   </div>;
 }
 
-const MAIN = 'main.dashboard-main[aria-label="TFT"]';
-
-function measureMain(): Box | null {
-  const main = document.querySelector<HTMLElement>(MAIN);
-  if (!main) return null;
-  const rect = main.getBoundingClientRect();
-  return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
-}
-
-function sameBox(a: Box | null, b: Box | null) {
-  return Boolean(a && b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height);
-}
-
 /** Standalone full-screen recap dialog opened from Match history. */
 export function TftRecap({
   game,
@@ -546,24 +525,8 @@ export function TftRecap({
   onClose: () => void;
   returnFocusTo?: HTMLElement | null;
 }) {
-  const [box, setBox] = useState<Box | null>(() => measureMain());
+  const box = useMainBox();
   const escRef = useRef<(() => void) | null>(null);
-
-  useLayoutEffect(() => {
-    const sync = () => setBox(previous => {
-      const next = measureMain();
-      return next && !sameBox(previous, next) ? next : previous;
-    });
-    sync();
-    window.addEventListener("resize", sync);
-    const main = document.querySelector<HTMLElement>(MAIN);
-    const observer = main && typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
-    if (main) observer?.observe(main);
-    return () => {
-      window.removeEventListener("resize", sync);
-      observer?.disconnect();
-    };
-  }, []);
 
   const content = <Dialog.Root open modal={false} onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Portal>

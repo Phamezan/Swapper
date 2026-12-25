@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -238,13 +239,17 @@ export function SmeechUnlock({
     return () => window.removeEventListener("keydown", onKey);
   }, [tab]);
 
-  useEffect(() => () => {
-    window.clearTimeout(slowTimerRef.current);
+  const stopWorker = useCallback(() => {
     workerRef.current?.terminate();
     workerRef.current = null;
     workerAssetsRef.current = null;
     workerBusyRef.current = false;
   }, []);
+
+  useEffect(() => () => {
+    window.clearTimeout(slowTimerRef.current);
+    stopWorker();
+  }, [stopWorker]);
 
   const supported = isSmeechSetSupported(assets);
   const playableIds = useMemo(() => (assets ? smeechPlayableIds(assets) : []), [assets]);
@@ -324,20 +329,14 @@ export function SmeechUnlock({
 
     if (!cleanTeam.length) {
       if (workerBusyRef.current && workerRef.current) {
-        workerRef.current.terminate();
-        workerRef.current = null;
-        workerAssetsRef.current = null;
-        workerBusyRef.current = false;
+        stopWorker();
       }
       setResult({ ...EMPTY_SEARCH, key: queryKey });
       return;
     }
 
     if (workerRef.current && (workerBusyRef.current || workerAssetsRef.current !== assets)) {
-      workerRef.current.terminate();
-      workerRef.current = null;
-      workerAssetsRef.current = null;
-      workerBusyRef.current = false;
+      stopWorker();
     }
 
     let worker = workerRef.current;
@@ -417,7 +416,7 @@ export function SmeechUnlock({
     return () => {
       window.clearTimeout(slowTimerRef.current);
     };
-  }, [assets, supported, cleanTeam.length, queryKey, reqQuery, hasHideFilter, retryToken]);
+  }, [assets, supported, cleanTeam.length, queryKey, reqQuery, hasHideFilter, retryToken, stopWorker]);
 
   const activeResult = result.key === queryKey ? result : { ...EMPTY_SEARCH, key: queryKey, done: !cleanTeam.length };
 
@@ -465,10 +464,7 @@ export function SmeechUnlock({
   }
 
   function onRetryWorker() {
-    workerRef.current?.terminate();
-    workerRef.current = null;
-    workerAssetsRef.current = null;
-    workerBusyRef.current = false;
+    stopWorker();
     setRetryToken(token => token + 1);
   }
 

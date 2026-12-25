@@ -1,4 +1,4 @@
-import { patchParams, rankParam, type Question, type Request } from "./explorerQuery.ts";
+import { questionParams, type Question, type Request } from "./explorerQuery.ts";
 
 export const LEVEL_ADD_MIN_BOARDS = 30;
 export type LevelCount = { key: string; total: number };
@@ -61,13 +61,10 @@ export function pickLevelAdd(rows: readonly LevelCount[], board: readonly string
 
 /** The explorer request for units fielded at `level` with this exact guide board. */
 export function levelAddRequest(question: Question, boardUnits: readonly string[], level: 9 | 10): Request {
-  const rank = rankParam(question.rank);
   return {
     path: "units_unique",
     params: [
-      ...patchParams(question.patch),
-      ["days", String(question.days)],
-      ...(rank ? [["rank", rank] as [string, string]] : []),
+      ...questionParams({ ...question, terms: [] }),
       ...[...new Set(boardUnits)].sort().map(id => ["unit_unique", `${id}-1`] as [string, string]),
       ["level", String(level)],
     ],

@@ -2,8 +2,10 @@ import { placeTone } from "./dashboardModel";
 
 const ORDINALS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
 
+export const ordinal = (place: number) => ORDINALS[place - 1] ?? `${place}th`;
+
 export function Place({ place }: { place: number }) {
-  const label = ORDINALS[place - 1] ?? `${place}th`;
+  const label = ordinal(place);
   return <span className="tft-place" data-tone={placeTone(place)} aria-label={`${label} place`}>
     <svg viewBox="0 0 40 44" aria-hidden>
       <path className="tft-place-rim" d="M20 0 39 10v23L20 44 1 33V10Z" />

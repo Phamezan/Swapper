@@ -6,7 +6,7 @@ import { emptyExplorerMemory, rememberedExplorer, type ExplorerAnswer, type Expl
 
 export type { ExplorerAnswer, ExplorerFailure } from "./explorerMemory";
 
-type Reply = {
+export type Reply = {
   rows: { key: string | null; places: Places }[];
   patch: string | null; ranks_used: string | null; fetched_at: number; stale: boolean;
 };

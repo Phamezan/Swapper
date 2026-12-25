@@ -9,6 +9,7 @@ import type { Assets } from "./model";
 import { TraitChip } from "./TftBoard";
 import { BoardUnits, Portrait } from "./TftDashUnits";
 import { Place } from "./TftPlace";
+import { queueName } from "./tftRecap";
 import { TftRecapView } from "./TftMatchRecap";
 import {
   FINISH_BURST_MS, FINISH_DRAIN_MS, FINISH_FADE_MS, FINISH_FLY_MS, FINISH_INTRO_MS, FINISH_LAND_MS,
@@ -16,14 +17,13 @@ import {
   FINISH_SLAM_MS, FINISH_STEP_MS,
   finishAvgPlace, finishLobby, finishLp, finishOwnBoard, finishPlaceTitle, type FinishPhase,
 } from "./tftFinish";
+import { useMainBox } from "./useMainBox";
 import "./tft-match-finish.css";
 
 type StyleVars = CSSProperties & Record<`--${string}`, string | number>;
-type Box = { top: number; left: number; width: number; height: number };
 type Flight = { left: number; top: number; width: number; height: number; dx: number; dy: number; scale: number };
 type BurstParticle = { dx: string; dy: string; rot: string; size: string; delay: string; shade: "full" | "light" | "soft" };
 
-const MAIN = 'main.dashboard-main[aria-label="TFT"]';
 const BURST: BurstParticle[] = Array.from({ length: 22 }, (_, index) => {
   const angle = (index / 22) * Math.PI * 2 + ((index * 37) % 11) * 0.045;
   const distance = 78 + ((index * 53) % 59);
@@ -37,17 +37,6 @@ const BURST: BurstParticle[] = Array.from({ length: 22 }, (_, index) => {
   };
 });
 
-function measureMain(): Box | null {
-  const main = document.querySelector<HTMLElement>(MAIN);
-  if (!main) return null;
-  const rect = main.getBoundingClientRect();
-  return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
-}
-
-function sameBox(a: Box | null, b: Box | null) {
-  return Boolean(a && b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height);
-}
-
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
   useEffect(() => {
@@ -59,10 +48,6 @@ export function useReducedMotion() {
     return () => media.removeEventListener?.("change", sync);
   }, []);
   return reduced;
-}
-
-function queueName(queue: string) {
-  return queue === "double" ? "Double Up" : queue === "ranked" ? "Ranked" : "TFT";
 }
 
 /** Current set key art, shared with Patch notes through the same TanStack cache key. */
@@ -92,7 +77,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
   const duration = useMemo(() => durationLabel(game.duration), [game.duration]);
   const art = useFinishArt();
   const reduced = useReducedMotion();
-  const [box, setBox] = useState<Box | null>(() => measureMain());
+  const box = useMainBox();
   const [phase, setPhase] = useState<FinishPhase>(() => reduced || lobby.drainMs === 0 ? "result" : "drain");
   const [settled, setSettled] = useState(() => reduced);
   const [shownLp, setShownLp] = useState<number | null>(() => (reduced ? lp?.to ?? null : lp?.from ?? null));
@@ -115,22 +100,6 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
     (max, row) => row.fallStep != null && !row.ownStep ? Math.max(max, row.fallStep + 1) : max,
     0,
   ), [lobby.rows]);
-
-  useLayoutEffect(() => {
-    const sync = () => setBox(previous => {
-      const next = measureMain();
-      return next && !sameBox(previous, next) ? next : previous;
-    });
-    sync();
-    window.addEventListener("resize", sync);
-    const main = document.querySelector<HTMLElement>(MAIN);
-    const observer = main && typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
-    if (main) observer?.observe(main);
-    return () => {
-      window.removeEventListener("resize", sync);
-      observer?.disconnect();
-    };
-  }, []);
 
   useLayoutEffect(() => {
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

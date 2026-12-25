@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { Art, CardTip, cardFor } from "./TftHoverCard";
+import { ordinal } from "./TftPlace";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
   addRowFilter, addUnit, assignHolder, breakpointLabel, canExclude, dropTerm, excludeRow, holdItem, holderCarriesItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowMatchesItemType, rowSearchText, rowSubject, SLOTS, traitTerm,
   type ItemType, type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
-import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, sortRows, splitRow, summarize, toggleSort, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
+import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, signedChange, sortRows, splitRow, summarize, toggleSort, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
 import { QuestionLine } from "./TftExplorerQuestion";
 import { TftExplorerSpecials } from "./TftExplorerSpecials";
 import { pickSpecialItems } from "./explorerSpecials";
@@ -19,15 +20,12 @@ import type { ExplorerAnswer } from "./useExplorer";
 const place = (value: number) => value.toFixed(2);
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const count = (value: number) => value.toLocaleString("en");
-const signed = (value: number) => `${value < -.005 ? "−" : value > .005 ? "+" : ""}${Math.abs(value).toFixed(2)}`;
 
 export type Saved = { key: string; question: Question; places: Places; patch: string | null };
 
 const VERDICT: Record<Verdict, string> = {
   better: "better", worse: "worse", even: "could be luck", thin: "too few games",
 };
-
-const ordinal = (n: number) => n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`;
 
 function Finishes({ places }: { places: Places }) {
   const total = places.reduce((sum, value) => sum + value, 0);
@@ -94,7 +92,7 @@ export function Compare({ question, now, before, assets, onOpen }: {
       <span className="xp-compare-avg">{stats ? place(stats.avg) : "–"}</span>
       <span className="xp-compare-games">{count(stats?.games ?? 0)} games</span>
       <span className="xp-compare-change" data-verdict={change?.verdict}>{change ? <>
-        <b>Now {signed(change.diff)}</b> {VERDICT[change.verdict]}</> : "No games now"}</span>
+        <b>Now {signedChange(change.diff)}</b> {VERDICT[change.verdict]}</> : "No games now"}</span>
     </li>;
   })}</ul>;
 }
@@ -324,7 +322,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
         ref={row.key === activePreview ? previewRow : undefined}>
         <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} onHold={itemAction(row.subject)} disabled={disabled} low={low} /></th>
         <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
-        <td className="is-diff" data-delta-tone={deltaTone}>{low ? "" : delta == null ? "-" : signed(delta)}</td>
+        <td className="is-diff" data-delta-tone={deltaTone}>{low ? "" : delta == null ? "-" : signedChange(delta)}</td>
         <td className="is-top4">{percent(stats.top4)}</td>
         <td className="is-win">{percent(stats.win)}</td>
         <td className="is-freq">

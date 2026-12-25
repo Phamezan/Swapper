@@ -111,9 +111,10 @@ export function formatResultAverage(avgPlace: number): string {
   return avgPlace.toFixed(2);
 }
 
+export const queueName = (queue: string) => queue === "double" ? "Double Up" : queue === "ranked" ? "Ranked" : "TFT";
+
 export function resultBasisLabel(games: number, queue: string): string {
-  const queueName = queue === "double" ? "Double Up" : queue === "ranked" ? "Ranked" : "TFT";
-  return `${games} other recent ${queueName} games`;
+  return `${games} other recent ${queueName(queue)} games`;
 }
 
 export function resultFinding(game: SavedGame, games: SavedGame[]): ResultFinding | null {
