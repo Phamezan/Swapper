@@ -57,7 +57,8 @@ type Props = {
   onRemoteTransportChange: (transport: "lan" | "tailscale") => void;
   onRemoteToggle: (enabled: boolean) => void;
   /** Bumped to ask the Remote tab to open its QR panel. */
-  qrRequest: number;
+  qrRequest: boolean;
+  onConsumeQrRequest: () => void;
   onError: (reason: unknown) => void;
 };
 
@@ -173,6 +174,7 @@ export function SettingsView(props: Props) {
           onToggle={props.onRemoteToggle}
           onAllowFirewall={props.onAllowLanFirewall}
           qrRequest={props.qrRequest}
+          onConsumeQrRequest={props.onConsumeQrRequest}
           onError={props.onError}
         />}
         {tab === "about" && <AboutSettings remoteTransport={props.remoteTransport} />}

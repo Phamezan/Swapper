@@ -28,7 +28,7 @@ function App({ fullApp }: { fullApp?: FullAppBridge } = {}) {
   const {
     data, view, inChampSelect, modeSpin, setModeSpin, busy, error, setError, repairableId, setRepairableId,
     switchAsk, setSwitchAsk, switchToAccount, useDeceive, koreanFont, customMods, setCustomModsSetting, ltkInstalling, ltkInstallError, riotExe, setRiotExe, remoteTransport,
-    setRemoteTransport, settingsTab, setSettingsTab, remoteQrRequest, startOnStartup, runes, runesLoading,
+    setRemoteTransport, settingsTab, setSettingsTab, remoteQrRequest, consumeRemoteQrRequest, startOnStartup, runes, runesLoading,
     runesBusy, runesError, shopNotice, runeSession, native, showError, loadRunes, importItemBuild, launchFailed, setLaunchFailed,
     applyRunes, pickSpell, allowLanFirewall, setImportItemsWithRunes, setApplySpellsWithRunes,
     loadProBuilds, loadKeystoneBuild, loadMatchup, championApi, setAutoApply, setRuneTier,
@@ -151,6 +151,7 @@ function App({ fullApp }: { fullApp?: FullAppBridge } = {}) {
                 onRemoteTransportChange={setRemoteTransport}
                 onRemoteToggle={(enabled) => void setRemote(enabled)}
                 qrRequest={remoteQrRequest}
+                onConsumeQrRequest={consumeRemoteQrRequest}
                 onError={showError}
               />}
             </>

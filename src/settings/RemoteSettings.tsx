@@ -16,12 +16,13 @@ type Props = {
   onToggle: (enabled: boolean) => void;
   /** Asks Windows (once, for Swapper) to allow LAN on Private networks. */
   onAllowFirewall: () => Promise<void>;
-  /** Bumped by the desktop to open the QR panel, e.g. after an address change. */
-  qrRequest: number;
+  /** Pending request from the desktop to open the QR panel after an address change. */
+  qrRequest: boolean;
+  onConsumeQrRequest: () => void;
   onError: (reason: unknown) => void;
 };
 
-export function RemoteSettings({ remote, transport, onTransportChange, onToggle, onAllowFirewall, qrRequest, onError }: Props) {
+export function RemoteSettings({ remote, transport, onTransportChange, onToggle, onAllowFirewall, qrRequest, onConsumeQrRequest, onError }: Props) {
   const [copied, setCopied] = useState(false);
   const [allowing, setAllowing] = useState(false);
   const [showQr, setShowQr] = useState(false);
@@ -46,10 +47,14 @@ export function RemoteSettings({ remote, transport, onTransportChange, onToggle,
 
   // The desktop's reconnect banner asks the LAN QR panel to open.
   useEffect(() => {
-    if (qrRequest === 0 || showQr) return;
-    if (transport !== "lan" || !remote.lanAddress) return;
-    void toggleQr();
-  }, [qrRequest]);
+    if (!qrRequest) return;
+    // Let a discarded mount cancel its request before minting a pairing URL.
+    const pending = window.setTimeout(() => {
+      onConsumeQrRequest();
+      if (!showQr && transport === "lan" && remote.lanAddress) void toggleQr();
+    }, 0);
+    return () => window.clearTimeout(pending);
+  }, [qrRequest, transport, remote.lanAddress]);
 
   const changeTransport = (next: "lan" | "tailscale") => {
     if (next === transport) return;
