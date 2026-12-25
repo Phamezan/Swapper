@@ -17,7 +17,6 @@ import type {
   ChampionOverviewView,
   MatchupView,
 } from "./types";
-
 import { runeRoles } from "./runesPanelModel";
 
 /** Search suggestions shown at once. */

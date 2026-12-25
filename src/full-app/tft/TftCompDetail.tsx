@@ -26,7 +26,6 @@ import {
 } from "./model";
 import "./tft-bamboo.css";
 
-
 function openSource(event: ReactMouseEvent<HTMLAnchorElement>, url: string, onError: (message: string) => void) {
   event.stopPropagation();
   if (!isTauri()) return;

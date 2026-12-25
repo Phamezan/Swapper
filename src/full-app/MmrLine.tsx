@@ -2,7 +2,6 @@ import { RankCrest } from "../runes/RankCrest";
 import { crestForTier } from "./buildLogic";
 import { Tooltip } from "./ui/Tooltip";
 import type { Mmr } from "./types";
-
 import { titleCase } from "./LiveGameModel";
 
 /** Swapper's MMR estimate: the average Solo/Duo rank of recent lobbies, with its trend. */

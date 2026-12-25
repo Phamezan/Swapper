@@ -197,7 +197,6 @@ export function summarize(games: SavedGame[], queue: Queue = "ranked"): Summary 
 export type MetaTrait = { id: string; count?: number; style?: number | null };
 export type MetaRow = { id: string; second?: string; games: number; avg: number; traits: MetaTrait[] };
 
-
 /** Division progress, including the LP still needed. Apex ranks have no bar. */
 export function nextStep(rank: Rank) {
   const tier = rank.tier.toUpperCase();

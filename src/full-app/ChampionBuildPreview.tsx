@@ -14,7 +14,7 @@ import { Notice, Skeleton } from "./ui/States";
 import { Slot } from "./ui/Slot";
 import { Tooltip } from "./ui/Tooltip";
 
-export type ChampionPreviewData = {
+type ChampionPreviewData = {
   abilities: ChampionAbility[];
   catalog: ChampionRuneCatalog | null;
   stats?: ChampionItemStats | null;

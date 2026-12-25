@@ -65,12 +65,12 @@ export type TierOption = {
 };
 
 /** One item, with its display name. */
-export const itemName = ({ id, name }: ItemView) => name || `Item ${id}`;
-
 export type ItemView = {
   id: number;
   name: string;
 };
+
+export const itemName = ({ id, name }: ItemView) => name || `Item ${id}`;
 
 /** One item stack in the recommended starting block. */
 export type ItemStackView = ItemView & {
