@@ -182,7 +182,26 @@ async fn load_lolalytics(tier: &str) -> Option<Sourced<DuoList>> {
     let key = format!("lol-duos-v1|{}", super::lolalytics::tier_slug(tier));
     let gate = super::data::keystone_gate(&key);
     let _guard = gate.lock().await;
-    let cached = last_good().lookup(&key);
+    static FAILURES: OnceLock<std::sync::Mutex<super::lolalytics::BuildCache<()>>> =
+        OnceLock::new();
+    let failures =
+        FAILURES.get_or_init(|| std::sync::Mutex::new(super::lolalytics::BuildCache::default()));
+    load_lolalytics_with(last_good(), failures, key, patch::patches(), |patch| async move {
+        fetch_lolalytics(&patch, tier).await
+    }).await
+}
+
+async fn load_lolalytics_with<Fut>(
+    cache: &LastGoodCache<DuoList>,
+    failures: &std::sync::Mutex<super::lolalytics::BuildCache<()>>,
+    key: String,
+    patches: impl std::future::Future<Output = Option<patch::Patches>>,
+    mut fetch: impl FnMut(String) -> Fut,
+) -> Option<Sourced<DuoList>>
+where
+    Fut: std::future::Future<Output = Option<DuoList>>,
+{
+    let cached = cache.lookup(&key);
     if let Some(hit) = cached.as_ref().filter(|hit| hit.fresh) {
         return Some(Sourced {
             value: hit.value.clone(),
@@ -192,14 +211,8 @@ async fn load_lolalytics(tier: &str) -> Option<Sourced<DuoList>> {
         });
     }
     let stale = || {
-        cached
-            .clone()
-            .map(|hit| Sourced::stale(hit.value, Provider::Lolalytics, hit.fetched_at))
+        cached.clone().map(|hit| Sourced::stale(hit.value, Provider::Lolalytics, hit.fetched_at))
     };
-    static FAILURES: OnceLock<std::sync::Mutex<super::lolalytics::BuildCache<()>>> =
-        OnceLock::new();
-    let failures =
-        FAILURES.get_or_init(|| std::sync::Mutex::new(super::lolalytics::BuildCache::default()));
     if matches!(
         failures
             .lock()
@@ -209,25 +222,24 @@ async fn load_lolalytics(tier: &str) -> Option<Sourced<DuoList>> {
     ) {
         return stale();
     }
-    let Some(patches) = patch::patches().await else {
+    let Some(patches) = patches.await else {
         return stale();
     };
-    let now = fetch_lolalytics(&patches.current, tier).await;
+    let Some(now) = fetch(patches.current).await else {
+        failures.lock().unwrap_or_else(|e| e.into_inner()).fail(key);
+        return stale();
+    };
     let prev = match &patches.previous {
         Some(previous) => {
-            patch::prior(last_good(), &patch::prior_key(&key, previous), async {
-                Ok(fetch_lolalytics(previous, tier).await)
+            patch::prior(cache, &patch::prior_key(&key, previous), async {
+                Ok(fetch(previous.clone()).await)
             })
             .await
         }
         None => None,
     };
-    if now.is_none() && prev.is_none() {
-        failures.lock().unwrap_or_else(|e| e.into_inner()).fail(key);
-        return stale();
-    }
-    let found = blend(now.unwrap_or_default(), prev.as_ref());
-    last_good().store(key, found.clone());
+    let found = blend(now, prev.as_ref());
+    cache.store(key, found.clone());
     Some(Sourced::fresh(found, Provider::Lolalytics))
 }
 
@@ -290,6 +302,23 @@ async fn fetch_lolalytics(patch: &str, tier: &str) -> Option<DuoList> {
 
 #[cfg(test)]
 mod tests {
+
+    #[tokio::test]
+    async fn current_duo_failure_serves_old_cache_without_replacing_it() {
+        let cache = LastGoodCache::open(None, std::time::Duration::from_secs(60), 16, 1 << 20);
+        let failures = std::sync::Mutex::new(super::super::lolalytics::BuildCache::default());
+        let key = "test".to_string();
+        cache.store_at(key.clone(), DuoList { duos: vec![duo(22, 89, 52.0, 100)] }, 1);
+        let result = load_lolalytics_with(&cache, &failures, key.clone(), async {
+            Some(patch::Patches { current: "16.23".into(), previous: Some("16.22".into()) })
+        }, |patch| async move {
+            if patch == "16.23" { None } else { Some(DuoList { duos: vec![duo(22, 89, 50.0, 200)] }) }
+        }).await.unwrap();
+        assert!(result.stale);
+        assert_eq!(result.value.duos[0].games, 100);
+        assert_eq!(cache.lookup(&key).unwrap().fetched_at, 1);
+    }
+
     use super::*;
 
     const SAMPLE: &str = r#"[{"adc_supp":[

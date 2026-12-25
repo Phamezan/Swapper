@@ -175,8 +175,9 @@ impl<T: Clone + Serialize + DeserializeOwned> LastGoodCache<T> {
         let Ok(bytes) = file_bytes(&inner.entries) else {
             return;
         };
-        drop(inner);
+        // Queue snapshots in the same order as the mutations they represent.
         let mut writer = self.writer.lock().unwrap_or_else(|error| error.into_inner());
+        drop(inner);
         if writer.last_bytes.as_deref() == Some(bytes.as_slice()) {
             // The snapshot already queued or written; nothing to do.
             return;

@@ -230,27 +230,6 @@ async fn fetch_patch_table(
     Ok(parsed)
 }
 
-fn mem_lookup(key: &str) -> Cached<DraftMatchupTable> {
-    mem_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .lookup(key)
-}
-
-fn mem_store(key: String, table: DraftMatchupTable) {
-    mem_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .store(key, table);
-}
-
-fn mem_fail(key: String) {
-    mem_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .fail(key);
-}
-
 async fn load_with<F, Fut>(
     key: &str,
     base_key: &str,
@@ -267,10 +246,7 @@ where
     match lookup_mem() {
         Cached::Fresh(table) => return Ok(table),
         Cached::Unavailable => {
-            return disk
-                .lookup(key)
-                .map(|c| c.value)
-                .ok_or_else(|| "Matchup data is temporarily unavailable.".into());
+            return Err("Matchup data is temporarily unavailable.".into());
         }
         Cached::Miss => {}
     }
@@ -280,10 +256,16 @@ where
             .store(key.to_string(), found.value.clone());
         return Ok(found.value);
     }
-    let current_ok = fetch_patch(patches.current.clone()).await.ok().flatten();
-    let need_prev = current_ok
-        .as_ref()
-        .is_none_or(|table| total_games(table) < MIN_TABLE_GAMES);
+    let current = match fetch_patch(patches.current.clone()).await {
+        Ok(current) => current,
+        Err(_) => {
+            // useDraftMatchups in src/full-app/useDraftMatchups.ts caches any table
+            // as a success. Return a retryable error when the current request failed.
+            mem.lock().unwrap_or_else(|e| e.into_inner()).fail(key.to_string());
+            return Err("Matchup data is temporarily unavailable.".into());
+        }
+    };
+    let need_prev = current.as_ref().is_none_or(|table| total_games(table) < MIN_TABLE_GAMES);
     let previous_ok = if need_prev {
         if let Some(prev_patch) = patches.previous.as_ref() {
             let prev_key = patch::prior_key(base_key, prev_patch);
@@ -294,7 +276,7 @@ where
     } else {
         None
     };
-    if let Some(chosen) = choose_patch_table(current_ok, previous_ok) {
+    if let Some(chosen) = choose_patch_table(current, previous_ok) {
         mem.lock()
             .unwrap_or_else(|e| e.into_inner())
             .store(key.to_string(), chosen.clone());
@@ -304,9 +286,7 @@ where
         mem.lock()
             .unwrap_or_else(|e| e.into_inner())
             .fail(key.to_string());
-        disk.lookup(key)
-            .map(|c| c.value)
-            .ok_or_else(|| "Matchup data unavailable.".into())
+        Err("Matchup data unavailable.".into())
     }
 }
 
@@ -330,46 +310,8 @@ pub async fn draft_matchups(
     let key = cache_key(&slug, lane, vs_lane, tier, &patches.current);
     let base_key = format!("draft-v1|{slug}|{lane}|{vs_lane}|{tier}");
 
-    match mem_lookup(&key) {
-        Cached::Fresh(table) => return Ok(table),
-        Cached::Unavailable => {
-            return last_good()
-                .lookup(&key)
-                .map(|c| c.value)
-                .ok_or_else(|| "Matchup data is temporarily unavailable.".into());
-        }
-        Cached::Miss => {}
-    }
-
     let flight_gate = gate(&key);
     let _guard = flight_gate.lock().await;
-
-    match mem_lookup(&key) {
-        Cached::Fresh(table) => return Ok(table),
-        Cached::Unavailable => {
-            return last_good()
-                .lookup(&key)
-                .map(|c| c.value)
-                .ok_or_else(|| "Matchup data is temporarily unavailable.".into());
-        }
-        Cached::Miss => {}
-    }
-    if let Some(found) = last_good().fresh(&key) {
-        mem_store(key, found.value.clone());
-        return Ok(found.value);
-    }
-
-    let _permit = fetch_semaphore()
-        .acquire()
-        .await
-        .expect("draft matchup semaphore is never closed");
-    let Ok(client) = LolalyticsClient::new() else {
-        mem_fail(key.clone());
-        return last_good()
-            .lookup(&key)
-            .map(|c| c.value)
-            .ok_or_else(|| "Matchup data unavailable.".into());
-    };
 
     load_with(
         &key,
@@ -378,10 +320,11 @@ pub async fn draft_matchups(
         mem_cache(),
         last_good(),
         |patch_str| {
-            let client = &client;
             let slug = slug.clone();
             async move {
-                fetch_patch_table(client, &slug, champion_id, lane, vs_lane, tier, &patch_str).await
+                let _permit = fetch_semaphore().acquire().await.expect("draft matchup semaphore is never closed");
+                let client = LolalyticsClient::new()?;
+                fetch_patch_table(&client, &slug, champion_id, lane, vs_lane, tier, &patch_str).await
             }
         },
     )
@@ -529,6 +472,14 @@ mod tests {
         .await;
         assert!(err2.is_err());
         assert_eq!(fetches.load(Ordering::SeqCst), after_first_fail);
+
+        disk.store_at("offline-key".into(), table(30_000), 1);
+        let offline = load_with("offline-key", "offline-base", &patches, &mem, &disk, |p| async move {
+            if p == "16.23" { Err(ProviderError::Unavailable) } else { Ok(Some(table(25_000))) }
+        }).await;
+        assert!(offline.is_err());
+        assert_eq!(disk.lookup("offline-key").unwrap().value.rows[0].games, 30_000);
+        assert!(matches!(mem.lock().unwrap().lookup("offline-key"), Cached::Unavailable));
 
         // Small current patch falls back to previous patch, caches both, and second call skips network.
         let calls = AtomicUsize::new(0);

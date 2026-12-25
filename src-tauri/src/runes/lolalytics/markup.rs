@@ -23,7 +23,10 @@ pub(super) fn parse_anchors(html: &str) -> Option<KeystoneBuild> {
     if items.is_empty() {
         return None;
     }
-    let boundary = (item6_at + 6000).min(html.len());
+    let mut boundary = (item6_at + 6000).min(html.len());
+    while !html.is_char_boundary(boundary) {
+        boundary -= 1;
+    }
     for (from, to) in [
         (item4_at, item5_at),
         (item5_at, item6_at),
@@ -112,4 +115,10 @@ pub(super) fn strip_tags(fragment: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+#[test]
+fn fallback_html_window_stops_at_a_utf8_boundary() {
+    let html = format!("Core Build <img src='/item64/3001.png'> Item 4 Item 5 Item 6{}é", " ".repeat(5993));
+    assert_eq!(parse_anchors(&html).unwrap().items, vec![3001]);
 }
