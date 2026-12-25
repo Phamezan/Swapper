@@ -2082,7 +2082,6 @@ where
 }
 
 /// Buttons for the item type filter: All plus each present group, or None when only one group is present.
-/// Mirrors `itemTypeChoices` in `src/full-app/tft/explorerQuery.ts`.
 pub(super) fn item_type_choices<'a>(
     ids: impl IntoIterator<Item = &'a str>,
     catalog: &crate::tft::model::Catalog,
