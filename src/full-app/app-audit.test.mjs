@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import * as jsxRuntime from "react/jsx-runtime";
 import ts from "typescript";
 import { searchKey } from "./champ-select-model.ts";
+import * as retryModel from "../lib/retry.ts";
 import * as runeTypes from "../runes/types.ts";
 import { errorMessage } from "../lib/errorMessage.ts";
 
@@ -142,26 +143,34 @@ test("a successful champion counters request does not cancel the overview retry"
   assert.equal(gates.filter(gate => gate.pending).length, 1);
 });
 
-test("one rejected rune preset schedules a batch retry even when another preset succeeds", async () => {
-  const { react, retry, effects, gates } = requestEffects();
+test("only failed presets retry, even while another request hangs", async () => {
+  const { react, retry, effects } = requestEffects();
+  const timers = [];
+  const calls = [];
   const ui = Object.fromEntries(["ChampionIcon", "RuneIcon", "RoleIcon", "SpellIcon", "PresetBuild", "MatchupBanner", "ChampionTab", "ProBuilds", "CachedBadge", "RuneEditor", "RankPicker", "RunesPanelIcons"].map(name => ["./" + name, {}]));
   const { RunesPanel } = load("../runes/RunesPanel.tsx", {
     ...ui, react, "motion/react": { motion }, "./types": runeTypes, "../lib/retryReact": retry,
     "../lib/errorMessage": { errorMessage }, "../full-app/champ-select-pro": {}, "../full-app/ui/Tooltip": {},
     "./runesPanelModel": { positionLabels: { mid: "Mid" }, modeLabels: {}, runeRoles: [] }, "./runes.css": {},
-  });
+    "../lib/retry": retryModel,
+  }, { window: { setTimeout: fn => timers.push(fn), clearTimeout() {} } });
   const preset = keystone => ({
     index: keystone, keystone, title: "Test", primaryRunes: [], secondaryRunes: [], shards: [], spells: [],
   });
   RunesPanel({
     mode: "desktop", sessionKey: "test",
-    view: { championId: 1, championName: "Annie", position: "mid", presets: [preset(1), preset(2)], trees: [], spells: { spell1Id: 0, spell2Id: 0, available: [] } },
+    view: { championId: 1, championName: "Annie", position: "mid", presets: [preset(1), preset(2), preset(3)], trees: [], spells: { spell1Id: 0, spell2Id: 0, available: [] } },
     onLoadBuild: async (id, position, tier, keystone) => {
-      if (keystone === 1) throw new Error("Offline");
-      return null;
+      calls.push(keystone);
+      if (keystone === 1 && calls.filter(id => id === 1).length === 1) throw new Error("Offline");
+      if (keystone === 3) return new Promise(() => {});
+      return { coreGames: 10 };
     },
   });
   for (const effect of effects) effect();
   await new Promise(setImmediate);
-  assert.equal(gates.filter(gate => gate.pending).length, 1);
+  assert.equal(timers.length, 1);
+  timers.shift()();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [1, 2, 3, 1]);
 });

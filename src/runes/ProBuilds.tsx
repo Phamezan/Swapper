@@ -350,20 +350,15 @@ export function ProBuilds({
       </button>
     </div>
   );
-  if (error) {
-    return (
-      <div className="pro-list">
-        {toggle}
-        <p className="runes-alert" role="alert">{error}</p>
-        <button type="button" className="pro-retry" onClick={onRetry}>Try again</button>
-      </div>
-    );
-  }
+  const errorNotice = error && <>
+    <p className="runes-alert" role="alert">{error}</p>
+    <button type="button" className="pro-retry" onClick={onRetry}>Try again</button>
+  </>;
   if (!view) {
     return (
       <div className="pro-list">
         {toggle}
-        <div className="runes-status"><Spinner /> Loading pro builds…</div>
+        {errorNotice || <div className="runes-status"><Spinner /> Loading pro builds…</div>}
       </div>
     );
   }
@@ -402,7 +397,8 @@ export function ProBuilds({
           onImport={onImport}
         />
       ))}
-      {view.hasMore && (
+      {errorNotice}
+      {view.hasMore && !error && (
         <button type="button" className="pro-more" disabled={loading} onClick={onLoadMore}>
           {loading ? <Spinner /> : null} Load more games
         </button>
