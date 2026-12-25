@@ -313,15 +313,11 @@ pub(super) fn source_tip(panel: &Panel, s: Source) -> SourceTip {
     }
 }
 
-pub(super) fn record_flyout(slot: &mut Option<Flyout>, trigger: Box2, rect: Box2, action: Option<Action>) {
+/// A card opened by hovering lets the cursor through, so it goes away with the hover and never
+/// blocks what it covers. Only a card pinned open by a click holds the cursor.
+pub(super) fn record_flyout(slot: &mut Option<Flyout>, trigger: Box2, rect: Box2, action: Option<Action>, pinned: bool) {
     if let Some(action) = action {
-        *slot = Some(Flyout { trigger, rect, action, pass_through: false });
-    }
-}
-
-pub(super) fn record_pass_flyout(slot: &mut Option<Flyout>, trigger: Box2, rect: Box2, action: Option<Action>) {
-    if let Some(action) = action {
-        *slot = Some(Flyout { trigger, rect, action, pass_through: true });
+        *slot = Some(Flyout { trigger, rect, action, pass_through: !pinned });
     }
 }
 
@@ -375,6 +371,7 @@ fn sticky_detail_ignores_unrelated_hover_for_source_and_trigger() {
     assert_eq!(flyout.trigger, [10, 60, 80, 30]);
     assert_eq!(flyout.action, Detail("item".into()));
     assert_eq!(flyout.rect[0], 10 + 80 + 6);
+    assert!(!flyout.pass_through);
 }
 
 #[test]
@@ -409,17 +406,17 @@ fn pool_flyout_uses_gutter_then_sits_above_the_grid() {
 }
 
 #[test]
-fn pool_flyout_is_recorded_as_pass_through() {
+fn only_a_pinned_card_holds_the_cursor() {
     let mut slot = None;
     let trigger = [53, 300, 40, 40];
     let rect = [432, 300, 320, 200];
-    record_pass_flyout(&mut slot, trigger, rect, Some(Add("a".into())));
+    record_flyout(&mut slot, trigger, rect, Some(Add("a".into())), false);
     let flyout = slot.as_ref().expect("pool flyout recorded");
     assert_eq!(flyout.trigger, trigger);
     assert_eq!(flyout.rect, rect);
     assert_eq!(flyout.action, Add("a".into()));
     assert!(flyout.pass_through);
-    record_flyout(&mut slot, trigger, rect, Some(Add("a".into())));
+    record_flyout(&mut slot, trigger, rect, Some(Add("a".into())), true);
     assert!(!slot.unwrap().pass_through);
 }
 
@@ -773,7 +770,7 @@ impl Canvas<'_> {
                 let b = place_hover(320, 246);
                 let [x,y,_,_] = b;
                 self.popover(b, RAIL, LINE)?;
-                record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone());
+                record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone(), false);
                 let tier = reference::tone(c.tier.as_deref().unwrap_or("X"));
                 self.wash([x+3, y+3, 314, 35], (tier & 0xffffff) | 0x50000000, 0, true)?;
                 self.fill([x+8, y, 304, 2], tier)?;
@@ -863,6 +860,8 @@ impl Canvas<'_> {
                 id
             }
         };
+        // Resting on a pinned card reads as hovering its trigger, so `sticky` alone misses it.
+        let pinned = p.detail.as_deref() == Some(id);
         let trigger = if sticky {
             card_trigger(None, Some(id), &self.hits, p.width())
         } else {
@@ -981,7 +980,7 @@ impl Canvas<'_> {
             let b = place(320, h);
             let [x,y,_,_] = b;
             self.popover(b, RAISED, LINE)?;
-            record_flyout(&mut self.flyout, trigger, b, origin.clone());
+            record_flyout(&mut self.flyout, trigger, b, origin.clone(), pinned);
             self.rarity([x+8, y, 304, 3], kind)?;
             self.icon([x+14, y+15, 36, 36], id)?;
             self.label([x+60, y+10, 248, 24], &asset.name, 16, INK, false)?;
@@ -1066,11 +1065,7 @@ impl Canvas<'_> {
         let b = place(320, h);
         let [x,y,_,_] = b;
         self.popover(b, RAISED, LINE)?;
-        if pool.is_some() {
-            record_pass_flyout(&mut self.flyout, trigger, b, origin.clone());
-        } else {
-            record_flyout(&mut self.flyout, trigger, b, origin.clone());
-        }
+        record_flyout(&mut self.flyout, trigger, b, origin.clone(), pinned);
         let mut top = y + 51;
         if let Some(header) = &item_header {
             self.draw_item_header(x, y, id, 296, header, &lines)?;
@@ -1145,7 +1140,6 @@ impl Canvas<'_> {
             let title = if equipped.is_some() { "Equipped items" } else if champion.is_some() { "Best items" } else { "Components" };
             self.fill([x+12,top+3,296,1], LINE)?;
             self.text([x+12,top+6,296,20], title, 12, true, MUTED, false)?;
-            // The flyout keeps its trigger active and blocks hits beneath it.
             for (i, item) in gear.iter().take(3).enumerate() {
                 let row = top+26+i as i32*30;
                 self.icon([x+12,row+2,26,26], item)?;

@@ -155,6 +155,10 @@ fn render_overlay_screenshots() {
     p.act(Action::CompPlan(None), None, false);
     input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
     shot(&out, "overlay-comps-hover", &mut r, &p, &mut input, game, true, false);
+    // The preview covers the next tile, which still answers the cursor.
+    let card = input.flyout.clone().unwrap();
+    let under = input.resolve_at(card.rect[0] + 20, card.trigger[1] + 20).1;
+    assert!(matches!(&under, Some(Action::Pin(_))) && under != Some(card.action));
     input.hover = None;
     p.query = "graves".into();
     shot(&out, "overlay-comps-search", &mut r, &p, &mut input, game, false, false);
