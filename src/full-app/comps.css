@@ -22,8 +22,6 @@
 .cp-link { border: 0; background: none; color: var(--ui-brand); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; padding: 4px 8px; border-radius: var(--ui-btn-r); }
 .cp-link:hover { color: var(--ui-brand-strong); background: var(--ui-brand-tint); }
 :is(.cp-btn, .cp-link, .cp-var-open, .cp-subhint, .cp-tabs button, .cp-vod-btn, .cp-rail-swaps button, .f-more):focus-visible { outline: 0; box-shadow: var(--ui-focus); }
-.cp-role { padding: 2px 8px; border-radius: 6px; background: var(--ui-well); color: var(--ui-text-1); font-size: 12px; font-weight: 650; }
-.cp-tools { margin-left: auto; display: flex; gap: 8px; }
 
 /* Open underline section tabs in the page header row (no slab box). */
 .cp-tabs-main { display: inline-flex; align-items: center; white-space: nowrap; gap: 12px; border-bottom: 1px solid var(--ui-line-1); }
@@ -32,30 +30,12 @@
 .cp-tabs-main button.on, .cp-tabs-main button[aria-selected="true"] { background: transparent; color: var(--ui-btn-primary-hover); border-bottom-color: var(--ui-btn-primary-hover); font-weight: 650; }
 .cp-tabs-main button:focus-visible { outline: 0; box-shadow: var(--ui-focus); border-radius: 0; }
 
-/* Playable filter switch, shared by Comps list, Comp detail counters, and Counters tab. */
-.f-switch { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 4px; border: 0; border-radius: 8px; background: none; color: var(--ui-text-1); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.f-switch i { position: relative; flex: none; width: 34px; height: 19px; border-radius: 99px; background: rgb(255 255 255 / .12); box-shadow: inset 0 0 0 1px var(--ui-line-2); transition: background var(--ui-base) var(--ui-ease); }
-.f-switch i::after { content: ""; position: absolute; top: 2.5px; left: 2.5px; width: 14px; height: 14px; border-radius: 50%; background: var(--ui-text-2); transition: transform var(--ui-base) var(--ui-ease); }
-.f-switch em { color: var(--ui-text-3); font-style: normal; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.f-switch[aria-checked="true"] { color: var(--ui-text-1); }
-.f-switch[aria-checked="true"] i { background: var(--ui-brand-tint); box-shadow: inset 0 0 0 1px var(--ui-line-3); }
-.f-switch[aria-checked="true"] i::after { background: var(--ui-text-1); transform: translateX(15px); }
-.f-switch[aria-checked="true"] em { color: var(--ui-text-1); }
-.f-switch:focus-visible { outline: 0; box-shadow: var(--ui-focus); border-radius: 6px; }
-.f-more { justify-self: start; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ui-text-1); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.f-more:hover { color: var(--ui-text-1); }
 
 /* Pills and small tags. */
 .cp-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: rgb(8 8 10 / .55); box-shadow: inset 0 0 0 1px var(--ui-line-2); color: var(--ui-text-1); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cp-pill.lime { color: var(--ui-text-1); background: var(--ui-brand-tint); box-shadow: none; }
 .cp-pill.gold { color: var(--ui-gold); background: rgb(233 194 122 / .1); box-shadow: inset 0 0 0 1px rgb(233 194 122 / .4); }
 .cp-pill.cond { color: var(--ui-info); background: rgb(143 208 230 / .1); box-shadow: inset 0 0 0 1px rgb(143 208 230 / .32); padding: 2px 8px; border-radius: 6px; }
 
-/* Champion tooltip: name, then who on the team plays it. */
-.cp-tip { display: grid; gap: 4px; }
-.cp-tip b { font-weight: 650; }
-.cp-tip-who { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-1); font-weight: 600; }
-.cp-tip-who img { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 0 1px var(--ui-line-3); }
 
 /* Comps list: clean underline archetype tabs + open editorial headings + 3-4 col A+B cards. */
 .cp-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; border-bottom: 1px solid var(--ui-line-1); padding-bottom: 0; }
@@ -86,15 +66,11 @@
 .cp-var:hover .cp-var-hero .fa-card-art { opacity: 1; }
 .cp-var-hero.duo .fa-card-art + .fa-card-art { margin-left: -10%; clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%); }
 .cp-var-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgb(18 19 22 / .08) 0%, rgb(24 25 29 / .98) 100%); }
-.cp-var-hero .cp-cv { position: absolute; z-index: 1; top: 8px; left: 10px; }
 .cp-var-tags { position: absolute; z-index: 1; top: 8px; right: 10px; display: flex; gap: 8px; padding: 2px 8px; border-radius: 6px; background: rgb(14 15 18 / .78); border: 1px solid rgb(255 255 255 / .12); color: var(--ui-text-1); font-size: 12px; font-weight: 600; line-height: 1.25; }
 
 .cp-var-body { display: grid; gap: 10px; padding: 10px 14px 12px; flex: 1 1 auto; align-content: start; }
 .cp-var-h { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; }
 .cp-var-h strong { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-1); }
-.cp-cv { flex: none; padding: 2px 7px; border-radius: 6px; background: rgb(14 15 18 / .82); color: var(--ui-text-1); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.25; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--ui-line-2); }
-.cp-cv.full { padding: 2px 7px; background: var(--ui-brand-tint); color: var(--ui-text-1); box-shadow: none; }
-.cp-cv.near { background: rgb(14 15 18 / .88); color: var(--ui-gold); box-shadow: inset 0 0 0 1.5px rgb(233 194 122 / .78); }
 
 /* Inline combo strip on the card header row ("Name | E -> E -> Q -> R -> R"). */
 .cp-var-combo { display: inline-flex; align-items: center; flex: none; padding-left: 11px; border-left: 1px solid var(--ui-line-2); }
@@ -111,16 +87,12 @@
 .cp-slot-col > span:first-child { position: relative; display: inline-flex; }
 .cp-lineup :is(.champion-icon, .champion-icon-fallback) { width: 40px; height: 40px; border-radius: 8px; box-shadow: 0 0 0 1px var(--ui-line-2); display: block; }
 .cp-lineup .core :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 1.5px var(--ui-line-3); }
-.cp-lineup .lit :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 2px var(--ui-text-1); }
-.cp-lineup .me::after { content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--ui-text-1); box-shadow: 0 0 0 2px var(--ui-surface-2); }
-.cp-lineup .sub :is(.champion-icon, .champion-icon-fallback) { outline: 2px dashed var(--ui-gold); outline-offset: 1px; }
 .cp-slot-role { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--ui-text-1); line-height: 1.1; }
 .cp-slot-role .role-icon { display: inline-block; flex: none; background-color: currentColor; opacity: .78; }
 .cp-slot-role.is-core { color: var(--ui-text-1); font-weight: 700; }
 .cp-slot-role.is-core .role-icon { opacity: 1; }
 
 .cp-var-bottom { display: grid; gap: 8px; padding: 0 14px 12px; margin-top: auto; }
-.cp-var-covrow { display: flex; align-items: center; min-width: 0; }
 .cp-var-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ui-line-1); min-width: 0; min-height: 33px; }
 .cp-var-spike { display: inline-flex; align-items: center; gap: 8px; color: var(--ui-text-1); font-size: 12px; font-weight: 600; min-width: 0; }
 .cp-spike-bars { display: inline-grid; grid-template-columns: repeat(3, 5px); align-items: end; gap: 2px; height: 14px; flex: none; }
@@ -147,7 +119,6 @@
 .cp-counter-tip-row { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 550; color: var(--ui-text-1); }
 .cp-counter-tip-row :is(.champion-icon, .champion-icon-fallback) { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex: none; }
 .cp-counter-tip small { color: var(--ui-text-3); font-size: 12px; }
-.cp-card-solo { color: var(--ui-text-1); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Readable dim cards: never lower text opacity; dim only border, fill, and portrait art. */
 .cp-var.dim { border-color: transparent; background: transparent; }
@@ -157,11 +128,6 @@
 .cp-var.dim:hover .cp-var-hero .fa-card-art { opacity: .75; filter: none; }
 .cp-var.dim:hover .cp-lineup :is(.champion-icon, .champion-icon-fallback) { opacity: .88; filter: none; }
 
-.cp-subhint { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px dashed rgb(233 194 122 / .55); border-radius: var(--ui-btn-r); background: rgb(233 194 122 / .08); color: var(--ui-gold); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; cursor: pointer; flex: 1 1 auto; min-width: 0; max-width: 100%; text-align: left; transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease); }
-.cp-subhint span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.cp-subhint:hover { background: rgb(233 194 122 / .16); border-color: var(--ui-gold); }
-.cp-subhint:focus-visible { outline: 2px solid var(--ui-gold); outline-offset: 2px; }
-.cp-subhint b { color: var(--ui-text-1); font-weight: 650; }
 
 /* Detail header: Hairline Architect back button + neutral style pill + coverage readout. */
 .cp-head { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
@@ -169,7 +135,6 @@
 .cp-head-back:hover { border-color: var(--ui-btn-secondary-border-hover); background: var(--ui-btn-secondary-hover); color: #fff; }
 .cp-head-back:active { transform: translateY(1px); }
 .cp-head-back:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
-.cp-detail-cov { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* Two-column detail split. Stacks cleanly below 1000px. */
 .cp-comps-split { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -205,21 +170,16 @@
 .cp-rail-slot { display: grid; grid-template-columns: 18px 32px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 0; }
 .cp-rail-role { display: inline-grid; place-items: center; width: 18px; height: 18px; color: var(--ui-text-3); }
 .cp-rail-slot > :is(.champion-icon, .champion-icon-fallback) { width: 32px; height: 32px; border-radius: 7px; box-shadow: 0 0 0 1px var(--ui-line-2); }
-.cp-rail-slot.lit > :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 2px var(--ui-text-1); }
 .cp-rail-slot-mid { display: grid; gap: 2px; min-width: 0; }
 .cp-rail-slot-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cp-rail-slot-name strong { font-size: 14px; font-weight: 650; color: var(--ui-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-core-mark { color: var(--ui-text-1); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .cp-rail-slot-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--ui-text-1); }
-.cp-rail-who { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-text-1); font-weight: 600; min-width: 0; }
-.cp-rail-who img { width: 16px; height: 16px; border-radius: 4px; flex: none; }
-.cp-rail-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-order { display: inline-flex; padding: 1px 6px; border-radius: 4px; background: var(--ui-well); color: var(--ui-text-1); font-size: 12px; font-weight: 550; white-space: nowrap; }
 .cp-rail-swaps { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .cp-rail-swaps button { padding: 0; border: 0; border-radius: 6px; background: none; display: inline-flex; cursor: pointer; }
 .cp-rail-swaps :is(.champion-icon, .champion-icon-fallback) { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 1px var(--ui-line-2); opacity: .82; transition: opacity var(--ui-fast) var(--ui-ease); }
 .cp-rail-swaps button:hover :is(.champion-icon, .champion-icon-fallback) { opacity: 1; box-shadow: 0 0 0 1.5px var(--ui-text-1); }
-.cp-rail-swaps button.lit :is(.champion-icon, .champion-icon-fallback) { opacity: 1; box-shadow: 0 0 0 1.5px var(--ui-text-1); }
 
 /* Left rail compact Pro games card. */
 .cp-rail-pro { display: grid; gap: 8px; padding: 12px 16px; border-radius: var(--ui-radius-md); }
@@ -242,7 +202,6 @@
 .cp-counters-head h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; display: inline-flex; align-items: baseline; gap: 8px; color: var(--ui-text-1); }
 .cp-head-count { color: var(--ui-text-3); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cp-counters-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.cp-counters-controls .f-switch { margin-left: auto; }
 .ans-roles { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 0; border: 0; border-bottom: 1px solid var(--ui-line-1); border-radius: 0; background: transparent; box-shadow: none; }
 .ans-roles button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-1); font: inherit; font-size: var(--ui-btn-fs); font-weight: var(--ui-btn-fw); line-height: 1; white-space: nowrap; cursor: pointer; transition: none; }
 .ans-roles button:hover { background: var(--ui-surface-hover); color: var(--ui-btn-primary-hover); }
@@ -252,7 +211,6 @@
 .ans-roles button:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
 @media (max-width: 1380px) {
   .cp-counters .ans-roles button { padding: 0 8px; gap: 4px; font-size: 12px; }
-  .cp-counters-controls .f-switch { font-size: 12.5px; gap: 8px; }
 }
 
 .pc-list { display: grid; gap: 8px; min-width: 0; }
@@ -266,22 +224,16 @@
 .pc-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px; border: 1px solid transparent; border-top-color: var(--ui-line-1); border-radius: 0; background: transparent; transition: background-color var(--ui-fast) var(--ui-ease); min-width: 0; }
 .pc-row-wrap:first-child .pc-row { border-top-color: transparent; }
 .pc-row:hover { background: var(--ui-surface-3); border-radius: var(--ui-radius-sm); }
-.pc-row.mine { border-color: transparent; background: var(--ui-brand-tint); border-radius: var(--ui-radius-sm); }
 
 .pc-portraits { display: inline-flex; align-items: center; gap: 4px; flex: none; padding-top: 2px; }
 .pc-portrait-wrap { position: relative; flex: none; }
 .pc-portrait-wrap > :is(.champion-icon, .champion-icon-fallback) { width: 40px; height: 40px; border-radius: 8px; display: block; box-shadow: 0 0 0 1px var(--ui-line-2); }
 .pc-portraits.is-duo .pc-portrait-wrap > :is(.champion-icon, .champion-icon-fallback) { width: 32px; height: 32px; border-radius: 8px; }
-.pc-row.mine .pc-portrait-wrap > :is(.champion-icon, .champion-icon-fallback) { box-shadow: 0 0 0 1px var(--ui-line-3); }
 .pc-role-badge { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; background: var(--ui-surface-1); border: 1px solid var(--ui-line-2); color: var(--ui-text-2); }
 
 .pc-main { display: grid; gap: 4px; min-width: 0; }
 .pc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
 .pc-name { font-size: 14.5px; font-weight: 650; color: var(--ui-text-1); line-height: 1.25; }
-.pc-who-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 2px; border-radius: 6px; background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px var(--ui-line-2); color: var(--ui-text-1); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.pc-who-chip.is-sub { box-shadow: inset 0 0 0 1px rgb(233 194 122 / .4); color: var(--ui-gold); }
-.pc-who-chip img, .pc-who-chip i { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; flex: none; }
-.pc-who-chip i { display: grid; place-items: center; background: var(--ui-line-3); color: var(--ui-text-1); font-size: 12px; font-style: normal; line-height: 1; }
 
 .pc-into { margin-left: auto; display: inline-flex; align-items: center; flex: none; }
 .pc-into-icons { display: inline-flex; align-items: center; gap: 4px; }
@@ -320,42 +272,6 @@
 .cp-meta-split { display: flex; gap: 2px; height: 6px; border-radius: 99px; overflow: hidden; background: var(--ui-well); }
 .cp-meta-nums { display: flex; justify-content: space-between; color: var(--ui-text-1); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Pools drawer: solid graphite sheet, fixed header, scrollable body, persistent footer. */
-.cp-drawer-wrap { position: fixed; inset: 0; z-index: 60; background: var(--ui-scrim); }
-.cp-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 94vw); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border-left: 1px solid var(--ui-line-2); background: var(--ui-surface-1); box-shadow: var(--ui-elev-3); container: pools / inline-size; }
-.cp-drawer-head { display: grid; gap: 12px; padding: 48px 24px 16px; border-bottom: 1px solid var(--ui-line-1); }
-.cp-drawer-head header { display: flex; align-items: center; gap: 10px; }
-.cp-drawer-head header h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
-.cp-drawer-head header .cp-btn { width: 34px; margin-left: auto; padding: 0; color: var(--ui-text-2); }
-.cp-drawer-head header .cp-btn:hover { color: var(--ui-text-1); }
-.cp-drawer-head > p { margin: 0; max-width: 58ch; color: var(--ui-text-1); font-size: 14px; line-height: 1.5; }
-.cp-drawer-body { overflow-y: auto; padding: 16px 24px; display: grid; align-content: start; gap: 12px; }
-.cp-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.cp-tabs button { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 6px; border: 1px solid var(--ui-line-1); border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); color: var(--ui-text-1); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease); }
-.cp-tabs button:hover { color: var(--ui-text-1); border-color: var(--ui-line-3); }
-.cp-tabs button.on, .cp-tabs button[aria-selected="true"] { color: var(--ui-text-1); border-color: var(--ui-line-3); background: var(--ui-surface-3); }
-.cp-tab-icon { width: 24px; height: 24px; border-radius: 6px; }
-.cp-role-h { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
-.cp-role-h small { color: var(--ui-text-3); font-size: 12px; }
-.cp-pool { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-@container pools (max-width: 520px) { .cp-pool { grid-template-columns: minmax(0, 1fr); } }
-.cp-pc { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-bottom-color: var(--ui-line-1); border-radius: 0; background: transparent; transition: background-color var(--ui-fast) var(--ui-ease); }
-.cp-pc:hover { border-color: transparent; border-radius: var(--ui-radius-sm); background: var(--ui-surface-2); }
-.cp-pc .champion-icon, .cp-pc .champion-icon-fallback { width: 40px; height: 40px; border-radius: 8px; }
-.cp-pc > span { min-width: 0; }
-.cp-pc strong { display: block; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.cp-pc small { display: block; overflow: hidden; color: var(--ui-text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.cp-pc .cp-link { min-width: 30px; height: 30px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--ui-btn-r); color: var(--ui-text-1); }
-.cp-pc .cp-link:hover { background: var(--ui-hover); color: var(--ui-text-1); }
-.cp-pc.added { border-color: transparent; border-radius: var(--ui-radius-sm); background: var(--ui-surface-3); }
-.cp-pc.hidden { border-style: dashed; border-color: var(--ui-line-1); border-radius: var(--ui-radius-sm); background: transparent; }
-.cp-pc.hidden .champion-icon, .cp-pc.hidden .champion-icon-fallback, .cp-pc.hidden > span, .cp-pc.hidden .cp-mastery { opacity: .48; }
-.cp-pc.hidden .cp-link { color: var(--ui-text-1); }
-.cp-mastery { width: 32px; height: 32px; object-fit: contain; flex: none; }
-.cp-add { display: flex; gap: 8px; flex-wrap: wrap; }
-.cp-drawer .cp-foot { display: grid; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--ui-line-1); background: var(--ui-surface-1); }
-.cp-foot-row { display: flex; align-items: center; gap: 12px; color: var(--ui-text-1); font-size: 13px; }
-.cp-foot-row .cp-btn { margin-left: auto; }
 
 @media (prefers-reduced-motion: no-preference) {
     .cp-var-hero-art { transition: transform 240ms var(--ui-ease); }

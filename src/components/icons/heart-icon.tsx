@@ -211,38 +211,13 @@ export const HeartIcon = forwardRef<AnimatedIconHandle, HeartIconProps>(
       stopAnimation: stop,
     }));
 
-    // trigger="loop": replay continuously until unmounted or trigger changes
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
     const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
       const willBeLiked = !activeLiked;
 
-      // If becoming liked, or if already liked and in trigger="click", trigger Insta burst & bounce
-      if (willBeLiked || trigger === "click") {
+      // If becoming liked, trigger the Insta burst.
+      if (willBeLiked) {
         setBurstKey((k) => k + 1);
-        if (trigger === "click" && activeLiked) {
-          // Re-pop when clicked again
-          animate(
-            scope.current,
-            {
-              scale: [1, 0.8, 1.28, 0.95, 1],
-              y: [0, 1, -2, 0.5, 0],
-            },
-            {
-              duration: 0.45,
-              ease: "easeInOut",
-              times: [0, 0.18, 0.48, 0.78, 1],
-            },
-          );
-        }
       }
       onClick?.(e);
     };

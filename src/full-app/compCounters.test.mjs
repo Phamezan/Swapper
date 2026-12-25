@@ -13,7 +13,6 @@ import {
   formatCounterNeed,
   groupSharedByTrait,
   roleFilterCounts,
-  teamPlayersForChampion,
 } from "./compCountersModel.ts";
 
 const FORBIDDEN = /\d+(\.\d+)?%|\d+ of \d+|\bgames?\b|win ?rate|—/i;
@@ -102,45 +101,15 @@ test("Engage and Dive are merged into four styles with exact counts and Engage d
   assert.equal(VARIATIONS.some(v => v.style === "Dive"), false);
 });
 
-test("role filter and team pool filter work alone and combined", () => {
+test("role filter and role counts work for comp counters", () => {
   const list = compCountersFor("yone-rumble");
   assert.equal(list.length, 10);
-  const team = [
-    { puuid: "me", riotId: "Me#EUW", isSelf: true, included: true, pool: [
-      { championId: 2, role: "top", reason: "test" },     // Olaf (top)
-      { championId: 163, role: "mid", reason: "test" },   // Taliyah (mid)
-      { championId: 98, role: "support", reason: "test" }, // Shen (support)
-    ] },
-    { puuid: "sub", riotId: "Sub#EUW", isSelf: false, included: false, pool: [
-      { championId: 203, role: "jungle", reason: "test" }, // Kindred (not included)
-    ] },
-  ];
-
-  // Role filter alone
-  const midOnly = filterCompCounters(list, "mid", false, team);
+  const midOnly = filterCompCounters(list, "mid");
   assert.ok(midOnly.length >= 2 && midOnly.every(c => c.role === "mid"));
-
-  // Team filter alone (only included players)
-  const mineOnly = filterCompCounters(list, "all", true, team);
-  assert.deepEqual(mineOnly.map(c => c.pick), [2, 98, 163]);
-
-  // Combined role + team filter
-  const midMine = filterCompCounters(list, "mid", true, team);
-  assert.deepEqual(midMine.map(c => c.pick), [163]);
-
-  // Combined yields empty when nobody plays a bot counter
-  assert.deepEqual(filterCompCounters(list, "bot", true, team), []);
-
-  // Role counts reflect team filter
-  const countsAll = roleFilterCounts(list, false, team);
-  assert.equal(countsAll.all, 10);
-  assert.equal(countsAll.top + countsAll.jungle + countsAll.mid + countsAll.bot + countsAll.support, 10);
-  const countsMine = roleFilterCounts(list, true, team);
-  assert.equal(countsMine.all, 3);
-  assert.equal(countsMine.top, 1);
-  assert.equal(countsMine.mid, 1);
-  assert.equal(countsMine.support, 1);
-  assert.equal(countsMine.jungle, 0);
+  assert.deepEqual(filterCompCounters(list, "bot"), list.filter(c => c.role === "bot"));
+  const counts = roleFilterCounts(list);
+  assert.equal(counts.all, 10);
+  assert.equal(counts.top + counts.jungle + counts.mid + counts.bot + counts.support, 10);
 });
 
 test("shared counters group under plain-word trait headings without repeating traits or using the word shared", () => {
@@ -232,23 +201,20 @@ function loadCompDetail() {
     "./MatchupStrip": { ChampionArt: () => null },
     "./ComboText": { ComboChain: () => null, ComboText: () => null, warmChampionAssets: () => {} },
     "./comboTextModel": { comboTextChampionIds: () => [] },
-    "./CompsList": { ChampTip: () => null, slotPick: (v, role) => ({ champion: v.slots.find(slot => slot.role === role).options[0] }) },
+    "./CompsList": { slotPick: (v, role) => v.slots.find(slot => slot.role === role).options[0] },
     "./CounterRow": { CounterRow: props => ({ type: "counter-row", props }) },
     "./ui/PageHeader": { PageHeader: props => ({ type: "page-header", props }) },
     "./ui/States": stubUi,
     "./ui/Tooltip": { Tooltip: ({ children }) => children },
     "./compsData": { CHAMPION_NAMES, COMBO_TEXT_BY_ID: new Map(), CURRENT_PATCH: "26.20", STYLES },
-    "./compsModel": { ROLES: ["top", "jungle", "mid", "bot", "support"], ROLE_LABEL: { top: "TOP", jungle: "JNG", mid: "MID", bot: "BOT", support: "SUP" }, peakLabel: () => "Strong mid game", playerLabel: () => "Player", teamMode: () => "browse" },
-    "./compCountersModel": { compCountersFor, counterTargetsForLineup, filterCompCounters, formatCounterNeed, groupSharedByTrait, roleFilterCounts, teamPlayersForChampion },
+    "./compsModel": { ROLES: ["top", "jungle", "mid", "bot", "support"], peakLabel: () => "Strong mid game" },
+    "./compCountersModel": { compCountersFor, counterTargetsForLineup, filterCompCounters, formatCounterNeed, groupSharedByTrait, roleFilterCounts },
   }[key] ?? {}));
 }
 
 function compDetailProps(variation) {
   return {
     variation,
-    cov: { count: 0, assignments: variation.slots.map(s => ({ role: s.role, champion: null, player: null, entry: null })), missing: [], playableByMe: false },
-    team: [],
-    poolsLoaded: false,
     names: CHAMPION_NAMES,
     onBack: () => {},
   };

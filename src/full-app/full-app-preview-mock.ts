@@ -664,34 +664,6 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "champ_select_status": return { phase: gamePhase, championId: 0, championName: "", position: "", locked: false };
       case "live_game_active": return live;
       case "live_game_view": case "live_game_live": return live ? { ...liveView, supported: gameSupported } : null;
-      case "comps_team": {
-        const me = { puuid: "preview-self", riotId: snap.summoner.riotId };
-        if (params.get("comps") === "solo") return { me, lobby: [], roster: [], suggested: [], overrides: { added: [], hidden: [] } };
-        if (params.get("comps") === "lobby") return { me, lobby: [me, { puuid: "preview-1", riotId: "Player 1#DEMO" }, { puuid: "preview-2", riotId: "Player 2#DEMO" }, { puuid: "preview-3", riotId: "Player 3#DEMO" }, { puuid: "preview-4", riotId: "Player 4#DEMO" }], roster: [], suggested: [], overrides: { added: [], hidden: [] } };
-        return {
-          me, lobby: [],
-          roster: [{ puuid: "preview-1", riotId: "Player 1#DEMO", nickname: null, roles: ["jungle"] }, { puuid: "preview-2", riotId: "Player 2#DEMO", nickname: null, roles: ["bot"] }, { puuid: "preview-3", riotId: "Player 3#DEMO", nickname: null, roles: ["support"] }, { puuid: "preview-4", riotId: "Player 4#DEMO", nickname: null, roles: ["top"] }],
-          suggested: [{ puuid: "preview-1", riotId: "Player 1#DEMO", games: 23 }, { puuid: "preview-2", riotId: "Player 2#DEMO", games: 12 }, { puuid: "preview-3", riotId: "Player 3#DEMO", games: 6 }],
-          overrides: { added: [], hidden: [] },
-        };
-      }
-      case "comps_resolve": { const riotId = String(a.riotId ?? ""); if (!riotId.includes("#")) throw new Error("No player found for that Riot ID."); return { puuid: "preview-added", riotId }; }
-      case "comps_pools": {
-        const pools: Record<string, unknown> = {
-          "preview-self": { puuid: "preview-self", error: null, profileIconId: 4568, entries: [{ championId: 61, role: "mid", reason: "Played 9 of last 20", games: 9 }, { championId: 103, role: "mid", reason: "Played 4 of last 20", games: 4 }, { championId: 115, role: "mid", reason: "Mastery 150k", masteryPoints: 150000, masteryLevel: 5 }, { championId: 268, role: "mid", reason: "Mastery 120k", masteryPoints: 120000, masteryLevel: 4 }] },
-          "preview-1": { puuid: "preview-1", error: null, profileIconId: 29, entries: [{ championId: 113, role: "jungle", reason: "Played 6 of last 20", games: 6 }, { championId: 254, role: "jungle", reason: "Mastery 130k", masteryPoints: 130000, masteryLevel: 4 }] },
-          "preview-2": { puuid: "preview-2", error: null, profileIconId: 5432, entries: [{ championId: 498, role: "bot", reason: "Played 5 of last 20", games: 5 }, { championId: 222, role: "bot", reason: "Played 3 of last 20", games: 3 }, { championId: 145, role: "bot", reason: "Mastery 110k", masteryPoints: 110000, masteryLevel: 4 }] },
-          "preview-3": { puuid: "preview-3", error: null, profileIconId: 6271, entries: [{ championId: 497, role: "support", reason: "Mastery 340k", masteryPoints: 340000, masteryLevel: 11 }, { championId: 111, role: "support", reason: "Played 4 of last 20", games: 4 }, { championId: 117, role: "support", reason: "Mastery 130k", masteryPoints: 130000, masteryLevel: 4 }] },
-          "preview-4": { puuid: "preview-4", error: null, profileIconId: 4652, entries: [{ championId: 516, role: "top", reason: "Mastery 210k", masteryPoints: 210000, masteryLevel: 7 }, { championId: 54, role: "top", reason: "Played 3 of last 20", games: 3 }, { championId: 126, role: "top", reason: "Played 2 of last 20", games: 2 }, { championId: 164, role: "top", reason: "Mastery 105k", masteryPoints: 105000, masteryLevel: 4 }] },
-        };
-        pools["preview-added"] = { puuid: "preview-added", error: null, profileIconId: 4568, entries: [{ championId: 58, role: "top", reason: "Played 5 of last 20", games: 5 }] };
-        if (params.get("comps") === "empty-pools") return (a.puuids as string[]).map(id => ({ puuid: id, entries: [], error: null }));
-        return (a.puuids as string[]).map(id => pools[id] ?? { puuid: id, entries: [], error: "Pool unavailable" });
-      }
-      case "comps_save_overrides": return null;
-      case "comps_roster_load": return [];
-      case "comps_roster_save": return a.members ?? [];
-      case "comps_prefill_roles": return ["mid"];
       case "save_rune_preset": return [];
       default: throw new Error(`Not mocked: ${cmd}`);
     }

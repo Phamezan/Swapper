@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useCallback, useId, useEffect } from "react";
+import { forwardRef, useImperativeHandle, useCallback, useId } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
 import { motion, useAnimate } from "motion/react";
 
@@ -99,23 +99,7 @@ export const ShieldCheckIcon = forwardRef<AnimatedIconHandle, ShieldCheckIconPro
       stopAnimation: stop,
     }));
 
-    // trigger="loop": replay continuously until unmounted or trigger changes
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click") {
-        start();
-      }
-      onClick?.(e);
-    };
 
     return (
       <motion.svg
@@ -132,7 +116,7 @@ export const ShieldCheckIcon = forwardRef<AnimatedIconHandle, ShieldCheckIconPro
         className={`inline-block select-none transition-colors ${className}`}
         onHoverStart={trigger === "hover" ? start : undefined}
         onHoverEnd={trigger === "hover" ? stop : undefined}
-        onClick={handleClick}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >

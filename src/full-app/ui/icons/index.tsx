@@ -1,7 +1,6 @@
 import type { ComponentType, ForwardRefExoticComponent, RefAttributes } from "react";
 import { adaptSnapIcon, type SnapAdapterProps } from "@/components/icons/adapt";
 import type { AnimatedIconHandle, AnimatedIconProps } from "@/components/icons/types";
-import { ActivityIcon } from "@/components/icons/activity-icon";
 import { AlertTriangleIcon } from "@/components/icons/alert-triangle-icon";
 import { ArrowUpRightLaunchIcon } from "@/components/icons/arrow-up-right-launch";
 import { ArrowsSwapHorizontalIcon } from "@/components/icons/arrows-swap-horizontal";
@@ -62,7 +61,6 @@ export const CompsIcon = fromSnap(GridIcon, "CompsIcon");
 
 export const DraftIcon = fromSnap(LayersIcon, "DraftIcon");
 
-export const LiveGameIcon = fromSnap(ActivityIcon, "LiveGameIcon");
 
 export const PatchNotesIcon = fromSnap(FileTextIcon, "PatchNotesIcon");
 

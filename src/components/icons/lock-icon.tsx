@@ -1,12 +1,10 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useCallback, useId, useEffect, useRef } from "react";
+import { forwardRef, useImperativeHandle, useCallback, useId } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
 import { motion, useAnimate } from "motion/react";
 
 export interface LockIconProps extends AnimatedIconProps {
-  /** Optional controlled lock state. If false, shackle opens and stays open. If true, shackle locks shut. */
-  isLocked?: boolean;
 }
 
 export const LockIcon = forwardRef<AnimatedIconHandle, LockIconProps>(
@@ -17,7 +15,6 @@ export const LockIcon = forwardRef<AnimatedIconHandle, LockIconProps>(
       strokeWidth = 1.25,
       className = "",
       trigger = "hover",
-      isLocked,
       filled: filledProp,
       originalColor,
       onClick,
@@ -33,8 +30,6 @@ export const LockIcon = forwardRef<AnimatedIconHandle, LockIconProps>(
     const isFullFill = (filled === "dark" || filled === true) && !originalColor;
     const [scope, animate] = useAnimate();
     const clipId = useId();
-    const isControlled = isLocked !== undefined;
-    const isFirstRender = useRef(true);
 
     const start = useCallback(() => {
       if (!scope.current) return;
@@ -127,47 +122,12 @@ export const LockIcon = forwardRef<AnimatedIconHandle, LockIconProps>(
       } catch {}
     }, [animate]);
 
-    // Handle controlled state transitions (isLocked={false} unlocks & stays open, isLocked={true} locks shut)
-    useEffect(() => {
-      if (!isControlled) return;
-
-      if (isFirstRender.current) {
-        isFirstRender.current = false;
-        if (!isLocked) {
-          animate(".lock-shackle", { y: -3, pathLength: 0.74 }, { duration: 0 });
-        }
-        return;
-      }
-
-      if (!isLocked) {
-        start();
-      } else {
-        stop();
-      }
-    }, [isLocked, isControlled, start, stop, animate]);
-
     useImperativeHandle(ref, () => ({
       startAnimation: start,
       stopAnimation: stop,
     }));
 
-    // trigger="loop": replay continuously until unmounted or trigger changes
-    useEffect(() => {
-      if (trigger !== "loop") return;
-      start();
-      const id = setInterval(() => start(), 1800);
-      return () => {
-        clearInterval(id);
-        stop();
-      };
-    }, [trigger, start, stop]);
 
-    const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-      if (trigger === "click" && !isControlled) {
-        start();
-      }
-      onClick?.(e);
-    };
 
     const isSolid = filled === "dark" || filled === true;
     const cutoutColor = isSolid ? "var(--snapicon-cutout, var(--card, #FFFFFF))" : color;
@@ -185,9 +145,9 @@ export const LockIcon = forwardRef<AnimatedIconHandle, LockIconProps>(
         strokeLinecap="round"
         strokeLinejoin="round"
         className={`inline-block select-none ${className}`}
-        onHoverStart={trigger === "hover" && (!isControlled || isLocked) ? start : undefined}
-        onHoverEnd={trigger === "hover" && (!isControlled || isLocked) ? stop : undefined}
-        onClick={handleClick}
+        onHoverStart={trigger === "hover" ? start : undefined}
+        onHoverEnd={trigger === "hover" ? stop : undefined}
+        onClick={onClick}
         style={{ overflow: "visible" }}
         {...props}
       >
