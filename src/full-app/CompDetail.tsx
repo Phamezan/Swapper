@@ -227,7 +227,7 @@ export function CompDetail({
                             <button
                               key={o.championId}
                               type="button"
-                              aria-label={`Choose ${o.name}`}
+                              aria-label={`Swap in ${o.name}`}
                               onClick={() => setSwap(prev => ({ ...prev, [slot.role]: o.championId }))}
                             >
                               <ChampionIcon id={o.championId} name={o.name} mode="desktop" />

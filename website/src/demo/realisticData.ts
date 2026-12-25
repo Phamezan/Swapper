@@ -830,7 +830,6 @@ function buildAccountBundle(cfg: RealisticAccountConfig, accIndex: number, now: 
     position: cfg.role,
     mode: "ranked",
     source: "lolalytics",
-    sourceLabel: "lolalytics",
     message: null,
     presets,
     trees: [],

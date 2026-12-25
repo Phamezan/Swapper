@@ -13,12 +13,12 @@
 }
 :where(.xp button) { font: inherit; }
 .xp [data-cost] { --tool-cost-tone: var(--ui-line-3); }
-.xp [data-cost="1"] { --tool-cost-tone: var(--ui-tft-cost-1); }
-.xp [data-cost="2"] { --tool-cost-tone: var(--ui-tft-cost-2); }
-.xp [data-cost="3"] { --tool-cost-tone: var(--ui-tft-cost-3); }
-.xp [data-cost="4"] { --tool-cost-tone: var(--ui-tft-cost-4); }
-.xp [data-cost="5"] { --tool-cost-tone: var(--ui-tft-cost-5); }
-.xp [data-cost="7"] { --tool-cost-tone: var(--ui-tft-cost-7); }
+:is(.xp, .fa-picker-popover) [data-cost="1"] { --tool-cost-tone: var(--ui-tft-cost-1); }
+:is(.xp, .fa-picker-popover) [data-cost="2"] { --tool-cost-tone: var(--ui-tft-cost-2); }
+:is(.xp, .fa-picker-popover) [data-cost="3"] { --tool-cost-tone: var(--ui-tft-cost-3); }
+:is(.xp, .fa-picker-popover) [data-cost="4"] { --tool-cost-tone: var(--ui-tft-cost-4); }
+:is(.xp, .fa-picker-popover) [data-cost="5"] { --tool-cost-tone: var(--ui-tft-cost-5); }
+:is(.xp, .fa-picker-popover) [data-cost="7"] { --tool-cost-tone: var(--ui-tft-cost-7); }
 
 .xp .ui-page-header { margin-bottom: 0; flex-wrap: wrap; }
 .xp .ui-page-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

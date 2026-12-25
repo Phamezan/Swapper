@@ -32,7 +32,7 @@ function App({ fullApp }: { fullApp?: FullAppBridge } = {}) {
     runesBusy, runesError, shopNotice, runeSession, native, showError, loadRunes, importItemBuild, launchFailed, setLaunchFailed,
     applyRunes, pickSpell, allowLanFirewall, setImportItemsWithRunes, setApplySpellsWithRunes,
     loadProBuilds, loadKeystoneBuild, loadMatchup, championApi, setAutoApply, setRuneTier,
-    setNotifications, setReadyCheckNotifications, setLaunchTarget, installLtkManager, setRemote,
+    setNotifications, setReadyCheckNotifications, setRanked5sLookup, setLaunchTarget, installLtkManager, setRemote,
     setStartOnStartupSetting, navigate, startRepair, pageTitle, footerText, footerState, footerAccountName, manualPath,
     changeDeceive, deceivePrompt, setDeceivePrompt, restartClientNow, changeRiotPathMode, commitRiotPath, applyHotkey, browseRiotPath,
     toolsOpen, brandMode, otherMode, switchLabel, themed, modeName,
@@ -131,6 +131,7 @@ function App({ fullApp }: { fullApp?: FullAppBridge } = {}) {
                 onSetHotkey={applyHotkey}
                 onNotificationsChange={(enabled) => void setNotifications(enabled)}
                 onReadyCheckChange={(enabled) => void setReadyCheckNotifications(enabled)}
+                onRanked5sLookupChange={(enabled) => void setRanked5sLookup(enabled)}
                 onLaunchTargetChange={(target) => void setLaunchTarget(null, target)}
                 koreanFont={koreanFont}
                 customMods={customMods}

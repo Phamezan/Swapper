@@ -316,7 +316,6 @@ export type RunesView = {
   position: string;
   mode: string;
   source: string;
-  sourceLabel: string;
   message: string | null;
   presets: Preset[];
   /** Most played page for each observed keystone at this champion/lane/tier. */

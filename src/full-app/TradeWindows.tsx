@@ -37,6 +37,6 @@ export function TradeWindows({ champion, enemy }: { champion: ChampionOption; en
     </div>}
     {!!ultimates.length && <div className="mg-trade-ultimates"><p><span>Ultimates</span>{" "}<span>separate 0–{perRank([ultimateMax])}s scale</span></p><div className="mg-ultimate-rows">{ultimates.map(row => renderRow(row, ultimateMax))}</div></div>}
     <p className="mg-visual-caption"><span>Base cooldowns before ability haste</span>{tradeWindow && <span className="mg-window-label">Your window (rank 1): {enemy.name} {tradeWindow.key}</span>}</p>
-    <ul className="mg-visual-text">{rows.map(row => <li key={`${row.side}-${row.key}`}>{row.champion} {row.key}, {row.name}: {row.ranks.map(rank => `rank ${rank.rank}: ${perRank([rank.seconds])} seconds`).join("; ")}{row.recharge ? " recharge" : " cooldown"}.{row.side === "enemy" && row.key === tradeWindow?.key ? " Longest enemy basic cooldown at rank 1: your trade window." : ""}</li>)}</ul>
+    <ul className="sr-only">{rows.map(row => <li key={`${row.side}-${row.key}`}>{row.champion} {row.key}, {row.name}: {row.ranks.map(rank => `rank ${rank.rank}: ${perRank([rank.seconds])} seconds`).join("; ")}{row.recharge ? " recharge" : " cooldown"}.{row.side === "enemy" && row.key === tradeWindow?.key ? " Longest enemy basic cooldown at rank 1: your trade window." : ""}</li>)}</ul>
   </GuideVisual>;
 }

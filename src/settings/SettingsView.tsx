@@ -37,6 +37,7 @@ type Props = {
   onSetHotkey: (value: string | null) => Promise<void>;
   onNotificationsChange: (enabled: boolean) => void;
   onReadyCheckChange: (enabled: boolean) => void;
+  onRanked5sLookupChange: (enabled: boolean) => void;
   onLaunchTargetChange: (target: LaunchTarget) => void;
   koreanFont: boolean;
   customMods: boolean;

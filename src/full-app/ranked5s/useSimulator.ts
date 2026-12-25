@@ -96,7 +96,7 @@ export function useSimView(real: RunesView | null, tier: string, sim: ReturnType
   const available = real?.spells.available.length ? real.spells.available : SPELLS;
   const view = useMemo<RunesView>(() => ({
     phase: "ChampSelect", championId, championName: names.get(championId) ?? "", position: local.position, mode: "ranked",
-    source: "lolalytics", sourceLabel: "lolalytics", message: null, presets: [], trees: [], shards: [], applied: local.applied,
+    source: "lolalytics", message: null, presets: [], trees: [], shards: [], applied: local.applied,
     autoApply: local.autoApply, importItems: true, canApply: locked > 0, locked: locked > 0,
     spells: { spell1Id: local.spells[0], spell2Id: local.spells[1], available, applyWithRunes: true },
     tier, tierLabel: "", tiers: [], tierSupported: true, tierEmpty: false, enemyChampionId: 0, enemyChampionName: "", enemies: [], enemySlots: ROLES.length,
