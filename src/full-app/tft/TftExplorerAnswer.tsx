@@ -103,10 +103,10 @@ type Act = (next: Question, focus?: { kind: "unit" | "item"; id: string }) => vo
 type Column = { key: SortKey; label: string; tip: string; className: string };
 // Mirrors LEDGER_COLUMNS in src-tauri/src/overlay/render/tft/paint/explorer.rs.
 const COLUMNS: Column[] = [
-  { key: "avg", label: "Avg Place", tip: "Average finishing position. Lower is better.", className: "is-avg" },
-  { key: "delta", label: "Place Change", tip: "Average place with this result minus average place without it. Negative is better. Both groups need 100 games.", className: "is-diff" },
-  { key: "top4", label: "Top 4 Rate", tip: "Share of games finishing first through fourth.", className: "is-top4" },
-  { key: "win", label: "Win Rate", tip: "Share of games finishing first.", className: "is-win" },
+  { key: "avg", label: "Avg place", tip: "Average finishing position. Lower is better.", className: "is-avg" },
+  { key: "delta", label: "Place change", tip: "Average place with this result minus average place without it. Negative is better. Both groups need 100 games.", className: "is-diff" },
+  { key: "top4", label: "Top 4 rate", tip: "Share of games finishing first through fourth.", className: "is-top4" },
+  { key: "win", label: "Win rate", tip: "Share of games finishing first.", className: "is-win" },
   { key: "share", label: "Frequency", tip: "Games and share of all games matching the question. Bars are relative to the most frequent result.", className: "is-freq" },
 ];
 const SUBJECT: Record<View, string> = { builds: "Build", items: "Item", holders: "Holder", units: "Unit", traits: "Trait", levels: "Level", teams: "Team" };

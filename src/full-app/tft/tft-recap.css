@@ -205,6 +205,10 @@
 }
 .tft-recap-lead b, .tft-recap-sub b { font-weight: 700; }
 .tft-recap-lead b.is-gold, .tft-recap-gold-swing strong.is-gold { color: var(--ui-gold); }
+/* A placement takes its place colour; the grey used for 5th to 8th elsewhere is too dim inside a sentence. */
+.tft-recap-lead b[data-tone] { color: var(--tft-place-tone); }
+.tft-recap-lead b[data-tone="low"] { color: var(--ui-text-1); }
+.tft-recap-meta { display: inline-flex; flex-wrap: wrap; column-gap: 8px; }
 
 .tft-recap-sub {
   margin: 0;

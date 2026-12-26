@@ -714,7 +714,7 @@ export default function TftDashboard({ gameFound = false, accountId, player, onO
     <header className="tft-dash-title">
       <img src={tftIcon} width={30} height={30} alt="" />
       <h1>{playerName ? <>{playerName}<small>#{playerTag}</small></> : "Teamfight Tactics"}</h1>
-      {setLabel && <span>{setLabel}</span>}
+      {setLabel && <span className="tft-page-meta">{setLabel}</span>}
       <small>{updated && `${data.stale ? "Cached" : "Updated"} ${updated}`}</small>
       <Source id={data.source} stale={data.stale} />
       {refreshButton}

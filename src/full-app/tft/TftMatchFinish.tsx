@@ -309,7 +309,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
                     "--delay": `${delay}ms`,
                     "--drain-dur": `${drainDur}ms`,
                     "--hex-delay": `${Math.max(0, delay + drainDur - (last ? 200 : 40))}ms`,
-                    "--dim-delay": `${delay + drainDur}ms`,
+                    "--fall-delay": `${delay + drainDur}ms`,
                   } as StyleVars}>
                   <div className="tft-finish-row-inner">
                     <span className="tft-finish-row-place"><Place place={row.place} /></span>

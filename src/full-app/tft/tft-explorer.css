@@ -22,7 +22,6 @@
 
 .xp .ui-page-header { margin-bottom: 0; flex-wrap: wrap; }
 .xp .ui-page-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.xp-page-set { margin-left: 4px; color: var(--ui-text-1); font-size: 12px; font-weight: 500; letter-spacing: 0; }
 .xp .xp-head-button { height: 30px; gap: 6px; padding: 0 9px; border: 0; background: transparent; color: var(--ui-text-1); font-size: 13px; font-weight: 550; }
 .xp .xp-head-button:hover:not(:disabled) { background: var(--ui-surface-hover); color: var(--ui-text-1); }
 .xp .xp-head-button:disabled { color: var(--ui-text-3); opacity: .45; }

@@ -69,7 +69,7 @@ test("Without subtracts the row from the total, and thin rest stays apart", () =
   assert.equal(splitRow([0, 0, 0, 0, 0, 0, 0, 0], total), null);
 });
 
-test("sorting reverses on Avg Place, Place Change, Top 4 Rate, Win Rate and Frequency", () => {
+test("sorting reverses on Avg place, Place change, Top 4 rate, Win rate and Frequency", () => {
   const total = times([100, 90, 80, 70, 60, 50, 40, 30], 10);
   const row = (name, places) => ({ name, places, stats: summarize(places) });
   const rows = [

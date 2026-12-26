@@ -17,7 +17,7 @@
 }
 .tft-dash-title { display: flex; align-items: center; gap: 10px; }
 .tft-dash-title h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.03em; }
-.tft-dash-title > span:first-of-type { color: var(--ui-brand); font-weight: 600; }
+header.tft-dash-title > .tft-page-meta { margin-left: 0; }
 .tft-dash-title small { margin-left: auto; }
 .tft-dash-top {
   display: grid;

@@ -12,6 +12,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, Board, TierCrest, TraitChip } from "./TftBoard";
 import { CardTip, cardFor } from "./TftHoverCard";
 import { TftVersionTabs } from "./TftVersionTabs";
+import { Portrait } from "./TftDashUnits";
 import {
   AUGMENT_RATING_SOURCES, groupCompAugments, TOP_AUGMENTS, topCompAugments, totalCompAugments,
   type AugmentRatingSource, type CompAugment, type CompAugmentGroup,
@@ -188,7 +189,7 @@ function LevelPlans({ comp, assets }: { comp: Comp; assets?: Assets }) {
           <div className="tft-level-units">
             {board.units.map(id => <Tooltip key={id} label={added.has(id) ? `${assetName(id, assets?.champions[id])} added at ${board.level}` : assetName(id, assets?.champions[id])}>
               <span className="tft-level-unit" data-added={added.has(id) || undefined} tabIndex={0}>
-                <Art id={id} asset={assets?.champions[id]} />
+                <Portrait unit={{ api_name: id }} assets={assets} />
               </span>
             </Tooltip>)}
           </div>
