@@ -59,21 +59,21 @@
   background: linear-gradient(90deg, color-mix(in srgb, var(--tft-tier) 60%, transparent), transparent 82%);
 }
 .tft-comps [data-tier] { --tft-tier: var(--ui-text-3); }
-.tft-comps [data-tier="S"] { --tft-tier: var(--ui-tier-s); --tft-halo: 11px; }
-.tft-comps [data-tier="A"] { --tft-tier: var(--ui-tier-a); --tft-halo: 7px; }
-.tft-comps [data-tier="B"] { --tft-tier: var(--ui-tier-b); --tft-halo: 4px; }
+.tft-comps [data-tier="S"] { --tft-tier: var(--ui-tier-s); }
+.tft-comps [data-tier="A"] { --tft-tier: var(--ui-tier-a); }
+.tft-comps [data-tier="B"] { --tft-tier: var(--ui-tier-b); }
 .tft-comps [data-tier="C"] { --tft-tier: var(--ui-tier-c); }
 .tft-comps [data-tier="D"] { --tft-tier: var(--ui-tier-d); }
 .tft-crest {
   flex: none;
   width: 64px;
   height: 56px;
-  filter: drop-shadow(0 0 var(--tft-halo, 0px) color-mix(in srgb, var(--tft-tier) 55%, transparent));
 }
 .tft-crest-rim { fill: color-mix(in srgb, var(--tft-tier) 42%, var(--ui-surface-0)); }
 .tft-crest-face { fill: color-mix(in srgb, var(--tft-tier) 76%, var(--ui-text-1)); }
 .tft-crest-cut { fill: var(--tft-tier); }
 .tft-crest text { fill: var(--ui-surface-0); font-size: 37px; font-weight: 850; }
+.tft-crest[data-tier="S+"] text { font-size: 30px; }
 .tft-crest[data-tier="X"] .tft-crest-face { fill: var(--ui-surface-hover); }
 .tft-crest[data-tier="X"] .tft-crest-cut { fill: var(--ui-surface-3); }
 .tft-crest[data-tier="X"] text { fill: var(--ui-text-1); }

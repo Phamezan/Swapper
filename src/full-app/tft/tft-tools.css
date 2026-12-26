@@ -451,7 +451,8 @@
 .tool-tier-board { border: 1px solid var(--ui-line-2); border-radius: var(--ui-radius-sm); }
 .tool-tier-block { display: flex; align-items: start; gap: 12px; padding: 14px 16px; }
 .tool-tier-block + .tool-tier-block { border-top: 1px solid var(--ui-line-2); }
-.tool-tier-block h3 { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; color: var(--ui-surface-0); background: var(--tier-tone); font-size: 22px; font-weight: 800; }
+.tool-tier-block h3 { flex: none; display: flex; }
+.tool-tier-block .tft-crest { width: 44px; height: 39px; }
 .tool-augs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px 6px; }
 .tool-aug { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; text-align: center; color: var(--ui-text-1); font-size: 12px; line-height: 1.2; border-radius: 6px; cursor: help; }
 .tool-aug > span { width: 100%; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
