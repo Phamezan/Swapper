@@ -642,9 +642,9 @@ button.xp-team-add.is-empty { cursor: pointer; }
 .dashboard-main:has(> .xp) { background-color: var(--ui-surface-1); }
 .xp .tft-detail { --tft-flight: cubic-bezier(.23, 1, .32, 1); font-variant-numeric: tabular-nums; }
 .xp .tft-detail [data-tier] { --tft-tier: var(--ui-text-3); }
-.xp .tft-detail [data-tier="S"] { --tft-tier: var(--ui-tier-s); --tft-halo: 11px; }
-.xp .tft-detail [data-tier="A"] { --tft-tier: var(--ui-tier-a); --tft-halo: 7px; }
-.xp .tft-detail [data-tier="B"] { --tft-tier: var(--ui-tier-b); --tft-halo: 4px; }
+.xp .tft-detail [data-tier="S"] { --tft-tier: var(--ui-tier-s); }
+.xp .tft-detail [data-tier="A"] { --tft-tier: var(--ui-tier-a); }
+.xp .tft-detail [data-tier="B"] { --tft-tier: var(--ui-tier-b); }
 .xp .tft-detail [data-tier="C"] { --tft-tier: var(--ui-tier-c); }
 .xp .tft-detail [data-tier="D"] { --tft-tier: var(--ui-tier-d); }
 .xp .tft-detail .tft-back { margin-left: -6px; height: 30px; color: var(--ui-text-1); }

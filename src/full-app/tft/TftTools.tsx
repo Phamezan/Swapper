@@ -20,7 +20,7 @@ import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
 import { AugmentLootTable, CHEAT_CODE_TIERS, CheatCodeTable, PlayerDamageTables, SoloCostTable } from "./TftReferenceTables";
 import { AugmentCard, CardTip, ItemCard } from "./TftHoverCard";
-import { Art, TraitChip } from "./TftBoard";
+import { Art, TierCrest, TraitChip } from "./TftBoard";
 import { BambooCredit, BambooTipRow, formatTipDate } from "./TftCompDetail";
 import { ScrollRail } from "./TftScrollRail";
 import { markFor, TIER_ICON } from "./TftToolMark";
@@ -45,7 +45,7 @@ import { COST_ICONS, GOLD_ICON } from "./toolIcons";
 import "./tft-comps.css";
 import "./tft-tools.css";
 
-const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "X"];
+const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "X"] as const;
 const TIER_COLORS = ["splus", "s", "a", "b", "c", "d"];
 
 function readParam(name: string) {
@@ -492,8 +492,8 @@ function AugmentList({ augments, matches, data }: {
     {rows === null && !error && <Skeleton label="Loading augment tiers" rows={4} height={48} />}
     {rows && !ids.length && !error && <EmptyState title="No augments to show">Try another {query.trim() ? "name, source" : "source"} or rarity.</EmptyState>}
     <div className="tool-tier-board">{groups.map(({ tier, ids }, index) => ids.length > 0 && <section className="tool-tier-block" key={tier}
-      style={{ "--tier-tone": TIER_COLORS[index] ? `var(--ui-tier-${TIER_COLORS[index]})` : "var(--ui-text-2)" } as CSSProperties}>
-      <h3 aria-label={tier === "X" ? "Unrated" : `${tier} tier`}>{tier === "X" ? "—" : tier}</h3>
+      style={{ "--tft-tier": TIER_COLORS[index] ? `var(--ui-tier-${TIER_COLORS[index]})` : "var(--ui-text-2)" } as CSSProperties}>
+      <h3 aria-label={tier === "X" ? "Unrated" : `${tier} tier`}><TierCrest tier={tier} label={tier === "X" ? "—" : tier} /></h3>
       <div className="tool-augs">{ids.map(id => {
         const asset = augments[id];
         const name = assetName(id, asset);

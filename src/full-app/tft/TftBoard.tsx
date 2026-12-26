@@ -148,11 +148,11 @@ export function TraitChip({ row, asset, assets, compact = false, focusable = tru
     : <Tooltip label={compact ? name : undefined}>{chip}</Tooltip>;
 }
 
-export function TierCrest({ tier }: { tier: Tier }) {
+export function TierCrest({ tier, label = tier }: { tier: Tier | "S+"; label?: string }) {
   return <svg className="tft-crest" viewBox="0 0 64 56" data-tier={tier} aria-hidden="true">
     <path className="tft-crest-rim" d="M16 0H48L64 28 48 56H16L0 28Z" />
     <path className="tft-crest-face" d="M18 4H46L59 27 41 52H18L4 28Z" />
     <path className="tft-crest-cut" d="M60 30 46 52H43Z" />
-    <text x="30" y="29" textAnchor="middle" dominantBaseline="central">{tier}</text>
+    <text x="30" y="29" textAnchor="middle" dominantBaseline="central">{label}</text>
   </svg>;
 }
