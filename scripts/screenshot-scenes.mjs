@@ -1143,7 +1143,7 @@ export const scenes = [
       await ctx.page.visible(".xp-table tbody tr");
       await ctx.shot("tft-explorer");
       const headers = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table thead th')].slice(0,6).map(th => th.textContent)");
-      if (headers.join("|") !== "Unit & Item|Avg Place|Place Change|Top 4 Rate|Win Rate|Frequency") throw new Error(headers.join("|"));
+      if (headers.join("|") !== "Unit & Item|Avg place|Place change|Top 4 rate|Win rate|Frequency") throw new Error(headers.join("|"));
       const cells = await ctx.page.evaluate("[...document.querySelectorAll('.xp-table tbody tr:first-child :is(.is-avg,.is-diff,.is-top4,.is-win,.xp-freq strong,.xp-freq span)')].map(el => el.textContent)");
       if (cells.join("|") !== "4.15|−0.03|57.6%|9.8%|16,130|74.4%") throw new Error(cells.join("|"));
       if (await ctx.page.evaluate("document.querySelector('.xp-family')?.hasAttribute('data-tooltip')")) throw new Error("Redundant All tooltip");
@@ -1160,7 +1160,7 @@ export const scenes = [
         await ctx.page.click(trigger);
         await closed();
         await open();
-        await ctx.page.click(".xp-page-set");
+        await ctx.page.click(".tft-page-meta");
         await closed();
         await open();
         await ctx.key("Escape", 27);

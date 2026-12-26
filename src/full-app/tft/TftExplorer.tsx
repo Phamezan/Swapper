@@ -268,7 +268,7 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
   const searchLabel = view === "items" ? "Search items" : view === "builds" ? "Search builds" : "Search rows";
 
   return <section className="xp" aria-label="Stats explorer">
-    <PageHeader title={<><span>Stats explorer</span><small className="xp-page-set">Set 19</small></>}
+    <PageHeader title={<><span>Stats explorer</span><small className="tft-page-meta">Set 19</small></>}
       actions={<>
         <Button variant="ghost" type="button" className="xp-head-button" disabled={!history.length} onClick={undoLast}><SkipBack size={14} aria-hidden />Undo</Button>
         <Button variant="ghost" type="button" className="xp-head-button" disabled={!question.terms.length} onClick={reset}><RotateCcw size={14} aria-hidden />Reset</Button>

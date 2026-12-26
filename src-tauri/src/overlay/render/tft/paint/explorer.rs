@@ -35,10 +35,10 @@ struct LedgerColumn {
 // Mirrors COLUMNS in src/full-app/tft/TftExplorerAnswer.tsx. Each heading,
 // value and sort target uses the same bounds, including the stacked Frequency cell.
 const LEDGER_COLUMNS: [LedgerColumn; 5] = [
-    LedgerColumn { x: RIGHT_X + 155, w: 54, title: "Avg Place", sort: stats::SortColumn::AvgPlace },
-    LedgerColumn { x: RIGHT_X + 209, w: 66, title: "Place Change", sort: stats::SortColumn::Change },
-    LedgerColumn { x: RIGHT_X + 275, w: 56, title: "Top 4 Rate", sort: stats::SortColumn::Top4 },
-    LedgerColumn { x: RIGHT_X + 331, w: 55, title: "Win Rate", sort: stats::SortColumn::Win },
+    LedgerColumn { x: RIGHT_X + 155, w: 54, title: "Avg place", sort: stats::SortColumn::AvgPlace },
+    LedgerColumn { x: RIGHT_X + 209, w: 66, title: "Place change", sort: stats::SortColumn::Change },
+    LedgerColumn { x: RIGHT_X + 275, w: 56, title: "Top 4 rate", sort: stats::SortColumn::Top4 },
+    LedgerColumn { x: RIGHT_X + 331, w: 55, title: "Win rate", sort: stats::SortColumn::Win },
     LedgerColumn { x: RIGHT_X + 386, w: 82, title: "Frequency", sort: stats::SortColumn::Frequency },
 ];
 

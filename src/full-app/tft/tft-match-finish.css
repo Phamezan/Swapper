@@ -254,16 +254,13 @@
   animation: tft-finish-hp-drain var(--drain-dur, 160ms) cubic-bezier(.5, 0, .9, .6) var(--delay, 0ms) forwards;
 }
 .tft-finish[data-phase="drain"] .tft-finish-row[data-fall] .tft-finish-hp {
-  animation: tft-finish-fade-out 100ms ease-out var(--dim-delay, 0ms) forwards;
+  animation: tft-finish-fade-out 100ms ease-out var(--fall-delay, 0ms) forwards;
 }
 .tft-finish[data-phase="drain"] .tft-finish-row[data-fall] .tft-finish-row-place {
   animation: tft-finish-hex-stamp 200ms var(--tft-flight) var(--hex-delay, 0ms) forwards;
 }
 .tft-finish[data-phase="drain"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-inner {
-  animation: tft-finish-row-nudge 200ms var(--tft-flight) var(--dim-delay, 0ms);
-}
-.tft-finish[data-phase="drain"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units {
-  animation: tft-finish-row-dim 180ms ease-out var(--dim-delay, 0ms) forwards;
+  animation: tft-finish-row-nudge 200ms var(--tft-flight) var(--fall-delay, 0ms);
 }
 
 /* Settled lobby state (result, done, skipped, reduced) */
@@ -281,12 +278,6 @@
 .tft-finish[data-phase="done"] .tft-finish-hp,
 .tft-finish[data-settled] .tft-finish-hp {
   opacity: 0;
-}
-.tft-finish[data-phase="result"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units,
-.tft-finish[data-phase="done"] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units,
-.tft-finish[data-settled] .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units {
-  opacity: .6;
-  filter: saturate(.3);
 }
 
 /* Right column: your result and final board */
@@ -528,9 +519,6 @@
   from { transform: translateX(8px); }
   to { transform: translateX(0); }
 }
-@keyframes tft-finish-row-dim {
-  to { opacity: .6; }
-}
 @keyframes tft-finish-slam {
   from { opacity: 0; transform: scale(2.6); }
   70% { opacity: 1; transform: scale(.94); }
@@ -565,7 +553,5 @@
   .tft-finish-burst { display: none; }
   .tft-finish-row-place { opacity: 1; }
   .tft-finish-hp { opacity: 0; }
-  .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-who,
-  .tft-finish-row[data-fall]:not([data-team]) .tft-finish-row-units { opacity: .6; filter: saturate(.3); }
   .tft-finish-big, .tft-finish-copy, .tft-finish-unit, .tft-finish-traits, .tft-finish-facts { opacity: 1; transform: none; }
 }

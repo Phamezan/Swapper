@@ -406,8 +406,9 @@ export function RankDetail({
   const loading = unitQuery.busy || levelQuery.busy || itemsQuery.busy;
   const offline = unitQuery.failure === "offline" && levelQuery.failure === "offline";
   // Each row can come from another rank bracket or patch, so each names its own.
-  const sampleOf = ({ answer }: typeof levelQuery) =>
-    [rankLabel(answer?.ranksUsed ?? rankInfo.preset), answer?.patch ? `Patch ${answer.patch}` : null].filter(Boolean).join(" · ");
+  const sampleOf = ({ answer }: typeof levelQuery) => <>
+    <span>{rankLabel(answer?.ranksUsed ?? rankInfo.preset)}</span>{answer?.patch && <span>Patch {answer.patch}</span>}
+  </>;
 
   return <div className="tft-recap-board-inspector">
     <div className="tft-recap-board-pane">
@@ -473,20 +474,20 @@ export function RankDetail({
         ) : (
           <>
             {level != null && levelStats && <div className="tft-recap-stat-row">
-              <div><b>Level {level}</b><small>{sampleOf(levelQuery)} · All boards ({levelStats.games.toLocaleString("en-US")})</small></div>
+              <div><b>Level {level}</b><small className="tft-recap-meta">{sampleOf(levelQuery)}<span>All boards ({levelStats.games.toLocaleString("en-US")})</span></small></div>
               <strong>{levelStats.avg.toFixed(2)}</strong>
             </div>}
             {unitValid && <div className="tft-recap-stat-row">
               <div>
                 <b>{unit.stars ? `${unit.stars}-star ` : ""}{unitName}{level != null ? ` at level ${level}` : ""}</b>
-                <small>{sampleOf(unitQuery)} · {heldItems.length >= 3 ? "Any three items" : "Any items"} ({unitValid.games.toLocaleString("en-US")})</small>
+                <small className="tft-recap-meta">{sampleOf(unitQuery)}<span>{heldItems.length >= 3 ? "Any three items" : "Any items"} ({unitValid.games.toLocaleString("en-US")})</span></small>
               </div>
               <strong>{unitValid.avg.toFixed(2)}</strong>
             </div>}
             {itemsStats && itemsStats.games >= RANK_MIN_BOARDS && <div className="tft-recap-stat-row">
               <div>
                 <b>Same {heldItems.length === 1 ? "item" : `${heldItems.length} items`} on {unitName}</b>
-                <small>{sampleOf(itemsQuery)} · All stars and levels ({itemsStats.games.toLocaleString("en-US")})</small>
+                <small className="tft-recap-meta">{sampleOf(itemsQuery)}<span>All stars and levels ({itemsStats.games.toLocaleString("en-US")})</span></small>
               </div>
               <strong>{itemsStats.avg.toFixed(2)}</strong>
             </div>}

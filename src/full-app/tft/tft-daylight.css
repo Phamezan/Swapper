@@ -3,6 +3,10 @@
 .tft-dash:has(> .tft-daylight) { position: relative; isolation: isolate; }
 .tft-daylight { position: absolute; z-index: -1; top: -18px; inset-inline: calc(-1 * clamp(18px, 2vw, 36px)); aspect-ratio: 7 / 3; max-height: 900px; overflow: hidden; pointer-events: none;
   mask-image: linear-gradient(#000 45%, transparent 98%); }
+/* At the dashboard's 1620px cap the art can end inside the window, so its sides fade too. */
+@container dashboard (min-width: 1620px) {
+  .tft-daylight { mask-image: linear-gradient(#000 45%, transparent 98%), linear-gradient(90deg, transparent, rgb(0 0 0 / .3) 60px, rgb(0 0 0 / .75) 130px, #000 220px, #000 calc(100% - 220px), rgb(0 0 0 / .75) calc(100% - 130px), rgb(0 0 0 / .3) calc(100% - 60px), transparent); mask-composite: intersect; }
+}
 .tft-daylight::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(19 19 22 / .72), rgb(19 19 22 / .55) 40%, rgb(19 19 22 / .7)); }
 .tft-daylight .dl-scene { position: absolute; inset: 0 0 auto; aspect-ratio: 7 / 3; container-type: inline-size; }
 .tft-dash:has(> .tft-daylight) > .tft-dash-title { text-shadow: 0 1px 2px rgb(0 0 0 / .8), 0 0 14px rgb(0 0 0 / .6); }

@@ -413,6 +413,10 @@
 .tft-unit-stars { top: -4px; gap: 3px; }
 .tft-unit-stars i { width: 5px; height: 5px; transform: rotate(45deg); background: var(--ui-gold); }
 
+/* The set or patch beside a page title, the same on every TFT page. */
+:is(h1, .tft-dash-title) > .tft-page-meta { margin-left: 8px; color: var(--ui-text-1); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.tft-page-meta + .tft-page-meta { color: var(--ui-text-2); }
+
 .tft-traits { display: flex; flex-wrap: wrap; gap: 5px 10px; }
 .tft-traits-compact { gap: 4px 8px; }
 .tft-trait {
@@ -694,9 +698,27 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-level-row small { display: inline-flex; gap: 6px; color: var(--ui-text-1); font-size: 12px; }
 .tft-detail-stage .tft-panel { position: relative; z-index: 1; }
 .tft-level-units { display: flex; flex-wrap: wrap; gap: 6px; }
-.tft-level-unit { display: inline-flex; border-radius: 4px; }
-.tft-level-unit .tft-art { width: 36px; height: 36px; }
-.tft-level-unit[data-added], .tft-unit[data-added] .tft-unit-frame { box-shadow: 0 0 0 2px var(--ui-tier-splus); }
+.tft-level-unit { position: relative; display: inline-flex; border-radius: 4px; }
+.tft-level-unit .tft-unit { width: 38px; }
+.tft-unit[data-added] .tft-unit-frame { box-shadow: 0 0 0 2px var(--ui-tier-splus); }
+/* A hex clips any outline, so an added unit carries a plus instead. */
+.tft-preview-board .tft-unit[data-added]::after, .tft-level-unit[data-added]::after {
+  content: "+";
+  position: absolute;
+  right: -2px;
+  top: 2px;
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ui-text-1);
+  color: var(--ui-surface-0);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
 .tft-hex-cell > .tft-unit-hit, .tft-roster > .tft-unit-hit { display: block; width: 100%; padding: 0; }
 .tft-unit-hit > .tft-unit { width: 100%; }
 .tft-roster > .tft-unit-hit { width: clamp(26px, 10.5cqw, 44px); }

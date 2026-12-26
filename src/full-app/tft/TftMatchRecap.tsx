@@ -240,7 +240,7 @@ export function TftRecapView({
     }
     if (chapter === "shop") return "Estimate only. Other players’ copies are unknown.";
     if (chapter === "rank" && rankInfo) {
-      return [rankUsedLabel, rankPatch ? `Patch ${rankPatch}` : null, "MetaTFT"].filter(Boolean).join(" · ");
+      return <span className="tft-recap-meta"><span>{rankUsedLabel}</span>{rankPatch && <span>Patch {rankPatch}</span>}<span>MetaTFT</span></span>;
     }
     if (!tracked) return "Final board only";
     return res ? `Compared with ${resultBasisLabel(res.numbers.games, game.queue)}.` : "";
@@ -344,10 +344,10 @@ export function TftRecapView({
         {rankStats && (
           <p className="tft-recap-lead">
             {rankUsedFallback
-              ? <> {rankUsedLabel} boards at <b className="is-gold">level {game.level}</b> averaged <b className="is-gold">{rankStats.avg.toFixed(2)}</b>.</>
+              ? <> {rankUsedLabel} boards at <b>level {game.level}</b> averaged <b>{rankStats.avg.toFixed(2)}</b>.</>
               : carryName
-                ? <>{rankUsedLabel} boards with {carry?.stars ? `${carry.stars}-star ` : ""}{(carry?.items?.length ?? 0) >= 3 ? "three-item " : ""}{carryName}{game.level != null ? ` at level ${game.level}` : ""} averaged <b className="is-gold">{rankStats.avg.toFixed(2)}</b>.</>
-                : <>{rankUsedLabel} boards averaged <b className="is-gold">{rankStats.avg.toFixed(2)}</b>.</>}
+                ? <>{rankUsedLabel} boards with {carry?.stars ? `${carry.stars}-star ` : ""}{(carry?.items?.length ?? 0) >= 3 ? "three-item " : ""}{carryName}{game.level != null ? ` at level ${game.level}` : ""} averaged <b>{rankStats.avg.toFixed(2)}</b>.</>
+                : <>{rankUsedLabel} boards averaged <b>{rankStats.avg.toFixed(2)}</b>.</>}
           </p>
         )}
         {rankUsedFallback && carryName && rankCarryCount != null && (
@@ -373,11 +373,11 @@ export function TftRecapView({
       <h2>{res ? res.label : finishPlaceTitle(game.placement)}</h2>
       {res ? (
         <p className="tft-recap-lead">
-          You placed <b className="is-gold">{ordinal(game.placement)}</b>, averaging <b className="is-gold">{formatResultAverage(res.numbers.avgPlace)}</b> over {resultBasisLabel(res.numbers.games, game.queue)}.
+          You placed <b data-tone={placeTone(game.placement)}>{ordinal(game.placement)}</b>, averaging <b>{formatResultAverage(res.numbers.avgPlace)}</b> over {resultBasisLabel(res.numbers.games, game.queue)}.
         </p>
       ) : (
         <p className="tft-recap-lead">
-          {game.level != null ? `Level ${game.level}` : ""}{game.level != null && duration ? " · " : ""}{duration ?? ""}
+          <span className="tft-recap-meta">{game.level != null && <span>Level {game.level}</span>}{duration && <span>{duration}</span>}</span>
         </p>
       )}
       {activeTraits.length > 0 && (
