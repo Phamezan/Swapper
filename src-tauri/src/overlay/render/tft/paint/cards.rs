@@ -769,6 +769,12 @@ impl Canvas<'_> {
             }
         }
         let place_row_tip = |w, h| row_tip_rect(hover_trigger, p.width(), self.height, w, h, true).0;
+        if matches!(hover_origin, Some(Explore(stats::Edit::Pick(stats::Picker::ItemCount(..) | stats::Picker::ReplaceUnit(_))))) {
+            let label = if matches!(hover_origin, Some(Explore(stats::Edit::Pick(stats::Picker::ItemCount(..))))) { "Item count" } else { "Swap unit" };
+            let b = place_row_tip(100, 32);
+            self.popover(b, WELL, LINE)?;
+            return self.label(b, label, 13, INK, true);
+        }
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
             self.flush()?;
             let raw = if i == tools::TECH_VAULT {
@@ -870,8 +876,8 @@ impl Canvas<'_> {
                 id
             }
             Some(Equip(Some(id)) | BuildItem(id, _)) => id,
-            Some(Explore(stats::Edit::Pick(stats::Picker::ReplaceUnit(i)))) => {
-                let Some(u) = p.stats.question.units.get(*i) else { return Ok(()) };
+            Some(ExplorerPortrait(idx, excluded)) => {
+                let Some(u) = p.stats.question.card_unit(*idx, *excluded) else { return Ok(()) };
                 &u.id
             }
             Some(Explore(stats::Edit::Target(stats::ItemTarget::Unit(i)))) => {
@@ -880,6 +886,7 @@ impl Canvas<'_> {
             }
             Some(Explore(
                 stats::Edit::AddUnit(id, _)
+                | stats::Edit::AddUnitThreeItems(id, ..)
                 | stats::Edit::ReplaceUnit(_, id)
                 | stats::Edit::AddTrait(id, _)
                 | stats::Edit::AddBoardItem(id)
@@ -1051,7 +1058,7 @@ impl Canvas<'_> {
         }
         match self.hover {
             Some(Explore(stats::Edit::Exclude(..))) => hint = "Exclude from this question".into(),
-            Some(Explore(stats::Edit::AddUnit(..))) => hint = "Add to filter".into(),
+            Some(Explore(stats::Edit::AddUnit(..) | stats::Edit::AddUnitRange(..) | stats::Edit::AddUnitThreeItems(..))) => hint = "Add to filter".into(),
             Some(Explore(stats::Edit::AddBoardItem(_))) => hint = "Add to board for any unit".into(),
             Some(Explore(stats::Edit::AddItems(i, _))) => {
                 if let Some(unit) = p.stats.question.units.get(i) {

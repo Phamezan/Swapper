@@ -14,7 +14,7 @@ import { TftExplorerTeams } from "./TftExplorerTeams";
 import { ExclusionsPanel, ExplorerSearch, ExplorerStart, FilterTermCard, ItemSubjectCard, termKey, termName } from "./TftExplorerQuestion";
 import { TftRankPicker } from "./TftRankPicker";
 import {
-  addItem, addUnit, setCommonStars, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, dropTerm, emptyQuestion, hitItemTarget, exclusionFor, ladderTerm, requireThreeItems, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
+  addItem, addUnit, setCommonStars, dateLabel, dateNote, dateOptions, DAY_LABEL, effectiveDays, dropHeld, MAX_UNITS, dropTerm, emptyQuestion, hitItemTarget, exclusionFor, ladderTerm, requireThreeItems, patchKey, patchLabel, PATCH_CURRENT, pushHistory, putTerm, rankCodes, rankLabel,
   replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, siteUrl, totalRequest, undoQuestion, viewsFor,
   type Hit, type ItemTarget, type ItemType, type Question, type Term, type UnitTerm, type View,
 } from "./explorerQuery";
@@ -39,7 +39,8 @@ const FAILED: Record<ExplorerFailure, string> = {
 const MIN_GAME_OPTIONS = [10, 20, 50, 100];
 
 type Focus = { kind: "unit" | "item"; id: string };
-type Memory = { question: Question; focus: Focus | null; target: ItemTarget | null; view: View; history: Question[] };
+type Snapshot = { question: Question; focus: Focus | null; target: ItemTarget | null; view: View };
+type Memory = Snapshot & { history: Snapshot[] };
 // The question survives a look at another page. It ends with the session, like the patch data behind it.
 let memory: Memory = { question: emptyQuestion, focus: null, target: null, view: "items", history: [] };
 
@@ -135,9 +136,11 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
       if (nextTargetId != null && !next.terms.some(term => term.kind === "unit" && !term.not && term.id === nextTargetId)) nextTarget = null;
       const nextViews = viewsFor(active ? next.terms.find(term => !term.not && term.kind === active.kind && term.id === active.id) : undefined);
       let nextView = last.view;
-      if (moved && nextView !== "teams") nextView = nextViews[0] ?? "units";
+      const assignedItem = active?.kind === "unit" && last.focus?.kind === "item" && !isPicked(next.terms, last.focus);
+      if (assignedItem || (moved && nextView !== "teams")) nextView = nextViews[0] ?? "units";
       if (!nextViews.includes(nextView)) nextView = nextViews[0] ?? "units";
-      const nextHistory = next !== last.question ? pushHistory(last.history, last.question) : last.history;
+      const { history, ...previous } = last;
+      const nextHistory = next !== last.question ? pushHistory(history, previous) : history;
       return { ...last, question: next, focus: active, target: nextTarget, view: nextView, history: nextHistory };
     });
   };
@@ -146,12 +149,7 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
     setState(last => {
       const undone = undoQuestion(last.history);
       if (!undone) return last;
-      const next = undone.question;
-      const active = isPicked(next.terms, last.focus) ?? fallbackFocus(next);
-      const nextViews = viewsFor(active ? next.terms.find(term => !term.not && term.kind === active.kind && term.id === active.id) : undefined);
-      const lastTargetId = last.target?.kind === "unit" ? last.target.id : null;
-      const target = lastTargetId != null && !next.terms.some(term => term.kind === "unit" && !term.not && term.id === lastTargetId) ? null : last.target;
-      return { ...last, question: next, focus: active, target, history: undone.history, view: nextViews.includes(last.view) ? last.view : nextViews[0] ?? "units" };
+      return { ...undone.question, history: undone.history };
     });
   }
 
@@ -168,7 +166,8 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
   function add(hit: Hit) {
     if (hit.exclude) return change(putTerm(question, exclusionFor(hit)));
     if (hit.kind === "unit") {
-      return change(hit.threeItems ? requireThreeItems(question, hit.id) : addUnit(question, hit.id, hit.stars, hit.up), subject?.kind === "unit" ? undefined : { kind: "unit", id: hit.id });
+      const item = subject?.kind === "item" ? subject.id : undefined;
+      return change(hit.threeItems ? requireThreeItems(question, hit.id, item, hit.stars, hit.up) : addUnit(question, hit.id, hit.stars, hit.up, item), subject?.kind === "unit" ? undefined : { kind: "unit", id: hit.id });
     }
     if (hit.kind === "board") return change(putTerm(question, { ...hit, not: false }));
     if (hit.kind !== "item") return change(putTerm(question, ladderTerm(hit)));
@@ -324,11 +323,13 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
           </div>
         </section>}
 
-        {suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
+        {positiveUnits.length < MAX_UNITS && suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
           <div className="xp-block-head"><small>Suggested filters</small><small>Avg place</small></div>
           <div className="xp-suggest-list">{suggestions.map(({ id, avg }) => {
             const name = assetName(id, assets.champions[id]);
-            return <button key={id} type="button" className="xp-suggest" onClick={() => change(addUnit(question, id))}>
+            return <button key={id} type="button" className="xp-suggest" onClick={() => change(
+              addUnit(question, id, null, false, subject?.kind === "item" ? subject.id : undefined),
+            )}>
               <span className="xp-suggest-art"><Art id={id} asset={assets.champions[id]} /></span>
               <span>{name}</span>
               <span className="xp-suggest-avg" data-place-tone={placeTone(avg)}>{avg.toFixed(2)}</span>

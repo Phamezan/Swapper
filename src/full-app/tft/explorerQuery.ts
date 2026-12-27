@@ -137,6 +137,12 @@ export const ITEM_COUNTS = {
 export type ItemCount = keyof typeof ITEM_COUNTS;
 export const itemCountLabel = (count: ItemCount) => count === "any" ? "Any" : count === "1" ? "1 item" : `${count} items`;
 export const MAX_EXCLUSIONS = 6;
+// Mirrors MAX_UNITS in src-tauri/src/overlay/render/tft/stats.rs.
+export const MAX_UNITS = 5;
+export function canAddUnit(question: Question, id: string): boolean {
+  const units = question.terms.filter(term => term.kind === "unit" && !term.not);
+  return units.length < MAX_UNITS || units.some(term => term.id === id);
+}
 export const HISTORY_LIMIT = 40;
 const BREAKPOINTS_CAP = 8;
 
@@ -373,7 +379,10 @@ export function allowsExclusion(question: Question, term: Term) {
     if (term.kind === "board") return true;
     if (term.kind === "item") return !term.on_unit;
     if (term.kind === "unit" && other.kind === "unit") {
-      return !term.stars || (other.stars && (term.stars.up ? other.stars.at >= term.stars.at : !other.stars.up && other.stars.at === term.stars.at));
+      const starsCovered = !term.stars || (other.stars && (term.stars.up ? other.stars.at >= term.stars.at : !other.stars.up && other.stars.at === term.stars.at));
+      const counts: readonly number[] = ITEM_COUNTS[term.itemCount];
+      const required: readonly number[] = ITEM_COUNTS[other.itemCount];
+      return starsCovered && (!counts.length || (required.length > 0 && required.every(count => counts.includes(count))));
     }
     if ((term.kind === "level" || term.kind === "trait") && (other.kind === "level" || other.kind === "trait")) {
       return !term.step || (other.step && (term.step.up ? other.step.at >= term.step.at : !other.step.up && other.step.at === term.step.at));
@@ -392,7 +401,9 @@ export function excludeUnit(question: Question, id: string, stars: Step | null =
 export function exclusionFor(hit: Hit): Term {
   if (hit.kind === "board") return { ...hit, not: true };
   if (hit.kind === "item") return itemTerm(hit.id, true, hit.on);
-  if (hit.kind === "unit") return unitTerm(hit.id, { not: true, stars: hit.stars ? { at: hit.stars, up: !!hit.up } : null });
+  if (hit.kind === "unit") return unitTerm(hit.id, {
+    not: true, itemCount: hit.threeItems ? "3" : "any", stars: hit.stars ? { at: hit.stars, up: !!hit.up } : null,
+  });
   return { ...ladderTerm(hit), not: true };
 }
 
@@ -419,12 +430,12 @@ export function clearExclusions(question: Question): Question {
   return { ...question, terms: question.terms.filter(term => !term.not) };
 }
 
-export function pushHistory(history: Question[], previous: Question): Question[] {
+export function pushHistory<T>(history: T[], previous: T): T[] {
   const next = [...history, previous];
   return next.length > HISTORY_LIMIT ? next.slice(next.length - HISTORY_LIMIT) : next;
 }
 
-export function undoQuestion(history: Question[]): { question: Question; history: Question[] } | null {
+export function undoQuestion<T>(history: T[]): { question: T; history: T[] } | null {
   if (!history.length) return null;
   return { question: history[history.length - 1], history: history.slice(0, -1) };
 }
@@ -448,12 +459,17 @@ export const dropTerm = (question: Question, term: Term): Question =>
 let commonStars: Record<string, number> = {};
 export const setCommonStars = (stars: Record<string, number>) => { commonStars = stars; };
 
-/** Adds a unit. The first one starts with three items: that is the carry the player asks about.
- *  It also starts at its most common star level (2 until those have loaded).
+/** The first unit takes the focused board item, or starts with three items and the usual star default.
  *  Mirrored by `Edit::AddUnit` in `src-tauri/src/overlay/render/tft/stats.rs`. */
-export function addUnit(question: Question, id: string, stars: number | null = null, up = false): Question {
+export function addUnit(question: Question, id: string, stars: number | null = null, up = false, focusedItem?: string): Question {
+  if (!canAddUnit(question, id)) return question;
   const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === id);
   const first = !question.terms.some(term => term.kind === "unit" && !term.not);
+  const item = first ? looseItem(question, focusedItem) : undefined;
+  if (item) {
+    const assigned = assignHolder(question, id, item.id);
+    return stars == null ? assigned : putTerm(assigned, unitTerm(id, { held: [item.id], stars: { at: stars, up } }));
+  }
   const bare = !question.terms.some(term => !term.not && (term.kind === "board" || term.kind === "trait" || term.kind === "item"));
   const defaultStars = first && bare ? stars ?? commonStars[id] ?? 2 : stars;
   const term = known ?? unitTerm(id, { itemCount: first ? "3" : "any", stars: defaultStars == null ? null : { at: defaultStars, up: false } });
@@ -461,11 +477,20 @@ export function addUnit(question: Question, id: string, stars: number | null = n
 }
 
 /** The unit with three items, at any star level unless one is already asked. */
-export function requireThreeItems(question: Question, id: string): Question {
-  const known = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === id);
-  return putTerm(question, { ...(known ?? unitTerm(id)), itemCount: "3" });
+export function requireThreeItems(question: Question, id: string, focusedItem?: string, stars: number | null = null, up = false): Question {
+  if (!canAddUnit(question, id)) return question;
+  const first = !question.terms.some(term => term.kind === "unit" && !term.not);
+  const item = first ? looseItem(question, focusedItem) : undefined;
+  const next = item ? assignHolder(question, id, item.id) : question;
+  const known = next.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === id);
+  const term = known ?? unitTerm(id);
+  return putTerm(next, { ...term, itemCount: "3", stars: stars == null ? term.stars : { at: stars, up } });
 }
 
+function looseItem(question: Question, focusedItem?: string): ItemTerm | undefined {
+  const items = question.terms.filter((term): term is ItemTerm => term.kind === "item" && !term.not && !term.on_unit);
+  return items.find(term => term.id === focusedItem) ?? items[0];
+}
 export function holdItem(question: Question, unit: string, item: string, not = false): Question {
   const term = question.terms.find((other): other is UnitTerm => other.kind === "unit" && other.not === not && other.id === unit);
   if (!term || term.held.length >= SLOTS) return question;
@@ -515,6 +540,7 @@ export function addItem(question: Question, id: string, target: ItemTarget): Que
  *  A full holder (3 items) is left untouched, keeping the board-item condition.
  *  Mirrors `Edit::AssignBoardItemsToUnit` in `src-tauri/src/overlay/render/tft/stats.rs`. */
 export function assignHolder(question: Question, unitId: string, itemId: string): Question {
+  if (!canAddUnit(question, unitId)) return question;
   const before = question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === unitId);
   if (before && before.held.length >= SLOTS) return question;
   const next = dropTerm(question, itemTerm(itemId));
@@ -544,7 +570,7 @@ export function addRowFilter(question: Question, view: View, subject: string, ro
     if (view === "holders") return assignHolder(question, row.id, subject);
     return putTerm(question, itemTerm(row.id));
   }
-  if (row.kind === "unit") return view === "holders" ? assignHolder(question, row.id, subject) : addUnit(question, row.id);
+  if (row.kind === "unit") return view === "holders" ? assignHolder(question, row.id, subject) : addUnit(question, row.id, null, false, subject);
   if (row.kind === "level") return putTerm(question, levelTerm(row.at));
   return putTerm(question, traitTerm(row.id, row.at));
 }
@@ -761,7 +787,7 @@ function boardHit(raw: string, assets: Assets): BoardHit | null {
  *  App only: the overlay's search has no such rows. */
 export function withVariants(hits: Hit[], question: Question): Hit[] {
   const [best] = hits;
-  if (!best || best.kind === "board" || best.kind === "level" || best.up) return hits;
+  if (!best || best.kind === "board" || best.kind === "level" || best.up || (best.kind === "unit" && best.threeItems)) return hits;
   if (best.kind === "unit" ? best.stars != null : best.kind === "trait" && best.at != null) return hits;
   const own = hits.filter(hit => hit.kind === best.kind && hit.id === best.id);
   const plainHit: Hit = best.kind === "item" ? { ...best, on: null } : best;
@@ -779,6 +805,11 @@ export function searchTerms(raw: string, assets: Assets, holder: string | null, 
   }
   const condition = boardHit(raw, assets);
   if (condition) return [condition];
+  const threeItems = /\b3\s+items?\b/i;
+  if (threeItems.test(raw)) {
+    return searchTerms(raw.replace(threeItems, " "), assets, holder, limit, holders)
+      .flatMap(hit => hit.kind === "unit" ? [{ ...hit, threeItems: true }] : []);
+  }
   const range = /\d\s*\+/.test(raw) ? { up: true } : {};
   const words = plain(raw).split(/\s+/).filter(Boolean);
   const level = /^(?:level|lvl|lv) ?(\d+)$/.exec(words.join(" "));

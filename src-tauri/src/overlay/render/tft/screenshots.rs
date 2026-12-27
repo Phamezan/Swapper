@@ -130,6 +130,78 @@ fn capture_overlay_screenshots(planner_only: bool) {
         .unwrap();
 }
 
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Render the Explorer filter parity screenshots in isolation"]
+fn overlay_screenshots_explorer() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(render_explorer_parity)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[cfg(feature = "d2d")]
+fn render_explorer_parity() {
+    use stats::{Edit, View};
+    let out = std::path::PathBuf::from(std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"));
+    std::fs::create_dir_all(&out).unwrap();
+    let mut p = probe::loaded_probe_panel();
+    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+    let mut r = Renderer::create(true).unwrap();
+    let mut input = Input::default();
+    p.act(Action::Open(Tab::Explorer), None, false);
+    {
+        use stats::{Edit, Picker, Step};
+        let flickerblades = "DA_Artifact_NavoriFlickerblade";
+        p.stats.edit(Edit::AddBoardItem(flickerblades.into()));
+        p.stats.edit(Edit::AddUnit("DA_Kayle19".into(), None));
+        assert_eq!(p.stats.question.units[0].items, [flickerblades]);
+        assert_eq!(p.stats.question.units[0].stars, None);
+        shot(&out, "overlay-stats-flickerblades-any", &mut r, &p, &mut input, game, false, false);
+        input.hover = Some(Action::ExplorerPortrait(0, false));
+        shot(&out, "overlay-stats-champion-tooltip", &mut r, &p, &mut input, game, false, false);
+        assert!(input.flyout.as_ref().is_some_and(|card| Some(&card.action) == input.hover.as_ref()));
+        input.hover = None;
+        present(&mut r, &p, &mut input, game).unwrap();
+        for stars in [Some(Step::exact(2)), Some(Step { at: 2, up: true })] {
+            let edit = Action::Explore(Edit::Stars(0, stars));
+            let b = input.hits.iter().find(|(_, action)| *action == edit).unwrap().0;
+            p.act(input.resolve_at(b[0] + b[2] / 2, b[1] + b[3] / 2).1.unwrap(), None, false);
+            present(&mut r, &p, &mut input, game).unwrap();
+        }
+        shot(&out, "overlay-stats-flickerblades-stars", &mut r, &p, &mut input, game, false, false);
+        p.stats.edit(Edit::Pick(Picker::ItemCount(0, false)));
+        shot(&out, "overlay-stats-flickerblades-count", &mut r, &p, &mut input, game, false, false);
+        p.stats.edit(Edit::Reset);
+        p.stats.edit(Edit::AddBoardItem(flickerblades.into()));
+        p.act(Action::Explore(Edit::Pick(Picker::Exclude)), None, false);
+        p.query = "kayle 2+ 3 items".into();
+        shot(&out, "overlay-stats-typed-exclusion", &mut r, &p, &mut input, game, false, false);
+        assert!(input.hits.iter().any(|(_, action)| matches!(action,
+            Action::Explore(Edit::Exclude(stats::Exclusion::Unit(unit)))
+            if unit.counts == &[3] && unit.stars == Some(Step { at: 2, up: true })
+        )));
+        p.act(Action::Explore(Edit::Reset), None, false);
+    }
+    p.stats.edit(Edit::Rank(stats::Rank::PlatinumPlus));
+    p.stats.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    {
+        let asked = stats::Question { view: View::Units, ..p.stats.question.clone() };
+        let usual = stats::Question { rank: asked.rank, days: asked.days, view: View::Units, ..Default::default() };
+        let sample = |q: &stats::Question| (stats::fixture_answer(q.request(true)), stats::fixture_answer(q.request(false)));
+        let (asked_total, asked_rows) = sample(&asked);
+        let (usual_total, usual_rows) = sample(&usual);
+        p.stats.suggestions = stats::suggested_filters((&asked_total, &asked_rows), (&usual_total, &usual_rows), &["DA_Kayle19".into()], 5);
+        assert!(!p.stats.suggestions.is_empty());
+        p.stats.result = Some(Ok(stats::fixture(&p.stats.question)));
+        shot(&out, "overlay-stats-placement-suggestions", &mut r, &p, &mut input, game, false, false);
+        p.stats.suggestions.clear();
+    }
+}
+
 // Check the actual Win32 region, independent of the overlay's WM_NCHITTEST.
 #[cfg(feature = "d2d")]
 fn window_contains(hwnd: HWND, x: i32, y: i32) -> bool {
@@ -498,7 +570,6 @@ fn render_overlay_screenshots(planner_only: bool) {
     }
     use stats::{Edit, Picker};
     for (picker, choice, file) in [
-        (Picker::Stars(0, false), Edit::Stars(0, p.stats.question.units[0].stars), "overlay-stats-stars"),
         (Picker::ItemCount(1, false), Edit::ItemCount(1, p.stats.question.units[1].counts), "overlay-stats-item-count"),
         (Picker::MinGames, Edit::MinGames(p.stats.min_games), "overlay-stats-min-games"),
         (Picker::Patch, Edit::Patch(None), "overlay-stats-patch"),

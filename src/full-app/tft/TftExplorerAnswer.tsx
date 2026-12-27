@@ -8,7 +8,7 @@ import { ordinal } from "./TftPlace";
 import { TraitHex } from "./TftBoard";
 import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import {
-  addRowFilter, addUnit, assignHolder, breakpointLabel, canExclude, dropTerm, excludeRow, holdItem, holderCarriesItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowMatchesItemType, rowSearchText, rowSubject, SLOTS, traitTerm,
+  addRowFilter, addUnit, assignHolder, breakpointLabel, canAddUnit, canExclude, dropTerm, excludeRow, holdItem, holderCarriesItem, isNoise, isOwnTrait, levelTerm, MAX_EXCLUSIONS, putTerm, rowMatchesItemType, rowSearchText, rowSubject, SLOTS, traitTerm,
   type ItemType, type Question, type RowSubject, type UnitTerm, type View,
 } from "./explorerQuery";
 import { compare, frequencyShare, inlineRows, MIN_GAMES, PAGE, placeTone, signedChange, sortRows, splitRow, summarize, toggleSort, type Places, type Sort, type SortKey, type Summary, type Verdict } from "./explorerStats";
@@ -160,7 +160,7 @@ function Subject({ row, answer, assets, held, onChange, onHold, disabled, low }:
   const act = () => {
     if (disabled || fullHolder) return;
     if (view === "items") return onHold?.();
-    if (view !== "holders") return onChange(addUnit(question, row.id));
+    if (view !== "holders") return onChange(addUnit(question, row.id, null, false, subject));
     // Moves only the asked board item onto the holder; mirrors `AssignBoardItemsToUnit` in `src-tauri/src/overlay/render/tft/stats.rs`.
     onChange(assignHolder(question, row.id, subject), { kind: "unit", id: row.id });
   };
@@ -305,6 +305,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     const holderId = view === "holders" && subjectOfRow.kind === "unit" ? subjectOfRow.id : null;
     const holderName = subjectOfRow.kind === "unit" ? assetName(subjectOfRow.id, assets.champions[subjectOfRow.id]) : "";
     const fullHolder = holderId != null && (question.terms.find((term): term is UnitTerm => term.kind === "unit" && !term.not && term.id === holderId)?.held.length ?? 0) >= SLOTS;
+    const capReached = subjectOfRow.kind === "unit" && !canAddUnit(question, subjectOfRow.id);
     const excluded = excludeRow(question, view, subject, subjectOfRow);
     const excludeLabel = excluded == null ? "" : subjectOfRow.kind === "unit"
       ? view === "holders"
@@ -320,7 +321,7 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
     return <Fragment key={row.key}>
       <tr data-tone={low ? "low" : undefined} data-preview={row.key === activePreview || undefined}
         ref={row.key === activePreview ? previewRow : undefined}>
-        <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} onHold={itemAction(row.subject)} disabled={disabled} low={low} /></th>
+        <th scope="row"><Subject row={row.subject} answer={answer} assets={assets} held={held} onChange={onChange} onHold={itemAction(row.subject)} disabled={disabled || capReached} low={low} /></th>
         <td className="is-avg" data-place-tone={placeTone(stats.avg)}>{place(stats.avg)}</td>
         <td className="is-diff" data-delta-tone={deltaTone}>{low ? "" : delta == null ? "-" : signedChange(delta)}</td>
         <td className="is-top4">{percent(stats.top4)}</td>
@@ -350,8 +351,8 @@ export function AnswerRows({ answer, assets, onChange, filter, itemType = "All",
               <strong>{place(stats.low)} – {place(stats.high)}{low && <small>Low sample</small>}</strong>
             </div>
             <div className="xp-detail-actions">
-              <Tooltip label={fullHolder ? `${holderName} already holds ${SLOTS} items` : subjectOfRow.kind === "build" ? `Add this build to ${assetName(subject, assets.champions[subject])}` : "Add this result as a filter"}>
-                <button type="button" className="fa-primary xp-detail-act" disabled={disabled || fullHolder} onClick={() => addRow(row)}>
+              <Tooltip label={capReached ? "Champion limit reached" : fullHolder ? `${holderName} already holds ${SLOTS} items` : subjectOfRow.kind === "build" ? `Add this build to ${assetName(subject, assets.champions[subject])}` : "Add this result as a filter"}>
+                <button type="button" className="fa-primary xp-detail-act" disabled={disabled || fullHolder || capReached} onClick={() => addRow(row)}>
                   <Plus size={14} aria-hidden />Add filter
                 </button>
               </Tooltip>

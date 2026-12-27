@@ -11,7 +11,7 @@ import { Tooltip } from "./ui/Tooltip";
 import "./picker.css";
 
 /** `accent` tints the option (and the trigger while it is chosen), e.g. a rune tree's colour. `count` shows right-aligned in the menu only. */
-export type PickOption = { value: string; label: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number; detail?: string };
+export type PickOption = { value: string; label: string; ariaLabel?: string; icon?: ReactNode; disabled?: boolean; accent?: string; count?: number; detail?: string };
 const accented = (accent?: string) => accent ? { "--accent": accent } as CSSProperties : undefined;
 export function Picker({ label, value, selected, options, onChange, searchable = false, selectFirstOnEnter = false, disabled = false, hideLabel = false, className = "", trigger, ariaLabel, searchPlaceholder = "Search champions…", searchLabel, emptyLabel = "No champions found.", hideChevron = false, triggerClassName, contentClassName, tooltip, defaultValue }: {
   label: string; value?: string; selected?: readonly string[]; options: PickOption[]; onChange: (value: string) => void;
@@ -65,7 +65,7 @@ export function Picker({ label, value, selected, options, onChange, searchable =
           event.preventDefault();
           select(first.value);
         }} />}
-      <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} data-control="option" key={option.value} disabled={option.disabled} aria-pressed={chosen.includes(option.value)} onClick={() => select(option.value)}>
+      <div className="fa-picker-options" role="group" aria-label={label}>{visible.map(option => <button type="button" className={`fa-picker-option${option.accent ? " is-accented" : ""}`} style={accented(option.accent)} data-control="option" key={option.value} disabled={option.disabled} aria-label={option.ariaLabel} aria-pressed={chosen.includes(option.value)} onClick={() => select(option.value)}>
         {option.icon && <NearViewport className="fa-option-icon">{option.icon}</NearViewport>}<span>{option.label}</span>{option.count !== undefined && <span className="fa-picker-count">{option.count.toLocaleString("en")}</span>}{option.detail !== undefined && <span className="fa-picker-count">{option.detail}</span>}{chosen.includes(option.value) && <Check size={16} className="fa-picker-check" />}
       </button>)}</div>
       {!visible.length && <p className="fa-picker-label">{emptyLabel}</p>}
