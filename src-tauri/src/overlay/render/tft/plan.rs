@@ -404,6 +404,8 @@ pub(super) struct Panel {
     pub smeech_rank: std::cell::RefCell<super::smeech_plan::RankCache>,
     pub offsets: [usize; 6],
     pub planner_trait_offset: usize,
+    /// The cursor is over the trait strip, which then shows its collapse handle.
+    pub planner_traits_hot: bool,
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
     pub item_users: super::item_users::ItemUsers,
@@ -752,6 +754,15 @@ impl Panel {
     }
 
     pub(super) const PLANNER_TRAIT_NAMES_WIDTH: i32 = 170;
+    pub(super) const PLANNER_TRAIT_HANDLE: i32 = 14;
+
+    /// Strip width with room for its handle, shown or not, so neighbours never move on hover.
+    pub fn planner_trait_reach(&self) -> i32 {
+        match self.planner_trait_width() {
+            0 => 0,
+            width => width + Self::PLANNER_TRAIT_HANDLE,
+        }
+    }
 
     pub fn planner_trait_width(&self) -> i32 {
         if self.minimized || self.folded || self.tab != Tab::Plan || self.smeech_mode

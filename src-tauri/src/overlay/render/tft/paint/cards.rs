@@ -728,7 +728,9 @@ impl Canvas<'_> {
 
     fn card_position(&self, trigger: Box2, pool: Option<Box2>, w: i32, h: i32) -> Box2 {
         let panel = self.panel.width();
-        let (offset, gutter) = if let Some((strip, _)) = self.planner_traits {
+        let (offset, gutter) = if let Some(([x, y, _, strip_h], _)) = self.planner_traits {
+            let reach = self.panel.planner_trait_reach();
+            let strip = [if x < 0 { -reach } else { panel }, y, reach, strip_h];
             if let Some(card) = past_planner_traits(strip, trigger[1], self.height, self.offset, self.gutter, panel, w, h) {
                 return card;
             }
@@ -755,7 +757,6 @@ impl Canvas<'_> {
         if self.planner_traits.is_some_and(|(strip, _)| in_box(&strip, hover_trigger[0], hover_trigger[1])) {
             let collapsed = p.settings.planner_traits_collapsed;
             let tip = match &hover_origin {
-                Some(TogglePlannerTraits) => Some(if collapsed { "Show trait names" } else { "Hide trait names" }),
                 Some(Detail(id)) if collapsed && p.detail.as_ref() != Some(id) => Some(name(p, id)),
                 _ => None,
             };
