@@ -1113,6 +1113,43 @@ export const scenes = [
   },
   fullPage("tft-comps-offline", "?page=TFT%20Comps&tft-state=offline", ".tft-comps .ui-notice"),
   {
+    files: ["tft-explorer-flickerblades-any", "tft-explorer-flickerblades-stars", "tft-explorer-flickerblades-count", "tft-explorer-placement-suggestions", "tft-explorer-typed-exclusion"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
+      await ctx.page.type('.xp-block[aria-label="Filters"] input', "flickerblades");
+      await ctx.page.click(".xp-suggestions [role=option]", "Flickerblades");
+      await ctx.page.type('.xp-block[aria-label="Filters"] input', "kayle");
+      await ctx.page.click(".xp-suggestions [role=option]");
+      await ctx.page.visible('.xp-loadout .xp-pip.is-any[aria-pressed="true"]');
+      await ctx.page.visible(".xp-slot.is-filled");
+      await ctx.shot("tft-explorer-flickerblades-any");
+      await ctx.page.click('.xp-pip[aria-label="2-star"]');
+      await ctx.page.click('.xp-pip[aria-label="2-star"]');
+      await ctx.page.visible('.xp-pip[aria-label="2-star or more"][aria-pressed="true"]');
+      await ctx.shot("tft-explorer-flickerblades-stars");
+      await ctx.page.click(".xp-count");
+      await ctx.page.visible(".xp-count-menu");
+      await ctx.page.settle();
+      await ctx.shot("tft-explorer-flickerblades-count");
+      await ctx.key("Escape", 27);
+      await ctx.page.click(".xp-head-button", "Reset");
+      await ctx.page.type('.xp-block[aria-label="Filters"] input', "flickerblades");
+      await ctx.page.click(".xp-suggestions [role=option]", "Flickerblades");
+      await ctx.page.type('input[aria-label="Add exclusion"]', "kayle 2+ 3 items");
+      await ctx.page.text(".xp-suggestions [role=option]", "2+ star, 3 items");
+      await ctx.shot("tft-explorer-typed-exclusion");
+      await ctx.key("Enter", 13);
+      await ctx.page.visible('.xp-exclusions-list .xp-pip[aria-label="2-star or more"][aria-pressed="true"]');
+      await ctx.page.text(".xp-exclusions-list .xp-count", "3");
+      await ctx.page.click(".xp-head-button", "Reset");
+      await ctx.page.click('.xp-start button[aria-label="Kayle"]');
+      await ctx.page.visible(".xp-finish-col");
+      await ctx.page.visible(".xp-suggest");
+      await ctx.shot("tft-explorer-placement-suggestions");
+    },
+  },
+  {
     files: ["tft-explorer-item-menu", "tft-explorer-swap-menu"],
     async run(ctx) {
       await full(ctx);
@@ -1377,7 +1414,8 @@ export const scenes = [
       await ctx.page.click('.xp-loadout-x');
       await ctx.page.click('.xp-start button[aria-label="Zac"]');
       await ctx.page.click('.xp-pip.is-any');
-      await ctx.page.click('.xp-require');
+      await ctx.page.click('.xp-count');
+      await ctx.page.click('.xp-count-menu .fa-picker-option', 'Any');
       await ctx.page.click('.xp-tabs [role=tab]:nth-child(2)');
       await ctx.page.type('.xp-block[aria-label="Filters"] input', "yorick");
       await ctx.page.click(".xp-suggestions [role=option]");
@@ -1420,11 +1458,11 @@ export const scenes = [
       await ctx.page.visible(".xp-exclusions-list .xp-slot.is-filled");
       // The fixture has no answer here. Its notice shortens the page, which moves an open menu.
       await ctx.page.visible(".xp .ui-notice");
-      await ctx.page.click(".xp-exclusions-list .xp-count .xp-pick");
+      await ctx.page.click(".xp-exclusions-list .xp-count");
       // The menu animates open; clicking mid-animation can land on the wrong option.
       await ctx.page.settle();
-      await ctx.page.click(".xp-menu .fa-picker-option", "2+ items");
-      await ctx.page.text(".xp-exclusions-list .xp-require", "2+ items");
+      await ctx.page.click(".xp-count-menu .fa-picker-option", "2+");
+      await ctx.page.text(".xp-exclusions-list .xp-count", "2+");
       await ctx.shot("tft-explorer-braum");
       await ctx.page.type(exclude, "board");
       await ctx.page.text(".xp-suggestions [role=option]", "Placement 1–4");

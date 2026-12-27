@@ -192,16 +192,11 @@ button.xp-loadout-name:focus-visible { outline: 0; box-shadow: var(--ui-focus); 
 .xp-star-shade { fill: var(--ui-text-1); opacity: .42; }
 .xp-star-dark { fill: var(--ui-surface-0); opacity: .26; }
 .xp-pip-up { font-size: 12px; font-weight: 700; line-height: 1; }
-.xp-count { display: flex; align-items: center; }
-.xp .xp-count .xp-pick { height: 24px; width: 24px; gap: 0; justify-content: center; }
-.xp-require {
-  justify-self: start; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px;
-  border: 0; border-radius: var(--ui-btn-r); background: transparent; color: var(--ui-text-1);
-  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
-}
-.xp-require:hover { color: var(--ui-text-1); }
-.xp-require[aria-pressed="true"] { color: var(--ui-btn-primary-hover); font-weight: 600; }
-.xp-require:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
+.xp .fa-picker.xp-count { justify-self: start; width: max-content; }
+.xp-count > span { align-items: center; gap: 5px; }
+.fa-picker-popover.xp-count-menu { width: max-content; min-width: 0; }
+.xp-count-menu .fa-picker-option[data-control="option"] { padding-inline: 8px 26px; }
+.xp-count-menu .fa-picker-check { position: absolute; right: 6px; }
 
 .xp-filter-term { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 2px 6px 2px 4px; min-width: 0; border: 1px solid var(--ui-line-3); border-radius: 18px; background: var(--ui-btn-primary); color: var(--ui-btn-primary-ink); font: inherit; font-size: var(--ui-btn-fs); font-weight: 650; line-height: 1.2; text-align: left; cursor: default; transition: none; }
 .xp-filter-term.is-single { padding: 0 10px; cursor: pointer; }

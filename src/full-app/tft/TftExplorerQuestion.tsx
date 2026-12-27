@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import { ArrowLeftRight, Check, Plus, X } from "@/components/icons/lucide";
+import { ArrowLeftRight, Plus, X } from "@/components/icons/lucide";
+import { Package } from "lucide-react";
 import { SearchField } from "@/components/ui/search-field";
 import { Picker } from "../Picker";
 import { Skeleton } from "../ui/States";
@@ -11,7 +12,7 @@ import { assetName, breakpointTone, STYLE_ICONS, type Assets } from "./model";
 import "./tft-comps.css";
 import "./tool-search.css";
 import {
-  breakpointLabel, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, withVariants, SLOTS, STARS,
+  breakpointLabel, canAddUnit, canExclude, clearExclusions, DAY_LABEL, dropHeld, dropTerm, allowsExclusion, changeExclusionHolder, exclusionFor, exclusionsOf, holdItem, isOwnTrait, ITEM_COUNTS, itemCountLabel, ITEM_GROUPS, itemGroup, itemSlotStates, LEVELS, MAX_EXCLUSIONS, nextStep, putTerm, rankLabel, searchTerms, withVariants, SLOTS, STARS,
   type Hit, type ItemCount, type ItemTerm, type Question, type Step, type Term, type UnitTerm,
 } from "./explorerQuery";
 import { signedChange } from "./explorerStats";
@@ -197,22 +198,17 @@ export function UnitCard({ term, question, assets, selected, unitIndex, onSwapUn
     </div>
     <div className="xp-unit-lower">
       <StarPips value={term.stars} onChange={stars => put({ ...term, stars })} />
-      <div className="xp-count">
-        <Tooltip label={term.itemCount !== "any" ? "Clear item count" : "Only match units holding three items"}>
-          <button type="button" className="xp-require" aria-pressed={term.itemCount !== "any"}
-            onClick={() => put({ ...term, itemCount: term.itemCount === "any" ? "3" : "any" })}>
-            {term.itemCount !== "any" && <Check size={12} aria-hidden />}{itemCountLabel(term.itemCount === "any" ? "3" : term.itemCount)}
-          </button>
-        </Tooltip>
-        <Picker label={`Item count on ${name}`} hideLabel value={term.itemCount} defaultValue="any" trigger={<span />} triggerClassName="xp-pick" contentClassName="xp-menu"
+        <Picker label="Item count" ariaLabel={`Item count: ${term.itemCount === "any" ? "Any number of items" : itemCountLabel(term.itemCount)}`} tooltip="Item count"
+          hideLabel hideChevron value={term.itemCount} defaultValue="any" triggerClassName="xp-pick xp-count" contentClassName="xp-menu xp-count-menu"
           options={itemCounts.map(value => ({
-            value, label: itemCountLabel(value), disabled: value !== "any" && Math.max(...ITEM_COUNTS[value]) < term.held.length,
+            value, label: value === "any" ? "Any" : value, ariaLabel: value === "any" ? "Any number of items" : itemCountLabel(value),
+            disabled: value !== "any" && Math.max(...ITEM_COUNTS[value]) < term.held.length,
           }))}
+          trigger={<span><Package size={14} aria-hidden />{term.itemCount === "any" ? "Any" : term.itemCount}</span>}
           onChange={value => {
             const itemCount = itemCounts.find(count => count === value);
             if (itemCount) put({ ...term, itemCount });
           }} />
-      </div>
     </div>
   </div>;
 }
@@ -360,7 +356,7 @@ export function QuestionLine({ question, against, assets }: { question: Question
 
 function hitDetail(hit: Hit, assets: Assets) {
   if (hit.exclude) return "Excluded";
-  if (hit.kind === "unit" && hit.threeItems) return "3 items";
+  if (hit.kind === "unit" && hit.threeItems) return hit.stars ? `${hit.stars}${hit.up ? "+" : ""} star, 3 items` : "3 items";
   if (hit.kind === "unit" && hit.stars) return `${hit.stars}${hit.up ? "+" : ""} star`;
   return hit.kind === "item" && hit.on ? `On ${assetName(hit.on, assets.champions[hit.on])}` : "";
 }
@@ -378,7 +374,7 @@ export function ExplorerSearch({ assets, question, holder, exclude = false, disa
     const holders = question?.terms.flatMap(term => term.kind === "unit" && !term.not && (exclude || term.held.length < SLOTS) ? [term.id] : []);
     const found = searchTerms(query, assets, holder, exclude ? Infinity : 12, holders);
     if (!question) return found;
-    if (!exclude) return withVariants(found, question);
+    if (!exclude) return withVariants(found, question).filter(hit => hit.kind !== "unit" || hit.exclude || canAddUnit(question, hit.id));
     const available = found.filter(hit => allowsExclusion(question, exclusionFor(hit)));
     return /^(?:\d+|board)$/i.test(query.trim()) ? available : available.slice(0, 12);
   }, [query, assets, holder, question, exclude]);

@@ -2295,6 +2295,78 @@ async function main() {
     await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=set19&tft-table=tech-vault&vault-state=unreadable`, '.tool-vault .ui-notice');
     await page.text('.tool-vault .ui-notice', "Bamboo sent data we couldn't read. Showing saved tips");
   });
+  await check("Explorer moves Flickerblades to Kayle and keeps explicit stars", async () => {
+    await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
+    const search = '.xp-block[aria-label="Filters"] input';
+    await page.type(search, "flickerblades");
+    await page.click(".xp-suggestions [role=option]", "Flickerblades");
+    await page.type(search, "kayle");
+    await page.click(".xp-suggestions [role=option]");
+    await page.visible('.xp-pip.is-any[aria-pressed="true"]');
+    await page.visible(".xp-slot.is-filled");
+    await page.text(".xp-count", "Any");
+    await page.visible('.xp-tabs [role="tab"][aria-selected="true"]');
+    await page.click(".xp-head-button", "Undo");
+    await page.text(".xp-filters-list", "Flickerblades");
+    await page.type(search, "kayle 2+ 3 items");
+    await page.click(".xp-suggestions [role=option]");
+    await page.visible('.xp-pip[aria-label="2-star or more"][aria-pressed="true"]');
+    await page.text(".xp-count", "3");
+    await page.visible(".xp-slot.is-filled");
+  });
+  await check("Explorer adds the focused item through suggestions and both row actions", async () => {
+    await navigate(fullApp + "?page=TFT%20Stats%20explorer&explorer-parity-test", ".xp-start");
+    // Controlled samples make Kayle a suggestion and a holder for this interaction test.
+    await page.evaluate(`(() => {
+      const tauri = window.__TAURI_INTERNALS__;
+      const invoke = tauri.invoke;
+      tauri.invoke = (cmd, args, ...rest) => {
+        if (cmd !== 'tft_explorer') return invoke(cmd, args, ...rest);
+        const { path, params } = args.request;
+        const filtered = params.some(([key]) => key === 'item_unique');
+        const gamesPerPlace = path === 'total' ? 100 : filtered ? 50 : 10;
+        const key = path === 'total' ? null
+          : path.startsWith('item_units_unique/') ? 'DA_Kayle19-1&DA_Artifact_NavoriFlickerblade-1'
+          : path.startsWith('unit_items_unique/') ? 'DA_Kayle19-1&DA_GuinsoosRageblade-1'
+          : 'DA_Kayle19-1';
+        const rows = [{ key, places: Array(8).fill(gamesPerPlace) }];
+        return Promise.resolve({ rows, patch: '19.2', ranks_used: null, fetched_at: Date.now() / 1000, stale: false });
+      };
+    })()`);
+    const search = '.xp-block[aria-label="Filters"] input';
+    for (const path of ["suggestion", "holder", "ledger"]) {
+      await page.type(search, "flickerblades");
+      await page.click(".xp-suggestions [role=option]", "Flickerblades");
+      if (path === "suggestion") {
+        await page.text(".xp-suggest", "Kayle");
+        await page.click(".xp-suggest");
+      }
+      if (path === "holder") await page.click(".xp-table .xp-subject", "Kayle");
+      if (path === "ledger") {
+        await page.click(".xp-tabs [role=tab]", "Units");
+        await page.click(".xp-table .xp-expand");
+        await page.click(".xp-detail-act", "Add filter");
+      }
+      await page.visible('.xp-loadout .xp-pip.is-any[aria-pressed="true"]');
+      await page.visible(".xp-slot.is-filled");
+      await page.text(".xp-count", "Any");
+      await page.text('.xp-tabs [role=tab][aria-selected="true"]', "Items");
+      await page.click(".xp-head-button", "Undo");
+      await page.text(".xp-filters-list", "Flickerblades");
+      await page.text('.xp-tabs [role=tab][aria-selected="true"]', path === "ledger" ? "Units" : "Holders");
+      await page.click(".xp-head-button", "Reset");
+    }
+    for (const champion of ["Jax", "Sona", "Taric", "Gwen", "Yorick"]) {
+      await page.type(search, champion);
+      await page.click(".xp-suggestions [role=option]", champion);
+    }
+    await page.wait("document.querySelectorAll('.xp-filters-list .xp-loadout').length === 5", "five champions");
+    await page.click(".xp-tabs [role=tab]", "Units");
+    await page.visible(".xp-table .xp-subject:disabled");
+    await page.click(".xp-table .xp-expand");
+    await page.visible(".xp-detail-act:disabled");
+    assert.equal(await page.evaluate("document.querySelector('.xp-suggest-list')"), null);
+  });
   await check("Explorer Teams keeps the comp and Back after source and pin failures", async () => {
     await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
     await page.click('.xp-start button[aria-label="Kayle"]');

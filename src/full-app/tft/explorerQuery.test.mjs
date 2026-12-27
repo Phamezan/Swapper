@@ -11,6 +11,43 @@ import {
 const { catalog: assets, answers } = JSON.parse(readFileSync(new URL("./explorerFixture.json", import.meta.url), "utf8"));
 const KAYLE = "DA_Kayle19";
 const GUINSOO = "DA_GuinsoosRageblade";
+
+test("typed item count and stars carry into a champion exclusion", () => {
+  for (const [stars, up] of [[null, false], [2, true]]) {
+    const term = exclusionFor({ kind: "unit", id: KAYLE, name: "Kayle", threeItems: true, stars, up });
+    assert.deepEqual(term, unitTerm(KAYLE, { not: true, itemCount: "3", stars: stars == null ? null : { at: stars, up } }));
+  }
+});
+
+test("a sixth champion is refused through each route but existing holders are editable", () => {
+  const five = ["a", "b", "c", "d", "e"].reduce((q, id) => addUnit(q, id), emptyQuestion);
+  const q = putTerm(five, itemTerm(GUINSOO));
+  assert.equal(addUnit(q, KAYLE), q);
+  assert.equal(requireThreeItems(q, KAYLE), q);
+  assert.equal(assignHolder(q, KAYLE, GUINSOO), q);
+  assert.equal(addRowFilter(q, "units", GUINSOO, { kind: "unit", id: KAYLE }), q);
+  assert.deepEqual(assignHolder(q, "e", GUINSOO).terms.find(term => term.id === "e").held, [GUINSOO]);
+  assert.equal(requireThreeItems(q, "e").terms.find(term => term.id === "e").itemCount, "3");
+});
+
+test("item then champion moves only the focused item from every add path", () => {
+  const flickerblades = "DA_Artifact_NavoriFlickerblade";
+  const before = excludeItem(putTerm(putTerm(emptyQuestion, itemTerm(GUINSOO)), itemTerm(flickerblades)), flickerblades, KAYLE);
+  const row = { kind: "unit", id: KAYLE, copy: 1 };
+  for (const [path, after] of [
+    ["search", addUnit(before, KAYLE, null, false, flickerblades)],
+    ["suggestion", addUnit(before, KAYLE, null, false, flickerblades)],
+    ["holders row", assignHolder(before, KAYLE, flickerblades)],
+    ["row action", addRowFilter(before, "units", flickerblades, row)],
+  ]) {
+    assert.deepEqual(after.terms, [itemTerm(GUINSOO), unitTerm(KAYLE, { held: [flickerblades] })], path);
+    assert.equal(undoQuestion(pushHistory([], before)).question, before);
+  }
+  assert.deepEqual(addUnit(before, KAYLE, 2, true, flickerblades).terms.at(-1),
+    unitTerm(KAYLE, { held: [flickerblades], stars: { at: 2, up: true } }));
+  assert.deepEqual(requireThreeItems(before, KAYLE, flickerblades).terms.at(-1),
+    unitTerm(KAYLE, { held: [flickerblades], itemCount: "3" }));
+});
 const JUGGERNAUT = "DA_Juggernaut19";
 const conditions = question => questionParams(question).slice(2).map(pair => pair.join("="));
 const ask = (...terms) => ({ ...emptyQuestion, terms });

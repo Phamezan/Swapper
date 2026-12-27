@@ -288,6 +288,7 @@ pub(super) enum Action {
     Tool(super::tools::Edit),
     BuildItem(String, Vec<String>),
     Explore(super::stats::Edit),
+    ExplorerPortrait(usize, bool),
     Fold,
     ToggleMini,
     TogglePlannerTraits,
@@ -1153,6 +1154,11 @@ impl Panel {
             BuildItem(item, _) => {
                 let idx = self.stats.question.active;
                 self.act(Explore(super::stats::Edit::AddItems(idx, vec![item])), None, false);
+            }
+            ExplorerPortrait(idx, excluded) => {
+                if !excluded && self.stats.question.units.len() > 1 {
+                    self.act(Explore(super::stats::Edit::FocusUnit(idx)), None, false);
+                }
             }
             Explore(edit) => {
                 use super::stats::{Edit, Picker};
