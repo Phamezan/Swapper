@@ -26,8 +26,7 @@ impl Canvas<'_> {
     pub(super) fn planner_header(
         &mut self,
         title: &str,
-        count_badge: Option<usize>,
-        count_text: Option<&str>,
+        count: Option<&str>,
         smeech: bool,
     ) -> Result<(), String> {
         let p = self.panel;
@@ -50,34 +49,23 @@ impl Canvas<'_> {
         };
         let mode_right = act.as_ref().map_or(380, |(b, _, _, _)| b[0]) - 8;
         let mode_left = self.mode_switch(mode_right, smeech)?;
-        let count_reserve = if let Some(text) = count_text {
-            self.measure_text(text, 12, false)?.min(120) + 2
-        } else if count_badge.is_some() {
-            40
-        } else {
-            0
+        let count_reserve = match count {
+            Some(text) => self.measure_text(text, 13, false)?.min(120) + 2,
+            None => 0,
         };
-        let title_max = 150.min((mode_left - 4 - count_reserve - 6 - 23).max(60));
+        let title_max = 150.min((mode_left - 4 - count_reserve - 8 - 23).max(60));
         let title_w = self.font()?.width(title, self.px(17)).map_err(|e| e.to_string())?;
         let w = ((title_w / self.scale).ceil() as i32 + 3).min(title_max);
         self.text([23, 44, w, 42], title, 17, true, INK, false)?;
-        let badge_x = 23 + w + 6;
-        let max_badge = (mode_left - 4 - badge_x).max(0);
+        let count_x = 23 + w + 8;
+        let count_w = (mode_left - 4 - count_x).max(0);
         if !smeech && p.reset_pin_failed {
-            if max_badge >= 16 {
-                self.label([badge_x, 44, max_badge, 42], "Could not reset pin", 12, 0xffffaba4, false)?;
+            if count_w >= 16 {
+                self.label([count_x, 44, count_w, 42], "Could not reset pin", 12, 0xffffaba4, false)?;
             }
-        } else if let Some(n) = count_badge {
-            let label = n.to_string();
-            let with_icon = self.badge_width(&label, Some(Glyph::Group), i32::MAX, 22)?;
-            if max_badge >= with_icon {
-                self.badge([badge_x, 54, max_badge, 22], &label, Some(Glyph::Group), MUTED)?;
-            } else if max_badge >= 22 {
-                self.badge([badge_x, 54, max_badge, 22], &label, None, MUTED)?;
-            }
-        } else if let Some(text) = count_text {
-            if max_badge >= 12 {
-                self.label([badge_x, 44, max_badge, 42], text, 12, MUTED, false)?;
+        } else if let Some(text) = count {
+            if count_w >= 12 {
+                self.label([count_x, 44, count_w, 42], text, 13, MUTED, false)?;
             }
         }
         if let Some((b, label, action, on)) = act {
@@ -124,7 +112,7 @@ impl Canvas<'_> {
         } else {
             format!("{} in plan", plan_ids.len())
         };
-        self.planner_header(title, None, Some(&count), true)?;
+        self.planner_header(title, Some(&count), true)?;
 
         let short = self.height < 650;
         let y = if short { 257 } else { 314 };

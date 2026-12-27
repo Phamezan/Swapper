@@ -141,6 +141,15 @@ const TRAIT_ROW_PITCH: i32 = 34;
 const POOL_TOP: i32 = 45;
 const POOL_ROWS_TOP: i32 = 39;
 
+/// Team size beside the planner title. An empty board needs no count.
+fn unit_count(n: usize) -> Option<String> {
+    match n {
+        0 => None,
+        1 => Some("1 unit".into()),
+        n => Some(format!("{n} units")),
+    }
+}
+
 /// Collapsed pin keeps item rows only for units the user starred (2 or 3 stars) in the plan.
 fn folded_shows_items(u: &Unit) -> bool {
     u.stars.is_some_and(|s| s >= 2)
@@ -579,7 +588,8 @@ impl Canvas<'_> {
             if p.pin.is_some() { "Pinned team" } else { "Custom team" },
             |g| g.name.as_str(),
         );
-        self.planner_header(title, Some(p.roll_units().count()), None, false)?;
+        let count = unit_count(p.roll_units().count());
+        self.planner_header(title, count.as_deref(), false)?;
         let short = self.height < 650;
         let y = if short { 257 } else { 314 };
         self.pane([2, BOARD_TOP, 422, y - BOARD_TOP], 0, 0xff17171d, None)?;
@@ -1247,6 +1257,13 @@ mod tests {
         panel.item_slot = None;
         panel.units.clear();
         assert_eq!(panel.planner_trait_width(), 0);
+    }
+
+    #[test]
+    fn team_size_says_what_it_counts() {
+        assert_eq!(unit_count(0), None);
+        assert_eq!(unit_count(1).as_deref(), Some("1 unit"));
+        assert_eq!(unit_count(13).as_deref(), Some("13 units"));
     }
 
     #[test]

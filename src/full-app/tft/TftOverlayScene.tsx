@@ -124,7 +124,7 @@ function PanelBoard({ source, assets, ratings, traits }: {
     <div className="tft-ov-planhead">
       <i aria-hidden />
       <b>{PINNED_COMP_NAME}</b>
-      <span className="tft-ov-count">{PLAN_UNITS.length}</span>
+      <span className="tft-ov-count">{PLAN_UNITS.length} units</span>
       <span className="tft-ov-modes" aria-hidden><em data-on="true">Plan</em><em>Smeech</em></span>
       <span className="tft-ov-reset" aria-hidden>Reset</span>
     </div>
