@@ -240,6 +240,12 @@ export function answerForKey<T extends { key: string }>(answer: T | null, key: s
   return key && answer?.key === key ? answer : null;
 }
 
+/** The last answer's totals while another view of the same question loads: they are the same numbers,
+ *  and dropping them moves the page. Mirrors `Explorer::totals` in `src-tauri/src/overlay/render/tft/stats.rs`. */
+export function loadingTotals<T extends { question: Question }>(answer: T | null, question: Question, busy: boolean): T | null {
+  return busy && answer && requestKey(totalRequest(answer.question)) === requestKey(totalRequest(question)) ? answer : null;
+}
+
 /** The last answer kept on screen while the next one loads, only for the same view and subject. */
 export function loadingAnswer<T extends { key: string; view: string; subject: string }>(
   answer: T | null, key: string, view: string, subject: string, busy: boolean,

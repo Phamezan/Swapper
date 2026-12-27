@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { answerForKey, answersAgree, itemUse, itemUseQuestion, loadingAnswer, requestKey, suggestedUnitFilters, totalRequest, viewRequest, type ItemUse, type Question, type Request, type UnitTerm, type View } from "./explorerQuery";
+import { answerForKey, answersAgree, itemUse, itemUseQuestion, loadingAnswer, loadingTotals, requestKey, suggestedUnitFilters, totalRequest, viewRequest, type ItemUse, type Question, type Request, type UnitTerm, type View } from "./explorerQuery";
 import type { Places } from "./explorerStats";
 import { emptyExplorerMemory, rememberedExplorer, type ExplorerAnswer, type ExplorerFailureState } from "./explorerMemory";
 
@@ -70,8 +70,10 @@ export function useExplorer(question: Question, view: View, subject: string, rem
 
   const failure = failed?.key === key ? failed.kind : null;
   const busy = Boolean(key) && answer?.key !== key && !failure;
+  const current = answerForKey(answer, key);
   return {
-    answer: answerForKey(answer, key),
+    answer: current,
+    totals: current ?? loadingTotals(answer, question, busy),
     pending: loadingAnswer(answer, key, view, subject, busy),
     failure, busy, slow: busy && slowKey === key,
     retry: () => { setFailed(null); setSlowKey(""); setAttempt(n => n + 1); },

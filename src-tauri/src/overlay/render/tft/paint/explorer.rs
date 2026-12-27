@@ -702,7 +702,7 @@ impl Canvas<'_> {
         let mut y = y;
 
         // Summary: Avg place, Top 4, Win, Games + 8-bar placement histogram.
-        let report = s.result.as_ref().and_then(|r| r.as_ref().ok());
+        let report = s.totals();
         let mut status_lines: Vec<(String, u32)> = Vec::new();
         if let Some(r) = report {
             if r.stale { status_lines.push(("Cached".into(), GOLD)); }

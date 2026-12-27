@@ -2370,6 +2370,9 @@ async function main() {
   await check("Explorer Teams keeps the comp and Back after source and pin failures", async () => {
     await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
     await page.click('.xp-start button[aria-label="Kayle"]');
+    await page.visible(".xp-kpi-value");
+    // The totals sit above the tabs: if they go while a tab loads, everything below jumps under the pointer.
+    await page.evaluate("(() => { window.totalsLost = false; new MutationObserver(() => { window.totalsLost ||= !document.querySelector('.xp-kpi-value'); }).observe(document.querySelector('.xp-answer'), { childList: true, subtree: true }); })()");
     await page.click(".xp-toolbar button", "Teams");
     await page.click(".xp-team-details");
     await stubInvoke({ open_guide_source: { reject: "offline" }, tft_pinned_comp_set: { reject: "offline" } });
@@ -2380,11 +2383,14 @@ async function main() {
     await screenshot("explorer-teams-errors");
     await page.click(".tft-detail .tft-back", "Teams");
     await page.visible(".xp-team-list");
+    await page.wait("document.querySelector('.xp-answer')?.getAttribute('aria-busy') === null", "Teams totals loaded");
+    assert.equal(await page.evaluate("window.totalsLost"), false);
     await page.text(".xp-team-main [role=alert]", "open the source link");
     await page.text(".xp-team-main [role=alert]", "update the pinned comp");
 
     await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
     await page.click('.xp-start button[aria-label="Kayle"]');
+    await page.visible(".xp-kpi-value");
     await page.click(".xp-toolbar button", "Teams");
     await page.click(".xp-team-details");
     await page.evaluate("(() => { const tauri = window.__TAURI_INTERNALS__; const invoke = tauri.invoke; tauri.invoke = (command, ...args) => command === 'open_guide_source' ? new Promise((_, reject) => { window.rejectGuideLink = reject; }) : invoke(command, ...args); })()");
