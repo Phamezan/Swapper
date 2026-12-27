@@ -477,6 +477,37 @@ fn default_banner_pos(
     (x, game.y + game.height / 25)
 }
 
+fn beside_planner_traits(game: Bounds, panel: Bounds, strip: Bounds, width: i32, height: i32, y: i32) -> (i32, i32) {
+    let game_right = game.x + game.width;
+    let game_bottom = game.y + game.height;
+    let max_x = (game_right - width).max(game.x);
+    let max_y = (game_bottom - height).max(game.y);
+    let y = y.clamp(game.y, max_y);
+    let left = strip.x < panel.x;
+    let outside = if left { strip.x - width - 14 } else { strip.x + strip.width + 14 };
+    let other = if left { panel.x + panel.width + 14 } else { panel.x - width - 14 };
+    let x = outside.clamp(game.x, max_x);
+    let beside_inner_edge = if left { strip.x + strip.width } else { strip.x - width };
+    let overlaps = |x: i32, y: i32, b: Bounds| {
+        x < b.x + b.width && x + width > b.x && y < b.y + b.height && y + height > b.y
+    };
+    let positions = [
+        (outside, y),
+        (other, y),
+        (x, panel.y + panel.height + 14),
+        (x, panel.y - height - 14),
+        (x, strip.y + strip.height + 14),
+        (x, strip.y - height),
+        (x, max_y),
+        (x, game.y),
+        (beside_inner_edge, y),
+    ];
+    let fits = |x: i32, y: i32| (game.x..=max_x).contains(&x) && (game.y..=max_y).contains(&y);
+    positions.into_iter().find(|&(x, y)| fits(x, y) && !overlaps(x, y, strip) && !overlaps(x, y, panel))
+        .or_else(|| positions.into_iter().find(|&(x, y)| fits(x, y) && !overlaps(x, y, strip)))
+        .unwrap_or((x, y))
+}
+
 fn from_offset(game: Bounds, offset: [u16; 2]) -> (i32, i32) {
     let x = (offset[0] as i32 * game.width + PARTS / 2) / PARTS;
     let y = (offset[1] as i32 * game.height + PARTS / 2) / PARTS;
@@ -493,6 +524,12 @@ pub(super) fn banner_bounds(
     let (width, height) = size;
     let (x, y) = match panel.settings.cheat_banner {
         Some(offset) => from_offset(game, offset),
+        None if layout.planner_traits.is_some() => {
+            let strip = layout.planner_traits.unwrap();
+            let expanded = scaled(FULL_WIDTH, banner_scale(game, panel));
+            let (x, y) = beside_planner_traits(game, panel_bounds(layout), strip, expanded, height, game.y + game.height / 25 + shift);
+            (x, y - shift)
+        }
         None => {
             // Reserve the expanded footprint when docking, even for the short header.
             let expanded = scaled(FULL_WIDTH, banner_scale(game, panel));
@@ -554,6 +591,44 @@ fn cheat_banner_default_sits_beside_panel_on_both_sides() {
 }
 
 #[cfg(test)]
+#[test]
+fn cheat_banner_clears_planner_trait_strip_on_both_docks_and_resolutions() {
+    use crate::overlay::TftSide;
+    use crate::tft::model::Unit;
+    for (width, height) in [(1920, 1080), (1280, 720)] {
+        let game = Bounds { x: 0, y: 0, width, height };
+        for side in [TftSide::Left, TftSide::Right] {
+            for collapsed in [false, true] {
+                let mut panel = super::super::plan::Panel::default();
+                panel.settings.side = side;
+                panel.settings.scale = 150;
+                panel.settings.planner_traits_collapsed = collapsed;
+                panel.units.push(Unit { api_name: "unit".into(), items: vec![], stars: None, board_index: None });
+                let mut layout = super::super::layout_on(game, &panel, |_, _| Some(game));
+                let pane = panel_bounds(&layout);
+                let width = scaled(panel.planner_trait_width(), layout.scale);
+                let strip = Bounds {
+                    x: if layout.offset == 0 { pane.x + pane.width } else { pane.x - width },
+                    y: pane.y + scaled(87, layout.scale),
+                    width,
+                    height: scaled(420, layout.scale),
+                };
+                layout.planner_traits = Some(strip);
+                let scale = banner_scale(game, &panel);
+                let banner = banner_bounds(game, &panel, &layout, (scaled(FULL_WIDTH, scale), scaled(210, scale)), 0);
+                assert!(banner.x + banner.width <= strip.x || strip.x + strip.width <= banner.x
+                    || banner.y + banner.height <= strip.y || strip.y + strip.height <= banner.y);
+                if layout.offset == 0 && strip.x + strip.width + 14 + banner.width <= game.width {
+                    assert_eq!(banner.x, strip.x + strip.width + 14);
+                }
+                if layout.offset > 0 && strip.x >= 14 + banner.width {
+                    assert_eq!(banner.x + banner.width, strip.x - 14);
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn saved_cheat_banner_position_is_clamped_inside_the_game_window() {
     let game = Bounds {

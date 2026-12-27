@@ -121,6 +121,16 @@ pub(super) fn flyout(trigger: Box2, panel: i32, height: i32, offset: i32, gutter
     [x.clamp(min_x, max_x), y.clamp(2, max_y), w, h]
 }
 
+/// Prefer the outside of the strip. If space runs out, callers use the panel for the card.
+fn past_planner_traits(strip: Box2, trigger_y: i32, height: i32, offset: i32, gutter: i32, panel: i32, w: i32, h: i32) -> Option<Box2> {
+    let [x, _, width, _] = strip;
+    let left = x < 0;
+    let card_x = if left { x - w - 6 } else { x + width + 6 };
+    let fits = card_x >= 4 - offset && card_x + w + 4 <= panel + gutter - offset;
+    let y = trigger_y.clamp(2, (height - h - 2).max(2));
+    fits.then_some([card_x, y, w, h])
+}
+
 /// The trigger rect of a selected (sticky) detail card in the current layout.
 pub(super) fn detail_trigger(hits: &[Hit], id: &str) -> Option<Box2> {
     hits.iter().find(|(_, a)| matches!(a, Detail(d) if d == id)).map(|(b, _)| *b)
@@ -355,6 +365,7 @@ fn sticky_detail_ignores_unrelated_hover_for_source_and_trigger() {
         hover: Some(Action::Fold),
         drag: None,
         flyout: None,
+        planner_traits: None,
     };
     canvas.card().unwrap();
     let flyout = canvas.flyout.expect("sticky detail flyout");
@@ -377,6 +388,22 @@ fn flyouts_open_beside_the_trigger_flip_and_clamp() {
     assert_eq!(flyout([150, 690, 40, 30], WIDTH, 780, 0, 0, 320, 100), [102, 584, 320, 100]);
     // Left gutter uses the same clamp bounds.
     assert_eq!(flyout([12, 51, 24, 22], WIDTH, 780, CARD, CARD, 110, 34), [42, 51, 110, 34]);
+}
+
+#[test]
+fn planner_trait_flyout_opens_past_the_strip_on_both_sides() {
+    assert_eq!(
+        past_planner_traits([WIDTH, 87, 170, 200], 90, 700, 0, 500, WIDTH, 320, 200),
+        Some([WIDTH + 176, 90, 320, 200])
+    );
+    assert_eq!(
+        past_planner_traits([-170, 87, 170, 200], 630, 700, 500, 500, WIDTH, 320, 200),
+        Some([-496, 498, 320, 200])
+    );
+    assert_eq!(
+        past_planner_traits([WIDTH, 87, 170, 200], 90, 700, 0, 450, WIDTH, 320, 200),
+        None
+    );
 }
 
 #[test]
@@ -477,6 +504,7 @@ fn source_card_never_overlaps_any_source_icon_and_takes_no_input() {
                 hover: Some(Provider(s)),
                 drag: None,
                 flyout: None,
+                planner_traits: None,
             };
             canvas.card().unwrap();
             assert!(canvas.flyout.is_none(), "source card must not block mouse input");
@@ -698,6 +726,22 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    fn card_position(&self, trigger: Box2, pool: Option<Box2>, w: i32, h: i32) -> Box2 {
+        let panel = self.panel.width();
+        let (offset, gutter) = if let Some((strip, _)) = self.planner_traits {
+            if let Some(card) = past_planner_traits(strip, trigger[1], self.height, self.offset, self.gutter, panel, w, h) {
+                return card;
+            }
+            (0, 0)
+        } else {
+            (self.offset, self.gutter)
+        };
+        match pool {
+            Some(pool) => pool_flyout(trigger, pool, panel, self.height, offset, gutter, w, h),
+            None => flyout(trigger, panel, self.height, offset, gutter, w, h),
+        }
+    }
+
     pub(super) fn card(&mut self) -> Result<(), String> {
         if self.explorer_menu_open() { return Ok(()); }
         let p = self.panel;
@@ -707,7 +751,22 @@ impl Canvas<'_> {
         let hover_trigger = self.anchor().map(|(b, _)| *b)
             .unwrap_or([p.width() - 20, 90, 20, 20]);
         let hover_origin = self.hover.clone();
-        let place_hover = |w, h| flyout(hover_trigger, p.width(), self.height, self.offset, self.gutter, w, h);
+        let place_hover = |w, h| self.card_position(hover_trigger, None, w, h);
+        if self.planner_traits.is_some_and(|(strip, _)| in_box(&strip, hover_trigger[0], hover_trigger[1])) {
+            let collapsed = p.settings.planner_traits_collapsed;
+            let tip = match &hover_origin {
+                Some(TogglePlannerTraits) => Some(if collapsed { "Show trait names" } else { "Hide trait names" }),
+                Some(Detail(id)) if collapsed && p.detail.as_ref() != Some(id) => Some(name(p, id)),
+                _ => None,
+            };
+            if let Some(label) = tip {
+                let width = (self.measure_text(label, 14, false)? + 22).clamp(72, p.width() - 8);
+                let b = place_hover(width, 32);
+                self.popover(b, WELL, LINE)?;
+                record_flyout(&mut self.flyout, hover_trigger, b, hover_origin.clone(), false);
+                return self.label(b, label, 14, INK, true);
+            }
+        }
         let place_row_tip = |w, h| row_tip_rect(hover_trigger, p.width(), self.height, w, h, true).0;
         if let (Some(Credits), Some(i)) = (&self.hover, p.tools.sheet) {
             self.flush()?;
@@ -876,10 +935,7 @@ impl Canvas<'_> {
         let pool = (matches!(self.hover, Some(Add(_))) && p.tab == Tab::Plan)
             .then(|| pool_hit_bounds(&self.hits))
             .flatten();
-        let place = |w, h| match pool {
-            Some(pool) => pool_flyout(trigger, pool, p.width(), self.height, self.offset, self.gutter, w, h),
-            None => flyout(trigger, p.width(), self.height, self.offset, self.gutter, w, h),
-        };
+        let place = |w, h| self.card_position(trigger, pool, w, h);
         if catalog.assets.champions.contains_key(id) && !catalog.shop_champion(id) { return Ok(()); }
         let Some(asset) = asset(p, id) else {
             return Ok(());

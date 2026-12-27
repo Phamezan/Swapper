@@ -338,10 +338,10 @@ impl<'a> Canvas<'a> {
     pub(super) fn plan_trait_chip(
         &self,
         b: Box2,
-        id: &str,
         label: &str,
         row: &planner::TraitRow,
         hot: bool,
+        collapsed: bool,
     ) -> Result<(), String> {
         const HOVER_EDGE: u32 = 0x66ffffff;
         const INACTIVE_FILL: u32 = 0x0effffff;
@@ -366,47 +366,26 @@ impl<'a> Canvas<'a> {
         match tone {
             Some(tone) => {
                 self.metal_hex(hex, tone)?;
-                self.icon_tinted(icon_box, id, RAIL)?;
+                self.icon_tinted(icon_box, &row.id, RAIL)?;
             }
             None => {
                 self.polygon(self.rect(hex), INACTIVE_TRAIT_RIM)?;
-                self.icon_tinted(icon_box, id, INACTIVE_TRAIT_GLYPH)?;
+                self.icon_tinted(icon_box, &row.id, INACTIVE_TRAIT_GLYPH)?;
             }
         }
-        let count = row.count.to_string();
-        let next = row.next.map(|n| format!("/{n}"));
-        let count_w = self.measure_text(&count, 13, active)?;
-        // Inactive traits show only icon and count; hovering names them.
-        let next_w = match &next {
-            Some(text) => self.measure_text(text, 12, false)?,
-            None => 0,
-        };
-        let right = x + w - if active { 6 } else { 2 };
-        let cluster_left = right - count_w - next_w;
-        let name_x = hex[0] + hex[2] + 5;
-        let name_w = cluster_left - name_x - 4;
-        if active && name_w > 0 {
-            self.text(
-                [name_x, y, name_w, h],
-                label,
-                13,
-                true,
-                INK,
-                false,
-            )?;
-        }
-        let ink = if active { INK } else { MUTED };
-        self.text([cluster_left, y, count_w + 1, h], &count, 13, active, ink, false)?;
-        if let Some(text) = &next {
-            let quiet = if active { MUTED } else { TEXT_3 };
-            self.text(
-                [cluster_left + count_w, y, next_w + 1, h],
-                text,
-                12,
-                false,
-                quiet,
-                false,
-            )?;
+        let count = row.next.map_or_else(|| row.count.to_string(), |next| format!("{}/{next}", row.count));
+        let count_w = self.measure_text(&count, 12, true)? + 1;
+        let count_x = x + w - count_w - 4;
+        self.text([count_x, y, count_w, h], &count, 12, true, INK, false)?;
+        if !collapsed {
+            let name_x = hex[0] + hex[2] + 5;
+            let name_w = count_x - name_x - 4;
+            let lines = self.wrap(label, name_w - 2, 12)?;
+            let line_h = 14;
+            let top = y + (h - lines.len() as i32 * line_h) / 2;
+            for (i, line) in lines.iter().enumerate() {
+                self.label([name_x, top + i as i32 * line_h, name_w, line_h], line, 12, INK, false)?;
+            }
         }
         Ok(())
     }

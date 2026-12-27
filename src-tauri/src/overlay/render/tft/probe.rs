@@ -97,22 +97,28 @@ fn vision_recording_stays_off_in_release_builds() {
 }
 
 #[test]
-fn settings_snapshot_keeps_live_cheat_banner() {
+fn settings_snapshot_keeps_live_cheat_banner_and_planner_traits() {
     let incoming = TftSettings {
         cheat_banner: Some([100, 200]),
         ..Default::default()
     };
-    let live_settings = TftSettings { cheat_banner: Some([300, 400]), cheat_banner_collapsed: true, ..Default::default() };
-    let live = super::keep_live_banner(incoming, live_settings);
+    let live_settings = TftSettings {
+        cheat_banner: Some([300, 400]),
+        cheat_banner_collapsed: true,
+        planner_traits_collapsed: true,
+        ..Default::default()
+    };
+    let live = super::keep_live_preferences(incoming, live_settings);
     assert!(live.cheat_banner_collapsed);
+    assert!(live.planner_traits_collapsed);
     assert_eq!(live.cheat_banner, Some([300, 400]));
-    let saved = super::keep_live_banner(incoming, TftSettings::default());
+    let saved = super::keep_live_preferences(incoming, TftSettings::default());
     assert_eq!(saved.cheat_banner, Some([100, 200]));
     let empty = TftSettings {
         cheat_banner: None,
         ..Default::default()
     };
-    let from_live = super::keep_live_banner(empty, live_settings);
+    let from_live = super::keep_live_preferences(empty, live_settings);
     assert_eq!(from_live.cheat_banner, Some([300, 400]));
 }
 
@@ -992,6 +998,29 @@ fn work_area_constrains_both_docks_on_each_monitor() {
 }
 
 #[test]
+fn planner_trait_layout_keeps_its_side_and_reserves_names_width() {
+    use crate::tft::model::Unit;
+    let game = Bounds { x: 0, y: 0, width: 1280, height: 720 };
+    let mut p = Panel::default();
+    p.settings.scale = 150;
+    p.settings.position = Some(position(game, 450, 30));
+    p.units.push(Unit { api_name: "unit".into(), items: vec![], stars: None, board_index: None });
+    for work in [game, Bounds { x: 317, y: 0, width: 692, height: 720 }] {
+        p.settings.planner_traits_collapsed = false;
+        let names = layout_on(game, &p, |_, _| Some(work));
+        p.settings.planner_traits_collapsed = true;
+        let icons = layout_on(game, &p, |_, _| Some(work));
+        assert_eq!(names.offset == 0, icons.offset == 0);
+        assert_eq!(names.x, icons.x);
+        assert!(names.gutter >= Panel::PLANNER_TRAIT_NAMES_WIDTH);
+        assert_eq!(names.preferred_x, 450);
+        if work != game {
+            assert_ne!(names.x, names.preferred_x);
+        }
+    }
+}
+
+#[test]
 fn item_row_pixel_boundaries_match_drawing_at_scale_80() {
     use crate::tft::model::ItemTier;
     let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
@@ -1226,7 +1255,7 @@ fn folded_overlay_shows_the_whole_strip_and_acts_only_on_controls() {
         surface.tft_text = Some(Type::new().unwrap());
         let mut input = Input::default();
         paint_panel(paint::Target::Gdi(&surface), p, &mut input, &l).unwrap();
-        let region = hit_region(&l, input.flyout.as_ref());
+        let region = hit_region(&l, input.flyout.as_ref(), input.planner_traits.map(|(b, _)| b));
         (std::mem::take(&mut input.hits), region, l)
     };
 
@@ -1309,14 +1338,14 @@ fn flyout_has_input_priority_and_bridges_the_trigger_gap() {
     let gap_x = ((193 + l.offset) as f32 * l.scale) as i32;
     let gap_y = (150.0 * l.scale) as i32;
     assert_eq!(input.click_at(&l, gap_x, gap_y), (false, Some(Action::Pin("b".into()))));
-    let region = hit_region(&l, Some(&flyout));
+    let region = hit_region(&l, Some(&flyout), None);
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let py = |n: i32| (n as f32 * l.scale).round() as i32;
     assert!(region_contains(&region, px(l.offset + 480), py(150)), "flyout gutter is clickable");
     let panel = [px(l.offset), 0, px(l.offset + l.hit_w) - px(l.offset), py(l.hit_h)];
     let card = [px(l.offset + 196), py(100), px(l.offset + 516) - px(l.offset + 196), py(346) - py(100)];
     assert_eq!(window_region(&p, region), Some(vec![panel, card]));
-    let closed = hit_region(&l, None);
+    let closed = hit_region(&l, None, None);
     assert!(!region_contains(&closed, px(l.offset + 480), py(150)));
     assert_eq!(window_region(&p, closed), Some(vec![panel]));
 }
@@ -1359,7 +1388,7 @@ fn planner_pool_card_never_captures_hover_or_clicks() {
     assert_eq!(input.click_at(&l, at(100, 310).0, at(100, 310).1), (false, Some(Action::Add("b".into()))));
     assert_eq!(input.click_at(&l, at(350, 310).0, at(350, 310).1), (false, Some(Action::Add("under".into()))));
     // The card still marks the gutter as part of the window region.
-    let region = hit_region(&l, Some(&flyout));
+    let region = hit_region(&l, Some(&flyout), None);
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let py = |n: i32| (n as f32 * l.scale).round() as i32;
     assert!(
@@ -3822,58 +3851,9 @@ fn planner_augments_preview_probe() {
     save("7-augments-short-screen", &mut r, &p, &mut input, short);
 }
 
-#[cfg(feature = "d2d")]
-#[test]
-#[ignore = "Off-screen D2D preview of the planner trait chips with gold, silver, bronze and inactive traits"]
-fn planner_traits_preview_probe() {
-    let out = std::path::PathBuf::from(
-        std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
-    );
-    std::fs::create_dir_all(&out).unwrap();
-    let mut p = loaded_probe_panel();
-    p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
-    let mut r = Renderer::create(true).unwrap();
-    let mut input = Input::default();
-    let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
-    let save = |name: &str, r: &mut Renderer, p: &Panel, input: &mut Input| {
-        present(r, p, input, game).unwrap();
-        let l = layout(game, p);
-        for ([x, y, w, h], action) in &input.hits {
-            assert!(
-                *x >= 0 && *y >= 0 && x + w <= p.width() && y + h <= l.height,
-                "clipped {action:?} in {name} at {x},{y} ({w}x{h})"
-            );
-        }
-        let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
-        let panel_w = (p.width() as f32 * l.scale).round() as usize;
-        let (win_w, win_h) = (l.window.width as usize, l.window.height as usize);
-        let left = (l.x - l.window.x).max(0) as usize;
-        let rgba = super::screenshots::composite(&pixels, win_w, win_h, left, panel_w);
-        let path = out.join(format!("{name}.png"));
-        image::save_buffer(&path, &rgba, panel_w as u32, win_h as u32, image::ColorType::Rgba8).unwrap();
-        println!("saved {}", path.display());
-    };
-    p.act(Action::Open(Tab::Plan), None, false);
-    let team = preview_plan_team(&p);
-    assert!(!team.is_empty(), "preview team");
-    p.units = team;
-    p.guide = None;
-    p.pin = None;
-    p.edited = true;
-    input.hover = None;
-    save("planner-traits", &mut r, &p, &mut input);
-    input.hover = input.hits.iter()
-        .find(|(_, a)| matches!(a, Action::Detail(id) if p.catalog.as_ref().unwrap().trait_breakpoints.contains_key(id)))
-        .map(|(_, a)| a.clone());
-    save("planner-traits-hover", &mut r, &p, &mut input);
-    input.hover = None;
-    p.configure(TftSettings { scale: 150, ..p.settings });
-    save("planner-traits-short", &mut r, &p, &mut input);
-}
-
 // Mirrors the fielded-trait counting in paint/planner.rs `all_traits` to pick a preview team.
 #[cfg(feature = "d2d")]
-fn preview_plan_team(p: &Panel) -> Vec<crate::tft::model::Unit> {
+pub(super) fn preview_plan_team(p: &Panel) -> Vec<crate::tft::model::Unit> {
     use std::collections::BTreeMap;
     let c = p.catalog.as_ref().expect("preview catalog");
     let states = |team: &[String]| -> Vec<(u16, u8)> {

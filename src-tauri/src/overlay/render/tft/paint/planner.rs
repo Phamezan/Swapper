@@ -38,8 +38,6 @@ pub(super) struct TraitRow {
     pub(super) next: Option<u8>,
 }
 
-const PLAN_TRAIT_MAX: usize = 12;
-
 fn trait_breaks_and_colors<'a>(
     c: &'a crate::tft::model::Catalog,
     id: &str,
@@ -135,67 +133,13 @@ pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iter
         .collect()
 }
 
-fn plan_board_rows<'a>(
-    c: &crate::tft::model::Catalog,
-    units: impl Iterator<Item = &'a Unit>,
-) -> Vec<TraitRow> {
-    let mut rows = all_traits(c, units);
-    rows.truncate(PLAN_TRAIT_MAX);
-    rows
-}
-
-const PLAN_TRAIT_COLS: usize = 3;
-const PLAN_TRAIT_H: i32 = 26;
-const PLAN_TRAIT_PITCH: i32 = 30;
-/// Icon-and-count chip of an inactive trait.
-const PLAN_TRAIT_MINI_W: i32 = 50;
+const BOARD_TOP: i32 = 87;
+const TRAIT_HEADER: i32 = 30;
+const TRAIT_ROW_HEIGHT: i32 = 30;
+const TRAIT_ROW_PITCH: i32 = 34;
 /// From the filter bar to the pool search, and from the search to the first pool row.
 const POOL_TOP: i32 = 45;
 const POOL_ROWS_TOP: i32 = 39;
-/// Room `pool_rows` needs for one full row.
-const POOL_ROW_ROOM: i32 = 47;
-
-fn plan_trait_box(col: usize, row: i32, y: i32) -> Box2 {
-    let edge = |i: i32| 13 + i * 404 / 3;
-    let x = edge(col as i32);
-    let right = if col + 1 == PLAN_TRAIT_COLS {
-        413
-    } else {
-        edge(col as i32 + 1) - 4
-    };
-    [x, y + row * PLAN_TRAIT_PITCH, right - x, PLAN_TRAIT_H]
-}
-
-/// Named chips for the active traits, 3 per row, then small inactive chips from where they end.
-/// Stops after `limit` rows.
-fn plan_trait_boxes(active: usize, inactive: usize, y: i32, limit: i32) -> Vec<Box2> {
-    let named = |i: usize| plan_trait_box(i % PLAN_TRAIT_COLS, (i / PLAN_TRAIT_COLS) as i32, y);
-    let mut boxes: Vec<_> = (0..active).map(named).collect();
-    let [mut x, mut top, ..] = named(active);
-    for _ in 0..inactive {
-        if x + PLAN_TRAIT_MINI_W > 413 {
-            (x, top) = (13, top + PLAN_TRAIT_PITCH);
-        }
-        boxes.push([x, top, PLAN_TRAIT_MINI_W, PLAN_TRAIT_H]);
-        x += PLAN_TRAIT_MINI_W + 4;
-    }
-    boxes.retain(|b| b[1] < y + limit * PLAN_TRAIT_PITCH);
-    boxes
-}
-
-fn plan_trait_extra(rows: i32) -> i32 {
-    if rows == 0 { 0 } else { rows * PLAN_TRAIT_PITCH - 28 }
-}
-
-/// Most trait rows the panel has room for.
-fn plan_trait_limit(height: i32, short: bool, traits: i32) -> i32 {
-    let mut rows = PLAN_TRAIT_MAX.div_ceil(PLAN_TRAIT_COLS) as i32;
-    while short && rows > 1 && traits + 38 + plan_trait_extra(rows)
-        + POOL_TOP + POOL_ROWS_TOP + POOL_ROW_ROOM > height {
-        rows -= 1;
-    }
-    rows
-}
 
 /// Collapsed pin keeps item rows only for units the user starred (2 or 3 stars) in the plan.
 fn folded_shows_items(u: &Unit) -> bool {
@@ -427,24 +371,53 @@ impl Canvas<'_> {
         Ok(extra)
     }
 
-    /// Trait chips on the Plan board, in at most `limit` rows. Returns the height added past
-    /// the old single 24px row.
-    pub(super) fn plan_traits(&mut self, y: i32, limit: i32) -> Result<i32, String> {
+    fn planner_trait_strip(&mut self) -> Result<(), String> {
         let p = self.panel;
-        let Some(c) = &p.catalog else { return Ok(0) };
-        let rows = plan_board_rows(c, p.roll_units());
-        if rows.is_empty() {
-            self.label([13, y, 400, 24], "Traits appear here", 12, MUTED, false)?;
-            return Ok(0);
+        let width = p.planner_trait_width();
+        if width == 0 || self.gutter == 0 { return Ok(()); }
+        let Some(c) = &p.catalog else { return Ok(()) };
+        let rows = all_traits(c, p.roll_units());
+        let shown = ((self.height - BOARD_TOP - TRAIT_HEADER - 4) / TRAIT_ROW_PITCH)
+            .max(0) as usize;
+        let shown = shown.min(rows.len());
+        let limit = rows.len() - shown;
+        let first = p.planner_trait_offset.min(limit);
+        let on_left = self.offset != 0;
+        let x = if on_left { -width } else { p.width() };
+        let strip = [x, BOARD_TOP, width, TRAIT_HEADER + shown as i32 * TRAIT_ROW_PITCH + 4];
+        self.planner_traits = Some((strip, limit));
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.planner_traits_backdrop(self.rect(strip), self.scale)?;
         }
-        let active = rows.iter().filter(|row| row.rank > 0).count();
-        let boxes = plan_trait_boxes(active, rows.len() - active, y, limit);
-        let extra = plan_trait_extra(boxes.last().map_or(0, |b| (b[1] - y) / PLAN_TRAIT_PITCH + 1));
-        for (row, b) in rows.iter().zip(boxes) {
-            let hot = self.hit(b, Detail(row.id.clone()));
-            self.plan_trait_chip(b, &row.id, name(p, &row.id), row, hot)?;
+        self.pane(strip, 6, 0xff141419, Some(LINE))?;
+
+        let collapsed = p.settings.planner_traits_collapsed;
+        let button = [if on_left { x + 5 } else { x + width - 29 }, BOARD_TOP + 4, 24, 22];
+        let hot = self.hit(button, TogglePlannerTraits);
+        self.slab(button, 4, if hot { HOVER } else { WELL }, Some(LINE))?;
+        let arrow = if on_left == collapsed { Glyph::Back } else { Glyph::Next };
+        self.glyph(inset(button, 3), arrow, INK)?;
+
+        let top = BOARD_TOP + TRAIT_HEADER;
+        let pad = if collapsed { 3 } else { 5 };
+        let row_width = width - pad * 2 - if limit == 0 { 0 } else { 4 };
+        for (i, row) in rows.iter().skip(first).take(shown).enumerate() {
+            let b = [x + pad, top + i as i32 * TRAIT_ROW_PITCH, row_width, TRAIT_ROW_HEIGHT];
+            let action = Detail(row.id.clone());
+            if self.focus == Some(self.hits.len()) {
+                self.hover = Some(action.clone());
+            }
+            let hot = self.hit(b, action);
+            self.plan_trait_chip(b, name(p, &row.id), row, hot, collapsed)?;
         }
-        Ok(extra)
+        if limit > 0 && shown > 0 {
+            let track = shown as i32 * TRAIT_ROW_PITCH - 4;
+            let thumb = (track * shown as i32 / rows.len() as i32).max(12);
+            let y = top + (track - thumb) * first as i32 / limit as i32;
+            self.slab([x + width - 6, y, 2, thumb], 1, 0xff696970, None)?;
+        }
+        Ok(())
     }
 
     pub(super) fn folded(&mut self) -> Result<(), String> {
@@ -599,14 +572,12 @@ impl Canvas<'_> {
         self.planner_header(title, Some(p.roll_units().count()), None, false)?;
         let short = self.height < 650;
         let y = if short { 257 } else { 314 };
-        self.pane([2, 87, 422, y - 87], 0, 0xff17171d, None)?;
-        self.wash([2, 87, 422, y - 87], 0x343d3d4d, 0x6006060a, false)?;
+        self.pane([2, BOARD_TOP, 422, y - BOARD_TOP], 0, 0xff17171d, None)?;
+        self.wash([2, BOARD_TOP, 422, y - BOARD_TOP], 0x343d3d4d, 0x6006060a, false)?;
         self.board(213, 100, &p.units, true, short)?;
         let ribbon = if p.roll_units().next().is_some() { self.ribbon(y)? } else { 0 };
-        let traits = y + ribbon;
-        self.fill([2, traits, 422, 1], LINE)?;
-        let limit = plan_trait_limit(self.height, short, traits);
-        let bar = traits + 38 + self.plan_traits(traits + 7, limit)?;
+        self.planner_trait_strip()?;
+        let bar = y + ribbon;
         self.fill([2, bar, 422, 1], LINE)?;
         self.fill([2, bar+36, 422, 1], LINE)?;
         let guide = p.guide.as_ref().filter(|g| {
@@ -1140,7 +1111,7 @@ mod tests {
     }
 
     #[test]
-    fn plan_board_rows_caps_at_twelve_and_keeps_every_active_trait() {
+    fn planner_traits_keep_every_row_in_active_then_inactive_order() {
         let mut c = test_catalog();
         add_trait(&mut c, "Gold", "Gold", &[2], &[5], 2);
         add_trait(&mut c, "Silver", "Silver", &[2], &[3], 2);
@@ -1150,82 +1121,114 @@ mod tests {
             add_trait(&mut c, &id, &id, &[4], &[1], 1);
         }
         let unit = trait_unit();
-        let all = all_traits(&c, std::iter::once(&unit));
-        assert_eq!(all.len(), 14);
-        let rows = plan_board_rows(&c, std::iter::once(&unit));
-        assert_eq!(rows.len(), 12);
+        let rows = all_traits(&c, std::iter::once(&unit));
+        assert_eq!(rows.len(), 14);
         assert_eq!(
             rows.iter().take(3).map(|r| r.id.as_str()).collect::<Vec<_>>(),
             ["Gold", "Silver", "Bronze"]
         );
         assert!(rows[3..].iter().all(|r| r.rank == 0));
-        assert!(rows[3..].iter().all(|r| r.id != "I10" && r.id != "I11"));
+        assert_eq!(rows.last().unwrap().id, "I11");
     }
 
     #[test]
-    fn plan_trait_boxes_fill_three_equal_columns_inside_the_panel() {
-        let cols: Vec<_> = (0..PLAN_TRAIT_COLS).map(|c| plan_trait_box(c, 0, 0)).collect();
-        assert_eq!(
-            cols.iter().map(|b| (b[0], b[2])).collect::<Vec<_>>(),
-            [(13, 130), (147, 131), (282, 131)]
-        );
-        assert_eq!(cols[0][0], 13);
-        assert_eq!(cols[2][0] + cols[2][2], 413);
-        assert_eq!(cols[1][0] - (cols[0][0] + cols[0][2]), 4);
-        assert_eq!(cols[2][0] - (cols[1][0] + cols[1][2]), 4);
-        assert!(cols.iter().all(|b| b[3] == 26 && b[1] == 0));
-        assert_eq!(plan_trait_box(0, 2, 10), [13, 70, 130, 26]);
-    }
+    fn planner_trait_strip_routes_clicks_hover_and_scroll_on_both_docks() {
+        let _renderer = Renderer::create(false).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1400, height: 540 };
+        let mut catalog = test_catalog();
+        catalog.assets.champion_costs.insert("u".into(), 1);
+        catalog.assets.champions.insert("u".into(), serde_json::from_value(serde_json::json!({"name": "Unit"})).unwrap());
+        for i in 0..14 {
+            let id = format!("Trait {i:02}");
+            add_trait(&mut catalog, &id, &id, &[2], &[1], u8::from(i != 0) + 1);
+        }
+        let mut panel = Panel { catalog: Some(catalog), units: vec![Unit { board_index: Some(0), ..trait_unit() }], ..Panel::default() };
+        let paint = |panel: &Panel, input: &mut Input| {
+            let l = layout_on(game, panel, |_, _| Some(game));
+            let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
+            surface.tft_text = Some(Type::new().unwrap());
+            paint_panel(Target::Gdi(&surface), panel, input, &l).unwrap();
+            l
+        };
 
-    #[test]
-    fn plan_trait_extra_matches_whole_rows() {
-        assert_eq!(plan_trait_extra(0), 0);
-        assert_eq!(plan_trait_extra(1), 2);
-        assert_eq!(plan_trait_extra(2), 32);
-        assert_eq!(plan_trait_extra(4), 92);
-    }
+        for side in [TftSide::Left, TftSide::Right] {
+            panel.settings.side = side;
+            panel.settings.planner_traits_collapsed = false;
+            panel.planner_trait_offset = 0;
+            let mut input = Input::default();
+            let l = paint(&panel, &mut input);
+            let (strip, limit) = input.planner_traits.unwrap();
+            let [x, y, w, h] = strip;
+            assert_eq!((x, y, w), (if side == TftSide::Left { WIDTH } else { -170 }, BOARD_TOP, 170));
+            assert!(limit > 0);
+            let px = |x: i32| ((x + l.offset) as f32 * l.scale).round() as i32;
+            let py = |y: i32| (y as f32 * l.scale).round() as i32;
+            let region = hit_region(&l, None, Some(strip));
+            assert!(region_contains(&region, px(x + 2), py(y + 1)));
+            assert!(!region_contains(&region, px(x + 2), py(y - 2)));
+            assert!(!region_contains(&region, px(x + 2), py(y + h + 2)));
+            let outside = if side == TftSide::Left { x + w + 4 } else { x - 4 };
+            assert!(!region_contains(&region, px(outside), py(y + 8)));
 
-    #[test]
-    fn inactive_trait_chips_follow_the_active_ones_and_stay_inside() {
-        // 7 active leave two free columns, which hold all 5 inactive chips.
-        let boxes = plan_trait_boxes(7, 5, 0, 4);
-        assert_eq!(boxes.len(), 12);
-        assert!(boxes[7..].iter().all(|b| b[1] == 60 && b[0] >= 147 && b[0] + b[2] <= 413));
-        for active in 0..=PLAN_TRAIT_MAX {
-            let boxes = plan_trait_boxes(active, PLAN_TRAIT_MAX - active, 0, 4);
-            assert_eq!(boxes.len(), PLAN_TRAIT_MAX, "{active}");
-            for (i, a) in boxes.iter().enumerate() {
-                assert!(a[0] >= 13 && a[0] + a[2] <= 413);
-                assert!(boxes[i + 1..].iter().all(|b| !rects_overlap(*a, *b)), "{active}");
+            let (button, _) = input.hits.iter().find(|(_, a)| *a == TogglePlannerTraits).unwrap();
+            let click = input.click_at(&l, px(button[0] + 8), py(button[1] + 8));
+            assert_eq!(click, (false, Some(TogglePlannerTraits)));
+            assert_eq!(input.click_at(&l, px(x + 2), py(y + 1)), (true, None));
+            let pool_offset = panel.offsets[Tab::Plan as usize];
+            assert!(input.scroll_at(&mut panel, x + 20, y + 50, 100));
+            assert_eq!(panel.planner_trait_offset, limit);
+            assert_eq!(panel.offsets[Tab::Plan as usize], pool_offset);
+            panel.act(click.1.unwrap(), None, false);
+            let l = paint(&panel, &mut input);
+            assert!(panel.settings.planner_traits_collapsed);
+            let (strip, _) = input.planner_traits.unwrap();
+            assert_eq!(strip[2], 64);
+            let (row, action) = input.hits.iter().rev()
+                .find(|(b, a)| in_box(&strip, b[0], b[1]) && matches!(a, Detail(_))).unwrap();
+            assert_eq!(action, &Detail("Trait 00".into()));
+            input.hover = input.resolve_at(row[0] + 5, row[1] + 5).1;
+            assert_eq!(input.hover, Some(Detail("Trait 00".into())));
+            paint(&panel, &mut input);
+            let flyout = input.flyout.as_ref().unwrap();
+            if side == TftSide::Left {
+                assert!(flyout.rect[0] >= strip[0] + strip[2] + 6);
+            } else {
+                assert!(flyout.rect[0] + flyout.rect[2] <= strip[0] - 6);
             }
+            assert!(l.gutter > strip[2]);
+            input.nav = input.hits.iter().rposition(|(_, a)| *a == Detail("Trait 00".into()));
+            let focused = input.nav.unwrap();
+            input.key(&mut panel, 33);
+            paint(&panel, &mut input);
+            assert_eq!(panel.planner_trait_offset, 0);
+            assert_ne!(input.hits[focused].1, Detail("Trait 00".into()));
+            assert_eq!(input.hover.as_ref(), Some(&input.hits[focused].1));
+            assert_eq!(input.flyout.as_ref().map(|f| &f.action), input.hover.as_ref());
         }
-        assert_eq!(plan_trait_boxes(9, 3, 0, 2).len(), 6);
-        assert!(plan_trait_boxes(0, 0, 0, 4).is_empty());
+
+        panel.folded = true;
+        assert_eq!(panel.planner_trait_width(), 0);
+        panel.folded = false;
+        panel.minimized = true;
+        assert_eq!(panel.planner_trait_width(), 0);
+        panel.minimized = false;
+        panel.tab = Tab::Comps;
+        assert_eq!(panel.planner_trait_width(), 0);
+        panel.tab = Tab::Plan;
+        panel.smeech_mode = true;
+        assert_eq!(panel.planner_trait_width(), 0);
+        panel.smeech_mode = false;
+        panel.item_slot = Some((0, 0));
+        assert_eq!(panel.planner_trait_width(), 0);
+        panel.item_slot = None;
+        panel.units.clear();
+        assert_eq!(panel.planner_trait_width(), 0);
     }
 
     #[test]
-    fn short_plan_with_tall_ribbon_keeps_search_and_one_pool_row() {
-        // The panel is never shorter than 540; 649 is the tallest short one.
-        for (height, short, traits, limit) in [
-            (540, true, 257 + 72, 2),
-            (600, true, 257 + 72, 4),
-            (649, true, 257 + 72, 4),
-            (650, false, 314 + 72, 4),
-        ] {
-            assert_eq!(plan_trait_limit(height, short, traits), limit, "{height}");
-            let bar = traits + 38 + plan_trait_extra(limit);
-            let pool = bar + POOL_TOP + POOL_ROWS_TOP;
-            assert!(pool + POOL_ROW_ROOM <= height, "{height}: pool row at {pool}");
-        }
-    }
-
-    #[test]
-    fn full_trait_rows_leave_five_unit_rows() {
-        let traits = 314 + 72;
-        let limit = plan_trait_limit(super::PLAN_HEIGHT, false, traits);
-        assert_eq!(limit, 4);
-        let top = traits + 38 + plan_trait_extra(limit) + POOL_TOP + POOL_ROWS_TOP;
-        assert_eq!(pool_rows(super::PLAN_HEIGHT - top), 5);
+    fn planner_traits_leave_eight_unit_rows_with_the_full_ribbon() {
+        let top = 314 + 72 + POOL_TOP + POOL_ROWS_TOP;
+        assert_eq!(pool_rows(super::PLAN_HEIGHT - top), 8);
     }
 
     #[test]
@@ -1300,6 +1303,7 @@ mod tests {
             hover: Some(Open(Tab::Plan)),
             drag: None,
             flyout: None,
+            planner_traits: None,
         };
         canvas.folded().unwrap();
         let mut input = Input::default();
@@ -1331,6 +1335,7 @@ mod tests {
             hover: Some(ToggleDone(Some(0), 0)),
             drag: None,
             flyout: None,
+            planner_traits: None,
         };
         cdup.folded().unwrap();
         let btns: Vec<_> = cdup.hits.iter().filter(|(_, a)| matches!(a, ToggleDone(..))).collect();
@@ -1405,6 +1410,7 @@ mod tests {
             hover: Some(Cell(8)),
             drag: None,
             flyout: None,
+            planner_traits: None,
         };
         canvas.board(213, 100, &p.units, true, false).unwrap();
         let mut input = Input::default();
@@ -1442,6 +1448,7 @@ mod tests {
             hover: Some(ToggleDone(Some(0), 0)),
             drag: None,
             flyout: None,
+            planner_traits: None,
         };
         cdup.board(213, 100, &dup.units, true, false).unwrap();
         let btns: Vec<_> = cdup.hits.iter().filter(|(_, a)| matches!(a, ToggleDone(..))).collect();
@@ -1465,6 +1472,7 @@ mod tests {
             hover: Some(Cell(8)),
             drag: None,
             flyout: None,
+            planner_traits: None,
         };
         ro.board(213, 100, &p.units, false, false).unwrap();
         assert!(!ro.hits.iter().any(|(_, a)| matches!(a, ToggleDone(..))));

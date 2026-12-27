@@ -247,7 +247,7 @@ fn apply_window_region(hwnd: HWND, desired: Option<Vec<Box2>>) {
 
 /// The painted panel, whole. A window region cuts the picture too, so leaving the gaps
 /// between controls out of it tears holes in the folded strip.
-fn hit_region(l: &Layout, flyout: Option<&Flyout>) -> Vec<Box2> {
+fn hit_region(l: &Layout, flyout: Option<&Flyout>, planner_traits: Option<Box2>) -> Vec<Box2> {
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let px_box = |b: Box2| {
         let [x, y, w, h] = b;
@@ -260,6 +260,7 @@ fn hit_region(l: &Layout, flyout: Option<&Flyout>) -> Vec<Box2> {
     // Match Canvas::rect at fractional scales. Menus inside the panel
     // already belong to it. Only a card in the gutter changes the region.
     let mut rects = vec![px_box([0, 0, l.hit_w, l.hit_h])];
+    rects.extend(planner_traits.map(px_box));
     if let Some(flyout) = flyout {
         let [x, _, w, _] = flyout.rect;
         if x < 0 || x + w > l.hit_w {
@@ -391,6 +392,8 @@ struct Layout {
     /// Interactive logical size of the panel or puck (excluding transparent tooltip/card gutters).
     hit_w: i32,
     hit_h: i32,
+    preferred_x: i32,
+    planner_traits: Option<Bounds>,
 }
 
 #[cfg(test)]
@@ -455,14 +458,16 @@ fn layout_on_mode(
             offset,
             hit_w: puck_w,
             hit_h: puck_h,
+            preferred_x: game.x + x,
+            planner_traits: None,
         };
     }
-    let wanted = if p.folded { 0 } else { CARD };
+    let card_room = if p.folded { 0 } else { CARD };
     let desired = game.height as f32 / 1080. * p.settings.scale as f32 / 100.;
     let scale = desired
         .max(0.82)
         .min(game.height as f32 * 0.8 / 540.)
-        .min((game.width - 28) as f32 / (p.width() + wanted) as f32);
+        .min((game.width - 28) as f32 / (p.width() + card_room) as f32);
     let px = |n: i32| (n as f32 * scale).round() as i32;
     let height = if p.folded {
         if p.roll_units().next().is_none() {
@@ -515,8 +520,22 @@ fn layout_on_mode(
     // An open panel never reaches the shop.
     let floor = if p.folded { 100 } else { 85 };
     let fall = game.height * floor / 100 - px(height);
-    let (x, y, l, r) = panel_position(game, p, [px(p.width()), px(height)], [free, fall], monitor);
-    let left = r - x < px(wanted) && x - l > r - x;
+    let (preferred_x, y, mut l, mut r) = panel_position(game, p, [px(p.width()), px(height)], [free, fall], monitor);
+    let mut x = preferred_x;
+    let strip_width = p.planner_trait_width();
+    let wanted = card_room + strip_width;
+    let left = if strip_width == 0 {
+        r - x < px(wanted) && x - l > r - x
+    } else {
+        let need = (Panel::PLANNER_TRAIT_NAMES_WIDTH as f32 * scale).ceil() as i32;
+        // A monitor split can leave less room than the game window itself.
+        if r - l < need {
+            (l, r) = (0, free);
+        }
+        let left = r - x < need && x - l > r - x;
+        x = if left { x.max(l + need) } else { x.min(r - need) };
+        left
+    };
     let room = if left { x - l } else { r - x };
     let gutter = wanted.min((room as f32 / scale) as i32);
     let offset = if left { gutter } else { 0 };
@@ -535,6 +554,8 @@ fn layout_on_mode(
         offset,
         hit_w: p.width(),
         hit_h: height,
+        preferred_x: game.x + preferred_x,
+        planner_traits: None,
     }
 }
 
@@ -884,6 +905,7 @@ struct Input {
     picker_hits: Option<PickerHits>,
     picker_snapshot: Option<PickerSnapshot>,
     scroll_limit: usize,
+    planner_traits: Option<(Box2, usize)>,
     wheel: i32,
     previous: [bool; 1],
 }
@@ -945,6 +967,13 @@ impl Input {
         !self.keys.is_empty()
     }
     fn scroll_at(&self, p: &mut Panel, x: i32, y: i32, step: isize) -> bool {
+        if let Some((strip, limit)) = self.planner_traits {
+            if in_box(&strip, x, y) {
+                Self::scroll_planner_traits(p, step, limit);
+                return true;
+            }
+            if !(0..p.width()).contains(&x) { return false; }
+        }
         // Popup and table share the screen, never a scroll position. Consume even
         // at the ends and over padding, like overscroll-behavior in tft-explorer.css.
         if self.in_popup(x, y) {
@@ -974,6 +1003,10 @@ impl Input {
         p.scroll(step, self.scroll_limit);
         true
     }
+    fn scroll_planner_traits(p: &mut Panel, step: isize, limit: usize) {
+        let offset = &mut p.planner_trait_offset;
+        *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
+    }
     fn in_popup(&self, x: i32, y: i32) -> bool {
         self.picker_hits.and_then(|rows| rows.popup).is_some_and(|rect| in_box(&rect, x, y))
     }
@@ -996,7 +1029,9 @@ impl Input {
     /// Hover resolution: the flyout card and its trigger-row gap keep the
     /// originating action active over the hits beneath them.
     fn resolve_at(&self, x: i32, y: i32) -> (Option<usize>, Option<Action>) {
-        if let Some(flyout) = &self.flyout {
+        if let Some(flyout) = self.flyout.as_ref()
+            .filter(|_| !self.planner_traits.is_some_and(|(b, _)| in_box(&b, x, y)))
+        {
             if let Some(action) = flyout.at(x, y) {
                 let index = self.hits.iter()
                     .position(|(b, a)| *a == action && *b == flyout.trigger)
@@ -1020,7 +1055,9 @@ impl Input {
         if self.flyout.as_ref().is_some_and(|f| !f.pass_through && f.contains(x, y)) {
             return (true, None);
         }
-        (false, self.hit_index(x, y).map(|i| self.hits[i].1.clone()))
+        let hit = self.hit_index(x, y).map(|i| self.hits[i].1.clone());
+        let strip_padding = hit.is_none() && self.planner_traits.is_some_and(|(b, _)| in_box(&b, x, y));
+        (strip_padding, hit)
     }
     #[cfg(test)]
     fn key(&mut self, p: &mut Panel, k: u32) {
@@ -1104,7 +1141,21 @@ impl Input {
                         self.hover = None;
                     }
                 }
-                33 | 34 => p.scroll(if k == 33 { -5 } else { 5 }, self.scroll_limit),
+                33 | 34 => {
+                    let step = if k == 33 { -5 } else { 5 };
+                    let on_strip = self.planner_traits.filter(|(strip, _)| {
+                        self.hits.get(i).is_some_and(|(b, _)| in_box(strip, b[0], b[1]))
+                    });
+                    if let Some((_, limit)) = on_strip {
+                        Self::scroll_planner_traits(p, step, limit);
+                        p.detail = None;
+                        if self.hover != Some(Action::TogglePlannerTraits) {
+                            self.hover = None;
+                        }
+                    } else {
+                        p.scroll(step, self.scroll_limit);
+                    }
+                }
                 KEY_BACK => {
                     let back = self.hits.iter().find(|(_,a)| matches!(a,
                         Action::ItemSlot(None) | Action::CompDetail(None) | Action::ItemPage | Action::Tool(tools::Edit::Open(None) | tools::Edit::Calculator(false) | tools::Edit::Smeech(None))));
@@ -1295,7 +1346,7 @@ impl Input {
         p.settings.position = Some(position(game, m.panel.0 + dx, m.panel.1 + dy));
         // Keep what is shown, so a drag past an edge does not stick there later.
         let l = layout_for(game, p, self.puck_expanded(p));
-        p.settings.position = Some(position(game, l.x, l.y));
+        p.settings.position = Some(position(game, l.preferred_x, l.y));
         true
     }
 
@@ -1568,7 +1619,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         gpu.prepare(r.hwnd, &l, p, input).map_err(|e| e.to_string())?;
         let result = paint_panel(paint::Target::Gpu(gpu), p, input, &l);
         if result.is_ok() {
-            let region = hit_region(&l, input.flyout.as_ref());
+            let region = hit_region(&l, input.flyout.as_ref(), input.planner_traits.map(|(b, _)| b));
             apply_window_region(r.hwnd, window_region(p, region.clone()));
             set_painted(r.hwnd, l, region);
         }
@@ -1582,7 +1633,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
     }
     let surface = layer_surface(r, b)?;
     paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
-    let region = hit_region(&l, input.flyout.as_ref());
+    let region = hit_region(&l, input.flyout.as_ref(), input.planner_traits.map(|(b, _)| b));
     apply_window_region(r.hwnd, window_region(p, region.clone()));
     set_painted(r.hwnd, l, region);
     show_layer(r, b)
@@ -1703,7 +1754,7 @@ fn run_inner(
         let mut dirty = false;
         match rx.recv_timeout(delay) {
             Ok(s) => {
-                settings = keep_live_banner(s, settings);
+                settings = keep_live_preferences(s, settings);
                 panel.configure(settings);
                 input.release();
                 dirty = true;
@@ -1929,6 +1980,10 @@ fn run_inner(
             panel.save_plan();
             saved_plan = Some(snapshot);
         }
+        if panel.settings.planner_traits_collapsed != settings.planner_traits_collapsed {
+            settings.planner_traits_collapsed = panel.settings.planner_traits_collapsed;
+            crate::overlay::save_tft_planner_traits(settings.planner_traits_collapsed);
+        }
         if panel.minimized != last_minimized {
             last_minimized = panel.minimized;
             panel.settings.minimized = panel.minimized;
@@ -1943,6 +1998,11 @@ fn run_inner(
         dirty |= panel.stats.sync(exploring);
         if !r.capture_invalid() && (dirty || last != Some(game)) {
             present(r, &panel, &mut input, game)?;
+            if let Some((_, limit)) = input.planner_traits {
+                panel.planner_trait_offset = panel.planner_trait_offset.min(limit);
+            } else if panel.units.is_empty() {
+                panel.planner_trait_offset = 0;
+            }
             last = Some(game);
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
             shop_clear = shop::clear_of_panel(game, &l);
@@ -1973,7 +2033,16 @@ fn run_inner(
         if cheat.drain_sim(Instant::now()) {
             crate::overlay::save_tft_cheat_banner(panel.settings);
         }
-        let layout = layout_for(game, &panel, input.puck_expanded(&panel));
+        let mut layout = layout_for(game, &panel, input.puck_expanded(&panel));
+        if let Some(([x, y, w, h], _)) = input.planner_traits.filter(|_| panel.planner_trait_width() != 0) {
+            let px = |n: i32| (n as f32 * layout.scale).round() as i32;
+            layout.planner_traits = Some(Bounds {
+                x: layout.window.x + px(layout.offset + x),
+                y: layout.y + px(y),
+                width: px(layout.offset + x + w) - px(layout.offset + x),
+                height: px(y + h) - px(y),
+            });
+        }
         if cheat.poll(Some(game), &mut panel, &layout, &mut capture) {
             crate::overlay::save_tft_cheat_banner(panel.settings);
         }
@@ -1998,9 +2067,10 @@ fn vision_allowed(record: bool, debug_build: bool) -> bool {
     debug_build && record
 }
 
-fn keep_live_banner(mut incoming: TftSettings, live: TftSettings) -> TftSettings {
+fn keep_live_preferences(mut incoming: TftSettings, live: TftSettings) -> TftSettings {
     incoming.cheat_banner = live.cheat_banner.or(incoming.cheat_banner);
     incoming.cheat_banner_collapsed = live.cheat_banner_collapsed;
+    incoming.planner_traits_collapsed = live.planner_traits_collapsed;
     incoming
 }
 
@@ -2020,11 +2090,20 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         clip_y: None,
         drag: input.drag.as_ref(),
         flyout: None,
+        planner_traits: None,
     };
     canvas.draw()?;
     input.scroll_limit = canvas.scrollbar.map_or(0, |(_, limit)| limit);
+    if let Some((strip, _)) = canvas.planner_traits {
+        if let Some((b, action)) = input.nav.and_then(|i| canvas.hits.get(i)) {
+            if in_box(&strip, b[0], b[1]) {
+                input.hover = Some(action.clone());
+            }
+        }
+    }
     input.hits = canvas.hits;
     input.flyout = canvas.flyout;
+    input.planner_traits = canvas.planner_traits;
     input.picker_hits = canvas.picker_hits;
     input.picker_snapshot = Some(PickerSnapshot::of(p));
     Ok(())
