@@ -192,18 +192,7 @@
 .tft-ov-planhead { display: flex; align-items: center; gap: 6px; height: 24px; }
 .tft-ov-planhead i { width: 2px; height: 15px; border-radius: 1px; background: #c5e39e; }
 .tft-ov-planhead b { color: #f2f2f4; font-size: 14px; font-weight: 650; white-space: nowrap; }
-.tft-ov-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: #202025;
-  color: #b6b6be;
-  font-size: 11px;
-  font-weight: 600;
-}
+.tft-ov-count { color: #b6b6be; font-size: 13px; white-space: nowrap; }
 .tft-ov-modes {
   display: inline-flex;
   align-items: center;
