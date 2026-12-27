@@ -43,15 +43,22 @@ fn save_shot(
     whole_window: bool,
     outline: bool,
 ) {
+    if std::env::var("SWAPPER_PREVIEW_ONLY").ok()
+        .is_some_and(|pattern| !regex::Regex::new(&pattern).expect("Invalid SWAPPER_PREVIEW_ONLY").is_match(name))
+    {
+        return;
+    }
     let pixels = r.gpu.as_ref().unwrap().pixels().unwrap();
     let win_w = l.window.width;
     let win_h = l.window.height;
     let panel_w = (p.width() as f32 * l.scale).round() as i32;
     let left = (l.x - l.window.x).max(0);
+    let strip = (p.planner_trait_width().min(l.gutter) as f32 * l.scale).round() as i32;
     let (x0, out_w) = if whole_window {
         (0, win_w)
     } else {
-        (left, panel_w.min(win_w - left))
+        let x0 = if l.offset > 0 { left.saturating_sub(strip) } else { left };
+        (x0, (panel_w + strip).min(win_w - x0))
     };
     assert!(out_w > 0 && win_h > 0, "{name}: empty overlay layout");
     let mut rgba = composite(&pixels, win_w as usize, win_h as usize, x0 as usize, out_w as usize);
@@ -102,9 +109,21 @@ fn shot(
 #[test]
 #[ignore = "Render the TFT overlay screenshot set into SWAPPER_PREVIEW_OUT (needs a scratch SWAPPER_DATA_DIR with cached provider data)"]
 fn overlay_screenshots() {
+    capture_overlay_screenshots(false);
+}
+
+#[cfg(feature = "d2d")]
+#[test]
+#[ignore = "Render only the native Planner screenshots into SWAPPER_PREVIEW_OUT"]
+fn overlay_planner_screenshots() {
+    capture_overlay_screenshots(true);
+}
+
+#[cfg(feature = "d2d")]
+fn capture_overlay_screenshots(planner_only: bool) {
     std::thread::Builder::new()
         .stack_size(32 * 1024 * 1024)
-        .spawn(render_overlay_screenshots)
+        .spawn(move || render_overlay_screenshots(planner_only))
         .unwrap()
         .join()
         .unwrap();
@@ -126,7 +145,7 @@ fn window_contains(hwnd: HWND, x: i32, y: i32) -> bool {
 }
 
 #[cfg(feature = "d2d")]
-fn render_overlay_screenshots() {
+fn render_overlay_screenshots(planner_only: bool) {
     let out = std::path::PathBuf::from(
         std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"),
     );
@@ -151,6 +170,10 @@ fn render_overlay_screenshots() {
     p.act(Action::Open(Tab::Plan), None, false);
     input.hover = None;
     shot(&out, "overlay-planner", &mut r, &p, &mut input, game, false, false);
+    if planner_only {
+        planner_screenshots(&out, &mut r, &mut p, &mut input, game);
+        return;
+    }
 
     p.act(Action::Open(Tab::Comps), None, false);
     p.act(Action::Overview(true), None, false);
@@ -674,62 +697,7 @@ fn render_overlay_screenshots() {
     shot(&out, "overlay-minimized", &mut r, &p, &mut input, game, true, false);
     p.act(Action::ToggleMini, None, false);
 
-    p.act(Action::Open(Tab::Plan), None, false);
-    let pin = p
-        .comps
-        .iter()
-        .filter(|c| c.source == Source::TftAcademy && c.units.iter().any(|u| p.playable(&u.api_name)))
-        .max_by_key(|c| {
-            (
-                c.units.iter().filter(|u| p.playable(&u.api_name)).count(),
-                c.units
-                    .iter()
-                    .any(|u| u.stars.is_some_and(|s| s >= 2) && !u.items.is_empty()),
-                c.units.len(),
-            )
-        })
-        .map(|c| c.id.clone())
-        .expect("fixture needs a pinnable TftAcademy comp for overlay-planner-pin");
-    p.load_pin(Some(pin));
-    assert!(p.guide.is_some(), "pinned comp guide must load");
-    p.act(Action::Fold, None, false);
-    assert!(p.folded);
-    input.hover = None;
-    shot(&out, "overlay-planner-pin", &mut r, &p, &mut input, game, true, false);
-    p.act(Action::Fold, None, false);
-
-    p.act(Action::Fold, None, false);
-    assert!(p.folded);
-    let mut strip_slots = p
-        .units
-        .iter()
-        .enumerate()
-        .filter(|(_, u)| p.playable(&u.api_name))
-        .map(|(idx, u)| (u.board_index, idx));
-    let strip_done = strip_slots.next().expect("pinned comp needs a playable unit");
-    let strip_hover = strip_slots.next().unwrap_or(strip_done);
-    p.act(Action::ToggleDone(strip_done.0, strip_done.1), None, false);
-    input.hover_index = None;
-    input.hover = Some(Action::ToggleDone(strip_hover.0, strip_hover.1));
-    shot(&out, "overlay-planner-pin-done", &mut r, &p, &mut input, game, true, false);
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(strip_hover.0, strip_hover.1)));
-    p.act(Action::Fold, None, false);
-
-    p.act(Action::Open(Tab::Plan), None, false);
-    let board_hover = p
-        .units
-        .iter()
-        .enumerate()
-        .find(|(idx, u)| {
-            p.playable(&u.api_name) && (u.board_index, *idx) != strip_done && u.board_index.is_some()
-        })
-        .map(|(idx, u)| (u.board_index, idx))
-        .unwrap_or(strip_done);
-    input.hover_index = None;
-    input.hover = Some(Action::ToggleDone(board_hover.0, board_hover.1));
-    shot(&out, "overlay-planner-done", &mut r, &p, &mut input, game, false, false);
-    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(board_hover.0, board_hover.1)));
-    p.act(Action::ToggleDone(strip_done.0, strip_done.1), None, false);
+    planner_screenshots(&out, &mut r, &mut p, &mut input, game);
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -764,6 +732,88 @@ fn render_overlay_screenshots() {
     input.hover = Some(Action::Provider(Source::TftHandbook));
     shot(&out, "overlay-source-card-failed", &mut r, &p, &mut input, game, false, false);
     assert!(input.flyout.is_none());
+}
+
+#[cfg(feature = "d2d")]
+fn planner_screenshots(out: &Path, r: &mut Renderer, p: &mut Panel, input: &mut Input, game: Bounds) {
+    p.act(Action::Open(Tab::Plan), None, false);
+    let pin = p
+        .comps
+        .iter()
+        .filter(|c| c.source == Source::TftAcademy && c.units.iter().any(|u| p.playable(&u.api_name)))
+        .max_by_key(|c| {
+            (
+                c.units.iter().filter(|u| p.playable(&u.api_name)).count(),
+                c.units
+                    .iter()
+                    .any(|u| u.stars.is_some_and(|s| s >= 2) && !u.items.is_empty()),
+                c.units.len(),
+            )
+        })
+        .map(|c| c.id.clone())
+        .expect("fixture needs a pinnable TftAcademy comp for overlay-planner-pin");
+    p.load_pin(Some(pin));
+    assert!(p.guide.is_some(), "pinned comp guide must load");
+    p.act(Action::Fold, None, false);
+    assert!(p.folded);
+    input.hover = None;
+    shot(out, "overlay-planner-pin", r, p, input, game, true, false);
+    p.act(Action::Fold, None, false);
+
+    p.act(Action::Fold, None, false);
+    assert!(p.folded);
+    let mut strip_slots = p
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(_, u)| p.playable(&u.api_name))
+        .map(|(idx, u)| (u.board_index, idx));
+    let strip_done = strip_slots.next().expect("pinned comp needs a playable unit");
+    let strip_hover = strip_slots.next().unwrap_or(strip_done);
+    p.act(Action::ToggleDone(strip_done.0, strip_done.1), None, false);
+    input.hover_index = None;
+    input.hover = Some(Action::ToggleDone(strip_hover.0, strip_hover.1));
+    shot(out, "overlay-planner-pin-done", r, p, input, game, true, false);
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(strip_hover.0, strip_hover.1)));
+    p.act(Action::Fold, None, false);
+
+    p.act(Action::Open(Tab::Plan), None, false);
+    let board_hover = p
+        .units
+        .iter()
+        .enumerate()
+        .find(|(idx, u)| {
+            p.playable(&u.api_name) && (u.board_index, *idx) != strip_done && u.board_index.is_some()
+        })
+        .map(|(idx, u)| (u.board_index, idx))
+        .unwrap_or(strip_done);
+    input.hover_index = None;
+    input.hover = Some(Action::ToggleDone(board_hover.0, board_hover.1));
+    shot(out, "overlay-planner-done", r, p, input, game, false, false);
+    let ([x, y, w, _], _) = input.planner_traits.expect("expanded trait strip");
+    assert_eq!((x, w), (p.width(), 170));
+    assert!(window_contains(r.hwnd, x + 5, y + 5));
+    assert!(!window_contains(r.hwnd, x + 5, y - 5));
+    assert!(!window_contains(r.hwnd, x + w + 5, y + 5));
+    assert!(input.hits.iter().any(|(_, a)| *a == Action::ToggleDone(board_hover.0, board_hover.1)));
+    p.act(Action::ToggleDone(strip_done.0, strip_done.1), None, false);
+
+    input.hover = None;
+    p.act(Action::TogglePlannerTraits, None, false);
+    shot(out, "overlay-planner-collapsed", r, p, input, game, false, false);
+    assert_eq!(input.planner_traits.unwrap().0[2], 64);
+    p.act(Action::TogglePlannerTraits, None, false);
+    p.settings.side = TftSide::Right;
+    shot(out, "overlay-planner-right-docked", r, p, input, game, false, false);
+    assert_eq!(input.planner_traits.unwrap().0[0], -170);
+    p.settings.side = TftSide::Left;
+
+    p.units = probe::preview_plan_team(p);
+    p.guide = None;
+    p.pin = None;
+    p.edited = true;
+    shot(out, "overlay-planner-inactive-traits", r, p, input, game, false, false);
+
     // A comp with Main and Alt builds, so the ribbon switch and its item line show.
     let alt = p.comps.iter()
         .filter(|c| !crate::tft::items::alt_build_carries(c).is_empty())
@@ -774,7 +824,7 @@ fn render_overlay_screenshots() {
     p.load_pin(Some(alt));
     input.hover_index = None;
     input.hover = None;
-    shot(&out, "overlay-planner-comp", &mut r, &p, &mut input, game, false, false);
+    shot(out, "overlay-planner-comp", r, p, input, game, false, false);
 
     // Hover cards: a placed unit without items, and a pool unit. Both name best and alt items.
     p.bamboo.set_guide(tauri::async_runtime::block_on(crate::tft::tft_bamboo_tips(None)).unwrap());
@@ -788,6 +838,8 @@ fn render_overlay_screenshots() {
     ] {
         input.hover_index = None;
         input.hover = Some(action);
-        shot(&out, name, &mut r, &p, &mut input, game, true, false);
+        shot(out, name, r, p, input, game, true, false);
+        let ([x, _, w, _], _) = input.planner_traits.unwrap();
+        assert!(input.flyout.as_ref().unwrap().rect[0] >= x + w + 6);
     }
 }

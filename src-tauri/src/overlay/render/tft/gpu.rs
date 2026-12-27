@@ -35,11 +35,12 @@ fn props(bitmap_options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
     }
 }
 
-// Clip the host brush to the panel and the current flyout, leaving the rest of the gutter clear.
+// Clip the host brush to the panel, planner traits and current flyout.
 // Without a host brush the panel uses the matte surface.
 struct Backdrop {
     _target: DesktopWindowTarget,
     panel: FrostRect,
+    planner_traits: FrostRect,
     popup: FrostRect,
     _queue: Option<windows::System::DispatcherQueueController>,
 }
@@ -74,9 +75,10 @@ impl Backdrop {
                 Ok(FrostRect { visual, clip })
             };
             let panel = layer()?;
+            let planner_traits = layer()?;
             let popup = layer()?;
             target.SetRoot(&root)?;
-            Ok(Self { _target: target, panel, popup, _queue: queue })
+            Ok(Self { _target: target, panel, planner_traits, popup, _queue: queue })
         }
     }
 }
@@ -245,6 +247,7 @@ impl Gpu {
             let right = left + (l.hit_w as f32 * l.scale).round() as i32;
             let bottom = (l.hit_h as f32 * l.scale).round() as i32;
             if let Some(backdrop) = &self.backdrop {
+                backdrop.planner_traits.visual.SetIsVisible(false)?;
                 backdrop.popup.visual.SetIsVisible(false)?;
                 backdrop.panel.place(RectF {
                     X: left as f32, Y: 0., Width: (right - left) as f32, Height: bottom as f32,
@@ -531,6 +534,14 @@ impl Gpu {
                 endPoint: pt(r.X + r.Width, r.Y + r.Height),
             }, None, &stops).map_err(err)?;
             self.dc.DrawRoundedRectangle(&shape, &brush, width, None);
+        }
+        Ok(())
+    }
+
+    pub(super) fn planner_traits_backdrop(&self, r: RectF, scale: f32) -> Result<(), String> {
+        if let Some(backdrop) = self.backdrop.as_ref().filter(|_| self.frost) {
+            backdrop.planner_traits.place(r, scale).map_err(err)?;
+            backdrop.planner_traits.visual.SetIsVisible(true).map_err(err)?;
         }
         Ok(())
     }

@@ -290,6 +290,7 @@ pub(super) enum Action {
     Explore(super::stats::Edit),
     Fold,
     ToggleMini,
+    TogglePlannerTraits,
     Guide(bool),
     CompAugments,
     CompTabTo(CompTab),
@@ -402,6 +403,7 @@ pub(super) struct Panel {
     pub smeech_page: usize,
     pub smeech_rank: std::cell::RefCell<super::smeech_plan::RankCache>,
     pub offsets: [usize; 6],
+    pub planner_trait_offset: usize,
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
     pub item_users: super::item_users::ItemUsers,
@@ -749,6 +751,20 @@ impl Panel {
         !is_beach_pop_instrument(id) && self.catalog.as_ref().is_none_or(|c| c.shop_champion(id))
     }
 
+    pub(super) const PLANNER_TRAIT_NAMES_WIDTH: i32 = 170;
+
+    pub fn planner_trait_width(&self) -> i32 {
+        if self.minimized || self.folded || self.tab != Tab::Plan || self.smeech_mode
+            || self.item_slot.is_some() || self.roll_units().next().is_none()
+        {
+            0
+        } else if self.settings.planner_traits_collapsed {
+            64
+        } else {
+            Self::PLANNER_TRAIT_NAMES_WIDTH
+        }
+    }
+
     pub fn roll_units(&self) -> impl Iterator<Item = &Unit> {
         self.units.iter().filter(|u| self.playable(&u.api_name))
     }
@@ -887,6 +903,7 @@ impl Panel {
         self.offsets[self.tab as usize] = 0;
         self.offsets[Tab::Plan as usize] = 0;
         self.query.clear();
+        self.planner_trait_offset = 0;
         self.units.clear();
         self.alt_carries.clear();
         self.smeech_mode = false;
@@ -946,6 +963,7 @@ impl Panel {
         auto_place(&mut self.units, None, self.catalog.as_ref());
         self.sync_beach_pop();
         self.offsets[Tab::Plan as usize] = 0;
+        self.planner_trait_offset = 0;
         self.edited = false;
     }
 
@@ -1362,6 +1380,9 @@ impl Panel {
                 self.guide_open = false;
                 self.augments_open = false;
                 self.query.clear();
+            }
+            TogglePlannerTraits => {
+                self.settings.planner_traits_collapsed = !self.settings.planner_traits_collapsed;
             }
             Detail(id) => {
                 if self.item_page_for(&id) {

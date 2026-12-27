@@ -5,7 +5,7 @@ import { useRetryableSource } from "../../lib/retryReact";
 import { DATA_STALE_MS } from "../../lib/queryClient";
 import { RetryImg } from "../ui/RetryImg";
 import { observeMotion } from "../ui/motionPause";
-import { traitRows, unitSplashUrls, type Assets, type Comp } from "./model";
+import { traitRows, unitSplashUrls, type Assets, type Comp, type TraitRow } from "./model";
 import { tftAssetsOptions, useFinishArt } from "./queries";
 import type { AugmentRating } from "./compAugments";
 import { useAugmentRatings } from "./useAugmentRatings";
@@ -110,10 +110,11 @@ function Coin() {
   return <img className="tft-ov-coin" src={GOLD_ICON} alt="" draggable={false} />;
 }
 
-function PanelBoard({ source, assets, ratings }: {
-  source: TftOverlay["augmentSource"]; assets?: Assets; ratings: AugmentRating[];
+const TRAIT_STRIP_WIDTH = 132;
+
+function PanelBoard({ source, assets, ratings, traits }: {
+  source: TftOverlay["augmentSource"]; assets?: Assets; ratings: AugmentRating[]; traits: TraitRow[];
 }) {
-  const traits = useMemo(() => (assets ? traitRows(PINNED_COMP, assets).slice(0, 3) : []), [assets]);
   const augments = useMemo(
     () => selectSceneAugments(PINNED_AUGMENT_IDS, assets?.augments, ratings, source, 5),
     [assets, ratings, source],
@@ -140,11 +141,16 @@ function PanelBoard({ source, assets, ratings }: {
         </span>;
       })}
     </div>
-    {traits.length > 0 && <div className="tft-ov-traits">
-      {traits.map(trait => <span key={trait.id} className="tft-ov-trait">
-        <i data-tone={trait.tone} aria-hidden>{trait.count}</i>
-        <em>{assets?.traits[trait.id]?.name ?? trait.id}</em>
-      </span>)}
+    {traits.length > 0 && <div className="tft-ov-trait-strip">
+      {traits.map(trait => {
+        const asset = assets?.traits[trait.id];
+        const next = assets?.trait_breakpoints[trait.id]?.find(need => need > (trait.count ?? 0));
+        return <span key={trait.id} className="tft-ov-trait" data-tone={trait.tone}>
+          <i aria-hidden>{asset?.icon_url && <RetryImg src={asset.icon_url} alt="" draggable={false} />}</i>
+          <span>{asset?.name ?? trait.id}</span>
+          <b>{trait.count}{next ? `/${next}` : ""}</b>
+        </span>;
+      })}
     </div>}
     <div className="tft-ov-segrow">
       <div className="tft-ov-segments"><span>Units</span><span>Guide</span><span data-on>Augments</span></div>
@@ -222,7 +228,18 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
   const xp = xpLines(52, 28);
   const off = !tft.enabled;
   const veil = !off && shopVeilActive(tft.shopMarks, tft.shopVeil);
-  const panelScale = panelScaleFor(placed.scale, sceneWidth);
+  // The native Planner orders active traits before inactive traits in paint/planner.rs.
+  const traits = useMemo(() => {
+    if (!assets || off || tft.startCollapsed) return [];
+    const rows = traitRows(PINNED_COMP, assets, true);
+    return [...rows.filter(row => row.active).slice(0, 3), ...rows.filter(row => !row.active).slice(0, 2)];
+  }, [assets, off, tft.startCollapsed]);
+  const stripWidth = traits.length ? TRAIT_STRIP_WIDTH : 0;
+  const baseScale = panelScaleFor(placed.scale, sceneWidth);
+  // Reserve the trait strip and the player list before shrinking the preview panel.
+  const panelScale = stripWidth && sceneWidth > 0
+    ? Math.min(baseScale, Math.max(1, sceneWidth - stripWidth - 38 - 142) / 380)
+    : baseScale;
 
   useLayoutEffect(() => observeMotion(document, matchMedia("(prefers-reduced-motion: reduce)"), setPaused), []);
   useLayoutEffect(() => {
@@ -292,6 +309,7 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
 
   const style = {
     "--ov-panel-scale": panelScale,
+    "--ov-trait-width": `${stripWidth}px`,
     "--ov-opacity": tft.opacity / 100,
   } as CSSProperties;
 
@@ -311,7 +329,7 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
       </div>
       {tft.startCollapsed
         ? <FoldedUnits assets={assets} />
-        : <PanelBoard source={tft.augmentSource} assets={assets} ratings={ratings} />}
+        : <PanelBoard source={tft.augmentSource} assets={assets} ratings={ratings} traits={traits} />}
     </div>
     <div className="tft-ov-free" data-free-side={placed.side} data-free={free}>
       <div className="tft-ov-players">

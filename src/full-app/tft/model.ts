@@ -1062,7 +1062,7 @@ export function syncBeachPopInstruments(units: readonly Unit[], assets?: Assets)
 
 export type TraitRow = { id: string; count?: number; tone: string; active: boolean };
 
-export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
+export function traitRows(comp: Comp, assets?: Assets, includeInactive = false): TraitRow[] {
   const counts = new Map<string, number>();
   const add = (id: string, value: number) => counts.set(id, (counts.get(id) ?? 0) + value);
   for (const [id, unit] of new Map(comp.units.map(unit => [unit.api_name, unit]))) {
@@ -1111,8 +1111,9 @@ export function traitRows(comp: Comp, assets?: Assets): TraitRow[] {
     const tone = active ? breakpointTone(color, level) : "inactive";
     return { id, count, tone, active };
   })
-    .filter(row => row.active)
-    .sort((a, b) => TRAIT_ORDER.indexOf(b.tone) - TRAIT_ORDER.indexOf(a.tone)
+    .filter(row => includeInactive || row.active)
+    .sort((a, b) => Number(b.active) - Number(a.active)
+      || TRAIT_ORDER.indexOf(b.tone) - TRAIT_ORDER.indexOf(a.tone)
       || (b.count ?? 0) - (a.count ?? 0));
 }
 
