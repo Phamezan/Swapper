@@ -325,7 +325,7 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
         </section>}
 
         {positiveUnits.length < MAX_UNITS && suggestions.length > 0 && <section className="xp-block" aria-label="Suggested filters">
-          <div className="xp-block-head"><small>Suggested filters</small><small>Avg place</small></div>
+          <div className="xp-block-head xp-suggest-head"><h2>Suggested filters</h2><small>Avg place</small></div>
           <div className="xp-suggest-list">{suggestions.map(({ id, avg }) => {
             const name = assetName(id, assets.champions[id]);
             return <button key={id} type="button" className="xp-suggest" onClick={() => change(

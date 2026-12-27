@@ -2313,6 +2313,14 @@ async function main() {
     await page.visible('.xp-pip[aria-label="2-star or more"][aria-pressed="true"]');
     await page.text(".xp-count", "3");
     await page.visible(".xp-slot.is-filled");
+    // Item count shares a row with the item slots and shows its dropdown arrow.
+    const countRow = await page.evaluate(`(() => {
+      const slots = document.querySelector(".xp-loadout .xp-slots")?.getBoundingClientRect();
+      const count = document.querySelector(".xp-loadout .xp-count")?.getBoundingClientRect();
+      const chevron = document.querySelector(".xp-loadout .xp-count [data-chevron]");
+      return slots && count ? { sameRow: Math.abs(slots.top - count.top) <= 4 && count.left >= slots.right - 1, hasChevron: !!chevron } : null;
+    })()`);
+    assert.deepEqual(countRow, { sameRow: true, hasChevron: true });
   });
   await check("Explorer adds the focused item through suggestions and both row actions", async () => {
     await navigate(fullApp + "?page=TFT%20Stats%20explorer&explorer-parity-test", ".xp-start");

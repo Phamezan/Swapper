@@ -79,9 +79,9 @@ Canonical CSS variables live in `src/theme.css`. Reference `--ui-*` tokens direc
 | Hairline borders | `--ui-line-1` / `--ui-line-2` / `--ui-line-3` | `white / .07`, `.11`, `.18` | Internal dividers -> slab/section edges -> strong interactive hairlines |
 
 ### Text Contrast (`Invariant`: passes 4.5:1 on slabs)
-- `--ui-text-1` (`#f2f2f4`): primary titles, names, key values
-- `--ui-text-2` (`#b6b6be`): body copy, descriptions, nav items
-- `--ui-text-3` (`#8d8d97`): column labels, timestamps, sample counts, Riot `#tag`
+- `--ui-text-1` (`#F5F5F5`): primary titles, names, key values
+- `--ui-text-2` (`#CECECE`): body copy, descriptions, nav items (overridden to `#c9c9d1` in `.dash-v2`)
+- `--ui-text-3` (`#B4B4B4`): column labels, timestamps, sample counts, Riot `#tag` (overridden to `#9b9ba6` in `.dash-v2`)
 
 ### Brand Accent (`Invariant`: disciplined single accent)
 - **Swapper Sage** (`--ui-brand: #c5e39e`, `--ui-brand-strong: #d6eeb5`, `--ui-brand-ink: #15200d`, `--ui-brand-tint: rgb(197 227 158 / .12)`, `--ui-brand-line: rgb(197 227 158 / .45)`).
