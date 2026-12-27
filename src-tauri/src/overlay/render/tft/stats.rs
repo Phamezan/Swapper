@@ -716,6 +716,8 @@ pub(super) struct Explorer {
     pub sort: Option<Sort>,
     pub history: Vec<Question>,
     current: Option<Question>,
+    /// The last answer while another view of the same question loads, for its totals only.
+    kept: Option<Report>,
     pending: Option<oneshot::Receiver<Response>>,
     /// MetaTFT's recent patches, newest first, as the React explorer's patch switch reads them.
     pub patches: Vec<PatchInfo>,
@@ -758,6 +760,7 @@ impl Default for Explorer {
             sort: Some(DEFAULT_SORT),
             history: vec![],
             current: None,
+            kept: None,
             pending: None,
             patches: vec![],
             patches_pending: None,
@@ -1305,7 +1308,17 @@ impl Explorer {
     pub fn stop(&mut self) {
         self.pending = None;
         self.current = None;
+        self.kept = None;
         self.result = None;
+    }
+
+    /// The report behind the summary strip. Its totals are the same in every view, so they stay
+    /// while another view loads. Mirrors `loadingTotals` in `src/full-app/tft/explorerQuery.ts`.
+    pub fn totals(&self) -> Option<&Report> {
+        match &self.result {
+            Some(result) => result.as_ref().ok(),
+            None => self.kept.as_ref(),
+        }
     }
 
     pub fn sync(&mut self, active: bool) -> bool {
@@ -1391,8 +1404,11 @@ impl Explorer {
         if self.current.as_ref() != Some(&q_now) {
             let q = q_now;
             self.sort = Some(DEFAULT_SORT);
-            self.stop();
             let key = q.request(true).params;
+            let same = self.current.as_ref().is_some_and(|last| last.request(true).params == key);
+            let kept = if same { self.result.take().map_or(self.kept.take(), |result| result.ok()) } else { None };
+            self.stop();
+            self.kept = kept;
             if self.suggestion_key.as_ref() != Some(&key) {
                 self.suggestions.clear();
                 self.suggestion_key = None;
@@ -2899,6 +2915,32 @@ fn hiding_keeps_a_finished_answer_and_drops_an_in_flight_fetch() {
     assert!(t.sync(true));
     assert!(t.pending.is_some() && t.current.is_some());
     t.stop();
+}
+
+#[test]
+fn totals_stay_while_another_view_of_the_same_question_loads() {
+    let mut s = Explorer::default();
+    s.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+    let q = s.effective_question(chrono::Utc::now().timestamp());
+    s.current = Some(q.clone());
+    s.result = Some(Ok(fixture(&q)));
+    let games = s.totals().unwrap().games;
+
+    // Two quick switches: the first view never answered.
+    for view in [View::Teams, View::Builds] {
+        s.edit(Edit::View(view));
+        assert!(s.sync(true));
+        assert!(s.result.is_none());
+        assert_eq!(s.totals().map(|r| r.games), Some(games));
+    }
+    // A failed load shows no numbers, and a changed question never shows the old ones.
+    s.result = Some(Err(Failure::Offline));
+    assert!(s.totals().is_none());
+    s.result = Some(Ok(fixture(&q)));
+    s.edit(Edit::Stars(0, Some(Step::exact(3))));
+    assert!(s.sync(true));
+    assert!(s.totals().is_none());
+    s.stop();
 }
 
 #[test]

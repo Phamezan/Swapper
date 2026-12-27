@@ -4,7 +4,7 @@ import test from "node:test";
 import { emptyExplorerMemory, rememberedExplorer } from "./explorerMemory.ts";
 import {
   allowsExclusion, changeExclusionHolder, dateNote, dateOptions, effectiveDays, DEFAULT_RANK, exclusionFor, ladderTerm,
-  addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemUse, itemUseQuestion, itemGroup, itemSlotStates, itemTerm, itemTypeMatches, levelTerm, loadingAnswer, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
+  addItem, addRowFilter, setCommonStars, addUnit, answerForKey, answersAgree, assignHolder, applyBuild, breakpointLabel, buildMatchesItemType, clearExclusions, dropHeld, dropTerm, emptyQuestion, excludeItem, excludeRow, excludeUnit, exclusionsOf, hitItemTarget,   holdItem, holderCarriesItem, isNoise, itemUse, itemUseQuestion, itemGroup, itemSlotStates, itemTerm, itemTypeMatches, levelTerm, loadingAnswer, loadingTotals, missingItems, nextStep, patchKey, patchLabel, patchParams, PATCH_CURRENT, pushHistory, putTerm, questionParams, rankCountsRequest,
   RANK_PRESETS, rankCodes, rankLabel, rankParam, replaceUnit, requestKey, resolveItemTarget, resultFamilyChoices, rowMatchesItemType, rowSearchText, rowSubject, searchTerms, siteUrl, suggestedUnitFilters, totalRequest, traitTerm, undoQuestion, unitTerm, viewRequest, viewsFor, requireThreeItems, withVariants } from "./explorerQuery.ts";
 
 // Names, costs and breakpoints as TFTAcademy serves them, next to answers MetaTFT really gave.
@@ -490,6 +490,16 @@ test("only an answer for the current key is shown, and totals must agree with de
   assert.equal(answersAgree({ patch: "19.2", ranks_used: null }, null), true);
   assert.equal(answersAgree({ patch: "19.2", ranks_used: null }, { patch: "19.1", ranks_used: null }), false);
   assert.equal(answersAgree({ patch: "19.2", ranks_used: "EMERALD,DIAMOND" }, { patch: "19.2", ranks_used: null }), false);
+});
+
+test("totals stay while another view of the same question loads", () => {
+  const question = putTerm(emptyQuestion, unitTerm(KAYLE));
+  const answer = { question };
+  assert.equal(loadingTotals(answer, { ...question }, true), answer);
+  assert.equal(loadingTotals(answer, putTerm(question, unitTerm("DA_Zac19")), true), null);
+  assert.equal(loadingTotals(answer, { ...question, days: question.days + 1 }, true), null);
+  assert.equal(loadingTotals(answer, question, false), null);
+  assert.equal(loadingTotals(null, question, true), null);
 });
 
 test("only the previous same-view answer is kept as a loading placeholder", () => {

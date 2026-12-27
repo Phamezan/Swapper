@@ -121,7 +121,7 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
   const dayOptions = dateOptions(patches, question, dateNow);
   const shownDays = effectiveDays(patches, question, dateNow);
   const activeQuestion = shownDays === question.days ? question : { ...question, days: shownDays };
-  const { answer, pending, failure, busy, slow, retry } = useExplorer(activeQuestion, view, subject?.id ?? "");
+  const { answer, totals, pending, failure, busy, slow, retry } = useExplorer(activeQuestion, view, subject?.id ?? "");
   const rankCounts = useRankCounts(question.patch, shownDays);
   const suggestions = useSuggestedUnits(answer);
 
@@ -219,11 +219,12 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
   if (!assets) return <Skeleton label="Loading units and items" rows={6} height={48} />;
 
   const stats = answer && summarize(answer.total);
+  const totalStats = totals && summarize(totals.total);
   const resultAnswer = answer ?? pending;
   const resultStats = answer ? stats : pending ? summarize(pending.total) : null;
-  const reportedRank = answer?.ranksUsed ?? question.rank;
+  const reportedRank = totals?.ranksUsed ?? question.rank;
   const pool = rankCounts ? rankCodes(reportedRank).reduce((sum, code) => sum + (rankCounts[code] ?? 0), 0) : 0;
-  const share = rankCounts && stats && pool > 0 ? stats.games / pool : null;
+  const share = rankCounts && totalStats && pool > 0 ? totalStats.games / pool : null;
   const effectiveTarget = resolveItemTarget(question, focus, state.target);
   const positives = question.terms.filter(term => !term.not);
   const subjectTerm = subject && !subject.not ? subject : undefined;
@@ -345,8 +346,8 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
             {siteError && <Notice tone="error">Couldn’t open MetaTFT.</Notice>}
             {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
             {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
-            {answer && stats && <Headline places={answer.total} stats={stats} share={share} pool={pool > 0 ? pool : null} />}
-            {answer && trail.now?.key === savedKey(answer.question) && <Compare question={activeQuestion} now={answer.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
+            {totals && totalStats && <Headline places={totals.total} stats={totalStats} share={share} pool={pool > 0 ? pool : null} />}
+            {totals && trail.now?.key === savedKey(totals.question) && <Compare question={activeQuestion} now={totals.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
 
             <div className="xp-toolbar">
               <ViewTabs views={views} view={view} onView={next => setState(lastState => ({ ...lastState, view: next }))} />
