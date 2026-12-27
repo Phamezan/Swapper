@@ -343,10 +343,11 @@ impl Canvas<'_> {
         let p = self.panel;
         let q = &p.stats.question;
         let (lx, lw) = (LEFT_X, LEFT_W);
-        let x = lx + 8;
+        let selectable = !excluded && q.units.len() > 1;
+        let x = lx + if selectable { 8 } else { 0 };
         // The marked card is the one whose items the table shows.
         let mut name_ink = INK;
-        if !excluded && q.units.len() > 1 {
+        if selectable {
             if self.hit([lx, y, lw, UNIT_CARD_H - 8], Explore(Edit::FocusUnit(idx))) { name_ink = SAGE; }
             if idx == q.active.min(q.units.len() - 1) {
                 self.fill([lx, y + 4, 2, UNIT_CARD_H - 18], SAGE)?;
@@ -362,7 +363,8 @@ impl Canvas<'_> {
             if self.hit(swap, Explore(Edit::Pick(Picker::ReplaceUnit(idx)))) { self.pane(swap, 4, HOVER, None)?; }
             self.glyph(inset(swap, 4), Glyph::Brand, MUTED)?;
         }
-        self.text([x + 38, y + 4, lw - if excluded { 72 } else { 96 }, 30], name(p, &u.id), 14, true, name_ink, false)?;
+        let name_right = lx + lw - if excluded { 26 } else { 50 };
+        self.text([x + 38, y + 4, (name_right - (x + 38)).max(8), 30], name(p, &u.id), 14, true, name_ink, false)?;
         let rm = [lx + lw - 22, y + 8, 22, 22];
         let rm_hot = self.hit(rm, Explore(if excluded { Edit::ClearExclusion(idx) } else { Edit::RemoveUnit(idx) }));
         if rm_hot { self.pane(rm, 4, HOVER, None)?; }
@@ -371,7 +373,8 @@ impl Canvas<'_> {
         let row = y + 42;
         // Mirrors StarPips in src/full-app/tft/TftExplorerQuestion.tsx.
         let mut sx = x;
-        for (at, width) in [(0, 38), (1, 33), (2, 43), (3, 54)] {
+        let widths = if selectable { [38, 33, 43, 54] } else { [40, 35, 45, 56] };
+        for (at, width) in (0u8..=3).zip(widths) {
             let b = [sx, row, width, 26];
             let on = if at == 0 { u.stars.is_none_or(|step| step.at == 4) } else { u.stars.is_some_and(|step| step.at == at) };
             let next = if at == 0 { None } else { stats::next_step(u.stars, at) };
@@ -417,13 +420,17 @@ impl Canvas<'_> {
                     self.slab(sb, 3, 0x990b0b0d, None)?;
                     self.glyph(inset(sb, 7), Glyph::Cross, INK)?;
                 }
-            } else if slot == u.items.len() {
+            } else {
                 let hot = self.hit(sb, Explore(Edit::Pick(picker.clone())));
                 self.pane(sb, 4, if hot { HOVER } else { DEEP_WELL }, Some(if hot || picking_here { SAGE_BORDER } else { SLAB_LINE }))?;
                 self.glyph(inset(sb, 8), Glyph::Plus, if hot || picking_here { SAGE } else { TEXT_3 })?;
             }
         }
-        self.fill([lx, y + UNIT_CARD_H - 7, lw, 1], LINE_1)
+        // Between champions only, like .xp-filters-list in src/full-app/tft/tft-explorer.css.
+        if !excluded && idx + 1 < q.units.len() {
+            self.fill([lx, y + UNIT_CARD_H - 7, lw, 1], LINE_1)?;
+        }
+        Ok(())
     }
 
     fn explorer_left(&mut self, y: i32) -> Result<(), String> {
@@ -532,9 +539,11 @@ impl Canvas<'_> {
         // Exclude list with Add exclusion and Clear all.
         self.text([lx, y, 90, 22], "Exclude", 13, true, INK, false)?;
         let clear = [lx + lw - 58, y, 58, 22];
-        let clear_hot = self.hit(clear, Explore(Edit::ClearExclusions));
+        let has_exclusions = !q.exclusions.is_empty();
+        let clear_hot = has_exclusions && self.hit(clear, Explore(Edit::ClearExclusions));
         if clear_hot { self.pane(clear, 4, HOVER, None)?; }
-        self.label(clear, "Clear all", 12, if clear_hot { SAGE } else { MUTED }, true)?;
+        let clear_ink = if !has_exclusions { stats::dim_color(MUTED) } else if clear_hot { SAGE } else { MUTED };
+        self.label(clear, "Clear all", 12, clear_ink, true)?;
         y += 24;
         for (k, ex) in q.exclusions.iter().enumerate() {
             if let Exclusion::Unit(u) = ex {
@@ -587,17 +596,19 @@ impl Canvas<'_> {
         }
         y += 32 + 21;
 
+        let val = s.min_games.to_string();
+        let val_w = self.text_width(&val, 13)?;
         let hot = self.hit([lx, y, lw, 30], Explore(Edit::Pick(Picker::MinGames)));
         let on = s.picker == Some(Picker::MinGames);
         self.label([lx, y, 72, 30], "Min games", 12, MUTED, false)?;
-        self.text([lx + 76, y, lw - 92, 30], &s.min_games.to_string(), 13, true, if hot || on { SAGE } else { INK }, false)?;
-        self.glyph([lx + lw - 12, y + 10, 10, 10], if on { Glyph::Up } else { Glyph::Down }, MUTED)?;
+        self.text([lx + 76, y, val_w + 4, 30], &val, 13, true, if hot || on { SAGE } else { INK }, false)?;
+        self.glyph([lx + 76 + val_w + 6, y + 10, 10, 10], if on { Glyph::Up } else { Glyph::Down }, MUTED)?;
         y += 38;
 
         // Suggested filters: hidden until they have loaded.
         if q.units.len() < stats::MAX_UNITS && !s.suggestions.is_empty() {
-            self.label([lx, y, 117, 18], "Suggested filters", 12, MUTED, false)?;
-            self.label([lx + 116, y, 64, 18], "Avg place", 12, MUTED, false)?;
+            self.label([lx, y, 106, 18], "Suggested filters", 12, MUTED, false)?;
+            self.label([lx + lw - 73, y, 56, 18], "Avg place", 12, MUTED, true)?;
             y += 22;
             for (id, avg) in &s.suggestions {
                 if y + 28 > self.height - 8 {
@@ -1742,5 +1753,60 @@ mod tests {
         assert_eq!(failed, vec!["Can't reach MetaTFT"]);
         assert_eq!(partial, vec!["Partial (TFTAcademy is rate-limiting, try again in a minute)"]);
         assert_eq!(stale, vec!["Saved La Casita (Can't reach La Casita)"]);
+    }
+
+    #[test]
+    fn empty_item_slots_all_open_the_item_picker() {
+        let mut p = Panel::default();
+        let mut filtered = stats::UnitTerm::new("DA_Kayle19".into(), Some(2), false);
+        filtered.items.push("DA_GuinsoosRageblade".into());
+        p.stats.question.units.push(filtered);
+        let excluded = stats::UnitTerm::new("DA_Braum19".into(), None, false);
+        p.stats.question.exclusions.push(Exclusion::Unit(excluded.clone()));
+
+        let _running = Renderer::create(false).unwrap();
+        let mut surface = Surface::new(EXPLORER_WIDTH, 600).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut canvas = Canvas::new(Target::Gdi(&surface), &p, 600);
+        canvas.unit_card(&p.stats.question.units[0], 0, false, 0).unwrap();
+        let filter_slots = canvas
+            .hits
+            .iter()
+            .filter(|(_, a)| *a == Explore(Edit::Pick(Picker::Item(0))))
+            .count();
+        assert_eq!(filter_slots, 2, "two empty slots on a 1-item filter card should both open the picker");
+
+        canvas.hits.clear();
+        canvas.unit_card(&excluded, 0, true, 0).unwrap();
+        let excl_slots = canvas
+            .hits
+            .iter()
+            .filter(|(_, a)| *a == Explore(Edit::Pick(Picker::ExcludedItem(0))))
+            .count();
+        assert_eq!(excl_slots, 3, "all three empty slots on an exclusion card should open the picker");
+    }
+
+    #[test]
+    fn exclude_clear_all_has_no_hit_target_when_empty() {
+        let mut p = Panel::default();
+        p.stats.question.units.push(stats::UnitTerm::new("DA_Kayle19".into(), None, false));
+        let _running = Renderer::create(false).unwrap();
+        let mut surface = Surface::new(EXPLORER_WIDTH, 600).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut canvas = Canvas::new(Target::Gdi(&surface), &p, 600);
+        canvas.explorer_terms(0).unwrap();
+        assert!(
+            !canvas.hits.iter().any(|(_, a)| *a == Explore(Edit::ClearExclusions)),
+            "Clear all beside Exclude must have no hit target when there are no exclusions"
+        );
+
+        p.stats.question.exclusions.push(Exclusion::Unit(stats::UnitTerm::new("DA_Braum19".into(), None, false)));
+        let mut canvas = Canvas::new(Target::Gdi(&surface), &p, 600);
+        canvas.explorer_terms(0).unwrap();
+        assert_eq!(
+            canvas.hits.iter().filter(|(_, a)| *a == Explore(Edit::ClearExclusions)).count(),
+            1,
+            "Clear all beside Exclude should have one hit target when exclusions exist"
+        );
     }
 }

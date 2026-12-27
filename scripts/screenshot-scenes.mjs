@@ -1833,4 +1833,52 @@ export const scenes = [
       }
     },
   },
+  {
+    files: ["explorer-rail-one", "explorer-rail-two"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
+      // Reuse Kayle's captured Units answer when Guinsoo's or an exclusion is added so both states show the table and suggestions.
+      await ctx.page.evaluate(`(() => {
+        const invoke = window.__TAURI_INTERNALS__.invoke;
+        window.__TAURI_INTERNALS__.invoke = (cmd, args, ...rest) => {
+          if (cmd !== "tft_explorer") return invoke(cmd, args, ...rest);
+          const req = args.request;
+          return invoke(cmd, args, ...rest).catch(() => {
+            const params = req.params.filter(([k]) => k !== "unit_item_unique" && k !== "unit_unique" && k !== "unit_tier_numitems_unique");
+            if (req.path === "units_unique" || req.path === "total") {
+              return invoke(cmd, { ...args, request: { ...req, params: [...params, ["unit_tier_numitems_unique", "DA_Kayle19-1_2_3"]] } }, ...rest);
+            }
+            throw "offline";
+          });
+        };
+      })()`);
+      // app-one: one 4-cost champion (Kayle), 2-star, one item held, item count set (3), suggestions visible, Units tab.
+      await ctx.page.click('.xp-start button[aria-label="Kayle"]');
+      await ctx.page.visible(".xp-answer:not([aria-busy]) .xp-table tbody tr");
+      await ctx.page.click(".xp-slot");
+      await ctx.page.visible(".xp-items input");
+      await ctx.page.evaluate("document.querySelector('.xp-items input').focus()");
+      await ctx.cdp.send("Input.insertText", { text: "guinsoo" });
+      await ctx.page.visible(".xp-items .xp-grid button");
+      await ctx.key("Enter", 13);
+      await ctx.page.visible(".xp-slot.is-filled");
+      await ctx.page.click('.xp-tabs [role="tab"]', "Units");
+      await ctx.page.visible(".xp-answer:not([aria-busy]) .xp-table tbody tr");
+      await ctx.page.visible(".xp-suggest");
+      await ctx.page.settle();
+      await ctx.shot("explorer-rail-one");
+      // app-two: two champions plus one excluded champion, Units tab with results visible.
+      await ctx.page.type('.xp-block[aria-label="Filters"] input', "taric");
+      await ctx.page.click(".xp-suggestions [role=option]", "Taric");
+      await ctx.page.wait("document.querySelectorAll('.xp-filters-list .xp-loadout').length === 2", "two champions");
+      await ctx.page.type('.xp-block[aria-label="Exclude"] input', "braum");
+      await ctx.page.click(".xp-suggestions [role=option]", "Braum");
+      await ctx.page.visible(".xp-exclusions-list .xp-loadout");
+      await ctx.page.visible(".xp-answer:not([aria-busy]) .xp-table tbody tr");
+      await ctx.page.evaluate("document.querySelector('.dashboard-main')?.scrollTo({ top: 0 })");
+      await ctx.page.settle();
+      await ctx.shot("explorer-rail-two");
+    },
+  },
 ];

@@ -200,6 +200,32 @@ fn render_explorer_parity() {
         shot(&out, "overlay-stats-placement-suggestions", &mut r, &p, &mut input, game, false, false);
         p.stats.suggestions.clear();
     }
+    // Explorer rail parity comparison states (before/after shots).
+    {
+        p.act(Action::Explore(Edit::Reset), None, false);
+        p.stats.edit(Edit::Rank(stats::Rank::PlatinumPlus));
+        p.stats.edit(Edit::AddUnit("DA_Kayle19".into(), Some(2)));
+        let base_q = stats::Question { view: View::Units, ..p.stats.question.clone() };
+        let usual_q = stats::Question { rank: base_q.rank, days: base_q.days, view: View::Units, ..Default::default() };
+        let sample = |q: &stats::Question| (stats::fixture_answer(q.request(true)), stats::fixture_answer(q.request(false)));
+        let (asked_total, asked_rows) = sample(&base_q);
+        let (usual_total, usual_rows) = sample(&usual_q);
+        let report = stats::fixture(&base_q);
+        let suggestions = stats::suggested_filters((&asked_total, &asked_rows), (&usual_total, &usual_rows), &["DA_Kayle19".into()], 5);
+        assert!(!suggestions.is_empty());
+        p.stats.edit(Edit::AddItems(0, vec!["DA_GuinsoosRageblade".into()]));
+        p.stats.edit(Edit::View(View::Units));
+        p.stats.result = Some(Ok(stats::fixture(&base_q)));
+        p.stats.suggestions = suggestions.clone();
+        shot(&out, "explorer-rail-overlay-one", &mut r, &p, &mut input, game, false, false);
+        // Two champions plus one excluded champion, Units tab with results visible.
+        p.stats.edit(Edit::AddUnit("DA_Taric19".into(), None));
+        p.stats.edit(Edit::Exclude(stats::Exclusion::Unit(stats::UnitTerm::new("DA_Braum19".into(), None, false))));
+        p.stats.edit(Edit::View(View::Units));
+        p.stats.result = Some(Ok(report));
+        p.stats.suggestions = suggestions;
+        shot(&out, "explorer-rail-overlay-two", &mut r, &p, &mut input, game, false, false);
+    }
 }
 
 // Check the actual Win32 region, independent of the overlay's WM_NCHITTEST.

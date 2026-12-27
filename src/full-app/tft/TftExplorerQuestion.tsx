@@ -180,7 +180,7 @@ export function UnitCard({ term, question, assets, selected, unitIndex, onSwapUn
   const name = termName(term, assets);
   const put = (next: Term) => onChange(putTerm(question, next));
   const cost = assets.champion_costs[term.id];
-  return <div className="xp-loadout is-follow" data-cost={cost} data-selected={(selected && !!onSelect) || undefined}>
+  return <div className="xp-loadout is-follow" data-cost={cost} data-selectable={onSelect ? true : undefined} data-selected={(selected && !!onSelect) || undefined}>
     <CardTip label={name} card={cardFor("unit", term.id, assets)}>
       <span className="xp-loadout-portrait" data-cost={cost} onClick={onSelect}><Art id={term.id} asset={assets.champions[term.id]} /></span>
     </CardTip>
@@ -194,12 +194,14 @@ export function UnitCard({ term, question, assets, selected, unitIndex, onSwapUn
           <button type="button" className="xp-icon xp-loadout-x" aria-label={`Remove ${name}`} onClick={() => onChange(dropTerm(question, term))}><X size={14} aria-hidden /></button>
         </Tooltip>
       </div>
-      <HeldSlots term={term} assets={assets} question={question} onChange={onChange} />
     </div>
     <div className="xp-unit-lower">
       <StarPips value={term.stars} onChange={stars => put({ ...term, stars })} />
+      {/* Item slots and item count share a row, like unit_card in src-tauri/src/overlay/render/tft/paint/explorer.rs. */}
+      <div className="xp-slots-row">
+        <HeldSlots term={term} assets={assets} question={question} onChange={onChange} />
         <Picker label="Item count" ariaLabel={`Item count: ${term.itemCount === "any" ? "Any number of items" : itemCountLabel(term.itemCount)}`} tooltip="Item count"
-          hideLabel hideChevron value={term.itemCount} defaultValue="any" triggerClassName="xp-pick xp-count" contentClassName="xp-menu xp-count-menu"
+          hideLabel value={term.itemCount} defaultValue="any" triggerClassName="xp-pick xp-count" contentClassName="xp-menu xp-count-menu"
           options={itemCounts.map(value => ({
             value, label: value === "any" ? "Any" : value, ariaLabel: value === "any" ? "Any number of items" : itemCountLabel(value),
             disabled: value !== "any" && Math.max(...ITEM_COUNTS[value]) < term.held.length,
@@ -209,6 +211,7 @@ export function UnitCard({ term, question, assets, selected, unitIndex, onSwapUn
             const itemCount = itemCounts.find(count => count === value);
             if (itemCount) put({ ...term, itemCount });
           }} />
+      </div>
     </div>
   </div>;
 }
@@ -269,7 +272,7 @@ export function ExclusionsPanel({ question, assets, holder = null, onChange }: {
   const onHit = (hit: Hit) => onChange(putTerm(question, exclusionFor(hit)));
   return <section className="xp-block" aria-label="Exclude">
     <div className="xp-block-head">
-      <b>Exclude</b>
+      <h2>Exclude</h2>
       <button type="button" className="xp-clear" disabled={!exclusions.length} onClick={() => onChange(clearExclusions(question))}>Clear all</button>
     </div>
     {exclusions.length > 0 && <ul className="xp-exclusions-list">{exclusions.map(term => {
