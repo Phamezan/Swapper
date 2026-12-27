@@ -522,12 +522,12 @@ fn layout_on_mode(
     let fall = game.height * floor / 100 - px(height);
     let (preferred_x, y, mut l, mut r) = panel_position(game, p, [px(p.width()), px(height)], [free, fall], monitor);
     let mut x = preferred_x;
-    let strip_width = p.planner_trait_width();
+    let strip_width = p.planner_trait_reach();
     let wanted = card_room + strip_width;
     let left = if strip_width == 0 {
         r - x < px(wanted) && x - l > r - x
     } else {
-        let need = (Panel::PLANNER_TRAIT_NAMES_WIDTH as f32 * scale).ceil() as i32;
+        let need = ((Panel::PLANNER_TRAIT_NAMES_WIDTH + Panel::PLANNER_TRAIT_HANDLE) as f32 * scale).ceil() as i32;
         // A monitor split can leave less room than the game window itself.
         if r - l < need {
             (l, r) = (0, free);
@@ -1389,6 +1389,12 @@ impl Input {
             } else {
                 self.cursor_at(&l, pt)
             };
+            let traits_hot = self.moving.is_none()
+                && self.planner_traits.is_some_and(|(strip, _)| in_box(&strip, cursor_x, cursor_y));
+            if p.planner_traits_hot != traits_hot {
+                p.planner_traits_hot = traits_hot;
+                dirty = true;
+            }
             ON_BAR.store(
                 self.moving.as_ref().is_some_and(|m| m.moved)
                     || (!p.minimized
@@ -2034,7 +2040,10 @@ fn run_inner(
             crate::overlay::save_tft_cheat_banner(panel.settings);
         }
         let mut layout = layout_for(game, &panel, input.puck_expanded(&panel));
-        if let Some(([x, y, w, h], _)) = input.planner_traits.filter(|_| panel.planner_trait_width() != 0) {
+        let reach = panel.planner_trait_reach();
+        if let Some(([x, y, _, h], _)) = input.planner_traits.filter(|_| reach != 0) {
+            // Include the handle even while hidden, so the banner stays put on hover.
+            let (x, w) = (if x < 0 { -reach } else { x }, reach);
             let px = |n: i32| (n as f32 * layout.scale).round() as i32;
             layout.planner_traits = Some(Bounds {
                 x: layout.window.x + px(layout.offset + x),

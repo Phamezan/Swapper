@@ -752,8 +752,7 @@ impl Canvas<'_> {
                 self.slab(thumb, 2, 0xff696970, None)?;
             }
             // Both can cover the panel itself.
-            let strip_width = self.planner_traits.map_or(0, |(b, _)| b[2]);
-            if self.drag.is_some() || self.gutter - strip_width < CARD {
+            if self.drag.is_some() || self.gutter - self.panel.planner_trait_reach() < CARD {
                 self.flush()?;
             }
             if let Some(drag) = self.drag {

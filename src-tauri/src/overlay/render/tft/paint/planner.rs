@@ -134,7 +134,7 @@ pub(super) fn active_traits<'a>(c: &crate::tft::model::Catalog, units: impl Iter
 }
 
 const BOARD_TOP: i32 = 87;
-const TRAIT_HEADER: i32 = 30;
+const TRAIT_PAD: i32 = 5;
 const TRAIT_ROW_HEIGHT: i32 = 30;
 const TRAIT_ROW_PITCH: i32 = 34;
 /// From the filter bar to the pool search, and from the search to the first pool row.
@@ -377,14 +377,19 @@ impl Canvas<'_> {
         if width == 0 || self.gutter == 0 { return Ok(()); }
         let Some(c) = &p.catalog else { return Ok(()) };
         let rows = all_traits(c, p.roll_units());
-        let shown = ((self.height - BOARD_TOP - TRAIT_HEADER - 4) / TRAIT_ROW_PITCH)
+        let shown = ((self.height - BOARD_TOP - TRAIT_PAD * 2) / TRAIT_ROW_PITCH)
             .max(0) as usize;
         let shown = shown.min(rows.len());
         let limit = rows.len() - shown;
         let first = p.planner_trait_offset.min(limit);
         let on_left = self.offset != 0;
         let x = if on_left { -width } else { p.width() };
-        let strip = [x, BOARD_TOP, width, TRAIT_HEADER + shown as i32 * TRAIT_ROW_PITCH + 4];
+        let height = TRAIT_PAD * 2 + shown as i32 * TRAIT_ROW_PITCH - (TRAIT_ROW_PITCH - TRAIT_ROW_HEIGHT);
+        // Rows come first in `hits`, then the handle. Keyboard focus on either shows the handle.
+        let focused = self.focus.is_some_and(|i| (self.hits.len()..=self.hits.len() + shown).contains(&i));
+        let handle_w = if p.planner_traits_hot || focused { Panel::PLANNER_TRAIT_HANDLE } else { 0 };
+        let handle = [if on_left { x - handle_w } else { x + width }, BOARD_TOP, handle_w, height];
+        let strip = [x.min(handle[0]), BOARD_TOP, width + handle_w, height];
         self.planner_traits = Some((strip, limit));
         #[cfg(feature = "d2d")]
         if let Target::Gpu(g) = self.surface {
@@ -393,13 +398,7 @@ impl Canvas<'_> {
         self.pane(strip, 6, 0xff141419, Some(LINE))?;
 
         let collapsed = p.settings.planner_traits_collapsed;
-        let button = [if on_left { x + 5 } else { x + width - 29 }, BOARD_TOP + 4, 24, 22];
-        let hot = self.hit(button, TogglePlannerTraits);
-        self.slab(button, 4, if hot { HOVER } else { WELL }, Some(LINE))?;
-        let arrow = if on_left == collapsed { Glyph::Back } else { Glyph::Next };
-        self.glyph(inset(button, 3), arrow, INK)?;
-
-        let top = BOARD_TOP + TRAIT_HEADER;
+        let top = BOARD_TOP + TRAIT_PAD;
         let pad = if collapsed { 3 } else { 5 };
         let row_width = width - pad * 2 - if limit == 0 { 0 } else { 4 };
         for (i, row) in rows.iter().skip(first).take(shown).enumerate() {
@@ -410,6 +409,17 @@ impl Canvas<'_> {
             }
             let hot = self.hit(b, action);
             self.plan_trait_chip(b, name(p, &row.id), row, hot, collapsed)?;
+        }
+        // Hidden, the handle keeps an empty hit so keyboard focus never shifts.
+        let hot = self.hit(handle, TogglePlannerTraits);
+        if handle_w > 0 {
+            let [hx, hy, hw, hh] = handle;
+            if hot {
+                self.slab([hx + 2, hy + 2, hw - 4, hh - 4], 4, HOVER, None)?;
+            }
+            self.fill([if on_left { hx + hw - 1 } else { hx }, hy + 1, 1, hh - 2], LINE)?;
+            let arrow = if on_left == collapsed { Glyph::Back } else { Glyph::Next };
+            self.glyph([hx + 1, hy + hh / 2 - 6, 12, 12], arrow, if hot { INK } else { MUTED })?;
         }
         if limit > 0 && shown > 0 {
             let track = shown as i32 * TRAIT_ROW_PITCH - 4;
@@ -1161,6 +1171,7 @@ mod tests {
             let [x, y, w, h] = strip;
             assert_eq!((x, y, w), (if side == TftSide::Left { WIDTH } else { -170 }, BOARD_TOP, 170));
             assert!(limit > 0);
+            assert!(input.hits.iter().any(|(b, a)| *a == TogglePlannerTraits && b[2] == 0));
             let px = |x: i32| ((x + l.offset) as f32 * l.scale).round() as i32;
             let py = |y: i32| (y as f32 * l.scale).round() as i32;
             let region = hit_region(&l, None, Some(strip));
@@ -1170,8 +1181,19 @@ mod tests {
             let outside = if side == TftSide::Left { x + w + 4 } else { x - 4 };
             assert!(!region_contains(&region, px(outside), py(y + 8)));
 
+            // Hovering adds the handle outside the rows and moves nothing else.
+            let rows = |input: &Input| input.hits.iter().filter(|(_, a)| matches!(a, Detail(_))).cloned().collect::<Vec<_>>();
+            let still = rows(&input);
+            panel.planner_traits_hot = true;
+            let hovered = paint(&panel, &mut input);
+            assert_eq!((hovered.x, hovered.gutter, hovered.offset), (l.x, l.gutter, l.offset));
+            assert_eq!(rows(&input), still);
+            assert_eq!(input.planner_traits.unwrap().0[2], 170 + Panel::PLANNER_TRAIT_HANDLE);
             let (button, _) = input.hits.iter().find(|(_, a)| *a == TogglePlannerTraits).unwrap();
-            let click = input.click_at(&l, px(button[0] + 8), py(button[1] + 8));
+            assert_eq!((button[2], button[3]), (Panel::PLANNER_TRAIT_HANDLE, h));
+            assert_eq!(button[0], if side == TftSide::Left { x + w } else { x - Panel::PLANNER_TRAIT_HANDLE });
+            let click = input.click_at(&l, px(button[0] + 8), py(button[1] + h / 2));
+            assert!(region_contains(&hit_region(&l, None, input.planner_traits.map(|(b, _)| b)), px(outside), py(y + 8)));
             assert_eq!(click, (false, Some(TogglePlannerTraits)));
             assert_eq!(input.click_at(&l, px(x + 2), py(y + 1)), (true, None));
             let pool_offset = panel.offsets[Tab::Plan as usize];
@@ -1179,6 +1201,7 @@ mod tests {
             assert_eq!(panel.planner_trait_offset, limit);
             assert_eq!(panel.offsets[Tab::Plan as usize], pool_offset);
             panel.act(click.1.unwrap(), None, false);
+            panel.planner_traits_hot = false;
             let l = paint(&panel, &mut input);
             assert!(panel.settings.planner_traits_collapsed);
             let (strip, _) = input.planner_traits.unwrap();
@@ -1191,9 +1214,9 @@ mod tests {
             paint(&panel, &mut input);
             let flyout = input.flyout.as_ref().unwrap();
             if side == TftSide::Left {
-                assert!(flyout.rect[0] >= strip[0] + strip[2] + 6);
+                assert!(flyout.rect[0] >= strip[0] + strip[2] + Panel::PLANNER_TRAIT_HANDLE + 6);
             } else {
-                assert!(flyout.rect[0] + flyout.rect[2] <= strip[0] - 6);
+                assert!(flyout.rect[0] + flyout.rect[2] <= strip[0] - Panel::PLANNER_TRAIT_HANDLE - 6);
             }
             assert!(l.gutter > strip[2]);
             input.nav = input.hits.iter().rposition(|(_, a)| *a == Detail("Trait 00".into()));
@@ -1202,6 +1225,7 @@ mod tests {
             paint(&panel, &mut input);
             assert_eq!(panel.planner_trait_offset, 0);
             assert_ne!(input.hits[focused].1, Detail("Trait 00".into()));
+            assert_eq!(input.planner_traits.unwrap().0[2], 64 + Panel::PLANNER_TRAIT_HANDLE);
             assert_eq!(input.hover.as_ref(), Some(&input.hits[focused].1));
             assert_eq!(input.flyout.as_ref().map(|f| &f.action), input.hover.as_ref());
         }

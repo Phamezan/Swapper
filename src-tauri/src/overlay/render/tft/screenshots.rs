@@ -53,7 +53,8 @@ fn save_shot(
     let win_h = l.window.height;
     let panel_w = (p.width() as f32 * l.scale).round() as i32;
     let left = (l.x - l.window.x).max(0);
-    let strip = (p.planner_trait_width().min(l.gutter) as f32 * l.scale).round() as i32;
+    let strip = if p.planner_traits_hot { p.planner_trait_reach() } else { p.planner_trait_width() };
+    let strip = (strip.min(l.gutter) as f32 * l.scale).round() as i32;
     let (x0, out_w) = if whole_window {
         (0, win_w)
     } else {
@@ -802,8 +803,15 @@ fn planner_screenshots(out: &Path, r: &mut Renderer, p: &mut Panel, input: &mut 
     p.act(Action::TogglePlannerTraits, None, false);
     shot(out, "overlay-planner-collapsed", r, p, input, game, false, false);
     assert_eq!(input.planner_traits.unwrap().0[2], 64);
+    p.planner_traits_hot = true;
+    shot(out, "overlay-planner-collapsed-handle", r, p, input, game, false, false);
     p.act(Action::TogglePlannerTraits, None, false);
+    shot(out, "overlay-planner-handle", r, p, input, game, false, false);
     p.settings.side = TftSide::Right;
+    input.hover = Some(Action::TogglePlannerTraits);
+    shot(out, "overlay-planner-right-docked-handle", r, p, input, game, false, false);
+    input.hover = None;
+    p.planner_traits_hot = false;
     shot(out, "overlay-planner-right-docked", r, p, input, game, false, false);
     assert_eq!(input.planner_traits.unwrap().0[0], -170);
     p.settings.side = TftSide::Left;
