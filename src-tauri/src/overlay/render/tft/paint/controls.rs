@@ -832,13 +832,8 @@ impl<'a> Canvas<'a> {
         let clear = (!query.is_empty() && width >= 96)
             .then_some([b[0] + width - 28, y + 4, 24, 24]);
         let clear_hot = clear.is_some_and(|box2| self.hit(box2, ClearSearch));
-        let edge = if hot || clear_hot || focused { SAGE } else { LINE };
-        if p.tab == Tab::Explorer {
-            // Mirrors .xp .sw-search in src/full-app/tft/tft-explorer.css.
-            self.pane(b, 8, if focused { LINE } else if hot || clear_hot { HOVER } else { WELL }, None)?;
-        } else {
-            self.pane(b, 4, RAIL, Some(edge))?;
-        }
+        // Mirrors the desktop box in src/components/ui/search-field.css.
+        self.pane(b, 8, if focused { LINE } else if hot || clear_hot { HOVER } else { WELL }, None)?;
         self.glyph([b[0] + 7, y + 7, 18, 18], Glyph::Glass, MUTED)?;
         let text_w = if clear.is_some() { width - 60 } else { width - 34 };
         let selected = focused && p.search_selected && !query.is_empty() && !failed;

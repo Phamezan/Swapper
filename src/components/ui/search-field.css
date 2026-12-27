@@ -36,21 +36,25 @@
   outline: none;
 }
 
-/* Search A: desktop consumers only (the tray and remote keep the shared well). */
+/* A plain filled box that lightens on hover and focus, like search_field in
+   src-tauri/src/overlay/render/tft/paint/controls.rs. Desktop only: the tray and remote keep the shared well. */
 :is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] {
   width: 100%;
   min-width: 0;
-  padding: 0 10px;
-  background: var(--ui-well);
-  border-color: var(--ui-line-2);
+  padding: 0 10px 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ui-surface-3);
+  box-shadow: none;
   color: var(--ui-text-1);
-  font-weight: 450;
+  font-size: 14px;
+  font-weight: 500;
   cursor: text;
   transition: none;
 }
 
 :is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:has(input:placeholder-shown) {
-  color: var(--ui-text-3);
+  color: var(--ui-text-2);
 }
 
 :is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] input {
@@ -168,32 +172,20 @@
 
 :is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"] kbd {
   padding: 2px 5px;
-  background: var(--ui-surface-3);
-  border: 1px solid var(--ui-line-1);
+  background: var(--ui-surface-hover);
+  border: 0;
   border-radius: 3px;
   color: var(--ui-text-1);
   font: 500 var(--ui-caption) "Outfit", "Segoe UI", sans-serif;
 }
 
-:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:hover {
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:is(:hover, :focus-within) {
   background: var(--ui-surface-hover);
-  border-color: var(--ui-text-3);
-  color: var(--ui-btn-primary-hover);
 }
 
-/* The lighter fill, brighter edge and caret show focus. Only the command palette draws a ring, so this undoes the label ring in dashboard.css. */
+/* The lighter fill and caret show focus. Only the command palette draws a ring, so this undoes the label ring in dashboard.css. */
 :is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:has(input:focus-visible) { outline: none; }
-:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:is([data-editing="true"], :has(input[aria-expanded="true"])) {
-  background: var(--ui-surface-hover);
-  border-color: var(--ui-line-3);
-  color: var(--ui-btn-primary-hover);
-  font-weight: 600;
-}
-
-:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:where([data-editing="true"]):has(input:placeholder-shown) {
-  color: var(--ui-text-2);
-  font-weight: 450;
-}
+:is(.fa-frame, .fa-picker-popover) .sw-search[data-control="search"]:has(input[aria-expanded="true"]) { background: var(--ui-surface-hover); }
 
 @media (prefers-reduced-motion: reduce) {
   .sw-search,
