@@ -206,9 +206,9 @@ async function championGridLayout() {
 }
 
 // Every search box: the rounded box shows focus, never a square on the bare input.
-// Search fields show focus with a lighter fill and edge; only the command palette draws a ring (docs/design.md).
+// Search fields show focus with a lighter fill and no outline; only the command palette draws a ring (docs/design.md).
 async function searchPillFocus(box = '.search-pill') {
-  const look = () => page.evaluate(`(() => { const input = document.querySelector('${box} input'); const pill = getComputedStyle(input.closest('label')); return {fill: pill.backgroundColor, edge: pill.borderColor, inputOutline: getComputedStyle(input).outlineStyle, pillOutline: pill.outlineStyle, radius: parseFloat(pill.borderRadius)}; })()`);
+  const look = () => page.evaluate(`(() => { const input = document.querySelector('${box} input'); const pill = getComputedStyle(input.closest('label')); return {fill: pill.backgroundColor, borderWidth: parseFloat(pill.borderTopWidth), inputOutline: getComputedStyle(input).outlineStyle, pillOutline: pill.outlineStyle, radius: parseFloat(pill.borderRadius)}; })()`);
   await page.evaluate(`document.querySelector('${box} input').blur()`);
   await pause(250);
   const rest = await look();
@@ -217,7 +217,7 @@ async function searchPillFocus(box = '.search-pill') {
   const focus = await look();
   assert.equal(focus.inputOutline, "none", "search input must not draw a square focus outline");
   assert.equal(focus.pillOutline, "none", "search pill must not draw a ring");
-  assert.ok(focus.fill !== rest.fill && focus.edge !== rest.edge && focus.radius > 0, "search pill must show keyboard focus: " + JSON.stringify({ rest, focus }));
+  assert.ok(focus.fill !== rest.fill && focus.borderWidth === 0 && focus.radius > 0, "search pill must show keyboard focus: " + JSON.stringify({ rest, focus }));
 }
 
 const flyout = "/src/flyout-preview.html";
