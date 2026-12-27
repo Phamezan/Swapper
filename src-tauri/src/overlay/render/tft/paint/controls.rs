@@ -834,7 +834,8 @@ impl<'a> Canvas<'a> {
         let clear_hot = clear.is_some_and(|box2| self.hit(box2, ClearSearch));
         let edge = if hot || clear_hot || focused { SAGE } else { LINE };
         if p.tab == Tab::Explorer {
-            self.fill([b[0], b[1] + b[3] - 1, width, 1], edge)?;
+            // Mirrors .xp .sw-search in src/full-app/tft/tft-explorer.css.
+            self.pane(b, 8, if focused { LINE } else if hot || clear_hot { HOVER } else { WELL }, None)?;
         } else {
             self.pane(b, 4, RAIL, Some(edge))?;
         }

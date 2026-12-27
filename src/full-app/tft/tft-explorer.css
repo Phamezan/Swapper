@@ -350,11 +350,14 @@ button.xp-loadout-name:focus-visible { outline: 0; box-shadow: var(--ui-focus); 
 .xp .xp-tool-group .xp-pick { width: 100%; justify-content: flex-start; }
 .xp-tool-group .xp-pick > svg:last-child { margin-left: auto; }
 .xp-row-search { width: 210px; max-width: 100%; }
-.xp .sw-search {
-  min-height: 32px; padding-inline: 4px; border: 0; border-bottom: 1px solid var(--ui-line-3);
-  border-radius: 0; background: transparent; box-shadow: none;
+/* A plain filled box that lightens on hover and focus, like search_field in src-tauri/src/overlay/render/tft/paint/controls.rs. */
+.fa-frame .xp .sw-search[data-control="search"]:not(:has(input:disabled)) {
+  min-height: 36px; padding-inline: 11px 10px; border: 0; border-radius: 8px;
+  background: var(--ui-surface-3); box-shadow: none; color: var(--ui-text-1); font-size: 14px; font-weight: 500;
 }
-.xp .sw-search:hover { border-color: var(--ui-text-3); }
+.fa-frame .xp .sw-search[data-control="search"]:has(input:placeholder-shown) { color: var(--ui-text-2); }
+.fa-frame .xp .sw-search[data-control="search"]:is(:hover, :focus-within):not(:has(input:disabled)) { background: var(--ui-surface-hover); }
+.fa-frame .xp .sw-search[data-control="search"] kbd { border: 0; background: var(--ui-surface-hover); }
 
 .xp-types { display: flex; flex-wrap: wrap; gap: 4px 22px; min-width: 0; }
 .xp-family {
