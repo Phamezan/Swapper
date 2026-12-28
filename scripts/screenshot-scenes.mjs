@@ -1020,6 +1020,8 @@ export const scenes = [
     async run(ctx) {
       await ctx.viewport(1100, 700);
       await ctx.go(FULL + "?page=TFT%20Comps", ".tft-list-row");
+      const wrapped = await ctx.page.evaluate("[...document.querySelectorAll('.tft-list-rest-cell, .tft-list-traits-cell')].filter(cell => new Set([...cell.querySelectorAll('.tft-list-hex, .tft-trait')].map(el => Math.round(el.getBoundingClientRect().top))).size > 1).length");
+      if (wrapped) throw new Error(`${wrapped} boards or trait rows wrap beside the tier rail`);
       await ctx.shot("tft-comps-narrow");
       await ctx.viewport(1280, 820);
     },

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Pin } from "lucide-react";
-import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { freshFor, queryClient } from "../../lib/queryClient";
@@ -452,7 +452,7 @@ export default function TftComps({
   );
   const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(visibleGroups, tier) })) : [], [visibleGroups, tiered]);
   const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
-  const showRail = tiered && tiers.length > 0 && view === "cards";
+  const showRail = tiered && !search && tiers.length > 0;
   const preview = useMemo(() => previewSelection(visibleGroups, previewId), [visibleGroups, previewId]);
   const setNumber = result?.data.find(comp => comp.set != null)?.set;
   const finderAssets = assets && (setNumber == null || assets.set === setNumber) ? assets : undefined;
@@ -724,6 +724,11 @@ export default function TftComps({
     });
   })();
 
+  const withRail = (content: ReactNode) => <div className="tft-layout" data-rail={showRail || undefined}>
+    {content}
+    {showRail && <TftTierRail tiers={tiers} source={source} fits={fits} assets={assets ?? undefined} />}
+  </div>;
+
   return <div className="tft-comps" ref={root} data-view={view}>
     {!selectedComp && <>
       <PageHeader title={<><span>Comps</span>
@@ -776,8 +781,8 @@ export default function TftComps({
         : source === "Experimental"
           ? "Off-meta comps will appear here as they are discovered."
           : `${source} has no comps listed${setNumber != null ? ` for Set ${setNumber}` : ""}.`}</EmptyState>
-      : view === "list" ? <TftCompList rows={listRows} framed={tiered && !search} columns={listCols} assetsOf={comp => assetsFor(comp, assets)}
-        pinnedId={pinned} busy={pinBusy} onOpen={showComp} onPin={id => void togglePin(id)} />
+      : view === "list" ? withRail(<TftCompList rows={listRows} framed={tiered && !search} columns={listCols} assetsOf={comp => assetsFor(comp, assets)}
+        pinnedId={pinned} busy={pinBusy} onOpen={showComp} onPin={id => void togglePin(id)} />)
       : !tiered || search ? (
         view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
           <section className="tft-strip-list" aria-label="Comps">
@@ -789,7 +794,7 @@ export default function TftComps({
             {visibleGroups.map((group, index) => renderCard(group, index < 3, tiered))}
           </div>
         </div></div>
-      ) : view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
+      ) : view === "strip" ? withRail(<div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
         {tiers.map(({ tier, groups: rows }) => {
           const label = tierLabel(tier, source);
           return <section className="tft-tier tft-tier-frame tft-strip-section" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
@@ -804,8 +809,8 @@ export default function TftComps({
             </div>
           </section>;
         })}
-      </div>
-      : <div className="tft-layout" data-rail={showRail || undefined}><div className="tft-lists">{tiers.map(({ tier, groups: rows }) => {
+      </div>)
+      : withRail(<div className="tft-lists">{tiers.map(({ tier, groups: rows }) => {
         const label = tierLabel(tier, source);
         return <section className="tft-tier tft-tier-frame" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
           <div className="tft-tier-tint" aria-hidden />
@@ -814,8 +819,6 @@ export default function TftComps({
             {rows.map((group, index) => renderCard(group, tiers[0]?.tier === tier && index < 3))}
           </div>
         </section>;
-      })}</div>
-        {showRail && <TftTierRail tiers={tiers} source={source} fits={fits} assets={assets ?? undefined} />}
-      </div>}
+      })}</div>)}
   </div>;
 }

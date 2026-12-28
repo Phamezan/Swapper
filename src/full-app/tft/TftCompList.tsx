@@ -5,6 +5,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { Art, TraitChip } from "./TftBoard";
 import { DifficultyChip } from "./TftCompDetail";
 import { CompChangeChip } from "./TftStripRow";
+import { tierSectionId } from "./TftTierRail";
 import { VersionCount } from "./TftVersionTabs";
 import {
   assetName, buildItems, compCarry, planLabel, restOfBoard, styleIcon, traitRows,
@@ -123,8 +124,9 @@ export function TftCompList({ rows, framed, columns, assetsOf, pinnedId, busy, o
       <span className="tft-list-h-diff">Difficulty</span>
       <span className="tft-list-h-pin" />
     </div>
-    {framed ? starts.map((start, index) => <div key={rows[start].tier} className="tft-tier-frame tft-list-group" data-tier={rows[start].tier}>
+    {framed ? starts.map((start, index) => <section key={rows[start].tier} className="tft-tier-frame tft-list-group" data-tier={rows[start].tier}
+      id={rows[start].tier ? tierSectionId(rows[start].tier) : undefined} tabIndex={-1} aria-label={rows[start].tierLabel ?? `${rows[start].tier} tier`}>
       {rows.slice(start, starts[index + 1]).map(drawRow)}
-    </div>) : rows.map(drawRow)}
+    </section>) : rows.map(drawRow)}
   </div>;
 }
