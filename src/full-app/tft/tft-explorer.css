@@ -56,7 +56,7 @@
 .xp-pick:hover:not(:disabled), .xp .fa-picker.xp-pick:is(:hover, [data-state="open"]):not(:disabled) {
   background: rgb(255 255 255 / .1); color: var(--ui-btn-primary-hover);
 }
-.xp-pick > span:not(.xp-pick-art) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.xp-pick > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .xp-pick > svg, .xp .fa-picker.xp-pick > svg:last-child { flex: none; color: var(--ui-text-3); }
 .xp-pick:disabled { opacity: .5; cursor: default; }
 .xp-pick:focus-visible { outline: 0; box-shadow: var(--ui-focus); }
@@ -67,24 +67,14 @@
 .fa-picker-popover:is(.xp-menu, .xp-rank-pop, .xp-swap-popover, .xp-items) {
   overscroll-behavior: contain; overflow: hidden;
 }
-.xp-menu-list, .xp-items-scroll, .xp-suggestions,
+.xp-items-scroll, .xp-suggestions,
 :is(.xp-menu, .xp-swap-popover) .fa-picker-options { overscroll-behavior: contain; }
 .xp-menu { box-sizing: border-box; width: 200px; }
 .xp-menu .fa-picker-options { gap: 2px; max-height: min(340px, var(--radix-popover-content-available-height, 340px)); }
 .xp-menu .fa-picker-option { font-size: 14px; }
-.xp-menu-list { display: grid; gap: 2px; max-height: min(340px, var(--radix-popover-content-available-height, 340px)); overflow-y: auto; scrollbar-width: thin; }
-.xp-menu-option {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 4px 12px;
-  border: 0; border-radius: 11px; background: transparent; color: var(--ui-text-1);
-  font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer;
-}
-.xp-menu-option:hover, .xp-menu .xp-menu-option:focus-visible { outline: 0; background: var(--ui-glass-hover); }
-.xp-menu-option[aria-selected="true"] { font-weight: 650; color: var(--ui-btn-primary-hover); }
 .fa-picker-popover.xp-items button:focus-visible {
   outline: 0; box-shadow: var(--ui-focus);
 }
-.xp-menu-option > span:not(.xp-pick-art) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.xp-menu-option > svg { flex: none; color: var(--ui-text-3); }
 
 /* Open rail and results share the page canvas. */
 .xp-backdrop {
@@ -350,7 +340,15 @@ button.xp-loadout-name:focus-visible { outline: 0; box-shadow: var(--ui-focus); 
 .xp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
 .xp-tool-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 6px; }
 .xp-tool-group > small { color: var(--ui-text-1); font-size: 12px; white-space: nowrap; }
-.xp .xp-tool-group .xp-pick { width: fit-content; min-width: 56px; justify-content: flex-start; }
+.xp-tool-group:has(.xp-min-games) { align-items: start; }
+.xp-tool-group:has(.xp-min-games) > small { line-height: 24px; }
+/* The slider covers its numbers, so clicking a number picks that stop. */
+.xp-min-games { position: relative; margin-right: 5px; }
+.xp-min-games .ui-slider { height: 44px; padding-bottom: 20px; }
+/* Each number is centred on its stop: the 14px thumb stays inside the track ends. */
+.xp-min-stops { position: absolute; inset: 24px 7px 0; display: flex; justify-content: space-between; pointer-events: none; }
+.xp-min-stops span { display: flex; justify-content: center; width: 0; color: var(--ui-text-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.xp-min-stops span[data-on] { color: var(--ui-text-1); font-weight: 700; }
 .xp-row-search { width: 210px; max-width: 100%; }
 .fa-frame .xp .sw-search[data-control="search"] { min-height: 36px; }
 

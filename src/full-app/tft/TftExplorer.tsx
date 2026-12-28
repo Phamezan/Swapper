@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useState, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Popover } from "radix-ui";
-import { Check, ChevronDown, ExternalLink, Plus, RotateCcw, SkipBack } from "@/components/icons/lucide";
+import { ExternalLink, Plus, RotateCcw, SkipBack } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { PageHeader } from "../ui/PageHeader";
+import { Slider } from "../ui/Slider";
 import { EmptyState, Notice, Skeleton } from "../ui/States";
 import { Tooltip } from "../ui/Tooltip";
 import { useRetryableSource } from "../../lib/retryReact";
@@ -36,6 +36,7 @@ const FAILED: Record<ExplorerFailure, string> = {
   invalid: "Swapper couldn't put this question to MetaTFT. Remove a condition and try again.",
   mismatch: "Stats sources disagree on patch or rank; try again shortly.",
 };
+/** Mirrors MIN_GAMES_CHOICES in src-tauri/src/overlay/render/tft/stats.rs. */
 const MIN_GAME_OPTIONS = [10, 20, 50, 100];
 
 type Focus = { kind: "unit" | "item"; id: string };
@@ -52,43 +53,6 @@ const fallbackFocus = (question: Question): Focus | null => {
   const found = [...question.terms].reverse().find(term => (term.kind === "unit" || term.kind === "item") && !term.not);
   return found ? { kind: found.kind as Focus["kind"], id: found.id } : null;
 };
-
-type PickOption = { value: string; label: string };
-
-function MenuPicker({ ariaLabel, value, options, onChange, disabled, popoverClass }: {
-  ariaLabel: string; value: string; options: PickOption[]; onChange: (value: string) => void; disabled?: boolean; popoverClass?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = options.find(option => option.value === value) ?? options[0];
-  const move = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".xp-menu-option"));
-    if (!buttons.length) return;
-    event.preventDefault();
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
-      : (index + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
-    buttons[next]?.focus();
-  };
-  return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger className="xp-pick" disabled={disabled} aria-label={`${ariaLabel}: ${selected?.label ?? value}`}>
-      <span>{selected?.label ?? value}</span><ChevronDown size={13} aria-hidden />
-    </Popover.Trigger>
-    <Popover.Portal>
-      <Popover.Content className={`fa-picker-popover xp-menu${popoverClass ? ` ${popoverClass}` : ""}`} align="start" sideOffset={6} collisionPadding={12} aria-label={ariaLabel} onKeyDown={move}>
-        <div className="xp-menu-list" role="listbox" aria-label={ariaLabel}>
-          {options.map(option => {
-            const on = option.value === value;
-            return <button key={option.value} type="button" role="option" aria-selected={on} className="xp-menu-option"
-              onClick={() => { onChange(option.value); setOpen(false); }}>
-              <span>{option.label}</span>{on && <Check size={13} aria-hidden />}
-            </button>;
-          })}
-        </div>
-      </Popover.Content>
-    </Popover.Portal>
-  </Popover.Root>;
-}
 
 function UnitBackdrop({ id, name }: { id: string; name: string }) {
   const splash = useRetryableSource(unitSplashUrls(id, name));
@@ -319,8 +283,11 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
         {showRowTools && <section className="xp-block">
           <div className="xp-tool-group">
             <small>Min games</small>
-            <MenuPicker ariaLabel="Min games" value={String(minGames)} options={MIN_GAME_OPTIONS.map(value => ({ value: String(value), label: String(value) }))}
-              onChange={value => setMinGames(Number(value))} />
+            <div className="xp-min-games">
+              <Slider aria-label="Min games" aria-valuetext={`${minGames} games`} min={0} max={MIN_GAME_OPTIONS.length - 1}
+                value={MIN_GAME_OPTIONS.indexOf(minGames)} onValueChange={index => setMinGames(MIN_GAME_OPTIONS[index])} />
+              <div className="xp-min-stops" aria-hidden>{MIN_GAME_OPTIONS.map(value => <span key={value} data-on={value === minGames || undefined}>{value}</span>)}</div>
+            </div>
           </div>
         </section>}
 

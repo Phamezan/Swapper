@@ -9,6 +9,7 @@ pub(super) const DAYS: [u8; 3] = [1, 3, 7];
 /// Matches `MIN_GAMES` in `src/full-app/tft/explorerStats.ts`.
 pub(super) const THIN_FLOOR: u64 = 100;
 /// Min-games toolbar picker choices; the default keeps low-sample rows visible to flag them.
+/// Mirrors `MIN_GAME_OPTIONS` in `src/full-app/tft/TftExplorer.tsx`.
 pub(super) const MIN_GAMES_CHOICES: [u64; 4] = [10, 20, 50, 100];
 pub(super) const DEFAULT_MIN_GAMES: u64 = 10;
 pub(super) const BETTER_COLOR: u32 = 0xff52d7c1;
@@ -364,14 +365,13 @@ pub(super) enum Picker {
     Filter,
     Patch,
     Days,
-    MinGames,
     Exclude,
 }
 
 impl Picker {
     // Radix single-select triggers in TftExplorer.tsx toggle. Search fields keep focus.
     pub fn is_menu(&self) -> bool {
-        matches!(self, Self::Filter | Self::Patch | Self::Days | Self::MinGames
+        matches!(self, Self::Filter | Self::Patch | Self::Days
             | Self::ItemCount(..) | Self::ExclusionHolder(_))
     }
 }
