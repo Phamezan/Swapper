@@ -597,7 +597,6 @@ fn render_overlay_screenshots(planner_only: bool) {
     use stats::{Edit, Picker};
     for (picker, choice, file) in [
         (Picker::ItemCount(1, false), Edit::ItemCount(1, p.stats.question.units[1].counts), "overlay-stats-item-count"),
-        (Picker::MinGames, Edit::MinGames(p.stats.min_games), "overlay-stats-min-games"),
         (Picker::Patch, Edit::Patch(None), "overlay-stats-patch"),
         (Picker::Days, Edit::Days(p.stats.question.days), "overlay-stats-days"),
         (Picker::Filter, Edit::Rank(p.stats.question.rank), "overlay-stats-rank-open"),
@@ -634,6 +633,12 @@ fn render_overlay_screenshots(planner_only: bool) {
             present(&mut r, &p, &mut input, game).unwrap();
         }
     }
+    let stop = |input: &Input, value| input.hits.iter().find(|(_, a)| *a == Action::Explore(Edit::MinGames(value))).unwrap().0;
+    let b = stop(&input, 50);
+    p.act(click(&input, b[0] + 8, b[1] + 8).unwrap(), None, false);
+    assert_eq!(p.stats.min_games, 50);
+    shot(&out, "overlay-stats-min-games", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::Explore(Edit::MinGames(10)), None, false);
     // Exercise real picker actions as well as the request they produce.
     let exclude = Action::Explore(stats::Edit::Pick(stats::Picker::Exclude));
     p.act(exclude.clone(), None, false);

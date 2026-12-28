@@ -2322,6 +2322,29 @@ async function main() {
     })()`);
     assert.deepEqual(countRow, { sameRow: true, hasChevron: true });
   });
+  await check("Explorer Min games slider shows every value and takes clicks and arrow keys", async () => {
+    await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
+    await page.click('.xp-start button[aria-label="Kayle"]');
+    await page.visible(".xp-min-games [role=slider]");
+    const state = `[...document.querySelectorAll('.xp-min-stops span')].map(el => el.textContent + (el.dataset.on ? '*' : '')).join(' ')`;
+    const thumb = "document.querySelector('.xp-min-games [role=slider]')";
+    assert.equal(await page.evaluate(state), "10* 20 50 100");
+    const at = await page.evaluate(`(() => {
+      const el = document.querySelectorAll('.xp-min-stops span')[2];
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y + r.height / 2 };
+    })()`);
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await page.cdp.send("Input.dispatchMouseEvent", { type, ...at, ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }) });
+    }
+    await page.wait(`${state} === '10 20 50* 100'`, "clicking a number picks it");
+    // The thumb sits over the number it picked.
+    assert.ok(Math.abs(await page.evaluate(`(() => { const r = ${thumb}.getBoundingClientRect(); return r.x + r.width / 2; })()`) - at.x) <= 1);
+    await page.evaluate(`${thumb}.focus()`);
+    for (const type of ["keyDown", "keyUp"]) await page.cdp.send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+    await page.wait(`${state} === '10 20 50 100*' && ${thumb}.getAttribute('aria-valuetext') === '100 games'`, "arrow key steps to the next value");
+  });
   await check("Explorer adds the focused item through suggestions and both row actions", async () => {
     await navigate(fullApp + "?page=TFT%20Stats%20explorer&explorer-parity-test", ".xp-start");
     // Controlled samples make Kayle a suggestion and a holder for this interaction test.

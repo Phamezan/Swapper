@@ -1429,7 +1429,12 @@ export const scenes = [
       if (await ctx.page.evaluate(picked) === first) throw new Error("Clicking a card did not pick it");
       await ctx.page.click(".xp-loadout:not([data-selected]) .xp-loadout-name");
       await ctx.page.settle();
-      await menuChecks('.xp-pick[aria-label^="Min games"]', ".xp-menu", '.xp-menu-option[aria-selected="true"]', "tft-explorer-min-games");
+      await ctx.page.evaluate("document.querySelector('.xp-min-games [role=slider]').focus()");
+      await ctx.key("ArrowRight", 39);
+      await ctx.key("ArrowRight", 39);
+      await ctx.page.text(".xp-min-stops [data-on]", "50");
+      await ctx.shot("tft-explorer-min-games");
+      await ctx.key("Home", 36);
       const exclude = '.xp-block[aria-label="Exclude"] input';
       await ctx.page.type(exclude, "4 jaz");
       await ctx.page.text(".xp-suggestions [aria-selected=true] strong", "4 Jazz");

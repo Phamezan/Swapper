@@ -433,6 +433,30 @@ impl Canvas<'_> {
         Ok(())
     }
 
+    /// Every value stays visible under its stop, like .xp-min-games in src/full-app/tft/tft-explorer.css.
+    fn min_games_slider(&mut self, y: i32) -> Result<(), String> {
+        const THUMB: i32 = 14;
+        let value = self.panel.stats.min_games;
+        let choices = &stats::MIN_GAMES_CHOICES;
+        let (x, w) = (LEFT_X + 72, LEFT_W - 76);
+        let stop = |i: usize| x + THUMB / 2 + (w - THUMB) * i as i32 / (choices.len() as i32 - 1);
+        let step = stop(1) - stop(0);
+        self.label([LEFT_X, y, 70, 24], "Min games", 12, MUTED, false)?;
+        self.slab([x, y + 10, w, 4], 2, LINE_3, None)?;
+        let at = choices.iter().position(|&choice| choice == value).unwrap_or(0);
+        self.slab([x, y + 10, stop(at) - x, 4], 2, TEXT_3, None)?;
+        for (i, &choice) in choices.iter().enumerate() {
+            let b = [stop(i) - step / 2, y, step, 44];
+            let hot = self.hit(b, Explore(Edit::MinGames(choice)));
+            if i == at {
+                self.slab([stop(i) - THUMB / 2, y + 5, THUMB, THUMB], THUMB / 2, INK, None)?;
+            }
+            let ink = if i == at || hot { INK } else { MUTED };
+            self.text([b[0], y + 24, step, 20], &choice.to_string(), 12, i == at, ink, true)?;
+        }
+        Ok(())
+    }
+
     fn explorer_left(&mut self, y: i32) -> Result<(), String> {
         let p = self.panel;
         let s = &p.stats;
@@ -596,14 +620,8 @@ impl Canvas<'_> {
         }
         y += 32 + 21;
 
-        let val = s.min_games.to_string();
-        let val_w = self.text_width(&val, 13)?;
-        let hot = self.hit([lx, y, lw, 30], Explore(Edit::Pick(Picker::MinGames)));
-        let on = s.picker == Some(Picker::MinGames);
-        self.label([lx, y, 72, 30], "Min games", 12, MUTED, false)?;
-        self.text([lx + 76, y, val_w + 4, 30], &val, 13, true, if hot || on { SAGE } else { INK }, false)?;
-        self.glyph([lx + 76 + val_w + 6, y + 10, 10, 10], if on { Glyph::Up } else { Glyph::Down }, MUTED)?;
-        y += 38;
+        self.min_games_slider(y)?;
+        y += 52;
 
         // Suggested filters: hidden until they have loaded.
         if q.units.len() < stats::MAX_UNITS && !s.suggestions.is_empty() {
@@ -815,7 +833,7 @@ impl Canvas<'_> {
                 return self.item_picker(y);
             }
             Some(Picker::Exclude | Picker::ExclusionHolder(_) | Picker::ItemCount(..)) => {}
-            None | Some(Picker::Filter | Picker::Patch | Picker::Days | Picker::MinGames) => {}
+            None | Some(Picker::Filter | Picker::Patch | Picker::Days) => {}
         }
 
         self.results(y + 4)
@@ -936,16 +954,6 @@ impl Canvas<'_> {
                     });
                 }
             }
-            Picker::MinGames => {
-                for &value in &stats::MIN_GAMES_CHOICES {
-                    rows.push(FlyoutRow {
-                        icon: None,
-                        label: value.to_string(),
-                        action: Explore(Edit::MinGames(value)),
-                        selected: s.min_games == value,
-                    });
-                }
-            }
             _ => {}
         }
         let w = match picker {
@@ -1020,7 +1028,7 @@ impl Canvas<'_> {
             if hot {
                 self.slab(b, 4, HOVER, None)?;
             }
-            let compact = matches!(self.panel.stats.picker, Some(Picker::ItemCount(..) | Picker::MinGames));
+            let compact = matches!(self.panel.stats.picker, Some(Picker::ItemCount(..)));
             let ink = if disabled { MUTED } else if row.selected && !compact { SAGE_INK } else { INK };
             if compact && row.selected {
                 self.glyph([rect[0] + rect[2] - 25, y + 13, 12, 12], Glyph::Check, MUTED)?;
@@ -1784,6 +1792,21 @@ mod tests {
             .filter(|(_, a)| *a == Explore(Edit::Pick(Picker::ExcludedItem(0))))
             .count();
         assert_eq!(excl_slots, 3, "all three empty slots on an exclusion card should open the picker");
+    }
+
+    #[test]
+    fn min_games_slider_offers_every_value_at_once() {
+        let p = Panel::default();
+        let _running = Renderer::create(false).unwrap();
+        let mut surface = Surface::new(EXPLORER_WIDTH, 600).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut canvas = Canvas::new(Target::Gdi(&surface), &p, 600);
+        canvas.min_games_slider(0).unwrap();
+        let actions: Vec<_> = canvas.hits.iter().map(|(_, a)| a.clone()).collect();
+        assert_eq!(actions, stats::MIN_GAMES_CHOICES.map(|value| Explore(Edit::MinGames(value))));
+        for pair in canvas.hits.windows(2) {
+            assert!(pair[0].0[0] + pair[0].0[2] <= pair[1].0[0], "stops must not overlap");
+        }
     }
 
     #[test]
