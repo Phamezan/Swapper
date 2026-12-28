@@ -22,7 +22,7 @@ import { TftCompList, type CompListRow } from "./TftCompList";
 import { TftCompsToolbar } from "./TftCompsToolbar";
 import { useTftPin } from "./useTftPin";
 import {
-  applyBoardPositions, caption, carries, CLOSED_PREVIEW, compGroups, compListAgeLabel, dataAge, difficultyLabel, drawnCompGroups, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, pickGroupLead, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, compBoard, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
+  applyBoardPositions, caption, carries, compGroups, compListAgeLabel, dataAge, difficultyLabel, failureCopy, failureKindOf, fillDetails, isCompListReady, isTieredSource, itemStartNote, listColumns, pickGroupLead, matchCompGroups, matchesPlayStyle, mergeDetailMap, plainQuery, previewSelection, rankGroups, readStored, recheckCompListSet, retryAfterMs, returnPreviewId, searchRank, shouldAutoRefetch, sortExperimentalGroups, SOURCES, styleIcon, compBoard, tierGroup, tierGroups, tierLabel, TIERS, traitRows, unplacedIds, versionFit, writeStored,
   pinnedVariant, type Assets, type BambooGuide, type Comp, type CompDetail, type CompGroup, type CompList, type FailureKind, type Fit, type Held, type ItemStartMatch, type OverviewView, type PlayStyle, type Source, type Tier,
 } from "./model";
 import "./tft-comps.css";
@@ -252,7 +252,7 @@ export default function TftComps({
     const comp = next ?? selected;
     if (!comp) return;
     const scroller = root.current?.closest("main");
-    const syncedPreviewId = !next && view === "strip" ? returnPreviewId(drawnGroups, previewId, comp.id) : previewId;
+    const syncedPreviewId = !next && view === "strip" ? returnPreviewId(visibleGroups, previewId, comp.id) : previewId;
     const captureReturnFocus = () => {
       const node = root.current;
       if (!node) return;
@@ -453,8 +453,7 @@ export default function TftComps({
   const tierRows = useMemo(() => tiered ? TIERS.map(tier => ({ tier, groups: tierGroups(visibleGroups, tier) })) : [], [visibleGroups, tiered]);
   const tiers = useMemo(() => tierRows.filter(row => row.groups.length > 0), [tierRows]);
   const showRail = tiered && tiers.length > 0 && view === "cards";
-  const drawnGroups = useMemo(() => drawnCompGroups(visibleGroups, tiered, Boolean(search)), [visibleGroups, tiered, search]);
-  const preview = useMemo(() => previewSelection(drawnGroups, previewId), [drawnGroups, previewId]);
+  const preview = useMemo(() => previewSelection(visibleGroups, previewId), [visibleGroups, previewId]);
   const setNumber = result?.data.find(comp => comp.set != null)?.set;
   const finderAssets = assets && (setNumber == null || assets.set === setNumber) ? assets : undefined;
   const fits = startFilter?.fits;
@@ -639,7 +638,7 @@ export default function TftComps({
 
   const toggleStrip = (group: CompGroup) => {
     const isClosing = preview?.group.comp.id === group.comp.id;
-    anchorScroll(group.comp.id, () => setPreviewId(isClosing ? CLOSED_PREVIEW : group.comp.id));
+    anchorScroll(group.comp.id, () => setPreviewId(isClosing ? null : group.comp.id));
     root.current?.querySelector<HTMLElement>(`[data-tft-row="${CSS.escape(group.comp.id)}"]`)?.focus({ preventScroll: true });
   };
 
@@ -777,7 +776,7 @@ export default function TftComps({
         : source === "Experimental"
           ? "Off-meta comps will appear here as they are discovered."
           : `${source} has no comps listed${setNumber != null ? ` for Set ${setNumber}` : ""}.`}</EmptyState>
-      : view === "list" ? <TftCompList rows={listRows} columns={listCols} assetsOf={comp => assetsFor(comp, assets)}
+      : view === "list" ? <TftCompList rows={listRows} framed={tiered && !search} columns={listCols} assetsOf={comp => assetsFor(comp, assets)}
         pinnedId={pinned} busy={pinBusy} onOpen={showComp} onPin={id => void togglePin(id)} />
       : !tiered || search ? (
         view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
@@ -793,7 +792,7 @@ export default function TftComps({
       ) : view === "strip" ? <div className="tft-strip-main" onKeyDown={handleStripKeyDown}>
         {tiers.map(({ tier, groups: rows }) => {
           const label = tierLabel(tier, source);
-          return <section className="tft-tier tft-strip-section" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
+          return <section className="tft-tier tft-tier-frame tft-strip-section" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
             <header className="tft-strip-tier-head">
               <Tooltip label={label}>
                 <span className="tft-strip-tier-letter" data-tier={tier} aria-hidden="true">{tier}</span>
@@ -808,7 +807,7 @@ export default function TftComps({
       </div>
       : <div className="tft-layout" data-rail={showRail || undefined}><div className="tft-lists">{tiers.map(({ tier, groups: rows }) => {
         const label = tierLabel(tier, source);
-        return <section className="tft-tier" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
+        return <section className="tft-tier tft-tier-frame" data-tier={tier} key={tier} id={tierSectionId(tier)} tabIndex={-1} aria-labelledby={`tft-tier-${tier}`}>
           <div className="tft-tier-tint" aria-hidden />
           <header className="tft-tier-heading"><TierCrest tier={tier} /><h2 id={`tft-tier-${tier}`}>{label}</h2></header>
           <div className="tft-card-grid" id={`tft-grid-${tier}`}>

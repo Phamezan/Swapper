@@ -544,11 +544,6 @@ export function tierGroups(groups: readonly CompGroup[], tier: Tier): CompGroup[
   return groups.filter(group => tierGroup(group.comp) === tier);
 }
 
-/** Groups in the order the comps page draws them: by tier when tiered without a search. */
-export function drawnCompGroups(groups: readonly CompGroup[], tiered: boolean, searching: boolean): CompGroup[] {
-  return tiered && !searching ? TIERS.flatMap(tier => tierGroups(groups, tier)) : [...groups];
-}
-
 // Comp search ranking. One rule for both surfaces; the overlay's copy is `relevance` in
 // src-tauri/src/overlay/render/tft/paint/comps.rs. Matching ignores case and punctuation. Highest first:
 //   1. comp name: a word (or run of words) starting with the query, then any substring;
@@ -603,20 +598,17 @@ export function rankGroups(groups: readonly CompGroup[], query: string, assetsOf
     .map(row => row.group);
 }
 
-export const CLOSED_PREVIEW = "";
-
 export type PreviewSelection = { group: CompGroup; comp: Comp };
 
-/** Keeps the selected comp when it is still visible, stays closed for `CLOSED_PREVIEW`,
- *  else selects the first visible group. */
+/** The comp the player opened, while it is still visible. Nothing opens by itself. */
 export function previewSelection(groups: readonly CompGroup[], selectedId: string | null): PreviewSelection | null {
-  if (selectedId === CLOSED_PREVIEW || !groups.length) return null;
+  if (!selectedId) return null;
   for (const group of groups) {
-    if (selectedId && group.comp.id === selectedId) return { group, comp: group.comp };
-    const variant = selectedId ? group.variants.find(row => row.id === selectedId) : undefined;
+    if (group.comp.id === selectedId) return { group, comp: group.comp };
+    const variant = group.variants.find(row => row.id === selectedId);
     if (variant) return { group, comp: variant };
   }
-  return { group: groups[0], comp: groups[0].comp };
+  return null;
 }
 
 /** When closing the guide back to Strip view, select the shown version if it belongs to a visible group. */
