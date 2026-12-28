@@ -38,7 +38,10 @@
 .tft-meta:empty { display: none; }
 .tft-search { width: min(280px, 100%); }
 
-.tft-tier { margin-block: 26px 34px; }
+.tft-tier { margin-block: 14px; }
+/* One border per tier group, never per comp. Used by List, Boards and Strip. */
+.tft-tier-frame { border: 1px solid color-mix(in srgb, var(--tft-tier) 55%, transparent); border-radius: var(--ui-radius-md); }
+.tft-tier-frame:not(.tft-list-group, .tft-strip-section) { padding: 8px 16px 18px; }
 .tft-tier-heading {
   display: flex;
   align-items: center;
@@ -619,7 +622,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 .tft-tier > :not(.tft-tier-tint) { position: relative; }
 .tft-tier-tint {
   position: absolute;
-  inset: -24px calc(var(--tft-bleed-x) * -1);
+  inset: 0;
   pointer-events: none;
   background: var(--tft-tier);
   opacity: .16;
@@ -941,7 +944,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 /* The rail sits mostly in the page's right padding, so the list keeps nearly all its width. */
 .tft-layout[data-rail] { display: grid; grid-template-columns: minmax(0, 1fr) 52px; gap: 10px; align-items: start; margin-right: calc(10px - var(--tft-bleed-x)); }
 .tft-lists { min-width: 0; }
-.tft-layout[data-rail] .tft-tier-tint { right: -72px; }
 .tft-rail.pn-rail { z-index: 5; margin-top: 26px; }
 .tft-rail ul { margin: 0; padding: 0; list-style: none; }
 .tft-rail .pn-rail-track > ul > li { position: relative; height: 48px; }
@@ -968,7 +970,6 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 /* patch-notes.css hides the rail here. */
 @media (max-width: 760px) {
   .tft-layout[data-rail] { display: block; margin-right: 0; }
-  .tft-layout[data-rail] .tft-tier-tint { right: calc(var(--tft-bleed-x) * -1); }
 }
 
 /* ---------- Component finder ---------- */
@@ -1032,8 +1033,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
 
 /* ---------- Strip view: full-width inline disclosure list ---------- */
 .tft-strip-main { min-width: 0; container-type: inline-size; }
-.tft-strip-section { margin-block: 0; padding-block: 14px; }
-.tft-strip-section + .tft-strip-section { border-top: 1px solid var(--ui-line-1); }
+.tft-strip-section { margin-block: 10px; padding: 10px; }
 .tft-strip-tier-head {
   display: flex;
   align-items: baseline;
@@ -1269,7 +1269,7 @@ html:has(.tft-comps)::view-transition-new(root) { animation-duration: 170ms; }
   .tft-strip-section {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr);
-    column-gap: 14px;
+    column-gap: 8px;
     row-gap: 0;
     align-items: start;
   }

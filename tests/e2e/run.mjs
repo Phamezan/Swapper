@@ -2439,7 +2439,11 @@ async function main() {
     await navigate(fullApp + "?page=TFT%20Comps", ".tft-list-row, .tft-strip-family");
     await page.evaluate('localStorage.setItem("swapper.tft.view", "strip")');
     const strip = ".tft-strip-family[data-open]";
-    await navigate(fullApp + "?page=TFT%20Comps", strip + ' [role="tab"]:nth-child(2)');
+    await navigate(fullApp + "?page=TFT%20Comps", ".tft-strip-family .tft-guide-row");
+    await page.settle();
+    assert.equal(await page.evaluate(`document.querySelectorAll('${strip}').length`), 0, "no comp opens by itself");
+    await page.click(".tft-strip-family .tft-guide-row");
+    await page.visible(strip + ' [role="tab"]:nth-child(2)');
     const pin = strip + " .tft-strip-pin";
     await page.click(pin);
     await page.visible(pin + '[aria-pressed="true"]');
@@ -2452,6 +2456,24 @@ async function main() {
     const variantPin = await page.evaluate("window.__TAURI_INTERNALS__.invoke('tft_pinned_comp_get')");
     assert.ok(variantPin && variantPin !== leadPin);
     await screenshot("tft-strip-expanded-variant-pin");
+    await page.evaluate('localStorage.removeItem("swapper.tft.view")');
+  });
+
+  await check("TFT comps draw one border per tier in every view, and none in a search", async () => {
+    await navigate(fullApp + "?page=TFT%20Comps", ".tft-list-row, .tft-strip-family, .tft-card");
+    const frames = `[...document.querySelectorAll('.tft-tier-frame')].map(el => el.dataset.tier + ':' + el.querySelectorAll('[data-tft-group]').length).join(' ')`;
+    const seen = [];
+    for (const view of ["List", "Boards", "Strip"]) {
+      await page.click(".tft-view-toggle button", view);
+      await page.wait(`[...document.querySelectorAll('.tft-view-toggle button')].some(el => el.textContent === '${view}' && el.getAttribute('aria-pressed') === 'true') && !!document.querySelector('.tft-tier-frame')`, view + " frames");
+      seen.push(await page.evaluate(frames));
+      const stray = await page.evaluate(`document.querySelectorAll('[data-tft-group]').length - document.querySelectorAll('.tft-tier-frame [data-tft-group]').length`);
+      assert.equal(stray, 0, view + " keeps every comp inside a tier");
+    }
+    assert.equal(new Set(seen).size, 1, seen.join(" | "));
+    await page.click(".tft-view-toggle button", "List");
+    await page.type(".tft-comps-toolbar input", "vayne");
+    await page.wait("!!document.querySelector('.tft-list-row') && !document.querySelector('.tft-tier-frame')", "a search is one ranked list");
     await page.evaluate('localStorage.removeItem("swapper.tft.view")');
   });
 

@@ -96,8 +96,10 @@ function CompListRowView({ row, assets, pinnedId, busy, onOpen, onPin }: {
   </article>;
 }
 
-export function TftCompList({ rows, columns, assetsOf, pinnedId, busy, onOpen, onPin }: {
+export function TftCompList({ rows, framed, columns, assetsOf, pinnedId, busy, onOpen, onPin }: {
   rows: readonly CompListRow[];
+  /** Rows come grouped by tier, so each group gets its tier's border. */
+  framed: boolean;
   columns: ListColumns;
   assetsOf: (comp: Comp) => Assets | undefined;
   pinnedId: string | null;
@@ -105,7 +107,10 @@ export function TftCompList({ rows, columns, assetsOf, pinnedId, busy, onOpen, o
   onOpen: (comp: CompGroup["comp"]) => void;
   onPin: (id: string) => void;
 }) {
-  return <div className="tft-list"
+  const drawRow = (row: CompListRow) => <CompListRowView key={row.group.comp.id} row={row} assets={assetsOf(row.group.comp)}
+    pinnedId={pinnedId} busy={busy} onOpen={onOpen} onPin={onPin} />;
+  const starts = framed ? rows.flatMap((row, index) => row.groupStart ? [index] : []) : [];
+  return <div className="tft-list" data-framed={framed || undefined}
     data-tier={columns.tier || undefined} data-items={columns.items || undefined}
     data-rest={columns.rest || undefined} data-traits={columns.traits || undefined}
     data-diff={columns.difficulty || undefined}>
@@ -118,7 +123,8 @@ export function TftCompList({ rows, columns, assetsOf, pinnedId, busy, onOpen, o
       <span className="tft-list-h-diff">Difficulty</span>
       <span className="tft-list-h-pin" />
     </div>
-    {rows.map(row => <CompListRowView key={row.group.comp.id} row={row} assets={assetsOf(row.group.comp)}
-      pinnedId={pinnedId} busy={busy} onOpen={onOpen} onPin={onPin} />)}
+    {framed ? starts.map((start, index) => <div key={rows[start].tier} className="tft-tier-frame tft-list-group" data-tier={rows[start].tier}>
+      {rows.slice(start, starts[index + 1]).map(drawRow)}
+    </div>) : rows.map(drawRow)}
   </div>;
 }

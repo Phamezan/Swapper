@@ -1050,15 +1050,18 @@ export const scenes = [
     },
   },
   {
-    files: ["tft-comps-strip", "tft-comps-strip-variant"],
+    files: ["tft-comps-strip", "tft-comps-strip-open", "tft-comps-strip-variant"],
     async run(ctx) {
       await full(ctx);
       const { identifier } = await ctx.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: 'localStorage.setItem("swapper.tft.view", "strip");',
       });
       try {
-        await ctx.go(FULL + "?page=TFT%20Comps", ".tft-strip-family[data-open] .tft-preview-board");
+        await ctx.go(FULL + "?page=TFT%20Comps", ".tft-strip-family .tft-guide-row");
         await ctx.shot("tft-comps-strip");
+        await ctx.page.click(".tft-strip-family .tft-guide-row");
+        await ctx.page.visible(".tft-strip-family[data-open] .tft-preview-board");
+        await ctx.shot("tft-comps-strip-open");
         await ctx.page.click('.tft-strip-family[data-open] [role="tab"]:nth-child(2)');
         await ctx.page.visible('.tft-strip-family[data-open] [role="tab"]:nth-child(2)[aria-selected="true"]');
         await ctx.shot("tft-comps-strip-variant");

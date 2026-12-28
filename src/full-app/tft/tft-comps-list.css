@@ -112,6 +112,10 @@
 }
 .tft-list-head + .tft-list-row,
 .tft-list-row[data-tier-start] { border-top-color: var(--ui-line-2); }
+.tft-list-group { padding: 0 8px; }
+.tft-list-group + .tft-list-group { margin-top: 10px; }
+.tft-list-group > .tft-list-row:first-child { border-top: 0; }
+.tft-list[data-framed] > .tft-list-head { padding-inline: 9px; }
 .tft-list-open {
   display: grid; grid-template-columns: var(--tft-list-cols-main);
   align-items: center; min-width: 0; min-height: 62px;
