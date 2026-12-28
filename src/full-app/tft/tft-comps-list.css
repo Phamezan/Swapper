@@ -164,6 +164,10 @@
 
 .tft-list-skeleton { display: grid; gap: 6px; }
 
+/* Room for eight units and three traits on one line before the name takes its extra. */
+@container (min-width: 800px) {
+  .tft-list { --tft-list-rest: minmax(250px, 280px); --tft-list-traits: minmax(134px, 142px); }
+}
 /* Wide windows: every column shares the extra room, and the art grows with it. */
 @container (min-width: 960px) {
   .tft-list {

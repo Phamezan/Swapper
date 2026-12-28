@@ -2469,11 +2469,17 @@ async function main() {
       seen.push(await page.evaluate(frames));
       const stray = await page.evaluate(`document.querySelectorAll('[data-tft-group]').length - document.querySelectorAll('.tft-tier-frame [data-tft-group]').length`);
       assert.equal(stray, 0, view + " keeps every comp inside a tier");
+      // The rail lists the same tiers and jumps to them.
+      assert.equal(await page.evaluate("[...document.querySelectorAll('.tft-rail .pn-checkpoint b')].map(el => el.textContent).join() === [...document.querySelectorAll('.tft-tier-frame')].map(el => el.dataset.tier).join()"), true, view + " rail");
+      await page.evaluate("document.querySelector('.dashboard-main').scrollTo({ top: 0, behavior: 'instant' })");
+      await page.click('.tft-rail li[data-tier="B"] .pn-checkpoint');
+      await page.wait("document.querySelector('.tft-rail .pn-checkpoint[aria-current] b')?.textContent === 'B'", view + " rail lights B");
+      await page.wait("(r => r.top >= 0 && r.top < innerHeight)(document.getElementById('tft-section-B').getBoundingClientRect())", view + " shows B");
     }
     assert.equal(new Set(seen).size, 1, seen.join(" | "));
     await page.click(".tft-view-toggle button", "List");
     await page.type(".tft-comps-toolbar input", "vayne");
-    await page.wait("!!document.querySelector('.tft-list-row') && !document.querySelector('.tft-tier-frame')", "a search is one ranked list");
+    await page.wait("!!document.querySelector('.tft-list-row') && !document.querySelector('.tft-tier-frame, .tft-rail')", "a search is one ranked list");
     await page.evaluate('localStorage.removeItem("swapper.tft.view")');
   });
 
