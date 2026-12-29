@@ -184,6 +184,8 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
 
   const stats = answer && summarize(answer.total);
   const totalStats = totals && summarize(totals.total);
+  // The last answered question: `trail` moves on once this one's answer is in.
+  const before = trail.now?.key === savedKey(activeQuestion) ? trail.before : trail.now;
   const resultAnswer = answer ?? pending;
   const resultStats = answer ? stats : pending ? summarize(pending.total) : null;
   const reportedRank = totals?.ranksUsed ?? question.rank;
@@ -313,8 +315,9 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
             {siteError && <Notice tone="error">Couldn’t open MetaTFT.</Notice>}
             {slow && <Notice tone="warn" action={siteButton}>MetaTFT is slow to answer right now.</Notice>}
             {failure && view !== "teams" && <Notice tone="error" action={<span className="xp-actions"><Button variant="outline" type="button" className="xp-button" onClick={retry}>Try again</Button>{siteButton}</span>}>{FAILED[failure]}</Notice>}
-            {totals && totalStats && <Headline places={totals.total} stats={totalStats} share={share} pool={pool > 0 ? pool : null} />}
-            {totals && trail.now?.key === savedKey(totals.question) && <Compare question={activeQuestion} now={totals.total} before={trail.before} assets={assets} onOpen={saved => change(saved.question)} />}
+            {/* Both keep their height while a changed question loads, so the tabs stay under the pointer. */}
+            {!failure && <Headline places={totals?.total ?? null} stats={totalStats} share={share} pool={pool > 0 ? pool : null} />}
+            {!failure && <Compare question={activeQuestion} now={totals?.total ?? null} before={before} assets={assets} onOpen={saved => change(saved.question)} />}
 
             <div className="xp-toolbar">
               <ViewTabs views={views} view={view} onView={next => setState(lastState => ({ ...lastState, view: next }))} />

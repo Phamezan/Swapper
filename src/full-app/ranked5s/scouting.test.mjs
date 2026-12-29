@@ -124,11 +124,13 @@ test("hovering a pick lights its players' rows and the card with that champion; 
 const flyout = kind => {
   const { render } = load("./EnemyFlyout.tsx");
   const scouting = { pools: {}, matrix: [], gone: new Set() };
+  let focused = false;
   const show = () => render(exports => exports[kind]({ enemy: team[0], role: "mid", share: 0.5, scouting, names: new Map(), children: "button" }));
   const part = type => nodes(show()).find(node => node.type === type).props;
   // The trigger's own element, as React sets it.
-  nodes(show()).find(node => node.type === "trigger").props.ref.current = { contains: target => target === "trigger" };
+  nodes(show()).find(node => node.type === "trigger").props.ref.current = { contains: target => target === "trigger", matches: () => focused };
   return {
+    focus: value => { focused = value; },
     open: () => part("root").open, hover: value => part("root").onOpenChange(value), click: () => part("trigger").onClick(), expanded: () => part("trigger")["aria-expanded"],
     key: key => { const event = { key, prevented: false, preventDefault() { this.prevented = true; } }; part("trigger").onKeyDown(event); return event.prevented; },
     scroller: () => part("content").ref,
@@ -142,6 +144,17 @@ test(`${kind}: hover opens the flyout and leaving closes it`, () => {
   assert.equal(card.open(), false);
   card.hover(true);
   assert.equal(card.open(), true);
+  card.hover(false);
+  assert.equal(card.open(), false);
+});
+
+test(`${kind}: a late close from the pointer leaves the flyout open while the keyboard is on its button`, () => {
+  const card = flyout(kind);
+  card.hover(true);
+  card.focus(true);
+  card.hover(false);
+  assert.equal(card.open(), true);
+  card.focus(false);
   card.hover(false);
   assert.equal(card.open(), false);
 });

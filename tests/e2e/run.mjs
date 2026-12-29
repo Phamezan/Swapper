@@ -2387,11 +2387,23 @@ async function main() {
       await page.text('.xp-tabs [role=tab][aria-selected="true"]', path === "ledger" ? "Units" : "Holders");
       await page.click(".xp-head-button", "Reset");
     }
-    for (const champion of ["Jax", "Sona", "Taric", "Gwen", "Yorick"]) {
-      await page.type(search, champion);
-      await page.click(".xp-suggestions [role=option]", champion);
-    }
+    const addChampion = async champion => { await page.type(search, champion); await page.click(".xp-suggestions [role=option]", champion); };
+    // The "Previous" row needs one answered question before it.
+    await addChampion("Jax");
+    await page.visible(".xp-headline:not([data-blank])");
+    await addChampion("Sona");
+    await page.visible(".xp-headline:not([data-blank])");
+    // Loading a changed question keeps the summary's space: its old numbers go, the tabs do not move.
+    await page.evaluate(`(() => {
+      const top = () => { const tabs = document.querySelector('.xp-tabs'), main = document.querySelector('.dashboard-main'); return Math.round(tabs.getBoundingClientRect().top + main.scrollTop); };
+      window.tabTops = [top()]; window.wasBlank = false;
+      const watch = () => { window.wasBlank ||= !!document.querySelector('.xp-headline[data-blank]'); if (window.tabTops.at(-1) !== top()) window.tabTops.push(top()); if (window.tabTops) requestAnimationFrame(watch); };
+      watch();
+    })()`);
+    for (const champion of ["Taric", "Gwen", "Yorick"]) await addChampion(champion);
     await page.wait("document.querySelectorAll('.xp-filters-list .xp-loadout').length === 5", "five champions");
+    await page.visible(".xp-headline:not([data-blank])");
+    assert.deepEqual(await page.evaluate("({ blank: window.wasBlank, moves: window.tabTops.length - 1 })"), { blank: true, moves: 0 }, await page.evaluate("window.tabTops.join()"));
     await page.click(".xp-tabs [role=tab]", "Units");
     await page.visible(".xp-table .xp-subject:disabled");
     await page.click(".xp-table .xp-expand");
@@ -2401,9 +2413,9 @@ async function main() {
   await check("Explorer Teams keeps the comp and Back after source and pin failures", async () => {
     await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
     await page.click('.xp-start button[aria-label="Kayle"]');
-    await page.visible(".xp-kpi-value");
+    await page.visible(".xp-headline:not([data-blank])");
     // The totals sit above the tabs: if they go while a tab loads, everything below jumps under the pointer.
-    await page.evaluate("(() => { window.totalsLost = false; new MutationObserver(() => { window.totalsLost ||= !document.querySelector('.xp-kpi-value'); }).observe(document.querySelector('.xp-answer'), { childList: true, subtree: true }); })()");
+    await page.evaluate("(() => { window.totalsLost = false; new MutationObserver(() => { window.totalsLost ||= !document.querySelector('.xp-headline:not([data-blank])'); }).observe(document.querySelector('.xp-answer'), { childList: true, subtree: true }); })()");
     await page.click(".xp-toolbar button", "Teams");
     await page.click(".xp-team-details");
     await stubInvoke({ open_guide_source: { reject: "offline" }, tft_pinned_comp_set: { reject: "offline" } });
@@ -2421,7 +2433,7 @@ async function main() {
 
     await navigate(fullApp + "?page=TFT%20Stats%20explorer", ".xp-start");
     await page.click('.xp-start button[aria-label="Kayle"]');
-    await page.visible(".xp-kpi-value");
+    await page.visible(".xp-headline:not([data-blank])");
     await page.click(".xp-toolbar button", "Teams");
     await page.click(".xp-team-details");
     await page.evaluate("(() => { const tauri = window.__TAURI_INTERNALS__; const invoke = tauri.invoke; tauri.invoke = (command, ...args) => command === 'open_guide_source' ? new Promise((_, reject) => { window.rejectGuideLink = reject; }) : invoke(command, ...args); })()");
@@ -3321,6 +3333,20 @@ async function main() {
     assert.ok(await focused(met), 'Shift+Tab returns to the name');
     await tabKey();
     await page.wait(`!!${tip}`, 'the tooltip again');
+    // Leaving with the mouse, then Tab and Shift+Tab at once, must not close the card under the keyboard.
+    await tabKey(8);
+    for (let n = 0; n < 6; n++) {
+      await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...game });
+      await page.settle();
+      await moveAway();
+      await tabKey();
+      await tabKey(8);
+      await new Promise(resolve => setTimeout(resolve, 200));
+      assert.ok(await page.evaluate(opened), 'the card stays open while its name has focus');
+    }
+    await tabKey();
+    assert.ok(await focused(games), 'Tab goes back into the card');
+    await page.wait(`!!${tip}`, 'the tooltip after the mouse left');
     await press("Escape");
     await page.wait(`!${tip}`, 'Escape closes the tooltip');
     await press("Escape");
