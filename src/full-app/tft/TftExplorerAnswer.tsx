@@ -27,6 +27,10 @@ const VERDICT: Record<Verdict, string> = {
   better: "better", worse: "worse", even: "could be luck", thin: "too few games",
 };
 
+/** The histogram's place labels with no numbers yet. */
+const BlankFinishes = () => <div className="xp-finishes" aria-hidden>{Array.from({ length: 8 }, (_, index) =>
+  <span key={index} className="xp-finish-col is-blank"><span className="xp-finish-count">–</span><i className="xp-finish-bar" /><span className="xp-finish-place">{ordinal(index + 1)}</span></span>)}</div>;
+
 function Finishes({ places }: { places: Places }) {
   const total = places.reduce((sum, value) => sum + value, 0);
   const top = Math.max(...places, 1);
@@ -43,55 +47,58 @@ function Finishes({ places }: { places: Places }) {
   </div>;
 }
 
-export function Headline({ places, stats, share, pool }: { places: Places; stats: Summary; share: number | null; pool: number | null }) {
-  const thin = stats.games < MIN_GAMES;
-  const shareTip = share != null && pool != null ? `${count(stats.games)} of ${count(pool)} games in these ranks` : "Share of ranked games in these ranks";
-  return <div className="xp-headline" data-thin={thin || undefined}>
+/** `places` is null while the answer loads and `stats` also when no game matched: both show dashes, like the
+ *  summary in src-tauri/src/overlay/render/tft/paint/explorer.rs. */
+export function Headline({ places, stats, share, pool }: { places: Places | null; stats: Summary | null; share: number | null; pool: number | null }) {
+  const thin = !stats || stats.games < MIN_GAMES;
+  const shareTip = stats && share != null && pool != null ? `${count(stats.games)} of ${count(pool)} games in these ranks` : "Share of ranked games in these ranks";
+  return <div className="xp-headline" data-thin={thin || undefined} data-blank={!stats || undefined}>
     <div className="xp-kpis">
-      <div className="xp-kpi" data-place-tone={placeTone(stats.avg)}>
+      <div className="xp-kpi" data-place-tone={stats ? placeTone(stats.avg) : undefined}>
         <span className="xp-kpi-label">Avg place
-          <Tooltip label={`99% confidence interval for average placement: ${place(stats.low)}–${place(stats.high)}`}>
+          {stats && <Tooltip label={`99% confidence interval for average placement: ${place(stats.low)}–${place(stats.high)}`}>
             <button type="button" className="xp-kpi-info" aria-label="Average placement confidence interval"><Info size={14} aria-hidden /></button>
-          </Tooltip>
+          </Tooltip>}
         </span>
-        <strong className="xp-kpi-value">{place(stats.avg)}</strong>
+        <strong className="xp-kpi-value">{stats ? place(stats.avg) : "–"}</strong>
       </div>
       <div className="xp-kpi">
         <span className="xp-kpi-label">Top 4 rate</span>
-        <strong className="xp-kpi-value">{percent(stats.top4)}</strong>
+        <strong className="xp-kpi-value">{stats ? percent(stats.top4) : "–"}</strong>
       </div>
       <div className="xp-kpi">
         <span className="xp-kpi-label">Win rate</span>
-        <strong className="xp-kpi-value">{percent(stats.win)}</strong>
+        <strong className="xp-kpi-value">{stats ? percent(stats.win) : "–"}</strong>
       </div>
       <div className="xp-kpi">
         <span className="xp-kpi-label">Games</span>
-        <strong className="xp-kpi-value">{count(stats.games)}
+        <strong className="xp-kpi-value">{places ? count(stats?.games ?? 0) : "–"}
           {share != null && <Tooltip label={shareTip}><small className="xp-kpi-share" tabIndex={0}>{percent(share)}</small></Tooltip>}
         </strong>
       </div>
     </div>
     <div className="xp-finishes-box">
-      <Finishes places={places} />
+      {places && stats ? <Finishes places={places} /> : <BlankFinishes />}
     </div>
   </div>;
 }
 
 /** The answer before the last change, against the current answer. */
 export function Compare({ question, now, before, assets, onOpen }: {
-  question: Question; now: Places; before: Saved | null; assets: Assets; onOpen: (saved: Saved) => void;
+  question: Question; now: Places | null; before: Saved | null; assets: Assets; onOpen: (saved: Saved) => void;
 }) {
   if (!before) return null;
   return <ul className="xp-compare" aria-label="Compared with">{[before].map(saved => {
     const stats = summarize(saved.places);
     // From the current question's side: "better" means the change helped.
-    const change = compare(now, saved.places);
+    const change = now && compare(now, saved.places);
     return <li key={saved.key}>
       <span className="xp-compare-kind">Previous</span>
       <Tooltip label={saved.patch ? `Go back to this question (patch ${saved.patch})` : "Go back to this question"}><button type="button" className="xp-compare-open" onClick={() => onOpen(saved)}><QuestionLine question={saved.question} against={question} assets={assets} /></button></Tooltip>
       <span className="xp-compare-avg">{stats ? place(stats.avg) : "–"}</span>
       <span className="xp-compare-games">{count(stats?.games ?? 0)} games</span>
-      <span className="xp-compare-change" data-verdict={change?.verdict}>{change ? <>
+      {/* Hidden text of the usual length holds the line while the answer loads. */}
+      <span className="xp-compare-change" data-verdict={change?.verdict} data-blank={!now || undefined}>{!now ? "Now +0.00 could be luck" : change ? <>
         <b>Now {signedChange(change.diff)}</b> {VERDICT[change.verdict]}</> : "No games now"}</span>
     </li>;
   })}</ul>;

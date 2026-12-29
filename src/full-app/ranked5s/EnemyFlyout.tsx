@@ -56,6 +56,12 @@ function Flyout({ label, side = "bottom", content, children }: { label: string; 
     setHovered(true);
     stops[next]?.focus();
   };
+  // Radix closes 120ms after the pointer leaves, and focus coming back cancels only its latest timer.
+  // An older one must not close the card while the keyboard is on the button or in the card.
+  const onOpenChange = (open: boolean) => {
+    if (!open && (trigger.current?.matches(":focus-visible") || card.current?.querySelector(":focus-visible"))) return;
+    setHovered(open);
+  };
   const escape = () => {
     close();
     if (card.current?.contains(document.activeElement)) focusTrigger();
@@ -66,7 +72,7 @@ function Flyout({ label, side = "bottom", content, children }: { label: string; 
     event.preventDefault();
     card.current.scrollBy(0, KEY_SCROLL[event.key]);
   };
-  return <HoverCard.Root open={kept || hovered} onOpenChange={setHovered} openDelay={120} closeDelay={120}>
+  return <HoverCard.Root open={kept || hovered} onOpenChange={onOpenChange} openDelay={120} closeDelay={120}>
     <HoverCard.Trigger asChild ref={trigger as Ref<HTMLAnchorElement>} aria-expanded={kept || hovered} onKeyDown={onKeyDown} onFocus={event => { if (returning.current) event.preventDefault(); }} onClick={() => (kept ? close() : setKept(true))}>{children}</HoverCard.Trigger>
     <HoverCard.Portal>
       <HoverCard.Content ref={card} className="r5-flyout" side={placed} align={placed === "left" ? "start" : "center"} sideOffset={8} collisionPadding={8} aria-label={label}

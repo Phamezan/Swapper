@@ -1844,6 +1844,23 @@ export const scenes = [
     },
   },
   {
+    files: ["tft-explorer-loading"],
+    async run(ctx) {
+      await full(ctx);
+      await ctx.go(FULL + "?page=TFT%20Stats%20explorer", ".xp-start");
+      await ctx.page.click('.xp-start button[aria-label="Kayle"]');
+      await ctx.page.visible(".xp-headline:not([data-blank])");
+      await ctx.page.evaluate(`(() => {
+        const invoke = window.__TAURI_INTERNALS__.invoke;
+        window.__TAURI_INTERNALS__.invoke = (cmd, ...rest) => cmd === "tft_explorer" ? new Promise(() => {}) : invoke(cmd, ...rest);
+      })()`);
+      await ctx.page.type('.xp-block[aria-label="Filters"] input', "taric");
+      await ctx.page.click(".xp-suggestions [role=option]", "Taric");
+      await ctx.page.visible(".xp-headline[data-blank]");
+      await ctx.shot("tft-explorer-loading");
+    },
+  },
+  {
     files: ["explorer-rail-one", "explorer-rail-two"],
     async run(ctx) {
       await full(ctx);
