@@ -2,7 +2,7 @@
 
 ## Overview
 
-Swapper is a free Windows app for League of Legends. It switches between saved Riot Client sign-ins without asking for your password, and in champion select it sets your runes, summoner spells and item build in one click. The **Fullsized App** adds a stats dashboard, match details with graphs and a kill map, a tier list with builds and matchups, a live draft helper and player search. An optional in-game overlay and a phone remote round it off.
+Swapper is a free Windows app for League of Legends and Teamfight Tactics. It switches between saved Riot Client sign-ins without asking for your password, and in champion select it sets your runes, summoner spells and item build in one click. The **Fullsized App** adds a stats dashboard, match details with graphs and a kill map, a tier list with builds and matchups, a live draft helper and player search. An optional in-game overlay and a phone remote round it off.
 Use it as a small tray flyout, as the Fullsized App, or both. The first launch asks which you prefer; **Settings → General → Run setup again** changes it later.
 
 ## Installing and updating
@@ -21,9 +21,21 @@ From v0.4 on, Swapper checks for updates itself and installs them with **Update 
 - **Restart client** on the current account from the account menu, `Ctrl+K` or the tray icon's menu, for example when the client misbehaves. When League Client stops responding, the sidebar offers the restart. When League Client isn't open, the sidebar shows **Play**, which opens it on the current account. Swapper never restarts during a game and asks first in champion select, where a restart means a dodge. Turning **Launch through Deceive** on or off restarts the client the same way so the change applies.
 - Pages show the champion, game or player you're looking at as a soft backdrop behind glass panels; numbers and tables sit on solid panels so they stay easy to read. Scrolling stays smooth on high-refresh screens.
 
+## Teamfight Tactics
+
+Switch between League and TFT in the sidebar.
+
+- **Dashboard**: rank and LP, your most played comps, units and items, and match history with each lobby's boards. Games finished while Swapper runs are saved on your PC; [SECURITY.md](../SECURITY.md) explains what is stored and how to delete it.
+- **Match recap**: a look back at your own shops, rolls and boards in a finished game, when Swapper could follow it.
+- **Comps**: comps from several sites in one list, by tier, with boards, items, augments and guides. Pin one to see it in the overlay.
+- **Stats explorer**: placements for units, items, builds and traits, with filters for rank, patch and date. Data from MetaTFT.
+- **Tools**: shop odds and a roll simulator, champion pool, XP, item recipes, augment tiers, loot tables and Set 19 mechanics.
+- **Patch notes**: Riot's TFT patch notes, sorted by what changed.
+- **Overlay**: off by default. A panel with a team planner, comps, items, augments, explorer and tools, plus shop marks for units in your plan and an XP helper. It reads the game's window and log file, not its memory. Needs Borderless or Windowed mode.
+
 ## In-game overlay
 
-- Optional overlay with the gold difference (hold a key to show it), objective timers and a skill level-up reminder. It reads League's local game data and draws a separate window; it does not inject into or read the game's memory. Needs Borderless or Windowed mode.
+- Optional League overlay with the gold difference (hold a key to show it), objective timers and a skill level-up reminder. It reads League's local game data and draws a separate window; it does not inject into or read the game's memory. Needs Borderless or Windowed mode.
 
 ## Accounts
 

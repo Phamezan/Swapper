@@ -10,4 +10,15 @@
 - Champion art, objective icons and the Summoner's Rift minimap come from League's own client assets, via the running League Client or [CommunityDragon](https://communitydragon.org) when it is closed, and are cached on disk. Swapper is not affiliated with CommunityDragon.
 - [Accshift](https://github.com/klNuno/accshift) was another reference for Riot session paths; it is not bundled.
 
+## Teamfight Tactics
+
+Swapper is not affiliated with any of these sites. Their public data can change or be unavailable.
+
+- **Comps, guides and tier lists**, fetched while you use the app: [TFTAcademy](https://tftacademy.com), [MetaTFT](https://www.metatft.com), [TFT Handbook](https://tfthandbook.com), [La Casita de TFT](https://lacasitadeltft.com) and [Bamboo](https://bambootft.com), which also provides the Tech Vault tips. Each entry shows its source.
+- **Stats explorer**: MetaTFT.
+- **Rank, LP and match history**: [LoLCHESS](https://lolchess.gg), or MetaTFT when LoLCHESS doesn't answer. [SECURITY.md](../SECURITY.md) says what is sent.
+- **Patch notes**: Riot's [TFT game updates](https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/).
+- **Tables that ship with Swapper** (odds, pools, rewards, recipes and similar) were compiled from Riot's patch notes, TFTAcademy, MetaTFT, [TFT Flow](https://tftflow.com), [LittleBuddyBot](https://www.littlebuddybot.com), [PivotTFT](https://www.pivottft.com) and CommunityDragon game data. Each table in Tools names its own sources.
+- **Art**: champion, item, trait and augment images belong to Riot Games. They load from TFTAcademy, MetaTFT, TFT Flow and CommunityDragon, and a few ship with Swapper. The small source logos belong to their sites and only mark where data comes from.
+
 Swapper's own source code is licensed under the [MIT License](../LICENSE). That license does not relicense Deceive, Riot-owned content, or other third-party software.
