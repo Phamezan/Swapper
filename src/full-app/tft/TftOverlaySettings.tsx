@@ -12,17 +12,13 @@ import "./tft-overlay.css";
 
 type Stored = { tft?: unknown };
 
-const MODULES = [
-  { id: "shopMarks", title: "Shop marks", description: "Mark units in your plan or pinned comp.", custom: "veil" },
-  { id: "xpHelper", title: "XP helper", description: "See the cost to level up and your remaining gold.", custom: null },
-] as const;
-
-type ModuleId = (typeof MODULES)[number]["id"];
-
-function Custom({ tft, disabled, onChange }: {
-  tft: TftOverlay; disabled: boolean; onChange: (patch: Partial<TftOverlay>) => void;
+function Row({ title, text, checked, disabled, onChange }: {
+  title: string; text: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void;
 }) {
-  return <><p>Dim shop units outside the plan.</p><Switch aria-label="Shop veil" checked={tft.shopVeil} disabled={disabled} onCheckedChange={shopVeil => onChange({ shopVeil })} /></>;
+  return <div className="tft-ov-row">
+    <div><strong>{title}</strong><p>{text}</p></div>
+    <Switch aria-label={title} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+  </div>;
 }
 
 export default function TftOverlaySettings() {
@@ -30,7 +26,6 @@ export default function TftOverlaySettings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<ModuleId | null>(null);
   const [attempt, setAttempt] = useState(0);
   const version = useSettingsVersion();
   useEffect(() => {
@@ -63,35 +58,22 @@ export default function TftOverlaySettings() {
       ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button" onClick={reload}>Retry</Button>}>{error}</Notice>
       : <Skeleton label="Loading overlay settings" rows={4} height={72} /> : <div className="tft-ov-layout">
       <div className="tft-ov-settings">
-        <div className="tft-ov-global">
-          <div className="tft-ov-master">
-            <div><strong>In-game overlay</strong><p>Needs Borderless or Windowed mode.</p></div>
-            <Switch aria-label="In-game overlay" checked={tft.enabled} disabled={busy} onCheckedChange={enabled => void update({ enabled })} />
-          </div>
-          <div className="tft-ov-master">
-            <div><strong>Next opponent marks</strong><p>A plate beside each player TFT marks with swords.</p></div>
-            <Switch aria-label="Next opponent marks" checked={tft.opponentMarks} disabled={locked} onCheckedChange={opponentMarks => void update({ opponentMarks })} />
-          </div>
-          {import.meta.env.DEV && <div className="tft-ov-master">
-            <div><strong>Record TFT vision</strong><p>Save local game HUD crops for replay. Keeps up to five games.</p></div>
-            <Switch aria-label="Record TFT vision" checked={tft.visionRecording} disabled={busy} onCheckedChange={visionRecording => void update({ visionRecording })} />
-          </div>}
-        </div>
-        <div className="tft-ov-grid">{MODULES.map(module => {
-          const on = tft[module.id];
-          return <article className="tft-ov-card" key={module.id}>
-            <div className="tft-ov-body">
-              <div className="tft-ov-head"><h3>{module.title}</h3>
-                <Switch aria-label={module.title} checked={on} disabled={locked} onCheckedChange={value => void update({ [module.id]: value })} />
-              </div>
-              <p>{module.description}</p>
-              {module.custom && <div className="tft-ov-foot">
-                <Button type="button" variant="outline" className="tft-button" aria-expanded={open === module.id} aria-controls={`${module.id}-custom`} disabled={locked || !on} onClick={() => setOpen(current => current === module.id ? null : module.id)}>Customize</Button>
-                {open === module.id && <div className="tft-ov-custom" id={`${module.id}-custom`}><Custom tft={tft} disabled={locked || !on} onChange={patch => void update(patch)} /></div>}
-              </div>}
-            </div>
-          </article>;
-        })}</div>
+        <section className="tft-ov-card">
+          <Row title="In-game overlay" text="Needs Borderless or Windowed mode." checked={tft.enabled} disabled={busy} onChange={enabled => void update({ enabled })} />
+        </section>
+        <section className="tft-ov-card">
+          <Row title="Next opponent marks" text="A plate beside each player TFT marks with swords." checked={tft.opponentMarks} disabled={locked} onChange={opponentMarks => void update({ opponentMarks })} />
+        </section>
+        <section className="tft-ov-card">
+          <Row title="Shop marks" text="Mark units in your plan or pinned comp." checked={tft.shopMarks} disabled={locked} onChange={shopMarks => void update({ shopMarks })} />
+          <Row title="Dim other units" text="Darken shop units outside the plan." checked={tft.shopVeil} disabled={locked || !tft.shopMarks} onChange={shopVeil => void update({ shopVeil })} />
+        </section>
+        <section className="tft-ov-card">
+          <Row title="XP helper" text="See the cost to level up and your remaining gold." checked={tft.xpHelper} disabled={locked} onChange={xpHelper => void update({ xpHelper })} />
+        </section>
+        {import.meta.env.DEV && <section className="tft-ov-card">
+          <Row title="Record TFT vision" text="Save local game HUD crops for replay. Keeps up to five games." checked={tft.visionRecording} disabled={busy} onChange={visionRecording => void update({ visionRecording })} />
+        </section>}
       </div>
       <div className="tft-ov-stage-wrap">
         <TftOverlayScene tft={tft} />

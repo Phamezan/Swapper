@@ -1731,8 +1731,7 @@ export const scenes = [
   }),
   overlayScene("tft-overlay-settings-veil", {
     steps: async ctx => {
-      await ctx.page.click('.tft-ov-card button[aria-controls="shopMarks-custom"]');
-      await overlaySwitch(ctx, "Shop veil", "true");
+      await overlaySwitch(ctx, "Dim other units", "true");
       await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.veil === "true"`);
     },
   }),
