@@ -1,6 +1,6 @@
 # Swapper
 
-Swapper is a free Windows app for League of Legends. It switches between saved Riot Client sign-ins without asking for your password, and in champion select it sets your runes, summoner spells and item build in one click. The **Fullsized App** adds a stats dashboard, match details, a tier list with builds and matchups, a live draft helper and player search.
+Swapper is a free Windows app for League of Legends and Teamfight Tactics. It switches between saved Riot Client sign-ins without asking for your password, and in champion select it sets your runes, summoner spells and item build in one click. The **Fullsized App** adds a stats dashboard, match details, a tier list with builds and matchups, a live draft helper and player search.
 
 ## Demo
 
@@ -26,6 +26,11 @@ Details are in [docs/features.md](docs/features.md).
 - Match details with scoreboard, gold and objective graphs, and a kill map.
 - Tier list, champion builds and matchups, with one-click apply of runes, spells and items.
 - Live draft helper, live game view, and `Ctrl+K` search for champions, pages and players.
+
+**Teamfight Tactics**
+
+- Dashboard with rank, LP and match history, comps from several sites, a stats explorer, patch notes, and tools for odds, items, augments and loot.
+- Optional in-game overlay, off by default, with a team planner, comps, item and augment lists, and shop marks for your plan.
 
 **Champion select**
 
