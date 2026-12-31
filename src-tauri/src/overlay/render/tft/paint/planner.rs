@@ -442,15 +442,7 @@ impl Canvas<'_> {
     pub(super) fn folded(&mut self) -> Result<(), String> {
         let p = self.panel;
         if p.roll_units().next().is_none() {
-            let (alt, key) = (p.settings.fold_alt, p.settings.fold_key);
-            let key = match key {
-                9 => "Tab".to_owned(),
-                192 => "`".to_owned(),
-                112..=123 => format!("F{}", key - 111),
-                _ => char::from(key as u8).to_string(),
-            };
-            let shortcut = if alt { format!("Alt+{key}") } else { key };
-            self.badge([318, 53, 70, 22], &shortcut, None, SAGE)?;
+            self.badge([318, 53, 70, 22], FOLD_CHORD, None, SAGE)?;
             self.hit([318, 53, 70, 22], Open(Tab::Plan));
             let mini = [394, 53, 22, 22];
             let mini_hot = self.hit(mini, ToggleMini);

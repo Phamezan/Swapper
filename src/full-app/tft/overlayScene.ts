@@ -56,12 +56,7 @@ export const PINNED_AUGMENT_IDS: readonly string[] = Object.keys(PINNED_AUGMENTS
 
 export const PLAYER_HEALTH: readonly number[] = [92, 81, 74, 60, 52, 33, 18];
 
-export const PANEL_SCALE: Record<80 | 100 | 125 | 150, number> = {
-  80: 0.48,
-  100: 0.62,
-  125: 0.76,
-  150: 0.9,
-};
+const PANEL_SCALE = 0.62;
 
 /** Mirrors star_target in src-tauri/src/overlay/render/tft/plan.rs. */
 export function starTarget(unit: Pick<PlannedSceneUnit, "targetStars">): number {
@@ -85,12 +80,10 @@ export function shopMarkFor(
   return shopVeil ? "veil" : "none";
 }
 
-/** Shrinks all four steps alike in a narrow scene, so they stay distinct beside the free column (players and XP box). */
-export function panelScaleFor(scale: 80 | 100 | 125 | 150, sceneWidth: number): number {
-  const base = PANEL_SCALE[scale];
-  if (sceneWidth <= 0) return base;
-  const maxWidth = Math.max(0, sceneWidth - 38 - 170);
-  return base * Math.min(1, maxWidth / (380 * PANEL_SCALE[150]));
+/** Shrinks the panel in a narrow scene, so the free column (players and XP box) keeps its room. */
+export function panelScaleFor(sceneWidth: number): number {
+  if (sceneWidth <= 0) return PANEL_SCALE;
+  return PANEL_SCALE * Math.min(1, Math.max(0, sceneWidth - 38 - 170) / 342);
 }
 
 /** Ranks pinned-comp augments using real provider ratings; unrated rows stay tierless. */

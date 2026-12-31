@@ -7,7 +7,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver, Sender, TrySendError},
+    sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, Sender, TrySendError}},
     time::{Duration, Instant},
 };
 use windows_sys::Win32::Storage::FileSystem::{
@@ -36,6 +36,8 @@ enum Event {
     /// The client joined this match. A reconnect logs the same id again.
     /// (`TrySetupShop` marks the lobby loading, also mid-match, so it is not used.)
     Match(String),
+    /// The client changed scene: `true` for a match, `false` for startup, the lobby or a lost connection.
+    Scene(bool),
 }
 
 impl Event {
@@ -45,6 +47,7 @@ impl Event {
             Self::StarUp { .. } => "star_up",
             Self::Augment(_) => "augment",
             Self::Match(_) => "match",
+            Self::Scene(_) => "scene",
         }
     }
 }
@@ -131,11 +134,28 @@ fn match_id(body: &str) -> Option<String> {
     canonical_uuid(id)
 }
 
+/// A match loads its map from a game server (`<address>/Game/...`); every other scene loads a local
+/// one (`/Mode_Bootstrap/...`, `/Game/...`). Never keep the text: a match line holds the player's key.
+fn scene(body: &str) -> Option<bool> {
+    let url = body.strip_prefix("LogLoad: LoadMap: ")?;
+    Some(!url.starts_with('/'))
+}
+
 fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
     let line = std::str::from_utf8(bytes).ok()?;
     let (stamp, rest) = line.strip_prefix('[')?.split_once(']')?;
-    let (_, body) = rest.strip_prefix('[')?.split_once("]TFT:")?;
-    let event = if body.contains("TFTAudioEventSubsystem:") {
+    let (_, rest) = rest.strip_prefix('[')?.split_once(']')?;
+    let event = if let Some(in_match) = scene(rest) {
+        Event::Scene(in_match)
+    } else {
+        tft_event(rest.strip_prefix("TFT:")?)?
+    };
+    let stamp = NaiveDateTime::parse_from_str(stamp, "%Y.%m.%d-%H.%M.%S:%3f").ok()?;
+    Some((stamp, event))
+}
+
+fn tft_event(body: &str) -> Option<Event> {
+    Some(if body.contains("TFTAudioEventSubsystem:") {
         if !body.trim_start().starts_with("[Client] ") {
             return None;
         }
@@ -160,9 +180,7 @@ fn parse(bytes: &[u8]) -> Option<(NaiveDateTime, Event)> {
         })
     } else {
         Event::Match(match_id(body)?)
-    };
-    let stamp = NaiveDateTime::parse_from_str(stamp, "%Y.%m.%d-%H.%M.%S:%3f").ok()?;
-    Some((stamp, event))
+    })
 }
 
 fn file_id(file: &File) -> io::Result<(u32, u32, u32)> {
@@ -180,6 +198,8 @@ struct Replay {
     match_id: Option<String>,
     joined_at: Option<u64>,
     stars: Vec<(String, u8)>,
+    /// The last scene the client loaded is a match.
+    in_match: bool,
 }
 
 fn replay_match(mut log: impl BufRead) -> io::Result<Replay> {
@@ -201,6 +221,7 @@ fn replay_match(mut log: impl BufRead) -> io::Result<Replay> {
                 Event::StarUp { unit, stars } if replay.match_id.is_some() => {
                     replay.stars.push((unit, stars));
                 }
+                Event::Scene(in_match) => replay.in_match = in_match,
                 _ => (),
             }
         }
@@ -225,7 +246,7 @@ fn message((stamp, event): (NaiveDateTime, Event)) -> Message {
 struct Tail {
     id: Option<(u32, u32, u32)>,
     offset: u64,
-    /// Bytes already covered by `replay_match` after rotation/reattach; match and
+    /// Bytes already covered by `replay_match` after rotation/reattach; match, scene and
     /// `StarUp` lines ending at or before this offset must not be emitted again.
     /// 0 when the replay found no match, as it then kept no star-ups either.
     replayed_through: u64,
@@ -281,7 +302,7 @@ impl Tail {
                 if ends {
                     if let Some(event) = parse(&self.line) {
                         let covered = cursor <= self.replayed_through
-                            && matches!(event.1, Event::Match(_) | Event::StarUp { .. });
+                            && matches!(event.1, Event::Match(_) | Event::StarUp { .. } | Event::Scene(_));
                         if !covered {
                             on_line(event);
                         }
@@ -349,6 +370,8 @@ pub(in super::super) struct ClientLog {
     messages: Receiver<Message>,
     scouting_since: Option<Instant>,
     choosing_since: Option<Instant>,
+    /// Set by the tail itself, as a full message queue may drop events.
+    in_match: Arc<AtomicBool>,
 }
 
 impl ClientLog {
@@ -359,6 +382,8 @@ impl ClientLog {
     pub(in super::super) fn follow(path: PathBuf) -> Option<Self> {
         let (stop, closed) = mpsc::channel();
         let (tx, messages) = mpsc::sync_channel(64);
+        let in_match = Arc::new(AtomicBool::new(false));
+        let playing = in_match.clone();
         std::thread::Builder::new().name("tft-client-log".into()).spawn(move || {
             let mut tail = Tail::default();
             let mut reported = false;
@@ -366,7 +391,17 @@ impl ClientLog {
                 // Both callbacks flag a closed receiver; Cell lets them share the flag.
                 let disconnected = std::cell::Cell::new(false);
                 let send = |m| if matches!(tx.try_send(m), Err(TrySendError::Disconnected(_))) { disconnected.set(true) };
-                let result = tail.poll(&path, |line| send(message(line)), |replay, reattach| send(Message::Replay { replay, reattach }));
+                let result = tail.poll(
+                    &path,
+                    |line| match line.1 {
+                        Event::Scene(scene) => playing.store(scene, Ordering::Release),
+                        _ => send(message(line)),
+                    },
+                    |replay, reattach| {
+                        playing.store(replay.in_match, Ordering::Release);
+                        send(Message::Replay { replay, reattach });
+                    },
+                );
                 if let Err(error) = result {
                     if !reported {
                         eprintln!("Couldn't read TFT.log: {error}");
@@ -378,7 +413,12 @@ impl ClientLog {
                 }
             }
         }).ok()?;
-        Some(Self { _stop: stop, messages, scouting_since: None, choosing_since: None })
+        Some(Self { _stop: stop, messages, scouting_since: None, choosing_since: None, in_match })
+    }
+
+    /// The client is in a match, not in the lobby. `false` until the log has been read.
+    pub(in super::super) fn in_match(&self) -> bool {
+        self.in_match.load(Ordering::Acquire)
     }
 
     #[cfg(test)]
@@ -387,7 +427,7 @@ impl ClientLog {
         let (tx, messages) = mpsc::sync_channel(64);
         // Like the tail, skip lines that carry no event.
         for event in lines.iter().filter_map(|line| parse(line.as_bytes())) { tx.send(message(event)).unwrap(); }
-        Self { _stop: stop, messages, scouting_since: None, choosing_since: None }
+        Self { _stop: stop, messages, scouting_since: None, choosing_since: None, in_match: Arc::default() }
     }
 
     pub(in super::super) fn poll(&mut self) -> Update {
@@ -741,6 +781,53 @@ mod tests {
         drop(log);
         std::thread::sleep(Duration::from_millis(40));
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn only_a_scene_from_a_game_server_is_a_match() {
+        let load = |url: &str| format!("[2026.12.26-22.56.47:623][929]LogLoad: LoadMap: {url}\n");
+        let startup = load("/Mode_Bootstrap/Bootstrap?Name=Player");
+        let lobby = load("/Game/Maps/Empty?GameModeName=Frontend19");
+        let game = load("203.0.113.7:7777/Game/Maps/Empty?PlayerKey=x?game=/Mode_DoubleUp19/BP_Mode_DoubleUp19.BP_Mode_DoubleUp19_C");
+        let closed = load("/Mode_Bootstrap/Bootstrap?closed");
+        let old_join = line(3 * 3_600_000, &join(1));
+        for (text, expected) in [
+            (String::new(), false),
+            (startup.clone(), false),
+            ([&*startup, &*lobby].concat(), false),
+            ([&*startup, &*lobby, &*game].concat(), true),
+            // A join too old to act on must not hide the scene.
+            ([&*lobby, &*game, &*old_join].concat(), true),
+            ([&*lobby, &*game, &*closed].concat(), false),
+            ([&*lobby, &*game, &*closed, &*lobby].concat(), false),
+            ([&*lobby, &*game, &*closed, &*lobby, &*game].concat(), true),
+        ] {
+            assert_eq!(replay_match(text.as_bytes()).unwrap().in_match, expected, "{text}");
+        }
+        assert!(parse(b"[2026.12.26-22.56.47:979][929]LogLoad: Took 0.35 seconds to LoadMap(/Game/Maps/Empty)").is_none());
+
+        crate::vault::with_test_data(|root| {
+            use std::io::Write;
+            let path = root.join("TFT.log");
+            std::fs::write(&path, [&*startup, &*lobby].concat()).unwrap();
+            let log = ClientLog::follow(path.clone()).unwrap();
+            let reaches = |expected: bool| (0..200).any(|_| {
+                std::thread::sleep(Duration::from_millis(10));
+                log.in_match() == expected
+            });
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!log.in_match(), "the lobby");
+            for (text, expected) in [(&game, true), (&closed, false), (&lobby, false), (&game, true)] {
+                OpenOptions::new().append(true).open(&path).unwrap().write_all(text.as_bytes()).unwrap();
+                assert!(reaches(expected), "{text}");
+            }
+            // A restarted client writes a new log, back in the lobby.
+            std::fs::rename(&path, root.join("TFT-backup.log")).unwrap();
+            std::fs::write(&path, [&*startup, &*lobby].concat()).unwrap();
+            assert!(reaches(false), "a new log");
+            drop(log);
+            std::thread::sleep(Duration::from_millis(40));
+        });
     }
 
     #[test]

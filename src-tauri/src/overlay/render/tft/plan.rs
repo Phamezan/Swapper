@@ -566,9 +566,6 @@ impl Panel {
     }
 
     pub fn configure(&mut self, settings: TftSettings) {
-        if self.settings.augment_source != settings.augment_source {
-            self.aug_source = None;
-        }
         self.settings = settings;
         self.search = false;
         self.search_selected = false;

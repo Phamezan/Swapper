@@ -1486,7 +1486,7 @@ impl Canvas<'_> {
             return self.button([RIGHT_X + RIGHT_W - 89, y+2, 76, 32], "Retry", Explore(Edit::Retry), false);
         }
         let top = y + 42 + (self.height - y - 288) / 3;
-        self.status_message(top, Miso::Sad, "Could not reach stats feed", &format!("{} then R to retry", nav_chord(self.panel.settings)))?;
+        self.status_message(top, Miso::Sad, "Could not reach stats feed", &format!("Shift+{FOLD_CHORD} then R to retry"))?;
         self.button([RIGHT_X + RIGHT_W / 2 - 32, top+174, 64, 28], "Retry", Explore(Edit::Retry), false)
     }
 

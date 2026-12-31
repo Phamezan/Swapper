@@ -708,7 +708,6 @@ export function tftPreview(params: URLSearchParams) {
       return { ...board, games: board.games.map(game => ({ ...game, lobby: game.lobby.map(seat =>
         ({ ...seat, name: seat.me ? String(riotId) : seat.name === riotId ? previewNames[0] : seat.name })) })) };
     },
-    simulate_tft_cheat_code: () => null,
   };
 }
 

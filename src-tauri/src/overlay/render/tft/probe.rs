@@ -123,21 +123,21 @@ fn settings_snapshot_keeps_live_cheat_banner_and_planner_traits() {
 }
 
 #[test]
-fn bare_tab_fold_ignores_win_key_chords() {
+fn fold_key_ignores_win_key_chords() {
     let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
     for win_key in [VK_LWIN, VK_RWIN] {
         let mut p = Panel::default();
         p.configure(TftSettings {
             enabled: true, opacity: 100, side: TftSide::Left, scale: 100,
-            fold_key: 9, fold_alt: false, ..Default::default()
+            ..Default::default()
         });
         let mut input = Input::default();
         let hwnd = std::ptr::null_mut();
         input.poll_with(hwnd, &mut p, game, Instant::now(), |vk| {
-            vk == win_key as i32 || vk == 9
+            vk == win_key as i32 || vk == 18 || vk == 192
         });
-        assert!(!p.folded, "Win+Tab must not fold");
-        input.poll_with(hwnd, &mut p, game, Instant::now(), |vk| vk == 9);
+        assert!(!p.folded, "Win+Alt+` must not fold");
+        input.poll_with(hwnd, &mut p, game, Instant::now(), |vk| vk == 18 || vk == 192);
         assert!(p.folded, "bare Tab must still fold");
     }
 }
