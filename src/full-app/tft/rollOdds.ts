@@ -7,6 +7,12 @@ export type RollInput = {
   slots: number;
 };
 
+/** Total copies in a cost's shop pool assuming only the target unlock (if any) is unlocked.
+ *  Mirrors `effective_pool` in `src-tauri/src/overlay/render/tft/tools.rs`. */
+export function rollPoolSize(basePool: number, copies: number, targetIsUnlock: boolean): number {
+  return targetIsUnlock ? basePool + copies : basePool;
+}
+
 /** Chance of hitting at least 1, 2, and 3 copies. Each shop slot can buy, so the pool shrinks. */
 export function rollHitChances(input: RollInput): [number, number, number] {
   const desired = input.copies - Math.max(0, input.owned) - Math.max(0, input.taken);

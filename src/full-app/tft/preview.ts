@@ -586,6 +586,7 @@ export function tftPreview(params: URLSearchParams) {
       return Object.fromEntries(wanted.filter(id => id in metaPositions).map(id => [id, metaPositions[id]]));
     },
     tft_assets: ({ set }: Record<string, unknown>) => {
+      if (params.get("tft-assets") === "fail") throw new Error("Assets unavailable.");
       if (set === 18 || set === 19) return patchAssets[set];
       if (params.get("tft-table") === "smeech-unlock") return getSmeechPreviewCatalog();
       if (params.get("tft-tab") === "explorer" || params.get("page") === "TFT Stats explorer") return explorer.catalog;
@@ -635,15 +636,47 @@ export function tftPreview(params: URLSearchParams) {
     ],
     tft_explorer_common_stars: () => ({ [unitIds.Jax]: 3 }),
     tft_explorer_cancel: () => null,
-    tft_augment_ratings: () => [
-      ...previewRatings,
-      ...[["DA_SwordSmith1", "A"], ["DA_StaffSmith1", "A"], ["DA_GoodForSomethingI", "B"], ["DA_AdvancedLoan", "A"]]
-        .map(([id, tier]) => ({ augment_api_name: id, provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier, avg_placement: null, pick_rate: null })),
-      ...[["DA_SwordSmith1", "A"], ["DA_StaffSmith1", "A"], ["DA_GoodForSomethingI", "B"], ["DA_AdvancedLoan", "A"], ["DA_19_RareCollection", "A"], ["DA_PandorasItemsIIMinus", "B"], ["DA_PandorasItemsIIPlusPlus", "B"], ["DA_19_PyramidScheme", "B"], ["DA_19_DemonVisionCrown", "C"], ["DA_TrueDamage19_PainIntoPassion", "S"], ["DA_ExpectedUnexpectedness", "A"]]
-        .map(([id, tier]) => ({ augment_api_name: id, provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier, avg_placement: null, pick_rate: null })),
-      { augment_api_name: "DA_GlassCannon_Gold", provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier: "S", avg_placement: 4.08, pick_rate: 0.05 },
-      { augment_api_name: "DA_CommerceCore", provider: "TFT Handbook", source_url: "https://tfthandbook.com/augments", tier: "A", avg_placement: 4.2, pick_rate: null },
-    ],
+    tft_augment_ratings_feed: () => {
+      const mode = params.get("tft-ratings");
+      const nowSec = Math.floor(Date.now() / 1000);
+      const baseRows = [
+        ...previewRatings,
+        ...[["DA_SwordSmith1", "A"], ["DA_StaffSmith1", "A"], ["DA_GoodForSomethingI", "B"], ["DA_AdvancedLoan", "A"]]
+          .map(([id, tier]) => ({ augment_api_name: id, provider: "TFTAcademy", source_url: "https://tftacademy.com/tierlist/augments", tier, avg_placement: null, pick_rate: null })),
+        ...[["DA_SwordSmith1", "A"], ["DA_StaffSmith1", "A"], ["DA_GoodForSomethingI", "B"], ["DA_AdvancedLoan", "A"], ["DA_19_RareCollection", "A"], ["DA_PandorasItemsIIMinus", "B"], ["DA_PandorasItemsIIPlusPlus", "B"], ["DA_19_PyramidScheme", "B"], ["DA_19_DemonVisionCrown", "C"], ["DA_TrueDamage19_PainIntoPassion", "S"], ["DA_ExpectedUnexpectedness", "A"]]
+          .map(([id, tier]) => ({ augment_api_name: id, provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier, avg_placement: null, pick_rate: null })),
+        { augment_api_name: "DA_GlassCannon_Gold", provider: "MetaTFT", source_url: "https://www.metatft.com/augments", tier: "S", avg_placement: 4.08, pick_rate: 0.05 },
+        { augment_api_name: "DA_CommerceCore", provider: "TFT Handbook", source_url: "https://tfthandbook.com/augments", tier: "A", avg_placement: 4.2, pick_rate: null },
+      ];
+      if (mode === "stale") {
+        return {
+          rows: baseRows,
+          sources: [
+            { provider: "TFTAcademy", fetched_at: nowSec - 3 * 86400, stale: true, failure: "offline", available: true },
+            { provider: "MetaTFT", fetched_at: nowSec - 120, stale: false, failure: null, available: true },
+            { provider: "TFT Handbook", fetched_at: nowSec - 120, stale: false, failure: null, available: true },
+          ],
+        };
+      }
+      if (mode === "missing-metatft") {
+        return {
+          rows: baseRows.filter(row => row.provider !== "MetaTFT"),
+          sources: [
+            { provider: "TFTAcademy", fetched_at: nowSec - 120, stale: false, failure: null, available: true },
+            { provider: "MetaTFT", stale: false, failure: "offline", available: false },
+            { provider: "TFT Handbook", fetched_at: nowSec - 120, stale: false, failure: null, available: true },
+          ],
+        };
+      }
+      return {
+        rows: baseRows,
+        sources: [
+          { provider: "TFTAcademy", fetched_at: nowSec - 120, stale: false, failure: null, available: true },
+          { provider: "MetaTFT", fetched_at: nowSec - 120, stale: false, failure: null, available: true },
+          { provider: "TFT Handbook", fetched_at: nowSec - 120, stale: false, failure: null, available: true },
+        ],
+      };
+    },
     tft_patch_banner: ({ version }: Record<string, unknown>) => {
       const notes = version === "18.7" ? patchNotes["18.7"] : patchNotes["19.1"];
       return notes.bannerUrl;
@@ -661,9 +694,12 @@ export function tftPreview(params: URLSearchParams) {
       if (params.get("smeech-pin") === "roster") return academy[1].id;
       return params.get("tft-table") === "smeech-unlock" ? smeech.rows[0].comp_id : pinned;
     },
-    tft_pinned_comp_set: ({ id }: Record<string, unknown>) => {
-      pinned = typeof id === "string" ? id : null;
-      return null;
+    tft_pinned_comp_cas: ({ expected, wanted }: Record<string, unknown>) => {
+      const exp = typeof expected === "string" ? expected : null;
+      if (pinned === exp) {
+        pinned = typeof wanted === "string" ? wanted : null;
+      }
+      return pinned;
     },
     tft_dashboard: () => dashboardFixture(params.get("tft-rank") === "hidden", params.get("tft-dashboard")),
     tft_player: ({ riotId }: Record<string, unknown>) => {
@@ -847,13 +883,14 @@ function recapRounds(variant: RecapVariant, finishGold: number) {
 
 function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const now = Date.now();
-  if (mode === "empty") {
+  if (mode === "empty" || mode === "unavailable" || mode === "no-region" || mode === "no-set") {
     return {
       fetched_at: Math.floor(now / 1000) - 240,
       stale: false,
-      set: 19,
-      region: "EUW",
+      set: mode === "no-set" ? null : 19,
+      region: mode === "no-region" ? null : "EUW",
       source: null,
+      matches_status: mode === "unavailable" ? "unavailable" : mode === "no-region" ? "no_region" : mode === "no-set" ? "no_set" : "ok",
       ranked: null,
       double_up: null,
       lp: [],
@@ -870,13 +907,14 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
   const placements = [...recent, ...earlier];
   const nowOffset = 38 * 60_000;
   const games = placements.map((standing, index) => {
-    const finishModes = ["finish", "finish-no-lp", "finish-double", "finish-change", "finish-incomplete", "finish-worst", "recap-entry"];
+    const finishModes = ["finish", "finish-no-lp", "finish-double", "finish-change", "finish-incomplete", "finish-worst", "finish-still-playing", "recap-entry"];
     const recapMode = index === 0 && (mode ?? "").startsWith("recap-") ? mode : null;
     const finish = index === 0 && finishModes.includes(mode ?? "");
     const finishNoLp = finish && mode === "finish-no-lp";
     const finishDouble = finish && mode === "finish-double";
     const finishIncomplete = finish && mode === "finish-incomplete";
     const finishWorst = finish && mode === "finish-worst";
+    const stillPlayingMode = index === 0 && (mode === "still-playing" || mode === "finish-still-playing");
     const recapDouble = recapMode === "recap-double";
     const double = finishDouble || recapDouble || (!recapMode && [1, 10].includes(index % 11)) || (recapMode != null && [1, 10].includes(index % 11));
     const placement = recapMode === "recap-gold" || recapMode === "recap-shops25" || recapMode === "recap-untracked" || recapMode === "recap-entry"
@@ -887,7 +925,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
           ? 1
           : recapDouble
             ? 2
-            : finishNoLp ? 4 : finishDouble || finishIncomplete || finishWorst ? 2 : double ? Math.ceil(standing / 2) : standing;
+            : stillPlayingMode ? 5 : finishNoLp ? 4 : finishDouble || finishIncomplete || finishWorst ? 2 : double ? Math.ceil(standing / 2) : standing;
     const level = recapMode === "recap-good" ? 9 : recapMode != null ? 8 : finishWorst ? 10 : placement <= 3 ? 9 : placement === 8 ? 7 : 8;
     const comp = recapMode != null ? 0 : index % traits.length;
     const recapUnits = recapMode === "recap-reroll" ? [
@@ -928,6 +966,7 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
         level: finishWorst ? 10 : seat === 0 ? level : index === 2 ? null : 7 + (seat % 4),
         me: seat === 0,
         partner: double && seat === 1,
+        ...(stillPlayingMode && ((double ? ((placement - 1 + Math.floor(seat / 2)) % 4) + 1 : ((placement + seat - 1) % 8) + 1) <= 2) ? { still_playing: true } : {}),
         units: board,
         traits: finishWorst
           ? [...traits, "DA_Marksman19", "DA_Juggernaut19", "DA_Trickshot19", "DA_Swiftstriker19"].map((api_name, tIndex) => ({ api_name, count: 2 + tIndex, style: tIndex === 0 ? 3 : tIndex < 3 ? 2 : 1 }))
@@ -996,6 +1035,12 @@ function dashboardFixture(hideRank: boolean, mode?: string | null) {
     set: 19,
     region: "EUW",
     source: hideRank ? null : "lolchess",
+    matches_status: "ok",
+    ...(mode === "stale-matches" ? {
+      matches_source: "lolchess",
+      matches_fetched_at: Math.floor(now / 1000) - 7200,
+      matches_stale: true,
+    } : {}),
     ...(hideRank ? { ranked: null, double_up: null, lp: [], games } : {
       ranked: { tier: "DIAMOND", division: "IV", lp: latestLp, games: 86, wins: 13, top4: 55, avg_place: 3.84, server_rank: 1784, server_percent: 1.103 },
       double_up: { tier: "PLATINUM", division: "I", lp: 55, games: 14, top4: 8, avg_place: 2.29 },

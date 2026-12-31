@@ -369,8 +369,10 @@ pub(super) struct Panel {
     pub comp_detail_meta: BTreeMap<String, FeedMeta>,
     pub comp_detail_failure: BTreeMap<String, crate::tft::FailureKind>,
     pub augment_state: BTreeMap<Source, LoadState>,
+    pub augment_meta: BTreeMap<Source, FeedMeta>,
     pub augment_failure: BTreeMap<Source, crate::tft::FailureKind>,
     pub items_state: LoadState,
+    pub items_meta: Option<FeedMeta>,
     pub items_failure: Option<crate::tft::FailureKind>,
     pub catalog_state: LoadState,
     pub catalog_failure: Option<crate::tft::FailureKind>,
@@ -516,6 +518,10 @@ impl Panel {
         self.augment_state.get(&source).copied().unwrap_or(LoadState::Loading)
     }
 
+    pub fn augment_meta(&self, source: Source) -> Option<FeedMeta> {
+        self.augment_meta.get(&source).copied()
+    }
+
     pub fn augment_failed(&self, source: Source) -> bool {
         self.augment_state(source) == LoadState::Failed
     }
@@ -526,6 +532,10 @@ impl Panel {
 
     pub fn items_failed(&self) -> bool {
         self.items_state == LoadState::Failed
+    }
+
+    pub fn items_meta(&self) -> Option<FeedMeta> {
+        self.items_meta
     }
 
     pub fn items_unavailable(&self) -> bool {

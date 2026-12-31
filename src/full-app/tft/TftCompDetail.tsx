@@ -17,12 +17,12 @@ import {
   AUGMENT_RATING_SOURCES, groupCompAugments, TOP_AUGMENTS, topCompAugments, totalCompAugments,
   type AugmentRatingSource, type CompAugment, type CompAugmentGroup,
 } from "./compAugments";
-import { useAugmentRatings } from "./useAugmentRatings";
+import { useAugmentRatingsFeed } from "./useAugmentRatings";
 import {
   bambooColumns, bambooRows, bambooTipSubject, championColumns, hasBambooData, matchingBambooTips, type BambooColumn,
 } from "./bambooModel";
 import {
-  assetName, buildItems, carryBuildOptions, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, compBoard, tierGroup, tierLabel, unitAltBuild,
+  assetName, buildItems, carryBuildOptions, dataAge, difficultyLabel, difficultyTone, isThiefsGloves, isTieredSource, orderedVersions, pickGroupLead, planLabel, SOURCE_ICONS, STYLE_ICONS, styleHint, styleIcon, compBoard, tierGroup, tierLabel, unitAltBuild,
   type Asset, type Assets, type BambooChampionItems, type BambooGuide, type BambooTip, type Comp, type LevelPack, type Source, type TraitRow, type Unit,
 } from "./model";
 import "./tft-bamboo.css";
@@ -225,9 +225,9 @@ function AugmentLine({ item, assets }: { item: CompAugment; assets?: Assets }) {
   </CardTip>;
 }
 
-function AugmentPanel({ groups, assets, source, onSource, total, onSeeAll }: {
+function AugmentPanel({ groups, assets, source, onSource, total, onSeeAll, statusNote }: {
   groups: CompAugmentGroup[]; assets?: Assets; source: AugmentRatingSource;
-  onSource: (source: AugmentRatingSource) => void; total: number; onSeeAll: () => void;
+  onSource: (source: AugmentRatingSource) => void; total: number; onSeeAll: () => void; statusNote?: string | null;
 }) {
   return <section className="tft-panel tft-aug-panel">
     <header>
@@ -235,6 +235,7 @@ function AugmentPanel({ groups, assets, source, onSource, total, onSeeAll }: {
       <small>{total} in this guide</small>
       <AugmentSource value={source} onChange={onSource} />
     </header>
+    {statusNote && <small className="tft-aug-status">{statusNote}</small>}
     <div className="tft-aug-grid">{topCompAugments(groups).map(item => <AugmentLine key={item.id} item={item} assets={assets} />)}</div>
     {total > TOP_AUGMENTS && <div className="tft-aug-foot"><button type="button" className="tft-aug-all" onClick={onSeeAll}>See all {total}</button></div>}
   </section>;
@@ -415,7 +416,16 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
   const description = comp.description?.trim();
   const [tab, setTab] = useState<"plan" | "augments" | "items">("plan");
   const [augmentSource, setAugmentSource] = useState<AugmentRatingSource>("TFTAcademy");
-  const ratings = useAugmentRatings().data ?? [];
+  const ratingsFeed = useAugmentRatingsFeed();
+  const ratings = ratingsFeed.data?.rows ?? [];
+  const augmentSourceStatus = ratingsFeed.data?.sources.find(row => row.provider === augmentSource);
+  const augmentStatusNote = augmentSourceStatus
+    ? !augmentSourceStatus.available
+      ? `${augmentSource} grades unavailable.`
+      : augmentSourceStatus.stale
+        ? `Saved ${augmentSource} grades${augmentSourceStatus.fetched_at ? ` from ${dataAge(augmentSourceStatus.fetched_at)}` : ""}.`
+        : null
+    : null;
   const bambooQuery = useQuery({
     queryKey: ["tft_bamboo_tips"],
     queryFn: () => invoke<BambooGuide>("tft_bamboo_tips"),
@@ -498,6 +508,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
       {tab === "augments" && <div className="tft-aug-tab-source"><AugmentSource value={augmentSource} onChange={setAugmentSource} /></div>}
     </div>}
     {tab === "augments" && hasAugments ? <div id={`${tabBase}-augments`} role="tabpanel" aria-labelledby={`${tabBase}-augments-tab`}>
+      {augmentStatusNote && <p className="tft-aug-status">{augmentStatusNote}</p>}
       <AugmentColumns groups={augmentGroups} assets={assets} />
     </div> : tab === "items" && hasBamboo ? <div id={`${tabBase}-items`} role="tabpanel" aria-labelledby={`${tabBase}-items-tab`}>
       <BambooItemsPanel comp={comp} assets={assets} columns={bambooCols} visibleTips={visibleBambooTips} tipsStatus={guideStatus} onError={onError} />
@@ -533,7 +544,7 @@ export function TftCompDetail({ comp, assets, traits, variants, onOpen, onSwitch
       </div>
       <div className="tft-detail-column">
         <LevelPlans comp={comp} assets={assets} />
-        {hasAugments && <AugmentPanel groups={augmentGroups} assets={assets} source={augmentSource} onSource={setAugmentSource} total={totalAugments} onSeeAll={() => setTab("augments")} />}
+        {hasAugments && <AugmentPanel groups={augmentGroups} assets={assets} source={augmentSource} onSource={setAugmentSource} total={totalAugments} onSeeAll={() => setTab("augments")} statusNote={augmentStatusNote} />}
         {comp.carousel.length > 0 && <Panel title="Carousel" source={comp.source}>
           <div className="tft-icon-row">{comp.carousel.map((id, index) => <CardTip key={index} label={assetName(id, assets?.items[id])} card={cardFor("item", id, assets)}>
             <span tabIndex={0} role="img" aria-label={assetName(id, assets?.items[id])}><Art id={id} asset={assets?.items[id]} /></span>

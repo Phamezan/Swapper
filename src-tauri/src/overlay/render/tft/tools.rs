@@ -96,7 +96,7 @@ pub(super) struct Level {
     pub level: usize,
     pub odds: [Option<u8>; 5],
 }
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 pub(super) struct Pool {
     pub cost: usize,
     pub copies: usize,
@@ -327,6 +327,15 @@ impl Tools {
     }
 }
 
+/// Mirrors `rollPoolSize` in `src/full-app/tft/rollOdds.ts`.
+pub(super) fn effective_pool(pool: &Pool, target_is_unlock: bool) -> Pool {
+    let mut adjusted = pool.clone();
+    if target_is_unlock {
+        adjusted.pool += adjusted.copies;
+    }
+    adjusted
+}
+
 // rollOdds.ts, folding the absorbing 3+ bucket into the last cell.
 pub(super) fn chances(pool: &Pool, [level, owned, gold]: [usize; 3]) -> [f64; 3] {
     let chance = f64::from(DATA.levels[level - 1].odds[pool.cost - 1].unwrap_or(0)) / 100.;
@@ -353,6 +362,10 @@ fn odds_match_the_full_app() {
     assert_eq!(chances(pool, [8, 10, 46]), [0.; 3]);
     assert_eq!(chances(pool, [8, 0, 1]), [0.; 3]);
     assert_eq!(chances(pool, [1, 0, 100]), [0.; 3]);
+    assert_eq!(chances(pool, [8, 0, 2])[0], 11.0);
+    let unlock_pool = effective_pool(pool, true);
+    assert_eq!(unlock_pool.pool, 140);
+    assert_eq!(chances(&unlock_pool, [8, 0, 2])[0], 10.3);
     assert!(DATA
         .odds
         .iter()

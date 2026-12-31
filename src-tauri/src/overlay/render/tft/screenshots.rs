@@ -132,6 +132,43 @@ fn capture_overlay_screenshots(planner_only: bool) {
 
 #[cfg(feature = "d2d")]
 #[test]
+#[ignore = "Render the stale augment list screenshots in narrow and wide layouts"]
+fn overlay_screenshots_stale_augments() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| {
+            let out = std::path::PathBuf::from(std::env::var_os("SWAPPER_PREVIEW_OUT").expect("Set SWAPPER_PREVIEW_OUT"));
+            std::fs::create_dir_all(&out).unwrap();
+            let mut p = probe::loaded_probe_panel();
+            p.configure(TftSettings { enabled: true, opacity: 100, side: TftSide::Left, scale: 100, ..Default::default() });
+            let game = Bounds { x: -20000, y: -20000, width: 1920, height: 1080 };
+            let mut r = Renderer::create(true).unwrap();
+            let mut input = Input::default();
+            p.act(Action::Open(Tab::Augments), None, false);
+            p.act(Action::Kind(None), None, false);
+            p.act(Action::Tier(None), None, false);
+            p.query.clear();
+            p.augment_meta.insert(
+                p.augment_source(),
+                plan::FeedMeta {
+                    fetched_at: (chrono::Utc::now().timestamp() - 3 * 86400) as u64,
+                    stale: true,
+                    failure: Some(crate::tft::FailureKind::Offline),
+                    ..Default::default()
+                },
+            );
+            p.act(Action::Overview(false), None, false);
+            shot(&out, "overlay-augments-stale-narrow", &mut r, &p, &mut input, game, false, false);
+            p.act(Action::Overview(true), None, false);
+            shot(&out, "overlay-augments-stale-wide", &mut r, &p, &mut input, game, false, false);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[cfg(feature = "d2d")]
+#[test]
 #[ignore = "Render the Explorer filter parity screenshots in isolation"]
 fn overlay_screenshots_explorer() {
     std::thread::Builder::new()
@@ -379,7 +416,7 @@ fn render_overlay_screenshots(planner_only: bool) {
         crate::tft::explorer::PatchInfo { patch: "19.1".into(), b_patch: "c".into(), start: Some(now - 7 * 86400) },
     ];
     assert_eq!(p.stats.date_label(), "Date");
-    assert_eq!(p.stats.date_options(now), vec![1, 3]);
+    assert_eq!(p.stats.date_options(now), vec![1, 3, 7]);
     assert_eq!(p.stats.date_note(now), None);
     shot(&out, "overlay-stats-start", &mut r, &p, &mut input, game, false, false);
     p.act(Action::Explore(stats::Edit::Pick(stats::Picker::Patch)), None, false);

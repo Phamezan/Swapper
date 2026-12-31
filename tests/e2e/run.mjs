@@ -2418,7 +2418,7 @@ async function main() {
     await page.evaluate("(() => { window.totalsLost = false; new MutationObserver(() => { window.totalsLost ||= !document.querySelector('.xp-headline:not([data-blank])'); }).observe(document.querySelector('.xp-answer'), { childList: true, subtree: true }); })()");
     await page.click(".xp-toolbar button", "Teams");
     await page.click(".xp-team-details");
-    await stubInvoke({ open_guide_source: { reject: "offline" }, tft_pinned_comp_set: { reject: "offline" } });
+    await stubInvoke({ open_guide_source: { reject: "offline" }, tft_pinned_comp_cas: { reject: "offline" } });
     await page.click(".tft-source");
     await page.text(".tft-detail [role=alert]", "open the source link");
     await page.click(".tft-detail button[aria-pressed]", "Pin");
@@ -4340,6 +4340,126 @@ async function main() {
       await page.wait("document.body.dataset.closed === '1'", "confirmed skip close callback");
     });
   } else console.log("SKIP setup preview: file not present");
+  await check("TFT release fixes: focusable augments, patch refresh, failed states, stale grades, alive when you left", async () => {
+    // F11: reach augment icons with real Tab presses, verify card opens on focus, Escape & next Tab keep row open.
+    await navigate(`${fullApp}?page=TFT%20Dashboard`, '.tft-match-entry .tft-match');
+    assert.equal(await page.evaluate("document.querySelectorAll('.tft-lobby-meta .tft-augs [tabindex=\"0\"]').length"), 0, 'no augment tab stop while collapsed');
+    await page.click('.tft-match-entry .tft-match');
+    await page.visible('.tft-lobby-meta .tft-augs [tabindex="0"]');
+    await page.evaluate("document.querySelector('.tft-match-entry .tft-match')?.focus()");
+    let landed = false;
+    for (let i = 0; i < 6; i += 1) {
+      await key('Tab');
+      if (await page.evaluate("!!document.activeElement?.closest('.tft-lobby-meta .tft-augs')")) {
+        landed = true;
+        break;
+      }
+    }
+    assert.equal(landed, true, 'real Tab reaches augment icon');
+    await page.visible('.tft-card-tip');
+    await key('Escape');
+    assert.equal(await page.evaluate("document.querySelector('.tft-match-entry .tft-match')?.getAttribute('aria-expanded')"), 'true', 'Escape keeps row open');
+    await key('Tab');
+    assert.equal(await page.evaluate("document.querySelector('.tft-match-entry .tft-match')?.getAttribute('aria-expanded')"), 'true', 'tabbing on keeps row open');
+
+    // F1: expanded lobby marks living opponents with Alive when you left and no place number.
+    await navigate(`${fullApp}?page=TFT%20Dashboard&tft-dashboard=still-playing`, '.tft-match-entry .tft-match');
+    await page.click('.tft-match-entry .tft-match');
+    await page.visible('.tft-lobby-row[data-still-playing]');
+    assert.equal(await page.evaluate("document.querySelectorAll('.tft-lobby-row[data-still-playing] .tft-place').length"), 0, 'alive rows have no place number');
+    assert.equal(await page.evaluate("/Alive when you left/.test(document.querySelector('.tft-lobby-row[data-still-playing]')?.textContent ?? '')"), true, 'alive wording shown');
+
+    // F7: distinguish unavailable, no_region, and no_set outcomes.
+    await navigate(`${fullApp}?page=TFT%20Dashboard&tft-dashboard=unavailable`, '.ui-notice');
+    await page.text('.ui-notice', "Couldn't load TFT match history");
+    await page.visible('.ui-notice button');
+    await navigate(`${fullApp}?page=TFT%20Dashboard&tft-dashboard=no-region`, '.ui-notice');
+    await page.text('.ui-notice', "region isn't known yet");
+    await navigate(`${fullApp}?page=TFT%20Dashboard&tft-dashboard=no-set`, '.ui-notice');
+    await page.text('.ui-notice', "current set couldn't be loaded");
+    await page.visible('.ui-notice button');
+
+    // F9: failed units keep static shop odds table visible; Retry fails once then succeeds.
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-assets=fail`, '.tool-shop');
+    await page.visible('.ui-notice button');
+    assert.equal(await page.evaluate("!!document.querySelector('.tft-tools [aria-label=\"Loading units\"]')"), false, 'no permanent shop skeleton');
+    await page.evaluate(`(() => {
+      let count = 0;
+      const orig = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = (cmd, args, opts) => {
+        if (cmd === 'tft_assets') {
+          count += 1;
+          if (count === 1) return Promise.reject('Still offline');
+          return Promise.resolve({ set: 19, champions: { DA_Ahri19: { name: 'Ahri' } }, champion_costs: { DA_Ahri19: 4 }, champion_cards: {}, traits: {}, trait_breakpoints: {}, trait_colors: {}, items: {}, augments: {} });
+        }
+        return orig(cmd, args, opts);
+      };
+    })()`);
+    await page.click('.ui-notice button', 'Retry');
+    await page.visible('.ui-notice button');
+    await page.click('.ui-notice button', 'Retry');
+    await page.visible('#roll-calculator');
+
+    // F9: failed overlay settings stop skeleton with Retry.
+    await navigate(`${fullApp}?page=TFT%20Overlay&tft-overlay-settings=fail`, '.tft-ov .ui-notice');
+    assert.equal(await page.evaluate("!!document.querySelector('.tft-ov [aria-label=\"Loading overlay settings\"]')"), false, 'no permanent overlay skeleton');
+    await page.visible('.tft-ov .ui-notice button');
+
+    // F8: stale grades show dated warning Notice; missing source shows error Notice; Retry fails once then succeeds.
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list&tft-ratings=stale`, '.ui-notice');
+    await page.text('.ui-notice', 'Showing saved TFTAcademy grades from 3 d ago');
+    await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list&tft-ratings=missing-metatft`, '.tool-aug-bar');
+    await page.click('.tool-aug-bar [aria-label*="MetaTFT"]');
+    await page.text('.ui-notice', "Can't reach MetaTFT");
+    assert.equal(await page.evaluate("/No augments to show/.test(document.body.textContent)"), false, 'missing source must not suggest changing rarity');
+    await page.evaluate(`(() => {
+      let retries = 0;
+      const orig = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = (cmd, args, opts) => {
+        if (cmd === 'tft_augment_ratings_feed' && args?.refresh === 'MetaTFT') {
+          retries += 1;
+          if (retries === 1) return Promise.resolve({ rows: [], sources: [{ provider: 'MetaTFT', stale: false, failure: 'offline', available: false }] });
+          return Promise.resolve({
+            rows: [{ augment_api_name: 'DA_SwordSmith1', provider: 'MetaTFT', tier: 'S' }],
+            sources: [{ provider: 'MetaTFT', fetched_at: Math.floor(Date.now() / 1000), stale: false, failure: null, available: true }],
+          });
+        }
+        return orig(cmd, args, opts);
+      };
+    })()`);
+    await page.click('.ui-notice button', 'Retry');
+    await page.text('.ui-notice', "Can't reach MetaTFT");
+    await page.click('.ui-notice button', 'Retry');
+    await page.visible('.tool-tier-board');
+
+    // F10: pick Previous (18.7), pick Current (19.1), server rolls to newer patch (19.2), Refresh lands on 19.2.
+    await navigate(`${fullApp}?page=TFT%20Patch%20notes&tft-patch=base`, '.pn-patch-tab');
+    await page.evaluate(`(() => {
+      let rolled = false;
+      const orig = window.__TAURI_INTERNALS__.invoke;
+      window.__patchRolloverArgs = [];
+      window.__rollPatch = () => { rolled = true; };
+      window.__TAURI_INTERNALS__.invoke = async (cmd, args, opts) => {
+        if (cmd === 'tft_patch_notes') {
+          if (args?.force) window.__patchRolloverArgs.push(args);
+          const data = await orig(cmd, args, opts);
+          if (rolled && args?.version === undefined) {
+            return { ...data, patch: '19.2', steps: [], availablePatches: [{ version: '19.2', bannerUrl: data.bannerUrl }, { version: '19.1', bannerUrl: data.bannerUrl }] };
+          }
+          return data;
+        }
+        return orig(cmd, args, opts);
+      };
+    })()`);
+    await page.click('.pn-patch-tab[aria-label*="18.7"]');
+    await page.text('.pn-patch-line h2', 'Patch 18.7');
+    await page.click('.pn-patch-tab[aria-label*="19.1"]');
+    await page.text('.pn-patch-line h2', 'Patch 19.1');
+    await page.evaluate('window.__rollPatch()');
+    await page.click('.pn-refresh');
+    await page.text('.pn-patch-line h2', 'Patch 19.2');
+    assert.equal(await page.evaluate('window.__patchRolloverArgs[0]?.version === undefined'), true, 'Current after Previous returns to unversioned latest query');
+  });
   await check(LAST_CHECK, () => page.settle());
   assert.equal(currentGroup, GROUP_STARTS.length, `Group start missing or out of order: ${GROUP_STARTS[currentGroup]}`);
 }

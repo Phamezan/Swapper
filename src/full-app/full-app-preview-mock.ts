@@ -526,7 +526,11 @@ export function installFullAppMock(options: FullAppMockOptions = {}) {
       case "live_game_auto_open": return true;
       case "plugin:autostart|is_enabled": return true;
       case "plugin:autostart|enable": case "plugin:autostart|disable": return null;
-      case "get_overlay_settings": return { enabled: true, gold: true, objectives: true, skills: true, goldHotkey: 9, tft: { ...TFT_OVERLAY_DEFAULT, enabled: true } };
+      case "get_overlay_settings":
+        if (new URLSearchParams(location.search).get("tft-overlay-settings") === "fail") {
+          return Promise.reject("Couldn't read overlay settings.");
+        }
+        return { enabled: true, gold: true, objectives: true, skills: true, goldHotkey: 9, tft: { ...TFT_OVERLAY_DEFAULT, enabled: true } };
       case "set_overlay_settings": return a.settings;
       case "list_paired_lan_devices": return [];
       case "probe_remote": return state.remote;

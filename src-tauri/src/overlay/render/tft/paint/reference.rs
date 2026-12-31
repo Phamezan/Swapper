@@ -213,7 +213,7 @@ fn ranked(p: &Panel) -> Vec<Ranked<'_>> {
 }
 
 impl Panel {
-    pub(super) fn augment_source(&self) -> Source {
+    pub(in super::super) fn augment_source(&self) -> Source {
         self.aug_source
             .unwrap_or(match self.settings.augment_source {
                 TftSource::MetaTft => Source::MetaTft,
@@ -390,18 +390,52 @@ impl Canvas<'_> {
         if p.tab == Tab::Items && p.items_unavailable() {
             return self.feed_failed(230, "Item tiers are unavailable", "", RetryTarget::Items);
         }
+        let status_note = if p.tab == Tab::Augments {
+            comps::feed_status_note(source(augment_provider), p.augment_meta(augment_provider))
+        } else {
+            comps::feed_status_note("TFTAcademy", p.items_meta())
+        };
+        let status_meta = if p.tab == Tab::Augments {
+            p.augment_meta(augment_provider)
+        } else {
+            p.items_meta()
+        };
+        let wide = p.width() > WIDTH;
+        let note_y = if wide { 134 } else { 172 };
+        let mut list_top = if wide { 137 } else { 172 };
+        if let Some((note, color)) = &status_note {
+            let show_retry = status_meta.is_some_and(|meta| meta.stale);
+            let target = if p.tab == Tab::Augments {
+                RetryTarget::Ratings(augment_provider)
+            } else {
+                RetryTarget::Items
+            };
+            let retry_w = if show_retry { 62 } else { 0 };
+            let note_w = p.width() - 26 - if show_retry { retry_w + 8 } else { 0 };
+            self.label([13, note_y, note_w.max(80), 24], note, 12, *color, false)?;
+            if show_retry {
+                let b = [p.width() - 13 - retry_w, note_y, retry_w, 24];
+                if p.retry_available(target) {
+                    self.button(b, "Retry", RetryFeed(target), false)?;
+                } else {
+                    self.slab(b, 4, WELL, Some(LINE))?;
+                    self.label(b, "Retry", 12, TEXT_3, true)?;
+                }
+            }
+            list_top = note_y + 28;
+        }
         rows.retain(|r| r.shown(p));
         if rows.is_empty() {
-            return self.empty(230);
+            return self.empty(list_top.max(230));
         }
-        if p.width() > WIDTH {
-            return self.augment_grid(&rows);
+        if wide {
+            return self.augment_grid(list_top, &rows);
         }
-        let per = ((self.height - 172) / 44) as usize;
-        let start = self.scroll_start(172, rows.len(), per);
+        let per = ((self.height - list_top) / 44) as usize;
+        let start = self.scroll_start(list_top, rows.len(), per);
         let mut last = None;
         for (j, Ranked { tier, id, .. }) in rows.into_iter().skip(start).take(per).enumerate() {
-            let y = 172 + j as i32 * 44;
+            let y = list_top + j as i32 * 44;
             let b = [2, y, 422, 44];
             let hot = self.hit(b, Detail(id.to_owned()));
             if hot || p.detail.as_deref() == Some(id) {
@@ -422,9 +456,9 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    fn augment_grid(&mut self, rows: &[Ranked<'_>]) -> Result<(), String> {
+    fn augment_grid(&mut self, top_y: i32, rows: &[Ranked<'_>]) -> Result<(), String> {
         let p = self.panel;
-        self.overview(rows, |row| row.tier, |canvas, row, b| {
+        self.overview_at(top_y, rows, |row| row.tier, |canvas, row, b| {
             let [x, y, w, h] = b;
             let hot = canvas.hit(b, Detail(row.id.to_owned()));
             let title = name(p, row.id);

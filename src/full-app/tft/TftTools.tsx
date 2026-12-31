@@ -1,6 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowRight, ChevronDown, ExternalLink, Minus, Plus } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,8 @@ import { NearRow } from "../NearViewport";
 import { useRetryableSource } from "../../lib/retryReact";
 import { freshFor } from "../../lib/queryClient";
 import type { AugmentRating } from "./compAugments";
-import { useAugmentRatings } from "./useAugmentRatings";
+import { useAugmentRatingsFeed, type RatingSourceStatus } from "./useAugmentRatings";
+import { useTftPin } from "./useTftPin";
 import { tftAssetsOptions } from "./queries";
 import { EmblemTables } from "./TftEmblems";
 import { AUGMENT_LOOT, LITTLE_BUDDY_DATES } from "./augmentLootData";
@@ -31,7 +31,7 @@ import { AUGMENT_OPENING, AUGMENT_PATHS, AUGMENT_TIERS, secondTierOdds, thirdTie
 import { assetName, breakpointTone, dataAge, failureCopy, failureKindOf, SOURCE_ICONS, tierLabel, type Assets, type BambooGuide, type BambooTip, type FailureKind, type Source, type Tier } from "./model";
 import { augmentIdentity } from "./compAugments";
 import { encounterTip, searchTechVault, techVaultSections, TECH_VAULT_CATEGORIES, techVaultRows } from "./bambooModel";
-import { rollBudgets, rollHitChances, rollSlots } from "./rollOdds";
+import { rollBudgets, rollHitChances, rollPoolSize, rollSlots } from "./rollOdds";
 import { augmentId, augmentIndex, encounterId, filterSmeech, matchesAugment, recipeId, rewardId, smeechId, type SmeechRow, type ToolHit } from "./toolsSearch";
 import {
   bundleQty, EIGHT_BIT, ENCOUNTERS,
@@ -279,7 +279,12 @@ function LevelBadge({ level, active }: { level: number; active?: boolean }) {
   return <span className="tool-level-badge" data-active={active} aria-hidden>{level}</span>;
 }
 
-function ShopTable({ assets }: { assets: Assets | null }) {
+function ShopTable({ assets, assetsLoading, assetsError, onRetryAssets }: {
+  assets: Assets | null;
+  assetsLoading: boolean;
+  assetsError: boolean;
+  onRetryAssets: () => void;
+}) {
   const [unitId, setUnitId] = useState("");
   const [level, setLevel] = useState(8);
   const [gold, setGold] = useState(40);
@@ -296,21 +301,46 @@ function ShopTable({ assets }: { assets: Assets | null }) {
   const cost = (target?.cost ?? 4) as (typeof SHOP_COSTS)[number];
   const costIndex = Math.max(0, (SHOP_COSTS as readonly number[]).indexOf(cost));
   const bag = POOL_ROWS.find(row => row.cost === cost) ?? POOL_ROWS[3];
+  const targetIsUnlock = Boolean(targetId && assets?.champion_cards?.[targetId]?.unlock);
+  const effectivePool = rollPoolSize(bag.pool, bag.copies, targetIsUnlock);
   const costIcon = COST_ICONS[costIndex] ?? COST_ICONS[3];
   const name = target?.name ?? "";
   const levelOdds = SHOP_LEVELS.find(row => row.level === level)?.odds ?? [];
   const odds = levelOdds[costIndex] ?? 0;
   const slots = rollSlots(gold);
   const rolls = slots / 5;
-  const rollBase = { shopChance: (odds ?? 0) / 100, copies: bag.copies, pool: bag.pool, owned, taken };
+  const rollBase = { shopChance: (odds ?? 0) / 100, copies: bag.copies, pool: effectivePool, owned, taken };
   const chances = rollHitChances({ ...rollBase, slots });
   const budgets = rollBudgets(rollBase);
 
   useEffect(() => { setOwned(0); setTaken(0); }, [targetId]);
 
-  if (!target) return <Skeleton label="Loading units" rows={4} height={64} />;
+  const staticOddsTable = <div className="tool-odds-main">
+    <header className="tool-head tool-shop-head">
+      <div><h2><LevelBadge level={level} active />Shop odds</h2></div>
+      <Sources ids={["TFTAcademy", "MetaTFT"]} />
+    </header>
+    <table className="tool-table tool-shop">
+      <thead><tr>
+        <th>Level</th>
+        {SHOP_COSTS.map((value, index) => <th key={value} data-cost={value}><span className="tool-cost"><img src={COST_ICONS[index]} alt="" />{value}-cost</span></th>)}
+        <th>Next level</th>
+      </tr><tr className="tool-bag"><th scope="row">Bag size</th>{SHOP_BAG.map((size, i) => <td key={SHOP_COSTS[i]}>{size}<span> copies</span></td>)}<td>-</td></tr></thead>
+      <tbody>{SHOP_LEVELS.map(row => <tr key={row.level} data-selected={row.level === level}>
+        <th scope="row"><Button variant="ghost" className="tool-level" aria-pressed={row.level === level} onClick={() => setLevel(row.level)}><LevelBadge level={row.level} active={row.level === level} />Level {row.level}</Button></th>
+        {row.odds.map((value, index) => <td key={SHOP_COSTS[index]} data-cost={value == null ? undefined : SHOP_COSTS[index]}>{value == null ? "-" : `${value}%`}</td>)}
+        <td>{row.xp == null ? "-" : `${row.xp} XP`}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
 
   return <div className="tool-odds">
+    {!target ? assetsError
+      ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button" onClick={onRetryAssets}>Retry</Button>}>Couldn't load units for the roll calculator.</Notice>
+      : assetsLoading
+        ? <Skeleton label="Loading units" rows={4} height={64} />
+        : <EmptyState title="No units available">No shop units were found for this set.</EmptyState>
+      : <>
     <section id="roll-calculator" className="tool-odds-target" aria-label="Target unit and roll settings">
       <div className="tool-odds-controls">
         <div className="tool-field">
@@ -339,32 +369,15 @@ function ShopTable({ assets }: { assets: Assets | null }) {
       </div>
     </section>
 
-    {/* An unknown cost would roll for the wrong odds, so wait for the unit data. */}
-    {assets?.champion_costs[targetId] == null ? <p className="tool-sim-wait">The roll simulator needs unit data, which hasn't loaded.</p> : <TftRollSimulator key={`${targetId}|${level}|${owned}|${taken}|${gold}`}
-      targetId={targetId} targetName={name} targetCost={cost} copies={bag.copies} pool={bag.pool} odds={levelOdds}
-      owned={owned} taken={taken} gold={gold} assets={assets} />}
+    <TftRollSimulator key={`${targetId}|${level}|${owned}|${taken}|${gold}`}
+      targetId={targetId} targetName={name} targetCost={cost} copies={bag.copies} pool={effectivePool} odds={levelOdds}
+      owned={owned} taken={taken} gold={gold} assets={assets} />
+      </>}
 
     <div className="tool-odds-body">
-      <div className="tool-odds-main">
-        <header className="tool-head tool-shop-head">
-          <div><h2><LevelBadge level={level} active />Shop odds</h2></div>
-          <Sources ids={["TFTAcademy", "MetaTFT"]} />
-        </header>
-        <table className="tool-table tool-shop">
-          <thead><tr>
-            <th>Level</th>
-            {SHOP_COSTS.map((value, index) => <th key={value} data-cost={value}><span className="tool-cost"><img src={COST_ICONS[index]} alt="" />{value}-cost</span></th>)}
-            <th>Next level</th>
-          </tr><tr className="tool-bag"><th scope="row">Bag size</th>{SHOP_BAG.map((size, i) => <td key={SHOP_COSTS[i]}>{size}<span> copies</span></td>)}<td>-</td></tr></thead>
-          <tbody>{SHOP_LEVELS.map(row => <tr key={row.level} data-selected={row.level === level}>
-            <th scope="row"><Button variant="ghost" className="tool-level" aria-pressed={row.level === level} onClick={() => setLevel(row.level)}><LevelBadge level={row.level} active={row.level === level} />Level {row.level}</Button></th>
-            {row.odds.map((value, index) => <td key={SHOP_COSTS[index]} data-cost={value == null ? undefined : SHOP_COSTS[index]}>{value == null ? "-" : `${value}%`}</td>)}
-            <td>{row.xp == null ? "-" : `${row.xp} XP`}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
+      {staticOddsTable}
 
-      <aside className="tool-odds-side" aria-label="Roll odds for the target unit">
+      {target && <aside className="tool-odds-side" aria-label="Roll odds for the target unit">
         <header className="tool-odds-unit" data-cost={cost}>
           <span className="tool-odds-art"><Art id={targetId} asset={assets?.champions[targetId]} /></span>
           <div><strong>{name}</strong><small>{cost}-cost</small></div>
@@ -378,8 +391,8 @@ function ShopTable({ assets }: { assets: Assets | null }) {
             {row.chances.map((chance, index) => <td key={index}>{chance.toFixed(1)}%</td>)}
           </tr>)}</tbody>
         </table>
-        <p className="tool-odds-foot">{bag.copies} {name} copies in a pool of {bag.pool}. Each hit is bought.</p>
-      </aside>
+        <p className="tool-odds-foot">{bag.copies} {name} copies in a pool of {effectivePool}. Each hit is bought. {targetIsUnlock ? `Assumes only ${name} is unlocked.` : "Assumes no unlocks."}</p>
+      </aside>}
     </div>
   </div>;
 }
@@ -436,18 +449,27 @@ function AugmentOdds({ first, second, onFirst, onSecond }: { first: AugmentTierN
 }
 
 function useRatings() {
-  const query = useAugmentRatings();
-  return { rows: query.data ?? null, error: query.isError ? "Augment tiers are unavailable." : "" };
+  const query = useAugmentRatingsFeed();
+  return {
+    rows: query.data?.rows ?? null,
+    sources: query.data?.sources ?? [] as RatingSourceStatus[],
+    error: query.isError ? "Augment tiers are unavailable." : "",
+    retrying: query.retrying,
+    retry: query.retry,
+  };
 }
 
 function AugmentList({ augments, matches, data }: {
   augments: Assets["augments"]; matches: Matches; data: ReturnType<typeof useRatings>;
 }) {
-  const { rows, error } = data;
+  const { rows, sources, error, retrying, retry } = data;
   const [source, setSource] = useState<RatingSource>("TFTAcademy");
   // Same filter as the overlay's Augments tab (`filters` in `src-tauri/src/overlay/render/tft/paint/reference.rs`).
   const [rarity, setRarity] = useState<AugmentTierName | null>(null);
   const [query, setQuery] = useState("");
+  const sourceStatus = sources.find(item => item.provider === source);
+  const sourceUnavailable = Boolean(sourceStatus && !sourceStatus.available);
+  const sourceStale = Boolean(sourceStatus?.available && sourceStatus.stale);
   const mine = new Map((rows ?? []).filter(row => row.provider === source).map(row => [row.augment_api_name, row]));
   // A searched augment shows even when this source does not rate it.
   const picked = [...matches ?? []][0]?.slice("augment-".length);
@@ -476,6 +498,8 @@ function AugmentList({ augments, matches, data }: {
     list.push(row);
     ratings.set(row.augment_api_name, list);
   }
+  const sourceRetry = <Button type="button" variant="outline" className="tft-button"
+    disabled={retrying != null} onClick={() => void retry(source)}>{retrying === source ? "Retrying…" : "Retry"}</Button>;
   return <>
     <header className="tool-head">
       <h2>{markFor("augment-list")}<span>Augment tier list</span></h2>
@@ -488,9 +512,13 @@ function AugmentList({ augments, matches, data }: {
       <SearchField wrapperClassName="tool-aug-search" aria-label="Search augments" placeholder="Search augments" value={query}
         clearOnEscape onClear={() => setQuery("")} onChange={event => setQuery(event.target.value)} />
     </div>
-    {error && <Notice tone="error">{error}</Notice>}
+    {error && <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button" disabled={retrying != null} onClick={() => void retry()}>Retry</Button>}>{error}</Notice>}
+    {!error && sourceUnavailable && <Notice tone="error" action={sourceRetry}>{failureCopy(source, sourceStatus?.failure ?? null)}.</Notice>}
+    {!error && sourceStale && <Notice tone="warn" action={sourceRetry}>
+      {sourceStatus?.failure ? `${failureCopy(source, sourceStatus.failure)}. ` : ""}Showing saved {source} grades{sourceStatus?.fetched_at ? ` from ${dataAge(sourceStatus.fetched_at)}` : ""}.
+    </Notice>}
     {rows === null && !error && <Skeleton label="Loading augment tiers" rows={4} height={48} />}
-    {rows && !ids.length && !error && <EmptyState title="No augments to show">Try another {query.trim() ? "name, source" : "source"} or rarity.</EmptyState>}
+    {rows && !ids.length && !error && !sourceUnavailable && <EmptyState title="No augments to show">Try another {query.trim() ? "name, source" : "source"} or rarity.</EmptyState>}
     <div className="tool-tier-board">{groups.map(({ tier, ids }, index) => ids.length > 0 && <section className="tool-tier-block" key={tier}
       style={{ "--tft-tier": TIER_COLORS[index] ? `var(--ui-tier-${TIER_COLORS[index]})` : "var(--ui-text-2)" } as CSSProperties}>
       <h3 aria-label={tier === "X" ? "Unrated" : `${tier} tier`}><TierCrest tier={tier} label={tier === "X" ? "—" : tier} /></h3>
@@ -834,7 +862,6 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
   onSelectedTitle?: (title: string | null) => void;
 } = {}) {
   const page = useRef<HTMLDivElement>(null);
-  const queryClient = useQueryClient();
   const [tab, setTab] = useState<ToolTab>(() => selectedTableId ? (TOOL_TABLES.find(item => item.id === selectedTableId)?.tab ?? tabFromParam(readParam("tft-tab"))) : tabFromParam(readParam("tft-tab")));
   const [tableId, setTableId] = useState<string | null>(() => selectedTableId ?? (readParam("tft-table") || null));
   // The searched entry to highlight; `n` re-runs the scroll when the same entry is picked again.
@@ -851,16 +878,11 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
     enabled: needSmeechGuides,
     staleTime: freshFor,
   });
-  const pinQuery = useQuery({
-    queryKey: ["tft_pinned_comp_get"],
-    queryFn: () => invoke<string | null>("tft_pinned_comp_get"),
-    staleTime: 0,
-    retry: false,
-  });
+  const pinState = useTftPin();
   const assets = assetsQuery.data ?? null;
   const smeech = smeechQuery.data ?? null;
   const smeechFailed = Boolean(smeechQuery.error || assetsQuery.error);
-  const pin = pinQuery.data ?? null;
+  const pin = pinState.pinned;
   const ratings = useRatings();
   const augments = useMemo(() => augmentIndex(assets?.augments, ratings.rows ?? []), [assets, ratings.rows]);
   const tables = TOOL_TABLES.filter(table => table.tab === tab);
@@ -868,18 +890,6 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
   const table = tables.find(item => item.id === tableId) ?? tables.find(item => item.id === fallbackId) ?? tables[0];
   const sheet = AUGMENT_LOOT.find(entry => entry.id === table?.id);
   const matches = picked.anchor ? new Set([picked.anchor]) : undefined;
-
-  useEffect(() => {
-    const refreshPin = () => {
-      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp_get"] });
-    };
-    const clear = listen("tft_pinned_comp_cleared", refreshPin);
-    window.addEventListener("focus", refreshPin);
-    return () => {
-      window.removeEventListener("focus", refreshPin);
-      void clear.then(unlisten => unlisten()).catch(() => {});
-    };
-  }, [queryClient]);
   // The location this page already shows. A pick made here sets it first, so it keeps its highlighted entry.
   const shownRoute = useRef(selectedTableId ?? null);
   useEffect(() => {
@@ -970,7 +980,12 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
             </nav>}
             <Sources key={table.id} ids={table.sources} tableId={table.id} />
           </header>}
-          {table.id === "shop" ? <ShopTable assets={assets} />
+          {table.id === "shop" ? <ShopTable
+              assets={assets}
+              assetsLoading={assetsQuery.isPending}
+              assetsError={Boolean(assetsQuery.error)}
+              onRetryAssets={() => void assetsQuery.refetch()}
+            />
             : table.id === "augment-list" ? <AugmentList augments={augments} matches={matches} data={ratings} />
             : table.id === "smeech-unlock" ? <SmeechUnlock
                 assets={assets}
@@ -980,7 +995,7 @@ export default function TftTools({ selectedTableId, onSelectTable, onSelectedTit
                 smeechRows={smeech?.rows ?? null}
                 rule={smeech?.rule ?? null}
                 pin={pin}
-                pinFailed={pinQuery.isError}
+                pinFailed={Boolean(pinState.error)}
                 jumpAnchor={picked.anchor}
                 jumpSeq={picked.n}
                 onNeedGuides={() => setNeedSmeechGuides(true)}

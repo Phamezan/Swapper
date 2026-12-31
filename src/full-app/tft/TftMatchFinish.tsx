@@ -288,7 +288,7 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
             {duration && <small>{duration}</small>}
           </header>
           <div className="tft-finish-body">
-            {hasLobby && <ol className="tft-finish-lobby" aria-label="Final standings">
+            {hasLobby && <ol className="tft-finish-lobby" aria-label={lobby.rows.some(row => row.stillPlaying) ? "Standings" : "Final standings"}>
               {lobby.rows.map((row, index) => {
                 const falling = row.fallStep != null;
                 const delay = !falling
@@ -299,8 +299,9 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
                 // The last stamp must end with the fall: the result phase removes these animations.
                 const last = row.fallStep === lobby.steps - 1;
                 const drainDur = row.ownStep ? FINISH_OWN_DRAIN_MS : FINISH_DRAIN_MS;
-                return <li key={row.key} className="tft-finish-row" data-tone={placeTone(row.place)}
+                return <li key={row.key} className="tft-finish-row" data-tone={row.stillPlaying ? undefined : placeTone(row.place)}
                   data-fall={falling || undefined} data-team={row.team || undefined}
+                  data-still-playing={row.stillPlaying || undefined}
                   data-me={row.me || undefined} data-team-start={row.teamStart || undefined}
                   style={{
                     "--units": Math.max(10, row.units.length),
@@ -312,11 +313,12 @@ export function TftMatchFinish({ game, lp: lpHistory = [], games = [], ranked = 
                     "--fall-delay": `${delay + drainDur}ms`,
                   } as StyleVars}>
                   <div className="tft-finish-row-inner">
-                    <span className="tft-finish-row-place"><Place place={row.place} /></span>
+                    <span className="tft-finish-row-place">{row.stillPlaying ? <span className="tft-finish-live" aria-hidden>—</span> : <Place place={row.place} />}</span>
                     <div className="tft-finish-row-main">
                       <div className="tft-finish-row-head">
                         <div className="tft-finish-row-who">
                           <b className="tft-finish-name">{row.label}</b>
+                          {row.stillPlaying && <span className="tft-finish-live-tag">Alive when you left</span>}
                           {row.level != null && <small className="tft-finish-level">Level {row.level}</small>}
                         </div>
                         <span className="tft-finish-hp" aria-hidden><i /></span>

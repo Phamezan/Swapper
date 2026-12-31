@@ -1737,7 +1737,11 @@ impl Canvas<'_> {
         }
         let y = y + 32;
         self.pane([2, y, 422, 68], 0, RAIL, None)?;
-        for (i, odds) in tools::chances(pool, values).into_iter().enumerate() {
+        let target_is_unlock = id.is_some_and(|id| {
+            p.catalog.as_ref().is_some_and(|catalog| catalog.is_unlock_champion(id))
+        });
+        let adjusted_pool = tools::effective_pool(pool, target_is_unlock);
+        for (i, odds) in tools::chances(&adjusted_pool, values).into_iter().enumerate() {
             let x = 13 + i as i32 * 136;
             self.label(
                 [x, y + 3, 128, 24],
@@ -1749,6 +1753,17 @@ impl Canvas<'_> {
             self.label([x, y + 26, 128, 35], &format!("{odds}%"), 23, INK, true)?;
         }
         let y = y + 72;
+        let note = match id {
+            Some(id) if target_is_unlock => format!("Pool includes {} only (assumes other unlocks stay locked).", name(p, id)),
+            Some(_) => "Base pool only (assumes no unlocks).".into(),
+            None => String::new(),
+        };
+        let y = if note.is_empty() {
+            y
+        } else {
+            self.label([13, y, 400, 18], &note, 12, MUTED, false)?;
+            y + 20
+        };
         let levels = &DATA.levels[2..];
         let pitch = ((self.height - y - 6) / levels.len() as i32).min(36);
         for (j, r) in levels.iter().enumerate() {

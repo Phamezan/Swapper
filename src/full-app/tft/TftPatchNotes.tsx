@@ -77,9 +77,9 @@ export default function TftPatchNotes() {
   const error = refreshError || (notesQuery.error ? String(notesQuery.error) : "");
   useEffect(() => { setRefreshError(""); }, [notesQuery.data]);
 
-  const load = async (force: boolean, version?: string) => {
+  const load = async (force: boolean, targetVersion?: string) => {
     if (!force) {
-      const next = version;
+      const next = targetVersion;
       setVersion(undefined);
       if (next === remoteVersion) void queryClient.invalidateQueries({ queryKey: ["tft_patch_notes", next ?? ""] });
       else setRemoteVersion(next);
@@ -88,8 +88,11 @@ export default function TftPatchNotes() {
     setRefreshing(true);
     setRefreshError("");
     try {
-      const value = await invoke<TftNotes>("tft_patch_notes", { force: true, version });
-      queryClient.setQueryData(["tft_patch_notes", remoteVersion ?? ""], value);
+      const value = await invoke<TftNotes>("tft_patch_notes", { force: true, version: targetVersion });
+      queryClient.setQueryData(["tft_patch_notes", targetVersion ?? ""], value);
+      if (targetVersion === undefined) {
+        setVersion(current => current && (current === value.patch || value.steps?.some(step => step.version === current)) ? current : undefined);
+      }
       setRefreshError("");
     } catch (reason) {
       setRefreshError(String(reason));
@@ -97,7 +100,7 @@ export default function TftPatchNotes() {
       setRefreshing(false);
     }
   };
-  const refreshNotes = () => load(true, remoteVersion ?? article?.patch);
+  const refreshNotes = () => load(true, remoteVersion);
 
   const notes = useMemo(() => article ? tftPatchView(article, version) : null, [article, version]);
   const set = article ? Number(article.patch.split(".")[0]) : null;
@@ -127,6 +130,12 @@ export default function TftPatchNotes() {
   const choices = tftPatchTabs(article);
   const select = (patch: string) => {
     if (patch === notes.patch || busy) return;
+    const latestPatch = article.availablePatches[0]?.version;
+    if (patch === latestPatch && remoteVersion !== undefined) {
+      setVersion(undefined);
+      void load(false, undefined);
+      return;
+    }
     if (patch === article.patch || article.steps?.some(step => step.version === patch)) {
       setVersion(patch);
     } else {

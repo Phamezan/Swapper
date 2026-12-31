@@ -61,9 +61,8 @@ function UnitBackdrop({ id, name }: { id: string; name: string }) {
   </div> : null;
 }
 
-export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }: {
-  assets: Assets | null;
-  assetsFailed: boolean;
+export function TftExplorer({ assets, request, onConsumeRequest }: {
+  assets: Assets;
   request?: ExplorerRequest | null;
   onConsumeRequest?: (id: number) => void;
 }) {
@@ -178,9 +177,6 @@ export function TftExplorer({ assets, assetsFailed, request, onConsumeRequest }:
     const now = { key: savedKey(answer.question), question: answer.question, places: answer.total, patch: answerPatch(answer.question, answer.patch) };
     setTrail(lastTrail => lastTrail.now?.key === now.key ? { ...lastTrail, now } : { now, before: lastTrail.now });
   }, [answer]);
-
-  if (!assets && assetsFailed) return <Notice tone="error">The unit and item list didn't load. Reopen the page to try again.</Notice>;
-  if (!assets) return <Skeleton label="Loading units and items" rows={6} height={48} />;
 
   const stats = answer && summarize(answer.total);
   const totalStats = totals && summarize(totals.total);

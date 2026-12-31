@@ -51,15 +51,15 @@ export function dateNote(patches: PatchInfo[] | null, { patch, days }: Question,
 }
 
 /** Day options that can change the games returned for the selected patch.
- *  A previous patch keeps every option; the current patch only counts windows shorter
- *  than the patch's covered span. Mirrors date_options in
- *  src-tauri/src/overlay/render/tft/stats.rs. */
+ *  Keeps every window shorter than the patch's age plus the smallest one that covers it.
+ *  Mirrors date_options in src-tauri/src/overlay/render/tft/stats.rs. */
 export function dateOptions(patches: PatchInfo[] | null, { patch }: Question, now: number): Days[] {
   if (!patches || patch !== PATCH_CURRENT) return DAYS;
   const start = patches[0]?.start;
   if (start == null) return DAYS;
   const covered = now - start;
-  return DAYS.filter(days => covered > days * 86400);
+  const cover = DAYS.find(days => days * 86400 >= covered);
+  return DAYS.filter(days => days * 86400 < covered || days === cover);
 }
 
 /** The days value sent when the Date control is hidden or clamps a selection

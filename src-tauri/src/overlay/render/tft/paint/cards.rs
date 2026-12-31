@@ -227,6 +227,12 @@ pub(super) fn source_tip(panel: &Panel, s: Source) -> SourceTip {
     use super::super::plan::LoadState;
     if panel.tab == Tab::Augments {
         let count = panel.augments.iter().filter(|r| r.provider == s).count();
+        let meta = panel.augment_meta(s);
+        let age = (count > 0)
+            .then_some(meta)
+            .flatten()
+            .filter(|m| m.stale && m.fetched_at > 0)
+            .map(|m| format!("saved {}", comps::data_age(m.fetched_at)));
         return match panel.augment_state(s) {
             LoadState::Loading if count == 0 => SourceTip {
                 primary: "Loading…".into(),
@@ -236,7 +242,7 @@ pub(super) fn source_tip(panel: &Panel, s: Source) -> SourceTip {
             LoadState::Failed => SourceTip {
                 primary: comps::failure_copy(source(s), panel.augment_failure.get(&s).copied()),
                 primary_color: GOLD,
-                age: None,
+                age,
             },
             _ => SourceTip {
                 primary: if count == 1 {
@@ -245,7 +251,7 @@ pub(super) fn source_tip(panel: &Panel, s: Source) -> SourceTip {
                     format!("{count} augments")
                 },
                 primary_color: INK,
-                age: None,
+                age,
             },
         };
     }
@@ -1026,8 +1032,18 @@ impl Canvas<'_> {
                 .find(|r| r.augment_api_name == *id && r.provider == provider)
                 .and_then(|r| r.tier.as_deref());
             let tier = rating(p.augment_source());
-            lines.truncate(((self.height - 126) / 20) as usize);
-            let h = 122 + lines.len() as i32 * 20;
+            let stale_sources: Vec<String> = [Source::TftAcademy, Source::MetaTft, Source::TftHandbook]
+                .into_iter()
+                .filter_map(|provider| {
+                    let meta = p.augment_meta(provider)?;
+                    (meta.stale && meta.fetched_at > 0 && rating(provider).is_some())
+                        .then(|| format!("{} {}", source(provider), comps::data_age(meta.fetched_at)))
+                })
+                .collect();
+            let stale_line = (!stale_sources.is_empty()).then(|| format!("Saved: {}", stale_sources.join(", ")));
+            let extra_h = if stale_line.is_some() { 20 } else { 0 };
+            lines.truncate(((self.height - 126 - extra_h) / 20) as usize);
+            let h = 122 + extra_h + lines.len() as i32 * 20;
             let b = place(320, h);
             let [x,y,_,_] = b;
             self.popover(b, RAISED, LINE)?;
@@ -1045,7 +1061,7 @@ impl Canvas<'_> {
             for (j, line) in lines.iter().enumerate() {
                 self.rich_line(x+14, y+75+j as i32*20, 20, line)?;
             }
-            let bottom = y+h-34;
+            let bottom = y + h - 34 - extra_h;
             self.fill([x+1, bottom, 318, 1], LINE)?;
             for (i, provider) in [Source::TftAcademy, Source::MetaTft, Source::TftHandbook].into_iter().enumerate() {
                 let left = x+2+i as i32*106;
@@ -1053,6 +1069,9 @@ impl Canvas<'_> {
                 self.icon(icon, source(provider))?;
                 let tier = rating(provider).unwrap_or("–");
                 self.badge([left+52, bottom+6, 32, 22], tier, None, reference::tone(tier))?;
+            }
+            if let Some(line) = stale_line {
+                self.label([x+12, bottom+34, 296, 18], &line, 12, GOLD, false)?;
             }
             return Ok(());
         }

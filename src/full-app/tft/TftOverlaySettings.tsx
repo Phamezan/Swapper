@@ -58,16 +58,23 @@ function CheatCodeTest({ disabled, onError }: { disabled: boolean; onError: (mes
 
 export default function TftOverlaySettings() {
   const [stored, setStored] = useState<Stored | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<ModuleId | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const version = useSettingsVersion();
   useEffect(() => {
     let live = true;
-    void invoke<Stored>("get_overlay_settings").then(value => { if (live) setStored(value); }).catch(reason => { if (live) setError(String(reason)); });
+    setLoading(true);
+    setError("");
+    void invoke<Stored>("get_overlay_settings")
+      .then(value => { if (live) { setStored(value); setLoading(false); } })
+      .catch(reason => { if (live) { setError(String(reason)); setLoading(false); } });
     return () => { live = false; };
-  }, [version]);
+  }, [version, attempt]);
   const tft = stored ? readTft(stored.tft) : null;
+  const reload = () => setAttempt(n => n + 1);
   async function update(patch: Partial<TftOverlay>, resetPosition = false) {
     if (!stored || !tft || busy) return;
     const previous = stored;
@@ -82,8 +89,10 @@ export default function TftOverlaySettings() {
   const locked = busy || !tft?.enabled;
   return <div className="tft-ov">
     <PageHeader title="Overlay" />
-    {error && <Notice tone="error">{error}</Notice>}
-    {!tft ? <Skeleton label="Loading overlay settings" rows={4} height={72} /> : <div className="tft-ov-layout">
+    {tft && error && <Notice tone="error">{error}</Notice>}
+    {!tft ? error && !loading
+      ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button" onClick={reload}>Retry</Button>}>{error}</Notice>
+      : <Skeleton label="Loading overlay settings" rows={4} height={72} /> : <div className="tft-ov-layout">
       <div className="tft-ov-settings">
         <div className="tft-ov-global">
           <div className="tft-ov-master">
