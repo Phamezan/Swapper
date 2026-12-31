@@ -76,13 +76,10 @@ test("augment rows reflect real provider tiers and stay tierless without ratings
   assert.equal(empty.find(row => row.id === "DA_ExpectedUnexpectedness")?.name, "Expected Unexpectedness");
 });
 
-test("panel scales stay distinct at 1280x820 and 1100x700 scene widths", () => {
-  for (const sceneWidth of [590, 800, 524, 480]) {
-    const values = [80, 100, 125, 150].map(scale => panelScaleFor(scale, sceneWidth));
-    for (let i = 1; i < values.length; i += 1) {
-      assert.ok(values[i] - values[i - 1] >= 0.05, `width ${sceneWidth}: ${values}`);
-    }
-  }
+test("the preview panel shrinks only when the scene is narrow", () => {
+  assert.equal(panelScaleFor(0), 0.62);
+  assert.equal(panelScaleFor(800), 0.62);
+  assert.ok(panelScaleFor(480) < 0.62 && panelScaleFor(480) > 0.4);
 });
 
 test("opponent plates pick three distinct players and change on a new round", () => {

@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useRetryableSource } from "../../lib/retryReact";
 import { DATA_STALE_MS } from "../../lib/queryClient";
@@ -18,7 +17,6 @@ import {
 import type { TftOverlay } from "./overlaySettings";
 
 const ROLL_MS = 4000;
-const FREE_FADE_MS = 70;
 const TABS = [
   { label: "Planner", glyph: "planner" },
   { label: "Comps", glyph: "comps" },
@@ -112,12 +110,15 @@ function Coin() {
 
 const TRAIT_STRIP_WIDTH = 132;
 
-function PanelBoard({ source, assets, ratings, traits }: {
-  source: TftOverlay["augmentSource"]; assets?: Assets; ratings: AugmentRating[]; traits: TraitRow[];
+/** The overlay's own default; the player switches source in game. */
+const AUGMENT_SOURCE = "TFTAcademy";
+
+function PanelBoard({ assets, ratings, traits }: {
+  assets?: Assets; ratings: AugmentRating[]; traits: TraitRow[];
 }) {
   const augments = useMemo(
-    () => selectSceneAugments(PINNED_AUGMENT_IDS, assets?.augments, ratings, source, 5),
-    [assets, ratings, source],
+    () => selectSceneAugments(PINNED_AUGMENT_IDS, assets?.augments, ratings, AUGMENT_SOURCE, 5),
+    [assets, ratings],
   );
   let lastTier: string | null | undefined;
   return <div className="tft-ov-plan">
@@ -154,7 +155,7 @@ function PanelBoard({ source, assets, ratings, traits }: {
     </div>}
     <div className="tft-ov-segrow">
       <div className="tft-ov-segments"><span>Units</span><span>Guide</span><span data-on>Augments</span></div>
-      <span className="tft-ov-source">{source} tiers</span>
+      <span className="tft-ov-source">{AUGMENT_SOURCE} tiers</span>
     </div>
     <div className="tft-ov-rarities">
       {RARITY_CHIPS.map(chip => <span key={chip.label} className="tft-ov-rarity" data-on={chip.tone === null}>
@@ -179,22 +180,6 @@ function PanelBoard({ source, assets, ratings, traits }: {
   </div>;
 }
 
-function FoldedUnits({ assets }: { assets?: Assets }) {
-  return <div className="tft-ov-foldunits">
-    {PLAN_UNITS.map(unit => {
-      const reached = unitReached(unit);
-      return <span className="tft-ov-foldunit" key={unit.apiName} data-cost={unit.cost} data-reached={reached}>
-        <span className="tft-ov-foldunit-hex">
-          <span className="tft-ov-foldunit-inner">
-            <UnitArt apiName={unit.apiName} name={unit.name} assets={assets} portrait className="tft-ov-hex-art" />
-          </span>
-        </span>
-        <StarStrip count={unit.boardStars} />
-      </span>;
-    })}
-  </div>;
-}
-
 /** Exact six-sided geometry from plate() in src-tauri/src/overlay/render/tft/paint/hud.rs. */
 function Plate() {
   return <svg className="tft-ov-plate-svg" viewBox="0 -1.5 49 29" aria-hidden>
@@ -210,18 +195,13 @@ function Plate() {
 
 export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [inView, setInView] = useState(true);
   const [sceneWidth, setSceneWidth] = useState(0);
   const [paused, setPaused] = useState(() => typeof document !== "undefined" && (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches));
-  const [placed, setPlaced] = useState({ side: tft.side, scale: tft.scale });
-  const placedRef = useRef(placed);
-  const [free, setFree] = useState<"shown" | "fading" | "gone">("shown");
-  const prevRef = useRef({ side: tft.side, scale: tft.scale, collapsed: tft.startCollapsed, enabled: tft.enabled });
   const banner = useFinishArt({ staleTime: DATA_STALE_MS });
   const assetsQuery = useQuery(tftAssetsOptions());
-  const ratings = useAugmentRatingsFeed(tft.enabled && !tft.startCollapsed).data?.rows ?? [];
+  const ratings = useAugmentRatingsFeed(tft.enabled).data?.rows ?? [];
   const assets = assetsQuery.data;
   const shop = useMemo(() => dealShop(round), [round]);
   const opponents = useMemo(() => new Set(opponentsForRound(round)), [round]);
@@ -230,12 +210,12 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
   const veil = !off && shopVeilActive(tft.shopMarks, tft.shopVeil);
   // The native Planner orders active traits before inactive traits in paint/planner.rs.
   const traits = useMemo(() => {
-    if (!assets || off || tft.startCollapsed) return [];
+    if (!assets || off) return [];
     const rows = traitRows(PINNED_COMP, assets, true);
     return [...rows.filter(row => row.active).slice(0, 3), ...rows.filter(row => !row.active).slice(0, 2)];
-  }, [assets, off, tft.startCollapsed]);
+  }, [assets, off]);
   const stripWidth = traits.length ? TRAIT_STRIP_WIDTH : 0;
-  const baseScale = panelScaleFor(placed.scale, sceneWidth);
+  const baseScale = panelScaleFor(sceneWidth);
   // Reserve the trait strip and the player list before shrinking the preview panel.
   const panelScale = stripWidth && sceneWidth > 0
     ? Math.min(baseScale, Math.max(1, sceneWidth - stripWidth - 38 - 142) / 380)
@@ -268,56 +248,15 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
     return () => window.clearInterval(timer);
   }, [off, paused, inView]);
 
-  // Players, board and XP fade out, are gone in the frame the panel starts to move, and return when it has stopped.
-  useLayoutEffect(() => {
-    const target = { side: tft.side, scale: tft.scale };
-    const same = placedRef.current.side === target.side && placedRef.current.scale === target.scale;
-    let live = true;
-    const place = () => { placedRef.current = target; setPlaced(target); };
-    const showWhenStill = () => {
-      void Promise.allSettled((panelRef.current?.getAnimations() ?? []).map(animation => animation.finished))
-        .then(() => { if (live) setFree("shown"); });
-    };
-    let timer: number | undefined;
-    if (off || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      if (!same) place();
-      setFree("shown");
-    } else if (same) {
-      showWhenStill();
-    } else {
-      setFree(current => (current === "shown" ? "fading" : current));
-      timer = window.setTimeout(() => {
-        flushSync(() => { place(); setFree("gone"); });
-        showWhenStill();
-      }, FREE_FADE_MS);
-    }
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [tft.side, tft.scale, off]);
-
-  // Under reduced motion, geometry snaps and the panel gets a short opacity fade on key changes.
-  useLayoutEffect(() => {
-    const prev = prevRef.current;
-    const changed = prev.side !== tft.side || prev.scale !== tft.scale || prev.collapsed !== tft.startCollapsed || prev.enabled !== tft.enabled;
-    prevRef.current = { side: tft.side, scale: tft.scale, collapsed: tft.startCollapsed, enabled: tft.enabled };
-    if (!changed || off) return;
-    if (typeof matchMedia === "undefined" || !matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    panelRef.current?.animate?.(
-      [{ opacity: 0.25 }, { opacity: tft.opacity / 100 }],
-      { duration: 140, easing: "ease-out" },
-    );
-  }, [tft.side, tft.scale, tft.startCollapsed, tft.enabled, tft.opacity, off]);
-
   const style = {
     "--ov-panel-scale": panelScale,
     "--ov-trait-width": `${stripWidth}px`,
-    "--ov-opacity": tft.opacity / 100,
   } as CSSProperties;
 
-  return <div ref={rootRef} className="tft-ov-scene" data-side={placed.side} data-enabled={tft.enabled} data-folded={tft.startCollapsed}
-    data-veil={veil} style={style} aria-hidden="true">
+  return <div ref={rootRef} className="tft-ov-scene" data-enabled={tft.enabled} data-veil={veil} style={style} aria-hidden="true">
     <RetryImg className="tft-ov-art" src={banner} alt="" draggable={false} />
     <div className="tft-ov-shade" />
-    <div ref={panelRef} className="tft-ov-panel" data-folded={tft.startCollapsed}>
+    <div className="tft-ov-panel">
       <div className="tft-ov-dock">
         <span className="tft-ov-brand"><img src="/swapper.svg" alt="" draggable={false} /></span>
         <div className="tft-ov-tabs">
@@ -327,11 +266,9 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
           </span>)}
         </div>
       </div>
-      {tft.startCollapsed
-        ? <FoldedUnits assets={assets} />
-        : <PanelBoard source={tft.augmentSource} assets={assets} ratings={ratings} traits={traits} />}
+      <PanelBoard assets={assets} ratings={ratings} traits={traits} />
     </div>
-    <div className="tft-ov-free" data-free-side={placed.side} data-free={free}>
+    <div className="tft-ov-free">
       <div className="tft-ov-players">
         {PLAYER_HEALTH.map((health, seat) => <div className="tft-ov-player" key={seat}>
           <span className="tft-ov-plate" data-on={!off && tft.opponentMarks && opponents.has(seat)}>

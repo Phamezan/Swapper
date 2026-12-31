@@ -1,5 +1,4 @@
 use super::*;
-use crate::overlay::TftSource;
 use crate::tft::items::ItemFamily;
 
 const ITEM_KIND_FAMILIES: [ItemFamily; 4] = [
@@ -214,12 +213,7 @@ fn ranked(p: &Panel) -> Vec<Ranked<'_>> {
 
 impl Panel {
     pub(in super::super) fn augment_source(&self) -> Source {
-        self.aug_source
-            .unwrap_or(match self.settings.augment_source {
-                TftSource::MetaTft => Source::MetaTft,
-                TftSource::TftAcademy => Source::TftAcademy,
-                TftSource::TftHandbook => Source::TftHandbook,
-            })
+        self.aug_source.unwrap_or(Source::TftAcademy)
     }
 }
 

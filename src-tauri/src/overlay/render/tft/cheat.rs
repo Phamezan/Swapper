@@ -453,21 +453,6 @@ pub(super) struct Tracker {
     lost: bool,
     absent_since: Option<Instant>,
     level: Option<usize>,
-    /// Test pick from the app: deal one code per stage like the game does.
-    sim: bool,
-}
-
-/// Weighted pick by the sheet odds ("33%", "50%"). shortcut: clock-seeded, fine for a test button.
-fn roll_code(table: &StageTable, cands: &[Candidate]) -> Option<usize> {
-    let weight = |c: &Candidate| table.codes[c.code].odds.trim_end_matches('%').parse::<f32>().unwrap_or(1.).max(0.);
-    let total: f32 = cands.iter().map(weight).sum();
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
-    let mut left = (nanos % 1_000_000) as f32 / 1_000_000. * total;
-    for c in cands {
-        left -= weight(c);
-        if left < 0. { return Some(c.code); }
-    }
-    cands.last().map(|c| c.code)
 }
 
 impl Tracker {
@@ -491,11 +476,6 @@ impl Tracker {
             let pos = skip_xp(c, 0, self.level);
             (pos < c.steps.len()).then_some(Candidate { code, pos })
         }).collect();
-        if self.sim {
-            if let Some(code) = roll_code(table, &self.cands) {
-                self.cands.retain(|c| c.code == code);
-            }
-        }
         if let Some(code) = self.auto_complete_code() {
             self.complete_code = Some(code);
             self.complete_at = Some(Instant::now());
@@ -553,7 +533,7 @@ impl Tracker {
     }
 
     fn apply_code(&mut self, code: &[Action], now: Instant) {
-        if self.sim || self.manual_code || !self.has { return; }
+        if self.manual_code || !self.has { return; }
         let Some(table) = self.table() else { return };
         let Some(index) = table.codes.iter().position(|c| c.steps.as_slice() == code) else { return };
         if self.complete_at.is_some() || self.round_done {
@@ -842,37 +822,6 @@ mod tests {
             ..Signal::default()
         }, now);
         assert_eq!(tracker.view(now).unwrap().mode, Mode::Progress { code: 1, pos: 3 });
-    }
-
-    #[test]
-    fn test_pick_deals_one_code_from_the_stage() {
-        let table = table_for_stage(3).unwrap();
-        assert!(table.codes.len() > 1);
-        for _ in 0..20 {
-            let mut t = Tracker { sim: true, ..Tracker::default() };
-            t.observe(signal(3, 1), Instant::now());
-            let Mode::Progress { code, pos: 0 } = t.view(Instant::now()).unwrap().mode else { panic!("expected one dealt code") };
-            assert!(code < table.codes.len());
-        }
-    }
-
-    #[test]
-    fn queued_test_pick_and_actions_ignore_live_game_signals() {
-        let now = Instant::now();
-        let mut live = Live::default();
-        super::super::simulate_cheat_code(Some(2), Some(2), None).unwrap();
-        live.drain_sim(now);
-        assert!(matches!(live.tracker.view(now).unwrap().mode, Mode::Progress { pos: 0, .. }));
-        live.observe(Signal { stage: Some(5), uncertain: true, ..Signal::default() }, now);
-        assert_eq!(live.tracker.stage, Some(2));
-        assert!(!live.tracker.lost);
-        let first = table_for_stage(2).unwrap().codes[0].steps[0];
-        queue_sim(Sim::Act(first));
-        live.drain_sim(now);
-        assert!(matches!(live.tracker.view(now).unwrap().mode, Mode::Progress { pos: 1, .. }));
-        super::super::simulate_cheat_code(None, None, None).unwrap();
-        live.drain_sim(now);
-        assert!(live.tracker.view(now).is_none());
     }
 
     fn act(mut s: Signal, actions: &[Action]) -> Signal {
@@ -1379,20 +1328,16 @@ mod tests {
     }
 
     #[test]
-    fn pause_keeps_tracker_and_test_pick_while_end_game_clears_them() {
+    fn pause_keeps_the_tracker_while_end_game_clears_it() {
         let now = Instant::now();
         let mut live = Live::default();
-        live.sim = Some(1);
         live.tracker.observe(signal(2, 1), now);
         assert!(live.tracker.view(now).is_some());
-        assert!(live.sim.is_some());
         live.pause();
         assert!(live.tracker.view(now).is_some());
-        assert!(live.sim.is_some());
         assert!(live.drawn.is_none());
         live.end_game();
         assert!(live.tracker.view(now).is_none());
-        assert!(live.sim.is_none());
     }
 
     #[test]
@@ -1525,26 +1470,11 @@ fn reduced_motion() -> bool {
     *REDUCED
 }
 
-/// Test hooks from the app's overlay settings: fake a Cheat Code pick or a shop action.
-pub(super) enum Sim {
-    Pick { tier: u8, stage: u8 },
-    Act(Action),
-    Stop,
-}
-
-static SIM: std::sync::Mutex<Vec<Sim>> = std::sync::Mutex::new(Vec::new());
-
-pub(super) fn queue_sim(sim: Sim) {
-    SIM.lock().unwrap_or_else(|e| e.into_inner()).push(sim);
-}
-
 #[derive(Default)]
 pub(super) struct Live {
     tracker: Tracker,
     layer: Option<Renderer>,
     drawn: Option<(View, u8, Bounds, u32, Option<u64>)>,
-    /// Tier of a test pick; overrides what the screen says about the augment.
-    sim: Option<u8>,
     input: banner::Input,
 }
 
@@ -1565,39 +1495,13 @@ impl Live {
         }
         save
     }
-    pub(super) fn reset(&mut self) -> bool {
-        self.tracker = Tracker { sim: self.sim.is_some(), ..Tracker::default() };
-        self.pause()
-    }
     pub(super) fn end_game(&mut self) -> bool {
-        self.sim = None;
-        self.reset()
+        self.tracker = Tracker::default();
+        self.pause()
     }
 
     pub(super) fn observe(&mut self, signal: Signal, now: Instant) {
-        if self.sim.is_none() {
-            self.tracker.observe(signal, now);
-        }
-    }
-
-    pub(super) fn drain_sim(&mut self, now: Instant) -> bool {
-        let queued = std::mem::take(&mut *SIM.lock().unwrap_or_else(|e| e.into_inner()));
-        let mut save = false;
-        for sim in queued {
-            match sim {
-                Sim::Pick { tier, stage } => {
-                    self.sim = Some(tier);
-                    save |= self.reset();
-                    self.tracker.observe(Signal { stage: Some(stage), presence: Presence::Present(tier), ..Signal::default() }, now);
-                }
-                Sim::Act(action) if self.sim.is_some() => {
-                    self.tracker.observe(Signal { actions: vec![action], ..Signal::default() }, now);
-                }
-                Sim::Act(_) => (),
-                Sim::Stop => save |= self.end_game(),
-            }
-        }
-        save
+        self.tracker.observe(signal, now);
     }
 
     pub(super) fn poll(&mut self, game: Option<Bounds>, panel: &mut super::plan::Panel, layout: &Layout, capture: &mut super::capture_mode::CaptureMode) -> bool {

@@ -11,7 +11,7 @@
 .tft-ov-settings { display: grid; gap: 8px; min-width: 0; }
 .tft-ov-stage-wrap { position: sticky; top: 12px; min-width: 0; }
 .tft-ov-global { display: grid; gap: 8px; min-width: 0; }
-.tft-ov-master, .tft-ov-controls {
+.tft-ov-master {
   display: flex;
   align-items: center;
   gap: 8px 10px;
@@ -24,15 +24,6 @@
 .tft-ov-master > div { min-width: 0; }
 .tft-ov-master strong { color: var(--ui-text-1); font-size: 14px; font-weight: 600; }
 .tft-ov-master p { margin-top: 2px; }
-.tft-ov-controls { flex-wrap: wrap; padding: 10px 12px; }
-.tft-ov-controls > strong { margin-right: 2px; color: var(--ui-text-1); font-size: 14px; font-weight: 600; }
-.tft-ov-test-sep { width: 1px; height: 20px; background: var(--ui-line-2); }
-.tft-ov-fold { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--ui-text-1); font-size: 13px; white-space: nowrap; }
-.fa-frame .tft-ov-pick.fa-picker { height: 32px; min-height: 32px; padding: 0 10px 0 12px; font-size: 13px; font-weight: 500; gap: 5px; }
-.fa-frame .tft-ov-pick.fa-picker > span { align-items: center; gap: 5px; }
-.tft-ov-k { color: var(--ui-text-1); font-weight: 500; white-space: nowrap; }
-.tft-ov-pick b { color: var(--ui-text-1); font-weight: 600; white-space: nowrap; }
-.tft-ov-test { padding: 8px 10px; gap: 6px 8px; }
 
 .tft-ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @container (max-width: 860px) {
@@ -97,13 +88,10 @@
   background: #131316;
   box-shadow: 0 12px 28px rgb(0 0 0 / .55);
   transform-origin: top left;
-  transform: translateX(var(--ov-panel-x, 0px)) scale(var(--ov-panel-scale));
-  opacity: var(--ov-opacity);
-  transition: transform 120ms cubic-bezier(.23, 1, .32, 1), opacity 140ms ease, visibility 140ms;
+  transform: scale(var(--ov-panel-scale));
+  transition: opacity 140ms ease, visibility 140ms;
 }
 .tft-ov-scene[data-enabled="false"] .tft-ov-panel { opacity: 0; visibility: hidden; }
-.tft-ov-scene[data-side="right"] .tft-ov-panel { --ov-panel-x: calc(100cqw - 24px - 380px * var(--ov-panel-scale)); }
-.tft-ov-panel[data-folded="true"] { height: 110px; }
 
 .tft-ov-dock {
   display: flex;
@@ -142,50 +130,6 @@
 .tft-ov-tab em { font-style: normal; font-size: 12px; font-weight: 500; line-height: 12px; letter-spacing: -.04em; white-space: nowrap; }
 .tft-ov-tab[data-on="true"] { background: #202025; color: #f2f2f4; box-shadow: inset 0 -2px #c5e39e; }
 .tft-ov-tab[data-on="true"] svg { color: #c5e39e; }
-
-/* Folded pinned unit row (mirrors paint/planner.rs folded()). */
-.tft-ov-foldunits {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 64px;
-  padding: 8px 12px 6px;
-}
-.tft-ov-foldunit {
-  --cost: var(--ui-tft-cost-4);
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  flex: none;
-}
-.tft-ov-foldunit[data-cost="2"] { --cost: var(--ui-tft-cost-2); }
-.tft-ov-foldunit[data-cost="3"] { --cost: var(--ui-tft-cost-3); }
-.tft-ov-foldunit[data-cost="5"] { --cost: var(--ui-tft-cost-5); }
-.tft-ov-foldunit-hex {
-  position: relative;
-  display: grid;
-  width: 40px;
-  aspect-ratio: .866;
-  padding: 2px;
-  background: var(--cost);
-  clip-path: var(--tft-hex);
-}
-.tft-ov-foldunit-inner {
-  position: relative;
-  display: grid;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  clip-path: var(--tft-hex);
-  background: #18181c;
-}
-.tft-ov-foldunit[data-reached="true"] .tft-ov-foldunit-inner::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: rgb(11 11 13 / .72);
-}
 
 /* Expanded pinned comp planner (mirrors paint/planner.rs planner()). */
 .tft-ov-plan { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 8px; }
@@ -262,11 +206,6 @@
   background: var(--ui-surface-1);
   transform: scale(calc(1 / var(--ov-panel-scale)));
   transform-origin: top left;
-}
-.tft-ov-scene[data-side="right"] .tft-ov-trait-strip {
-  left: auto;
-  right: 100%;
-  transform-origin: top right;
 }
 .tft-ov-trait {
   display: grid;
@@ -369,15 +308,10 @@
   gap: 8px;
   pointer-events: none;
   container-type: inline-size;
-  transition: opacity 90ms cubic-bezier(.23, 1, .32, 1);
 }
-.tft-ov-free[data-free-side="right"] { left: 12px; right: calc(12px + 380px * var(--ov-panel-scale) + 14px); }
-.tft-ov-free[data-free="fading"] { opacity: 0; transition: opacity 60ms ease-out; }
-.tft-ov-free[data-free="gone"] { opacity: 0; transition: none; }
 .tft-ov-scene[data-enabled="false"] .tft-ov-free { left: 12px; right: 12px; }
 
 .tft-ov-players { display: grid; gap: 2px; width: min(142px, 100%); align-self: flex-end; flex: none; }
-.tft-ov-free[data-free-side="right"] .tft-ov-players { align-self: flex-start; }
 .tft-ov-player {
   display: flex;
   align-items: center;
@@ -454,8 +388,6 @@
 .tft-ov-stars svg { width: 10px; height: 10px; fill: #ffd477; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .95)); }
 .tft-ov-planboard .tft-ov-stars { top: -3px; }
 .tft-ov-planboard .tft-ov-stars svg { width: 9px; height: 9px; }
-.tft-ov-foldunit .tft-ov-stars { top: -5px; }
-.tft-ov-foldunit .tft-ov-stars svg { width: 10px; height: 10px; }
 
 .tft-ov-xp {
   align-self: flex-start;

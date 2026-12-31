@@ -29,10 +29,6 @@ mod probe;
 #[cfg(test)]
 mod screenshots;
 
-/// Dev builds keep the panel up without TFT in front, and visible in
-/// screenshots, so it can be reviewed on the desktop. Release builds never do.
-pub(super) const PREVIEW: bool = cfg!(all(debug_assertions, not(test)));
-
 type Box2 = [i32; 4];
 type Hit = (Box2, Action);
 
@@ -126,19 +122,6 @@ impl Controller {
             let _ = done_rx.recv_timeout(timeout);
         }
     }
-}
-
-/// App test button: `action` fakes a shop action, else `tier` (0 Silver, 1 Gold, 2 Prismatic) fakes
-/// picking Cheat Code at `stage`, and no tier stops the test.
-pub(crate) fn simulate_cheat_code(tier: Option<u8>, stage: Option<u8>, action: Option<&str>) -> Result<(), String> {
-    let sim = match (action, tier) {
-        (Some(a), _) => cheat::Sim::Act(cheat::Action::from_token(a).ok_or("Unknown Cheat Code action")?),
-        (None, Some(tier)) if tier <= 2 => cheat::Sim::Pick { tier, stage: stage.unwrap_or(2).clamp(2, 6) },
-        (None, Some(_)) => return Err("Unknown Cheat Code tier".into()),
-        (None, None) => cheat::Sim::Stop,
-    };
-    cheat::queue_sim(sim);
-    Ok(())
 }
 
 /// The cursor is on the bar that moves the panel.
@@ -335,16 +318,6 @@ fn bounds(hwnd: HWND, pids: &[u32]) -> Option<Bounds> {
             width: r.right,
             height: r.bottom,
         })
-    }
-}
-
-fn desktop() -> Bounds {
-    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    Bounds {
-        x: 0,
-        y: 0,
-        width,
-        height,
     }
 }
 
@@ -614,12 +587,9 @@ struct Move {
 }
 
 const QUERY_MAX: usize = 32;
-fn nav_chord(settings: TftSettings) -> String {
-    let key = match settings.fold_key {
-        9 => "Tab".to_string(), 192 => "`".to_string(), n => format!("F{}", n.saturating_sub(111)),
-    };
-    format!("Shift+{}{key}", if settings.fold_alt { "Alt+" } else { "" })
-}
+/// Alt+` folds the panel; with Shift it starts keyboard navigation.
+const FOLD_KEY: i32 = 192;
+const FOLD_CHORD: &str = "Alt+`";
 
 const TEXT_KEY: u32 = 0x200;
 const CTRL_KEY: u32 = 0x100;
@@ -1580,10 +1550,9 @@ impl Input {
                     dirty |= toggled;
                 }
             }
-            let settings = p.settings;
             let alt = down(18);
             let win = down(VK_LWIN as i32) || down(VK_RWIN as i32);
-            let state = !win && down(settings.fold_key as i32) && alt == settings.fold_alt;
+            let state = !win && alt && down(FOLD_KEY);
             if state && !self.previous[0] {
                 self.release();
                 p.search = false;
@@ -1768,15 +1737,18 @@ fn run_inner(
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
             _ => (),
         }
-        let mut game = window.active(unsafe { GetForegroundWindow() });
-        let active = game;
-        capture.poll(Instant::now(), window.ended);
+        let focused = window.active(unsafe { GetForegroundWindow() });
         // Read even while unfocused, so a new match or a star-up is not missed.
         if window.verified.is_none() {
             client_log = None;
         } else if client_log.is_none() {
             client_log = shop::ClientLog::start();
         }
+        // The lobby and the match share one window, so focus alone is not enough.
+        let in_match = client_log.as_ref().is_some_and(shop::ClientLog::in_match);
+        let game = focused.filter(|_| in_match);
+        let active = game;
+        capture.poll(Instant::now(), window.ended || !in_match);
         let logged = client_log.as_mut().map(shop::ClientLog::poll).unwrap_or_default();
         dirty |= panel.log_match_at(
             logged.seen.as_deref(),
@@ -1834,16 +1806,13 @@ fn run_inner(
             }
         }
         // Keep the last published layers visible if the snipping UI takes focus.
-        if game.is_none() && capture.seconds_left(Instant::now()).is_some() {
+        if in_match && game.is_none() && capture.seconds_left(Instant::now()).is_some() {
             recap.pause();
             delay = Duration::from_millis(20);
             continue;
         }
-        if PREVIEW && game.is_none() {
-            game = last.or_else(|| Some(desktop()));
-        }
         delay = Duration::from_millis(150);
-        if !PREVIEW && window.ended && renderer.is_some() {
+        if window.ended && renderer.is_some() {
             window.ended = false;
             // The plan stays saved: a crashed client rejoins the same match, and
             // only joining a new one empties the planner.
@@ -1887,7 +1856,6 @@ fn run_inner(
         delay = Duration::from_millis(20);
         if renderer.is_none() {
             panel.configure(settings);
-            panel.folded = settings.start_collapsed;
             panel.minimized = settings.minimized;
             last_minimized = panel.minimized;
             let restored = panel.load_saved_plan();
@@ -2013,8 +1981,7 @@ fn run_inner(
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
             shop_clear = shop::clear_of_panel(game, &l);
         }
-        let clean_preview = !PREVIEW || r.capture_invalid() || capture_mode::set_preview_panel(r.hwnd, window.verified.is_some());
-        if !capture.reads_paused() && clean_preview {
+        if !capture.reads_paused() {
             let target = active.zip(window.verified);
             let record_vision = vision_allowed(settings.vision_recording, cfg!(debug_assertions));
             if let Some((_, (_, pid))) = target.filter(|_| record_vision) {
@@ -2035,9 +2002,6 @@ fn run_inner(
             }
         } else {
             recap.pause();
-        }
-        if cheat.drain_sim(Instant::now()) {
-            crate::overlay::save_tft_cheat_banner(panel.settings);
         }
         let mut layout = layout_for(game, &panel, input.puck_expanded(&panel));
         let reach = panel.planner_trait_reach();

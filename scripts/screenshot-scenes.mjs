@@ -40,11 +40,6 @@ const openSearch = async (ctx, text) => {
 };
 
 const OL = ".tft-ov-stage-wrap .tft-ov-scene";
-const overlayPick = async (ctx, label, option) => {
-  await ctx.page.click(`.tft-ov [aria-label^="${label}:"]`);
-  await ctx.page.click(`.fa-picker-popover[aria-label="${label}"] .fa-picker-option`, option);
-  await ctx.page.wait(`!!document.querySelector('.fa-picker-popover[aria-label="${label}"]') === false`);
-};
 const overlaySwitch = async (ctx, label, checked) => {
   const selector = `.tft-ov [role="switch"][aria-label="${label}"]`;
   await ctx.page.click(selector);
@@ -1727,32 +1722,6 @@ export const scenes = [
     },
   },
   overlayScene("tft-overlay-settings"),
-  overlayScene("tft-overlay-settings-right-scale", {
-    steps: async ctx => {
-      // Checks every frame of growing, sliding, shrinking and sliding back.
-      await ctx.page.evaluate(`(() => {
-        const seen = window.__ovIssues = new Set();
-        window.__ovFrames = 0;
-        const check = () => { window.__ovFrames += 1; for (const issue of ${overlayIssues.trim()}) seen.add(issue); if (window.__ovIssues) requestAnimationFrame(check); };
-        check();
-      })()`);
-      for (const [label, value] of [["Scale", "150%"], ["Side", "Right"], ["Scale", "80%"], ["Side", "Left"], ["Side", "Right"], ["Scale", "150%"]]) {
-        await overlayPick(ctx, label, value);
-        await new Promise(resolve => setTimeout(resolve, 380));
-      }
-      const { issues, frames } = await ctx.page.evaluate(`(() => { const issues = [...window.__ovIssues]; window.__ovIssues = null; return { issues, frames: window.__ovFrames }; })()`);
-      if (frames < 60) throw new Error(`only ${frames} frames checked`);
-      if (issues.length) throw new Error(`while moving: ${issues.join("; ")}`);
-      await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.side === "right"`);
-    },
-  }),
-  overlayScene("tft-overlay-settings-folded", {
-    steps: async ctx => {
-      await overlayPick(ctx, "Opacity", "60%");
-      await overlaySwitch(ctx, "Start folded", "true");
-      await ctx.page.wait(`!!document.querySelector(".tft-ov-panel[data-folded='true']")`);
-    },
-  }),
   overlayScene("tft-overlay-settings-marks-off", {
     steps: async ctx => {
       await overlaySwitch(ctx, "Next opponent marks", "false");
@@ -1775,14 +1744,8 @@ export const scenes = [
       await ctx.page.wait(`getComputedStyle(document.querySelector(".tft-ov-panel")).visibility === "hidden"`);
     },
   }),
-  overlayScene("tft-overlay-settings-1100-right-scale", {
+  overlayScene("tft-overlay-settings-1100", {
     viewport: ctx => ctx.viewport(1100, 700),
-    steps: async ctx => {
-      await overlayPick(ctx, "Side", "Right");
-      await overlayPick(ctx, "Scale", "150%");
-      await ctx.page.wait(`document.querySelector(${JSON.stringify(OL)})?.dataset.side === "right"`);
-      await new Promise(resolve => setTimeout(resolve, 320));
-    },
   }),
   overlayScene("tft-overlay-settings-narrow", {
     viewport: ctx => ctx.viewport(900, 820),
