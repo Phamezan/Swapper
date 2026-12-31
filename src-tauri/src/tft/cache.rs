@@ -144,6 +144,17 @@ impl Cache {
             .await
     }
 
+    pub(super) async fn load_entry_keep_stale<T: DeserializeOwned + Serialize, E: CacheError>(
+        &self,
+        root: &Path,
+        refresh: bool,
+        now: u64,
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<Entry<T>, E> {
+        Box::pin(self.load_entry_inner(root, refresh, true, now, None, |_| (None, None), |_| true, fetch))
+            .await
+    }
+
     pub(super) async fn load_entry_for_set<T: DeserializeOwned + Serialize, E: CacheError>(
         &self,
         root: &Path,
@@ -161,6 +172,21 @@ impl Cache {
         &self,
         root: &Path,
         refresh: bool,
+        now: u64,
+        expected_set: Option<u32>,
+        meta: impl Fn(&T) -> (Option<u32>, Option<String>),
+        extra_fresh: impl Fn(&T) -> bool,
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<Entry<T>, E> {
+        Box::pin(self.load_entry_inner(root, refresh, false, now, expected_set, meta, extra_fresh, fetch))
+            .await
+    }
+
+    async fn load_entry_inner<T: DeserializeOwned + Serialize, E: CacheError>(
+        &self,
+        root: &Path,
+        refresh: bool,
+        keep_stale_on_refresh: bool,
         now: u64,
         expected_set: Option<u32>,
         meta: impl Fn(&T) -> (Option<u32>, Option<String>),
@@ -287,7 +313,7 @@ impl Cache {
                 save_json(&path, &entry).map_err(|error| E::from(error))?;
                 Ok(entry)
             }
-            Err(error) if !refresh => cached
+            Err(error) if !refresh || keep_stale_on_refresh => cached
                 .map(|entry| {
                     let mut entry = mark_stale(entry);
                     entry.failure = error.failure_kind();

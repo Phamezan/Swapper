@@ -286,6 +286,13 @@ impl Controller {
 /// Lets the worker thread read the live config instead of re-reading state.json.
 static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
+pub(crate) fn emit_pin_changed(pin: Option<&str>) {
+    use tauri::Emitter;
+    if let Some(app) = APP.get() {
+        let _ = app.emit("tft_pinned_comp_changed", pin);
+    }
+}
+
 pub fn init(app: &tauri::AppHandle) -> Result<(), String> {
     let _ = APP.set(app.clone());
     let state = app.state::<crate::AppState>();
@@ -325,6 +332,9 @@ pub fn observe(app: &tauri::AppHandle, phase: &str) {
 
 #[tauri::command]
 pub fn simulate_tft_cheat_code(tier: Option<u8>, stage: Option<u8>, action: Option<String>) -> Result<(), String> {
+    if !cfg!(debug_assertions) {
+        return Err("Only available in development builds.".into());
+    }
     render::tft::simulate_cheat_code(tier, stage, action.as_deref())
 }
 

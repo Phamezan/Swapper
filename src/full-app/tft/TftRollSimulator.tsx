@@ -58,11 +58,12 @@ export function TftRollSimulator({
     const lists: Partial<Record<number, SimUnit[]>> = {};
     for (const [id, cost] of Object.entries(assets?.champion_costs ?? {})) {
       if (!Number.isInteger(cost) || cost < 1 || cost > 5) continue;
+      if (id !== targetId && assets?.champion_cards?.[id]?.unlock) continue;
       (lists[cost] ??= []).push({ id, name: assetName(id, assets?.champions[id]), cost });
     }
     for (const list of Object.values(lists)) list?.sort((a, b) => a.name.localeCompare(b.name));
     return lists;
-  }, [assets]);
+  }, [assets, targetId]);
 
   const config = useMemo<RollSimConfig>(() => ({
     target: { id: targetId, name: targetName, cost: targetCost },

@@ -1460,8 +1460,8 @@ async fn optional_catalog(root: &Path, refresh: bool) -> Option<Catalog> {
     }
 }
 
-async fn item_tiers(root: &Path, refresh: bool) -> Result<Vec<ItemTier>, TftError> {
-    Box::pin(ITEMS.load(root, refresh, now(), async {
+async fn item_tiers(root: &Path, refresh: bool) -> Result<Entry<Vec<ItemTier>>, TftError> {
+    Box::pin(ITEMS.load_entry_keep_stale(root, refresh, now(), async {
         Ok(parse::academy_items(&academy("tierlist/items").await?)?)
     }))
     .await
@@ -1471,11 +1471,11 @@ async fn academy_ratings(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
-) -> Result<Vec<AugmentRating>, TftError> {
+) -> Result<Entry<Vec<AugmentRating>>, TftError> {
     Box::pin(async {
         let lookup = loaded.cloned().or_else(|| (!refresh).then(|| peek_catalog(root)).flatten());
         ACADEMY_RATINGS
-            .load(root, refresh, now(), async {
+            .load_entry_keep_stale(root, refresh, now(), async {
                 let data = academy("tierlist/augments").await?;
                 Ok(parse::academy_ratings(&data, lookup.as_ref().map(|catalog| &catalog.legends))?)
             })
@@ -1487,11 +1487,11 @@ async fn meta_ratings(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
-) -> Result<Vec<AugmentRating>, TftError> {
+) -> Result<Entry<Vec<AugmentRating>>, TftError> {
     Box::pin(async {
         let lookup = loaded.cloned().or_else(|| (!refresh).then(|| peek_catalog(root)).flatten());
         META_RATINGS
-            .load(root, refresh, now(), async {
+            .load_entry_keep_stale(root, refresh, now(), async {
                 let data = get_json(META_AUGMENTS).await?;
                 Ok(parse::meta_ratings(&data, lookup.as_ref().map(|catalog| &catalog.legends))?)
             })
@@ -1503,8 +1503,8 @@ async fn handbook_ratings(
     root: &Path,
     refresh: bool,
     loaded: Option<&Catalog>,
-) -> Result<Vec<AugmentRating>, TftError> {
-    Box::pin(HANDBOOK_RATINGS.load(root, refresh, now(), async {
+) -> Result<Entry<Vec<AugmentRating>>, TftError> {
+    Box::pin(HANDBOOK_RATINGS.load_entry_keep_stale(root, refresh, now(), async {
         let (data, lookup) = tokio::join!(
             Box::pin(get_json(HANDBOOK_AUGMENTS)),
             Box::pin(optional_catalog(root, refresh)),
@@ -1517,48 +1517,67 @@ async fn handbook_ratings(
     .await
 }
 
-async fn provider_ratings(
-    root: &Path,
-    refresh: bool,
-    loaded: Option<&Catalog>,
-) -> [Result<Vec<AugmentRating>, TftError>; 3] {
-    let (academy, meta, handbook) = tokio::join!(
-        Box::pin(academy_ratings(root, refresh, loaded)),
-        Box::pin(meta_ratings(root, refresh, loaded)),
-        Box::pin(handbook_ratings(root, refresh, loaded)),
-    );
-    [academy, meta, handbook]
+#[derive(Clone, Serialize)]
+pub(crate) struct RatingSourceStatus {
+    pub provider: Source,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fetched_at: Option<u64>,
+    pub stale: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<FailureKind>,
+    pub available: bool,
 }
 
-fn available<T, const N: usize>(sources: [Result<Vec<T>, TftError>; N]) -> Result<Vec<T>, TftError> {
-    let mut data = Vec::new();
-    let mut errors = Vec::new();
-    for source in sources {
-        match source {
-            Ok(rows) => data.extend(rows),
-            Err(error) => errors.push(error.to_string()),
+#[derive(Clone, Serialize)]
+pub(crate) struct AugmentRatingsFeed {
+    pub rows: Vec<AugmentRating>,
+    pub sources: Vec<RatingSourceStatus>,
+}
+
+fn assemble_ratings_feed(
+    entries: [(Source, Result<Entry<Vec<AugmentRating>>, TftError>); 3],
+) -> AugmentRatingsFeed {
+    let mut rows = Vec::new();
+    let mut sources = Vec::with_capacity(3);
+    for (provider, result) in entries {
+        match result {
+            Ok(entry) => {
+                sources.push(RatingSourceStatus {
+                    provider,
+                    fetched_at: Some(entry.fetched_at),
+                    stale: entry.stale,
+                    failure: entry.failure,
+                    available: true,
+                });
+                rows.extend(entry.data);
+            }
+            Err(error) => {
+                sources.push(RatingSourceStatus {
+                    provider,
+                    fetched_at: None,
+                    stale: false,
+                    failure: Some(error.kind()),
+                    available: false,
+                });
+            }
         }
     }
-    if data.is_empty() && !errors.is_empty() {
-        Err(TftError::Final(errors.join("\n")))
-    } else {
-        Ok(data)
-    }
+    AugmentRatingsFeed { rows, sources }
 }
 
-pub(crate) async fn overlay_ratings(source: Source) -> Result<Vec<AugmentRating>, TftError> {
+pub(crate) async fn overlay_ratings(source: Source, refresh: bool) -> Result<Entry<Vec<AugmentRating>>, TftError> {
     let root = cache_root()?;
     match source {
-        Source::TftAcademy => academy_ratings(&root, false, None).await,
-        Source::MetaTft => meta_ratings(&root, false, None).await,
-        Source::TftHandbook => handbook_ratings(&root, false, None).await,
+        Source::TftAcademy => academy_ratings(&root, refresh, None).await,
+        Source::MetaTft => meta_ratings(&root, refresh, None).await,
+        Source::TftHandbook => handbook_ratings(&root, refresh, None).await,
         _ => Err(TftError::Final(format!("No augment ratings provider for {source:?}"))),
     }
 }
 
-pub(crate) async fn overlay_item_tiers() -> Result<Vec<ItemTier>, TftError> {
+pub(crate) async fn overlay_item_tiers(refresh: bool) -> Result<Entry<Vec<ItemTier>>, TftError> {
     let root = cache_root()?;
-    item_tiers(&root, false).await
+    item_tiers(&root, refresh).await
 }
 
 async fn comps_for(root: &Path, source: Option<Source>) -> Result<Vec<Comp>, TftError> {
@@ -1800,10 +1819,113 @@ pub(crate) async fn tft_level_options(
     })
 }
 
+fn available<T, const N: usize>(sources: [Result<Vec<T>, TftError>; N]) -> Result<Vec<T>, TftError> {
+    let mut data = Vec::new();
+    let mut errors = Vec::new();
+    for source in sources {
+        match source {
+            Ok(rows) => data.extend(rows),
+            Err(error) => errors.push(error.to_string()),
+        }
+    }
+    if data.is_empty() && !errors.is_empty() {
+        Err(TftError::Final(errors.join("\n")))
+    } else {
+        Ok(data)
+    }
+}
+
 #[tauri::command]
-pub(crate) async fn tft_augment_ratings() -> Result<Vec<AugmentRating>, String> {
+pub(crate) async fn tft_augment_ratings_feed(refresh: Option<Source>) -> Result<AugmentRatingsFeed, String> {
     let root = cache_root()?;
-    available(provider_ratings(&root, false, None).await).map_err(|error| error.to_string())
+    let (academy, meta, handbook) = tokio::join!(
+        Box::pin(academy_ratings(&root, refresh == Some(Source::TftAcademy), None)),
+        Box::pin(meta_ratings(&root, refresh == Some(Source::MetaTft), None)),
+        Box::pin(handbook_ratings(&root, refresh == Some(Source::TftHandbook), None)),
+    );
+    Ok(assemble_ratings_feed([
+        (Source::TftAcademy, academy),
+        (Source::MetaTft, meta),
+        (Source::TftHandbook, handbook),
+    ]))
+}
+
+#[cfg(test)]
+mod ratings_feed_tests {
+    use super::*;
+
+    #[test]
+    fn ratings_feed_keeps_stale_age_and_single_source_failure() {
+        let mut stale = Entry::fresh(1_700_000_000, vec![AugmentRating {
+            augment_api_name: "DA_Test".into(),
+            provider: Source::TftAcademy,
+            tier: Some("S".into()),
+            source_url: String::new(),
+            avg_placement: None,
+            pick_rate: None,
+        }]);
+        stale.stale = true;
+        stale.failure = Some(FailureKind::Offline);
+        let feed = assemble_ratings_feed([
+            (Source::TftAcademy, Ok(stale)),
+            (Source::MetaTft, Err(TftError::Fetch(FetchError::Transport("offline".into())))),
+            (Source::TftHandbook, Ok(Entry::fresh(1_700_000_100, vec![]))),
+        ]);
+        assert_eq!(feed.rows.len(), 1);
+        let academy = feed.sources.iter().find(|s| s.provider == Source::TftAcademy).unwrap();
+        assert!(academy.available && academy.stale);
+        assert_eq!(academy.fetched_at, Some(1_700_000_000));
+        assert_eq!(academy.failure, Some(FailureKind::Offline));
+        let meta = feed.sources.iter().find(|s| s.provider == Source::MetaTft).unwrap();
+        assert!(!meta.available && !meta.stale);
+        assert_eq!(meta.failure, Some(FailureKind::Offline));
+        let handbook = feed.sources.iter().find(|s| s.provider == Source::TftHandbook).unwrap();
+        assert!(handbook.available && !handbook.stale);
+    }
+
+    #[test]
+    fn pin_compare_and_set_refuses_stale_expected_and_updates_when_matched() {
+        crate::vault::with_test_data(|_| {
+            tft_pinned_comp_set(Some("comp-a".into())).unwrap();
+            let rejected = tft_pinned_comp_cas(Some("comp-old".into()), Some("comp-c".into())).unwrap();
+            assert_eq!(rejected, Some("comp-a".into()));
+            assert_eq!(tft_pinned_comp_get().unwrap(), Some("comp-a".into()));
+
+            let cleared = tft_pinned_comp_cas(Some("comp-a".into()), None).unwrap();
+            assert_eq!(cleared, None);
+            assert_eq!(tft_pinned_comp_get().unwrap(), None);
+
+            let stale_unpin = tft_pinned_comp_cas(Some("comp-a".into()), None).unwrap();
+            assert_eq!(stale_unpin, None);
+
+            tft_pinned_comp_set(Some("comp-b".into())).unwrap();
+            let refused_unpin = tft_pinned_comp_cas(Some("comp-a".into()), None).unwrap();
+            assert_eq!(refused_unpin, Some("comp-b".into()));
+            assert_eq!(tft_pinned_comp_get().unwrap(), Some("comp-b".into()));
+        });
+    }
+
+    #[test]
+    fn keep_stale_refresh_preserves_saved_rows_date_and_records_new_failure() {
+        let root = std::env::temp_dir().join(format!("swapper-stale-{}", uuid::Uuid::new_v4()));
+        let cache = cache::Cache::new("ratings-keep-stale.json");
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let first = cache.load_entry_keep_stale(&root, false, 1_000, async {
+                Ok::<_, TftError>(vec!["row-1".to_owned()])
+            }).await.unwrap();
+            assert!(!first.stale && first.fetched_at == 1_000);
+
+            let failed = cache.load_entry_keep_stale(&root, true, 2_000, async {
+                Err::<Vec<String>, TftError>(TftError::Fetch(FetchError::Transport("offline".into())))
+            }).await.unwrap();
+            assert!(failed.stale);
+            assert_eq!(failed.fetched_at, 1_000);
+            assert_eq!(failed.data, vec!["row-1".to_owned()]);
+            assert_eq!(failed.failure, Some(FailureKind::Offline));
+        });
+        let _ = std::fs::remove_dir_all(root);
+    }
 }
 
 #[tauri::command]
@@ -1823,8 +1945,9 @@ pub(crate) async fn tft_assets(set: Option<u32>) -> Result<BoardAssets, String> 
     Ok(BoardAssets { assets, champion_traits, trait_breakpoints, item_traits })
 }
 
-#[tauri::command]
-pub(crate) fn tft_pinned_comp_get() -> Result<Option<String>, String> {
+static PIN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn read_pinned_comp_locked() -> Result<Option<String>, String> {
     let path = crate::vault::data_root()?.join("tft-pinned-comp.json");
     match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
@@ -1832,6 +1955,12 @@ pub(crate) fn tft_pinned_comp_get() -> Result<Option<String>, String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("Couldn't read pinned TFT comp: {error}")),
     }
+}
+
+#[tauri::command]
+pub(crate) fn tft_pinned_comp_get() -> Result<Option<String>, String> {
+    let _guard = PIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    read_pinned_comp_locked()
 }
 
 /// Monotonic pin change counter: `(seq << 1) | explicit`.
@@ -1842,13 +1971,15 @@ pub(crate) fn pin_revision_explicit(revision: u64) -> bool {
     (revision & 1) != 0
 }
 
-fn set_pinned_comp(id: Option<String>, explicit: bool) -> Result<(), String> {
-    if id
-        .as_ref()
-        .is_some_and(|id| id.is_empty() || id.len() > 200 || id.chars().any(char::is_control))
-    {
+fn validate_pin_id(id: Option<&str>) -> Result<(), String> {
+    if id.is_some_and(|id| id.is_empty() || id.len() > 200 || id.chars().any(char::is_control)) {
         return Err("Invalid pinned TFT comp ID".into());
     }
+    Ok(())
+}
+
+fn write_pinned_comp_locked(id: Option<String>, explicit: bool) -> Result<(), String> {
+    validate_pin_id(id.as_deref())?;
     cache::save_json(
         &crate::vault::data_root()?.join("tft-pinned-comp.json"),
         &id,
@@ -1861,18 +1992,62 @@ fn set_pinned_comp(id: Option<String>, explicit: bool) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+fn set_pinned_comp(id: Option<String>, explicit: bool) -> Result<(), String> {
+    {
+        let _guard = PIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        write_pinned_comp_locked(id.clone(), explicit)?;
+    }
+    crate::overlay::emit_pin_changed(id.as_deref());
+    Ok(())
+}
+
 pub(crate) fn tft_pinned_comp_set(id: Option<String>) -> Result<(), String> {
     set_pinned_comp(id, true)
+}
+
+/// Compare-and-set pin update under `PIN_LOCK`, returning the resulting persisted pin.
+/// Never overwrites a pin that differs from `expected`.
+#[tauri::command]
+pub(crate) fn tft_pinned_comp_cas(
+    expected: Option<String>,
+    wanted: Option<String>,
+) -> Result<Option<String>, String> {
+    validate_pin_id(wanted.as_deref())?;
+    let (result, changed) = {
+        let _guard = PIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let current = read_pinned_comp_locked()?;
+        if current == expected {
+            let changed = current != wanted;
+            if changed {
+                write_pinned_comp_locked(wanted.clone(), true)?;
+            }
+            (wanted, changed)
+        } else {
+            (current, false)
+        }
+    };
+    if changed {
+        crate::overlay::emit_pin_changed(result.as_deref());
+    }
+    Ok(result)
 }
 
 /// Clears the persisted pin automatically (e.g. end-of-game stats write) without
 /// signaling an explicit user unpin.
 pub(crate) fn tft_pinned_comp_expire() -> Result<(), String> {
-    if tft_pinned_comp_get().ok().flatten().is_none() {
-        return Ok(());
+    let cleared = {
+        let _guard = PIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if read_pinned_comp_locked().ok().flatten().is_none() {
+            false
+        } else {
+            write_pinned_comp_locked(None, false)?;
+            true
+        }
+    };
+    if cleared {
+        crate::overlay::emit_pin_changed(None);
     }
-    set_pinned_comp(None, false)
+    Ok(())
 }
 
 #[tauri::command]

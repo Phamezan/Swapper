@@ -569,6 +569,12 @@ export const scenes = [
     },
   },
   fullPage("tft-dashboard-scrolled", "?page=TFT%20Dashboard", ".tft-match", ctx => scrollMain(ctx, 99999)),
+  fullPage("tft-dashboard-lobby-still-playing", "?page=TFT%20Dashboard&tft-dashboard=still-playing", ".tft-match", async ctx => {
+    await ctx.page.click(".tft-match");
+    await ctx.page.visible(".tft-lobby-row[data-still-playing]");
+  }),
+  fullPage("tft-dashboard-unavailable", "?page=TFT%20Dashboard&tft-dashboard=unavailable", ".ui-notice"),
+  fullPage("tft-dashboard-stale-matches", "?page=TFT%20Dashboard&tft-dashboard=stale-matches", ".tft-match"),
   fullPage("tft-dashboard-augment-tip", "?page=TFT%20Dashboard", ".tft-match", async ctx => {
     await ctx.page.click(".tft-match");
     await ctx.page.visible(".tft-lobby-meta .tft-augs");
@@ -649,6 +655,10 @@ export const scenes = [
       if (counts.rows !== 8 || counts.rowUnits !== 13 || counts.myUnits !== 13 || counts.myItems !== 3) throw new Error(`Worst case counts mismatch: ${JSON.stringify(counts)}`);
     } },
     { file: "tft-dashboard-finish-wide", mode: "finish", size: [1500, 950], waitExpression: "(() => { const root = document.querySelector('.tft-finish[data-phase=\"result\"]'); return !!root && document.querySelector('.tft-finish-total')?.textContent === '41LP'; })()", settleAnims: true },
+    { file: "tft-dashboard-finish-still-playing", mode: "finish-still-playing", waitExpression: "!!document.querySelector('.tft-finish[data-phase=\"result\"] .tft-finish-live-tag')", settleAnims: true, extraCheck: async ctx => {
+      const tags = await ctx.page.evaluate("[...document.querySelectorAll('.tft-finish-live-tag')].map(el => el.textContent)");
+      if (tags.length !== 2 || tags.some(t => t !== "Alive when you left")) throw new Error(`Expected 2 Alive when you left rows in finish, got ${JSON.stringify(tags)}`);
+    } },
   ].map(({ file, mode, size = [1280, 820], waitMs, waitExpression, reduced, settleAnims, extraCheck }) => ({
     files: [file],
     async run(ctx) {
@@ -1526,6 +1536,16 @@ export const scenes = [
     await ctx.viewport(900, 820);
     await ctx.page.settle();
   }),
+  fullPage("tft-tools-shop-failed", "?page=TFT%20Tools&tft-assets=fail", ".tft-tools .tool-shop", async ctx => {
+    await ctx.page.visible(".ui-notice");
+  }),
+  fullPage("tft-tools-augments-stale", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list&tft-ratings=stale", ".tool-tier-board", async ctx => {
+    await ctx.page.visible(".ui-notice");
+  }),
+  fullPage("tft-tools-augments-missing", "?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list&tft-ratings=missing-metatft", ".tool-aug-bar", async ctx => {
+    await ctx.page.click('.tool-aug-bar [aria-label*="MetaTFT"]');
+    await ctx.page.visible(".ui-notice");
+  }),
   fullPage("tft-tools-loot", "?page=TFT%20Tools&tft-tab=augments&tft-table=slightly-magic-roll", ".tft-tools .tool-loot-sheet"),
   fullPage("tft-tools-player-damage", "?page=TFT%20Tools&tft-tab=odds&tft-table=player-damage", ".tft-tools .pd"),
   fullPage("tft-tools-cheat-code-narrow", "?page=TFT%20Tools&tft-tab=augments&tft-table=cheat-code", ".tool-cheat", async ctx => {
@@ -1767,6 +1787,7 @@ export const scenes = [
   overlayScene("tft-overlay-settings-narrow", {
     viewport: ctx => ctx.viewport(900, 820),
   }),
+  fullPage("tft-overlay-settings-failed", "?page=TFT%20Overlay&tft-overlay-settings=fail", ".tft-ov .ui-notice"),
 
   // ---- Phone remote (390x844) ----
   remoteScene("remote-offline", { state: "disconnected", lcuConnected: false, leagueRunning: false }, { phase: "None", queueTimeSeconds: null, readyCheck: false, championSelect: null, message: null }),

@@ -304,7 +304,7 @@ pub(super) fn data_age(fetched_at: u64) -> String {
     }
 }
 
-fn feed_status_note(source_name: &str, meta: Option<super::super::plan::FeedMeta>) -> Option<(String, u32)> {
+pub(super) fn feed_status_note(source_name: &str, meta: Option<super::super::plan::FeedMeta>) -> Option<(String, u32)> {
     let meta = meta?;
     if meta.bundled {
         return Some(("Bundled comps".into(), MUTED));
@@ -865,21 +865,21 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    pub(super) fn overview<T>(
-        &mut self, rows: &[T], grade: impl Fn(&T) -> &str,
+    pub(super) fn overview_at<T>(
+        &mut self, top_y: i32, rows: &[T], grade: impl Fn(&T) -> &str,
         draw: impl Fn(&mut Self, &T, Box2) -> Result<(), String>,
     ) -> Result<(), String> {
         let width = self.panel.width();
         let groups = || rows.chunk_by(|a, b| grade(a) == grade(b));
-        let full_room = self.height - GRID_TOP;
+        let full_room = self.height - top_y;
         let (cols, full_pitch) = grid(full_room);
         let lines = groups().map(|g| g.len().div_ceil(cols)).sum::<usize>();
         let foot_h = if lines > (full_room / full_pitch).max(1) as usize { FOOTER } else { 0 };
         let room = full_room - foot_h;
         let pitch = grid(room).1;
         let visible = (room / pitch).max(1) as usize;
-        let mut skip = self.scroll_start(GRID_TOP, lines, visible);
-        let mut y = GRID_TOP;
+        let mut skip = self.scroll_start(top_y, lines, visible);
+        let mut y = top_y;
         let mut first = 0;
         let mut shown = 0usize;
         let left = |col: usize| 53 + (width - 55) * col as i32 / cols as i32;

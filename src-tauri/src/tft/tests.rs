@@ -933,7 +933,7 @@ fn live_tft_provider_contracts() {
                 assert!(detail.units.iter().any(|unit| unit.board_index.is_some()));
                 assert!(detail.units.iter().all(|unit| unit.board_index.is_some_and(|index| index < 28)));
                 assert!(detail.traits.len() >= 4);
-                let ratings = super::tft_augment_ratings().await.unwrap();
+                let ratings = super::tft_augment_ratings_feed(None).await.unwrap().rows;
                 for provider in [Source::TftAcademy, Source::MetaTft, Source::TftHandbook] {
                     assert!(ratings.iter().any(|row| row.provider == provider));
                 }

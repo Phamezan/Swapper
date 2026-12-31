@@ -165,3 +165,19 @@ test("dashboard queue filter persists per account and per opponent Riot ID indep
   assert.equal(readQueueFilter("acct-1"), "double");
   resetQueueFilterMemory();
 });
+
+test("meta keeps ranked and Double Up separate with queue-relative colors", () => {
+  const games = [
+    game(5, { queue: "ranked", units: [{ api_name: "Ahri", items: [] }], traits: [] }),
+    game(3, { queue: "double", units: [{ api_name: "Ahri", items: [] }], traits: [] }),
+    game(7, { queue: "double", units: [{ api_name: "Ahri", items: [] }], traits: [] }),
+  ];
+  assert.equal(meta(games, "ranked").units[0].avg, 5);
+  assert.equal(meta(games, "ranked").units[0].games, 1);
+  assert.equal(meta(games, "double").units[0].avg, 3);
+  assert.equal(meta(games, "double").units[0].games, 1);
+  assert.equal(avgTone(3.0, "ranked"), "good");
+  assert.equal(avgTone(3.0, "double"), "bad");
+  assert.equal(avgTone(2.0, "double"), "good");
+  assert.equal(avgTone(2.5, "double"), "mid");
+});

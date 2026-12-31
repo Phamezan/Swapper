@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Shared pinned-comp invoke/listen contract for the Comps page, Teams tab and Tools odds. */
+/** Shared pinned-comp invoke/listen contract for Comps, Explorer Teams, Tools odds and SmeechBuilder. */
 export function useTftPin() {
   const queryClient = useQueryClient();
   const pending = useRef(false);
@@ -18,13 +18,22 @@ export function useTftPin() {
 
   useEffect(() => {
     let active = true;
-    const stop = listen("tft_pinned_comp_cleared", () => {
-      if (active) void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp_get"] });
+    const onChanged = listen<string | null>("tft_pinned_comp_changed", event => {
+      if (!active) return;
+      queryClient.setQueryData(["tft_pinned_comp_get"], event.payload ?? null);
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"] });
     });
-    void stop.then(() => {}, () => {});
+    const onCleared = listen("tft_pinned_comp_cleared", () => {
+      if (!active) return;
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp_get"] });
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"] });
+    });
+    void onChanged.then(() => {}, () => {});
+    void onCleared.then(() => {}, () => {});
     return () => {
       active = false;
-      void stop.then(unlisten => unlisten()).catch(() => {});
+      void onChanged.then(unlisten => unlisten()).catch(() => {});
+      void onCleared.then(unlisten => unlisten()).catch(() => {});
     };
   }, [queryClient]);
 
@@ -37,12 +46,12 @@ export function useTftPin() {
     setBusy(true);
     setError("");
     try {
-      const next = pinned === id ? null : id;
-      await invoke("tft_pinned_comp_set", { id: next });
+      const wanted = pinned === id ? null : id;
+      const result = await invoke<string | null>("tft_pinned_comp_cas", { expected: pinned, wanted });
       const key = { queryKey: ["tft_pinned_comp_get"] };
       await queryClient.cancelQueries(key);
-      queryClient.setQueryData(["tft_pinned_comp_get"], next);
-      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"], exact: true });
+      queryClient.setQueryData(["tft_pinned_comp_get"], result ?? null);
+      void queryClient.invalidateQueries({ queryKey: ["tft_pinned_comp"] });
     } catch {
       setError("Couldn't update the pinned comp.");
     } finally {

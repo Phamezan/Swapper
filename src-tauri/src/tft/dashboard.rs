@@ -97,6 +97,8 @@ pub(crate) struct LobbyPlayer {
     pub me: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub partner: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub still_playing: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -156,6 +158,14 @@ pub(crate) struct Dashboard {
     /// "lolchess" or "metatft". Absent when no rank source answered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matches_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matches_fetched_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub matches_stale: bool,
+    /// "ok", "unavailable", "no_region", or "no_set".
+    pub matches_status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ranked: Option<Rank>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -463,6 +473,7 @@ fn lobby_player(player: &Value, who: &Who) -> Option<LobbyPlayer> {
         augments: strings(player, &["augments"]),
         me: is_me(player, who),
         partner: false,
+        still_playing: false,
     })
 }
 
@@ -519,6 +530,45 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
             }
         }
     }
+    let has_health = players.iter().any(|row| row.get("health").and_then(Value::as_i64).is_some());
+    if has_health {
+        let is_alive = |row: &Value| row.get("health").and_then(Value::as_i64).is_some_and(|hp| hp > 0);
+        let team_key = |idx: usize, team: Option<i64>| {
+            if queue_id == Some(DOUBLE_UP) {
+                if let Some(id) = team {
+                    return (0usize, id as usize);
+                }
+            }
+            (1usize, idx)
+        };
+        let mut alive_teams = BTreeSet::new();
+        let mut me_team = None;
+        for (idx, (player, team, row)) in entries.iter().enumerate() {
+            let key = team_key(idx, *team);
+            if player.me {
+                me_team = Some(key);
+            }
+            if is_alive(row) {
+                alive_teams.insert(key);
+            }
+        }
+        if alive_teams.len() > 1 {
+            let fallback_place = alive_teams.len() as u8;
+            for (idx, (player, team, _)) in entries.iter_mut().enumerate() {
+                let key = team_key(idx, *team);
+                if Some(key) == me_team {
+                    // User left while their team was alive: everyone else alive outlasts them,
+                    // never better than the saved place. Never mark user or partner as still alive.
+                    player.still_playing = false;
+                    if alive_teams.contains(&key) {
+                        player.placement = player.placement.max(fallback_place);
+                    }
+                } else if alive_teams.contains(&key) {
+                    player.still_playing = true;
+                }
+            }
+        }
+    }
     let me_row = entries.iter().find(|(player, _, _)| player.me).map(|(_, _, row)| *row)?;
     let gold_left = number(me_row, &["goldLeft", "gold_left"])
         .filter(|n| n.is_finite() && *n >= 0.0 && *n <= f64::from(u16::MAX))
@@ -527,7 +577,7 @@ fn parse_game(body: &Value, modified_ms: Option<i64>, who: &Who) -> Option<Saved
         .filter(|n| n.is_finite() && *n >= 1.0 && *n <= f64::from(u32::MAX))
         .map(|n| n.round() as u32);
     let mut lobby: Vec<_> = entries.into_iter().map(|(player, _, _)| player).collect();
-    lobby.sort_by_key(|player| player.placement);
+    lobby.sort_by_key(|player| (!player.still_playing, player.placement));
     let me = lobby.iter().find(|player| player.me)?.clone();
     let start = number(body, &["gameStartTimestamp", "gameCreation", "gameCreatedAt", "game_datetime"]).map(timestamp_ms);
     let stats = &body["statsBlock"];
@@ -594,6 +644,34 @@ fn read_games(dir: &Path, who: &Who, set: Option<u32>) -> Vec<SavedGame> {
     games
 }
 
+fn valid_provider_lobby(game: &SavedGame, min_len: usize) -> bool {
+    if game.lobby.is_empty()
+        || game.lobby.len() < min_len
+        || game.lobby.iter().any(|player| player.still_playing)
+        || game.lobby.iter().filter(|player| player.me).count() != 1
+    {
+        return false;
+    }
+    if game.queue == "double" {
+        if game.lobby.len() != 8 {
+            return false;
+        }
+        let mut counts = [0u8; 4];
+        for player in &game.lobby {
+            if !(1..=4).contains(&player.placement) {
+                return false;
+            }
+            counts[(player.placement - 1) as usize] += 1;
+        }
+        counts == [2, 2, 2, 2]
+    } else {
+        let mut seen = BTreeSet::new();
+        game.lobby.iter().all(|player| {
+            (1..=8).contains(&player.placement) && seen.insert(player.placement)
+        })
+    }
+}
+
 fn merge_games(local: Vec<SavedGame>, remote: Vec<SavedGame>) -> Vec<SavedGame> {
     let mut games: HashMap<_, _> = remote.into_iter().map(|game| (game.id, game)).collect();
     for mut game in local {
@@ -604,26 +682,63 @@ fn merge_games(local: Vec<SavedGame>, remote: Vec<SavedGame>) -> Vec<SavedGame> 
             game.gold_left = game.gold_left.or(backfill.gold_left);
             game.last_round = game.last_round.or(backfill.last_round);
             game.lp_delta = game.lp_delta.or(backfill.lp_delta);
-            for player in &mut game.lobby {
-                if player.me {
-                    player.level = player.level.or(backfill.level);
-                    if player.augments.is_empty() {
-                        player.augments.clone_from(&backfill.augments);
+            let incomplete_lobby = game.lobby.iter().any(|player| player.still_playing);
+            if incomplete_lobby && valid_provider_lobby(backfill, game.lobby.len()) {
+                let local_me = game.lobby.iter().find(|player| player.me).cloned();
+                let mut merged = backfill.lobby.clone();
+                let mut me_place = None;
+                for player in &mut merged {
+                    player.still_playing = false;
+                    if player.me {
+                        if let Some(local_me) = &local_me {
+                            player.level = player.level.or(local_me.level);
+                            if player.units.is_empty() {
+                                player.units.clone_from(&local_me.units);
+                            }
+                            if player.traits.is_empty() {
+                                player.traits.clone_from(&local_me.traits);
+                            }
+                            if player.augments.is_empty() {
+                                player.augments.clone_from(&local_me.augments);
+                            }
+                        }
+                        me_place = Some(player.placement);
+                        game.placement = player.placement;
+                        game.level = player.level;
+                        game.units.clone_from(&player.units);
+                        game.traits.clone_from(&player.traits);
+                        game.augments.clone_from(&player.augments);
                     }
-                    continue;
                 }
-                if let Some(other) = backfill.lobby.iter().find(|other| {
-                    !other.me && !player.name.is_empty() && player.name.eq_ignore_ascii_case(&other.name)
-                }) {
-                    player.level = player.level.or(other.level);
-                    if player.augments.is_empty() {
-                        player.augments.clone_from(&other.augments);
+                if game.queue == "double" {
+                    for player in &mut merged {
+                        player.partner = !player.me && me_place == Some(player.placement);
                     }
                 }
-            }
-            if let Some(me) = game.lobby.iter().find(|player| player.me) {
-                game.level = me.level;
-                game.augments.clone_from(&me.augments);
+                merged.sort_by_key(|player| player.placement);
+                game.lobby = merged;
+            } else {
+                for player in &mut game.lobby {
+                    if player.me {
+                        player.level = player.level.or(backfill.level);
+                        if player.augments.is_empty() {
+                            player.augments.clone_from(&backfill.augments);
+                        }
+                        continue;
+                    }
+                    if let Some(other) = backfill.lobby.iter().find(|other| {
+                        !other.me && !player.name.is_empty() && player.name.eq_ignore_ascii_case(&other.name)
+                    }) {
+                        player.level = player.level.or(other.level);
+                        if player.augments.is_empty() {
+                            player.augments.clone_from(&other.augments);
+                        }
+                    }
+                }
+                if let Some(me) = game.lobby.iter().find(|player| player.me) {
+                    game.level = me.level;
+                    game.augments.clone_from(&me.augments);
+                }
             }
         }
         games.insert(game.id, game);
@@ -1102,7 +1217,7 @@ async fn fetch_dak_matches(shard: &str, who: &Who, set: u32) -> Result<Vec<Saved
     let first = get_json(&dak_matches_url(shard, who, set, 1)).await?;
     let mut games = dak_matches(&first, who)?;
     if games.is_empty() {
-        return Err("LoLCHESS has no matches for the current set".into());
+        return Ok(games);
     }
     let total = first["meta"]["totalCount"].as_u64()
         .ok_or_else(|| "LoLCHESS match feed had no total count".to_owned())?;
@@ -1190,6 +1305,52 @@ async fn load_provider<T: serde::de::DeserializeOwned + Serialize>(
     }
 }
 
+fn pick_match_outcome(
+    dak: (Attempt, Option<Entry<Vec<SavedGame>>>, bool),
+    meta: (Attempt, Option<Entry<Vec<SavedGame>>>, bool),
+) -> (Option<(Entry<Vec<SavedGame>>, &'static str, bool, bool)>, &'static str) {
+    let (dak_state, dak_entry, dak_fetched) = dak;
+    let (meta_state, meta_entry, _) = meta;
+    let dak_non_empty = matches!(dak_state, Attempt::Fresh) && dak_entry.as_ref().is_some_and(|e| !e.data.is_empty());
+    let meta_non_empty = matches!(meta_state, Attempt::Fresh) && meta_entry.as_ref().is_some_and(|e| !e.data.is_empty());
+    if dak_non_empty {
+        return (dak_entry.map(|e| (e, "lolchess", false, dak_fetched)), "ok");
+    }
+    if meta_non_empty {
+        return (meta_entry.map(|e| (e, "metatft", false, dak_fetched)), "ok");
+    }
+    if matches!(dak_state, Attempt::Fresh) || matches!(meta_state, Attempt::Fresh) {
+        let picked = if matches!(dak_state, Attempt::Fresh) {
+            dak_entry.map(|e| (e, "lolchess", false, dak_fetched))
+        } else {
+            meta_entry.map(|e| (e, "metatft", false, dak_fetched))
+        };
+        return (picked, "ok");
+    }
+    match (dak_state, meta_state) {
+        (Attempt::Stale, _) => (dak_entry.map(|e| (e, "lolchess", true, dak_fetched)), "ok"),
+        (_, Attempt::Stale) => (meta_entry.map(|e| (e, "metatft", true, dak_fetched)), "ok"),
+        _ => (None, "unavailable"),
+    }
+}
+
+async fn load_matches_providers(
+    dak_path: PathBuf,
+    meta_path: PathBuf,
+    dak_ttl: u64,
+    dak_fetch: impl std::future::Future<Output = Result<Vec<SavedGame>, String>>,
+    meta_fetch: impl std::future::Future<Output = Result<Vec<SavedGame>, String>>,
+) -> (Option<(Entry<Vec<SavedGame>>, &'static str, bool, bool)>, &'static str) {
+    let now = now();
+    let dak = load_provider(&dak_path, now, dak_ttl, dak_fetch).await;
+    let meta = if matches!(dak.0, Attempt::Fresh) && dak.1.as_ref().is_some_and(|e| !e.data.is_empty()) {
+        (Attempt::Miss, None, false)
+    } else {
+        load_provider(&meta_path, now, cache::TTL, meta_fetch).await
+    };
+    pick_match_outcome(dak, meta)
+}
+
 async fn providers<T: serde::de::DeserializeOwned + Serialize>(
     dak_path: PathBuf,
     meta_path: PathBuf,
@@ -1262,6 +1423,10 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
             set,
             region,
             source: None,
+            matches_source: None,
+            matches_fetched_at: None,
+            matches_stale: false,
+            matches_status: "ok",
             ranked: None,
             double_up: None,
             lp: Vec::new(),
@@ -1279,6 +1444,16 @@ pub(crate) async fn tft_dashboard(state: State<'_, crate::AppState>) -> Result<D
     Ok(dashboard)
 }
 
+fn unavailable_reason(shard: Option<&str>, set: Option<u32>) -> &'static str {
+    if shard.is_none() {
+        "no_region"
+    } else if set.is_none() {
+        "no_set"
+    } else {
+        "unavailable"
+    }
+}
+
 /// `files` sets the cache files of players opened from a lobby apart (see `SEEN_FILES`).
 async fn load(
     who: &Who,
@@ -1292,6 +1467,10 @@ async fn load(
     let mut fetched_at = now();
     let mut stale = false;
     let mut source = None;
+    let mut matches_source = None;
+    let mut matches_fetched_at = None;
+    let mut matches_stale = false;
+    let mut matches_status = unavailable_reason(who.shard.as_deref(), set);
     let mut history = Vec::new();
     let matches_dak_ttl = {
         let counts = SHORT_FETCH_COUNTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -1302,19 +1481,15 @@ async fn load(
         let meta_url = metatft_url(shard, who, set);
         let meta = OnceCell::new();
         let fetch_meta = || meta.get_or_init(|| get_json(&meta_url));
-        let (rank, matches, catalog) = tokio::join!(
+        let (rank, (matches, status), catalog) = tokio::join!(
             providers(path("lolchess"), path("metatft"), cache::TTL, fetch_dak(shard, &who.slug, set), async {
                 let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
                 let remote = parse_metatft(body, set);
                 useful(&remote).then_some(remote).ok_or_else(|| "Rank profile had no rank".into())
             }),
-            providers(path("matches-lolchess-v2"), path("matches-metatft-v2"), matches_dak_ttl, fetch_dak_matches(shard, who, set), async {
+            load_matches_providers(path("matches-lolchess-v2"), path("matches-metatft-v2"), matches_dak_ttl, fetch_dak_matches(shard, who, set), async {
                 let body = fetch_meta().await.as_ref().map_err(Clone::clone)?;
-                let games = meta_matches(body, who, set)?;
-                if games.is_empty() {
-                    return Err("MetaTFT has no matches for the current set".into());
-                }
-                Ok(games)
+                meta_matches(body, who, set)
             }),
             async {
                 if local.iter().any(|game| game.lobby.iter().any(|player| {
@@ -1332,7 +1507,8 @@ async fn load(
             stale = cached;
             source = Some(provider.to_owned());
         }
-        if let Some((entry, _, _, dak_fetched)) = matches {
+        matches_status = status;
+        if let Some((entry, provider, cached, dak_fetched)) = matches {
             if dak_fetched && !short_retry_ids.is_empty() {
                 let mut counts = SHORT_FETCH_COUNTS.lock().unwrap_or_else(|e| e.into_inner());
                 for id in &short_retry_ids {
@@ -1341,6 +1517,9 @@ async fn load(
                 }
             }
             history = entry.data;
+            matches_source = Some(provider.to_owned());
+            matches_fetched_at = Some(entry.fetched_at);
+            matches_stale = cached;
         }
         if let Some(catalog) = catalog {
             for game in &mut local {
@@ -1354,6 +1533,10 @@ async fn load(
         set,
         region,
         source,
+        matches_source,
+        matches_fetched_at,
+        matches_stale,
+        matches_status,
         ranked: profile.ranked,
         double_up: profile.double_up,
         lp: profile.lp,
@@ -2122,5 +2305,219 @@ mod tests {
         assert_eq!(pick_source(Attempt::Stale, Attempt::Miss).unwrap(), ("lolchess", true));
         assert_eq!(pick_source(Attempt::Miss, Attempt::Stale).unwrap(), ("metatft", true));
         assert!(pick_source(Attempt::Miss, Attempt::Miss).is_none());
+    }
+
+    #[test]
+    fn early_exit_handles_solo_double_up_mixed_health_and_no_health() {
+        let me = who();
+        // Solo: user dead at 6th, Bram dead at 7th, Cora & Daan alive.
+        let body = json!({
+            "gameId": 7001,
+            "queueId": 1100,
+            "statsBlock": {
+                "gameLengthSeconds": 1400,
+                "players": [
+                    { "puuid": "me-puuid", "riotIdGameName": "Ada", "riotIdTagLine": "EUW", "ffaStanding": 6, "health": -3, "boardPieces": [] },
+                    { "riotIdGameName": "Bram", "riotIdTagLine": "EUW", "ffaStanding": 7, "health": -9, "boardPieces": [] },
+                    { "riotIdGameName": "Cora", "riotIdTagLine": "EUW", "ffaStanding": 1, "health": 44, "boardPieces": [] },
+                    { "riotIdGameName": "Daan", "riotIdTagLine": "EUW", "ffaStanding": 2, "health": 22, "boardPieces": [] }
+                ]
+            }
+        });
+        let game = parse_game(&body, None, &me).unwrap();
+        let still: Vec<&str> = game.lobby.iter().filter(|p| p.still_playing).map(|p| p.name.as_str()).collect();
+        assert_eq!(still, vec!["Cora#EUW", "Daan#EUW"]);
+        assert!(game.lobby.iter().find(|p| p.me).is_some_and(|p| !p.still_playing && p.placement == 6));
+        assert!(game.lobby.iter().find(|p| p.name == "Bram#EUW").is_some_and(|p| !p.still_playing && p.placement == 7));
+
+        // Solo: user left while alive (2nd of 3 alive) -> provisional place becomes 3 (never better than saved).
+        let alive_exit = json!({
+            "gameId": 7004,
+            "queueId": 1100,
+            "statsBlock": {
+                "gameLengthSeconds": 1000,
+                "players": [
+                    { "puuid": "me-puuid", "riotIdGameName": "Ada", "riotIdTagLine": "EUW", "ffaStanding": 2, "health": 20, "boardPieces": [] },
+                    { "riotIdGameName": "Cora", "riotIdTagLine": "EUW", "ffaStanding": 1, "health": 40, "boardPieces": [] },
+                    { "riotIdGameName": "Daan", "riotIdTagLine": "EUW", "ffaStanding": 3, "health": 10, "boardPieces": [] },
+                    { "riotIdGameName": "Bram", "riotIdTagLine": "EUW", "ffaStanding": 4, "health": -5, "boardPieces": [] }
+                ]
+            }
+        });
+        let alive_game = parse_game(&alive_exit, None, &me).unwrap();
+        assert_eq!(alive_game.placement, 3);
+        assert!(alive_game.lobby.iter().find(|p| p.me).is_some_and(|p| !p.still_playing && p.placement == 3));
+        let alive_still: Vec<&str> = alive_game.lobby.iter().filter(|p| p.still_playing).map(|p| p.name.as_str()).collect();
+        assert_eq!(alive_still, vec!["Cora#EUW", "Daan#EUW"]);
+
+        // Double Up: mixed-health teammates (me=0, partner>0) => team is alive, user & partner share fallback place (3) and neither is marked still_playing.
+        let duo_me_zero = json!({
+            "gameId": 7005,
+            "queueId": 1160,
+            "statsBlock": {
+                "gameLengthSeconds": 1200,
+                "players": [
+                    { "puuid": "me-puuid", "riotIdGameName": "Ada", "riotIdTagLine": "EUW", "ffaStanding": 1, "health": 0, "partnerGroupId": 1, "boardPieces": [] },
+                    { "riotIdGameName": "Ely", "riotIdTagLine": "EUW", "ffaStanding": 2, "health": 15, "partnerGroupId": 1, "boardPieces": [] },
+                    { "riotIdGameName": "Fay", "riotIdTagLine": "EUW", "ffaStanding": 3, "health": 30, "partnerGroupId": 2, "boardPieces": [] },
+                    { "riotIdGameName": "Gus", "riotIdTagLine": "EUW", "ffaStanding": 4, "health": 30, "partnerGroupId": 2, "boardPieces": [] },
+                    { "riotIdGameName": "Hana", "riotIdTagLine": "EUW", "ffaStanding": 5, "health": 10, "partnerGroupId": 3, "boardPieces": [] },
+                    { "riotIdGameName": "Ivo", "riotIdTagLine": "EUW", "ffaStanding": 6, "health": 10, "partnerGroupId": 3, "boardPieces": [] },
+                    { "riotIdGameName": "Jan", "riotIdTagLine": "EUW", "ffaStanding": 7, "health": -5, "partnerGroupId": 4, "boardPieces": [] },
+                    { "riotIdGameName": "Kai", "riotIdTagLine": "EUW", "ffaStanding": 8, "health": -5, "partnerGroupId": 4, "boardPieces": [] }
+                ]
+            }
+        });
+        let dmz = parse_game(&duo_me_zero, None, &me).unwrap();
+        assert_eq!(dmz.placement, 3);
+        assert!(dmz.lobby.iter().find(|p| p.me).is_some_and(|p| !p.still_playing && p.placement == 3));
+        assert!(dmz.lobby.iter().find(|p| p.name == "Ely#EUW").is_some_and(|p| p.partner && !p.still_playing && p.placement == 3));
+
+        // Double Up: mixed-health teammates (me>0, partner=0) => same result.
+        let duo_partner_zero = json!({
+            "gameId": 7006,
+            "queueId": 1160,
+            "statsBlock": {
+                "gameLengthSeconds": 1200,
+                "players": [
+                    { "puuid": "me-puuid", "riotIdGameName": "Ada", "riotIdTagLine": "EUW", "ffaStanding": 1, "health": 20, "partnerGroupId": 1, "boardPieces": [] },
+                    { "riotIdGameName": "Ely", "riotIdTagLine": "EUW", "ffaStanding": 2, "health": 0, "partnerGroupId": 1, "boardPieces": [] },
+                    { "riotIdGameName": "Fay", "riotIdTagLine": "EUW", "ffaStanding": 3, "health": 30, "partnerGroupId": 2, "boardPieces": [] },
+                    { "riotIdGameName": "Gus", "riotIdTagLine": "EUW", "ffaStanding": 4, "health": 30, "partnerGroupId": 2, "boardPieces": [] },
+                    { "riotIdGameName": "Hana", "riotIdTagLine": "EUW", "ffaStanding": 5, "health": 10, "partnerGroupId": 3, "boardPieces": [] },
+                    { "riotIdGameName": "Ivo", "riotIdTagLine": "EUW", "ffaStanding": 6, "health": 10, "partnerGroupId": 3, "boardPieces": [] },
+                    { "riotIdGameName": "Jan", "riotIdTagLine": "EUW", "ffaStanding": 7, "health": -5, "partnerGroupId": 4, "boardPieces": [] },
+                    { "riotIdGameName": "Kai", "riotIdTagLine": "EUW", "ffaStanding": 8, "health": -5, "partnerGroupId": 4, "boardPieces": [] }
+                ]
+            }
+        });
+        let dpz = parse_game(&duo_partner_zero, None, &me).unwrap();
+        assert_eq!(dpz.placement, 3);
+        assert!(dpz.lobby.iter().find(|p| p.me).is_some_and(|p| !p.still_playing && p.placement == 3));
+        assert!(dpz.lobby.iter().find(|p| p.name == "Ely#EUW").is_some_and(|p| p.partner && !p.still_playing && p.placement == 3));
+        assert_eq!(dpz.lobby.iter().filter(|p| p.still_playing).count(), 4);
+
+        // Files without health stay completely final.
+        let no_health = json!({
+            "gameId": 7003,
+            "queueId": 1100,
+            "statsBlock": {
+                "gameLengthSeconds": 1400,
+                "players": [
+                    { "puuid": "me-puuid", "riotIdGameName": "Ada", "riotIdTagLine": "EUW", "ffaStanding": 6, "boardPieces": [] },
+                    { "riotIdGameName": "Cora", "riotIdTagLine": "EUW", "ffaStanding": 1, "boardPieces": [] }
+                ]
+            }
+        });
+        assert!(parse_game(&no_health, None, &me).unwrap().lobby.iter().all(|p| !p.still_playing));
+    }
+
+    #[test]
+    fn merge_games_takes_valid_whole_provider_roster_and_rejects_invalid_ones() {
+        let seat = |name: &str, placement: u8, me: bool, still_playing: bool, unit: &str| LobbyPlayer {
+            name: name.into(),
+            placement,
+            level: Some(8),
+            units: if unit.is_empty() { vec![] } else { vec![Unit { api_name: unit.into(), stars: Some(2), items: vec![] }] },
+            traits: vec![],
+            augments: vec![],
+            me,
+            partner: false,
+            still_playing,
+        };
+        let game = |id: u64, queue: &str, placement: u8, lobby: Vec<LobbyPlayer>| SavedGame {
+            id, at: Some(1_000), ended_at: Some(1_000), queue: queue.into(), placement,
+            level: Some(8), gold_left: None, last_round: None, lp_delta: None, duration: Some(1800),
+            set: Some(19), local: false, units: vec![Unit { api_name: "local-me".into(), stars: Some(2), items: vec![] }],
+            traits: vec![], augments: vec![], track: None, lobby,
+        };
+        // Solo unfinished local replaced by whole valid provider roster; provider place wins in game.placement too.
+        let local = game(1, "ranked", 3, vec![
+            seat("Cora#EUW", 1, false, true, "early-cora"),
+            seat("Daan#EUW", 2, false, true, "early-daan"),
+            seat("Ada#EUW", 3, true, false, "local-me"),
+            seat("Bram#EUW", 4, false, false, "local-bram"),
+        ]);
+        let complete = game(1, "ranked", 2, vec![
+            seat("Daan#EUW", 1, false, false, "final-daan"),
+            seat("Ada#EUW", 2, true, false, ""),
+            seat("Cora#EUW", 3, false, false, "final-cora"),
+            seat("Bram#EUW", 4, false, false, "provider-bram"),
+        ]);
+        let merged = merge_games(vec![local.clone()], vec![complete]);
+        assert_eq!(merged[0].lobby.len(), 4);
+        assert_eq!(merged[0].placement, 2);
+        let by_name = |name: &str| merged[0].lobby.iter().find(|p| p.name == name).unwrap();
+        assert_eq!(by_name("Daan#EUW").placement, 1);
+        assert_eq!(by_name("Bram#EUW").units[0].api_name, "provider-bram");
+        assert_eq!(by_name("Ada#EUW").units[0].api_name, "local-me");
+        assert_eq!(merged[0].units[0].api_name, "local-me");
+
+        // Invalid solo provider copies (duplicate place, missing user, thinner lobby) leave local untouched.
+        let dup_place = game(1, "ranked", 2, vec![
+            seat("Daan#EUW", 1, false, false, "a"),
+            seat("Cora#EUW", 1, false, false, "b"),
+            seat("Ada#EUW", 2, true, false, "c"),
+            seat("Bram#EUW", 4, false, false, "d"),
+        ]);
+        assert!(merge_games(vec![local.clone()], vec![dup_place])[0].lobby.iter().any(|p| p.still_playing));
+        let missing_me = game(1, "ranked", 2, vec![
+            seat("Daan#EUW", 1, false, false, "a"),
+            seat("Cora#EUW", 2, false, false, "b"),
+            seat("Ely#EUW", 3, false, false, "c"),
+            seat("Bram#EUW", 4, false, false, "d"),
+        ]);
+        assert!(merge_games(vec![local.clone()], vec![missing_me])[0].lobby.iter().any(|p| p.still_playing));
+        let thinner = game(1, "ranked", 2, vec![seat("Ada#EUW", 1, true, false, "a")]);
+        assert!(merge_games(vec![local.clone()], vec![thinner])[0].lobby.iter().any(|p| p.still_playing));
+
+        // MetaTFT has no lobby, but its level still fills the user's blank one.
+        let mut no_level = local;
+        no_level.level = None;
+        no_level.lobby.iter_mut().for_each(|p| p.level = None);
+        let summary = merge_games(vec![no_level], vec![game(1, "ranked", 3, vec![])]);
+        assert_eq!(summary[0].level, Some(8));
+        assert_eq!(summary[0].lobby.iter().filter(|p| p.still_playing).count(), 2);
+
+        // Double Up: valid 4x2 roster assigns partner by shared place in provider copy.
+        let duo_local = game(3, "double", 3, vec![
+            seat("Fay#EUW", 1, false, true, "u1"), seat("Gus#EUW", 1, false, true, "u2"),
+            seat("Hana#EUW", 2, false, true, "u3"), seat("Ivo#EUW", 2, false, true, "u4"),
+            seat("Ada#EUW", 3, true, false, "local-me"), seat("Ely#EUW", 3, false, false, "u6"),
+            seat("Jan#EUW", 4, false, false, "u7"), seat("Kai#EUW", 4, false, false, "u8"),
+        ]);
+        let duo_provider = game(3, "double", 1, vec![
+            seat("Ada#EUW", 1, true, false, "p-me"), seat("Ely#EUW", 1, false, false, "p-ely"),
+            seat("Fay#EUW", 2, false, false, "p-fay"), seat("Gus#EUW", 2, false, false, "p-gus"),
+            seat("Hana#EUW", 3, false, false, "p-hana"), seat("Ivo#EUW", 3, false, false, "p-ivo"),
+            seat("Jan#EUW", 4, false, false, "p-jan"), seat("Kai#EUW", 4, false, false, "p-kai"),
+        ]);
+        let duo_merged = merge_games(vec![duo_local.clone()], vec![duo_provider]);
+        assert_eq!(duo_merged[0].placement, 1);
+        assert!(duo_merged[0].lobby.iter().find(|p| p.name == "Ely#EUW").is_some_and(|p| p.partner && p.placement == 1));
+        assert_eq!(duo_merged[0].lobby.iter().filter(|p| p.partner).count(), 1);
+
+        // Double Up with wrong team counts leaves local untouched.
+        let bad_duo = game(3, "double", 1, vec![
+            seat("Ada#EUW", 1, true, false, "p-me"), seat("Ely#EUW", 1, false, false, "p-ely"),
+            seat("Fay#EUW", 1, false, false, "p-fay"), seat("Gus#EUW", 2, false, false, "p-gus"),
+            seat("Hana#EUW", 3, false, false, "p-hana"), seat("Ivo#EUW", 3, false, false, "p-ivo"),
+            seat("Jan#EUW", 4, false, false, "p-jan"), seat("Kai#EUW", 4, false, false, "p-kai"),
+        ]);
+        assert!(merge_games(vec![duo_local], vec![bad_duo])[0].lobby.iter().any(|p| p.still_playing));
+    }
+
+    #[test]
+    fn match_outcome_distinguishes_empty_failed_and_missing_context() {
+        let empty = Entry::fresh(100, Vec::<SavedGame>::new());
+        let (picked, status) = pick_match_outcome((Attempt::Fresh, Some(empty), true), (Attempt::Miss, None, false));
+        assert_eq!(status, "ok");
+        assert!(picked.is_some_and(|(e, _, stale, _)| !stale && e.data.is_empty()));
+        let (none, failed) = pick_match_outcome((Attempt::Miss, None, true), (Attempt::Miss, None, true));
+        assert!(none.is_none());
+        assert_eq!(failed, "unavailable");
+        assert_eq!(unavailable_reason(None, Some(19)), "no_region");
+        assert_eq!(unavailable_reason(Some("euw1"), None), "no_set");
+        assert_eq!(unavailable_reason(Some("euw1"), Some(19)), "unavailable");
     }
 }

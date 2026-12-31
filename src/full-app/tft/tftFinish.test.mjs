@@ -355,3 +355,22 @@ test("no LP change or no proof shows nothing invented", () => {
   const onlyDelta = lpGame(1, 34, now - 3 * minute);
   assert.deepEqual(finishLp(onlyDelta, [], [onlyDelta]), { delta: 34, change: "+34 LP", ...noLp });
 });
+
+test("alive when you left rows stay on top and never fall", () => {
+  const g = game(7, {
+    placement: 5,
+    lobby: [
+      { name: "Cora#DEMO", placement: 1, still_playing: true, units: [] },
+      { name: "Daan#DEMO", placement: 2, still_playing: true, units: [] },
+      { name: "Ada#DEMO", placement: 5, me: true, units: [] },
+      { name: "Bram#DEMO", placement: 6, units: [] },
+    ],
+  });
+  const lobby = finishLobby(g);
+  assert.deepEqual(lobby.rows.map(row => [row.label, row.stillPlaying, row.fallStep]), [
+    ["Cora", true, null],
+    ["Daan", true, null],
+    ["You", false, 1],
+    ["Bram", false, 0],
+  ]);
+});

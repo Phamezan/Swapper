@@ -8,7 +8,7 @@ import { observeMotion } from "../ui/motionPause";
 import { traitRows, unitSplashUrls, type Assets, type Comp, type TraitRow } from "./model";
 import { tftAssetsOptions, useFinishArt } from "./queries";
 import type { AugmentRating } from "./compAugments";
-import { useAugmentRatings } from "./useAugmentRatings";
+import { useAugmentRatingsFeed } from "./useAugmentRatings";
 import { GOLD_ICON } from "./toolIcons";
 import {
   BOARD_UNITS, PANEL_CARRIES, PINNED_AUGMENT_IDS, PINNED_COMP_NAME, PLAN_UNITS, PLAYER_HEALTH,
@@ -221,7 +221,7 @@ export default function TftOverlayScene({ tft }: { tft: TftOverlay }) {
   const prevRef = useRef({ side: tft.side, scale: tft.scale, collapsed: tft.startCollapsed, enabled: tft.enabled });
   const banner = useFinishArt({ staleTime: DATA_STALE_MS });
   const assetsQuery = useQuery(tftAssetsOptions());
-  const ratings = useAugmentRatings(tft.enabled && !tft.startCollapsed).data ?? [];
+  const ratings = useAugmentRatingsFeed(tft.enabled && !tft.startCollapsed).data?.rows ?? [];
   const assets = assetsQuery.data;
   const shop = useMemo(() => dealShop(round), [round]);
   const opponents = useMemo(() => new Set(opponentsForRound(round)), [round]);

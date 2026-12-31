@@ -27,6 +27,7 @@ export type LobbyPlayer = {
   augments?: string[];
   me?: boolean;
   partner?: boolean;
+  still_playing?: boolean;
 };
 
 export type TrackShop = {
@@ -90,6 +91,10 @@ export type Dashboard = {
   set?: number | null;
   region?: string | null;
   source?: "lolchess" | "metatft" | null;
+  matches_source?: "lolchess" | "metatft" | null;
+  matches_fetched_at?: number | null;
+  matches_stale?: boolean;
+  matches_status?: "ok" | "unavailable" | "no_region" | "no_set";
   ranked?: Rank | null;
   double_up?: Rank | null;
   lp: LpPoint[];
@@ -233,7 +238,8 @@ export function gamesLabel(count: number) {
   return `${count} ${count === 1 ? "game" : "games"}`;
 }
 
-export function avgTone(avg: number) {
+export function avgTone(avg: number, queue: Queue = "ranked") {
+  if (queue === "double") return avg <= 2.0 ? "good" : avg <= 2.5 ? "mid" : "bad";
   return avg <= 3.5 ? "good" : avg <= 4.5 ? "mid" : "bad";
 }
 
@@ -302,9 +308,13 @@ export function carryUnit(game: SavedGame): Unit | null {
   return sortedCarries(game)[0] ?? null;
 }
 
-export function meta(games: SavedGame[]) {
+export function meta(games: SavedGame[], queue?: Queue) {
+  const maxPlace = queue === "double" ? 4 : 8;
+  const scoped = queue
+    ? games.filter(game => game.queue === queue && game.placement >= 1 && game.placement <= maxPlace)
+    : games;
   const comps = new Map<string, { id: string; second?: string; traits: MetaTrait[]; places: number[] }>();
-  for (const game of games) {
+  for (const game of scoped) {
     const units = sortedCarries(game);
     const unit = units[0];
     if (!unit) continue;
@@ -318,10 +328,10 @@ export function meta(games: SavedGame[]) {
     comps: [...comps.values()].map((row): MetaRow => ({
       id: row.id, second: row.second, traits: row.traits, games: row.places.length, avg: mean(row.places) ?? 0,
     })).sort((a, b) => b.games - a.games || a.avg - b.avg),
-    traits: tally(games, game => (game.traits ?? []).filter(trait => (trait.style ?? 0) > 0).map(trait => trait.api_name)),
-    units: tally(games, game => (game.units ?? []).map(unit => unit.api_name)),
-    items: tally(games, game => (game.units ?? []).flatMap(unit => unit.items ?? [])),
-    augments: tally(games, game => game.augments ?? []),
+    traits: tally(scoped, game => (game.traits ?? []).filter(trait => (trait.style ?? 0) > 0).map(trait => trait.api_name)),
+    units: tally(scoped, game => (game.units ?? []).map(unit => unit.api_name)),
+    items: tally(scoped, game => (game.units ?? []).flatMap(unit => unit.items ?? [])),
+    augments: tally(scoped, game => game.augments ?? []),
   };
 }
 

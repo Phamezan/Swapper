@@ -111,6 +111,7 @@ export type FinishRow = {
   units: Unit[];
   me: boolean;
   partner: boolean;
+  stillPlaying: boolean;
   /** Highlighted and kept bright after the fall (you, and your partner in Double Up). */
   team: boolean;
   /** Zero-based step when this row falls; null if it placed above you. */
@@ -161,12 +162,15 @@ export function finishLobby(game: SavedGame): FinishLobby {
   const hasExplicitMe = raw.some(player => player.me === true);
 
   const sorted = [...raw].sort((a, b) => {
+    const aLive = a.still_playing === true ? 0 : 1;
+    const bLive = b.still_playing === true ? 0 : 1;
+    if (aLive !== bLive) return aLive - bLive;
     if (a.placement !== b.placement) return a.placement - b.placement;
     const rank = (player: LobbyPlayer) => player.me ? 0 : player.partner ? 1 : 2;
     return rank(a) - rank(b);
   });
 
-  const fallPlaces = [...new Set(sorted.map(player => player.placement))]
+  const fallPlaces = [...new Set(sorted.filter(player => !player.still_playing).map(player => player.placement))]
     .filter(place => own == null || place >= own)
     .sort((a, b) => b - a);
   const stepByPlace = new Map(fallPlaces.map((place, index) => [place, index]));
@@ -176,6 +180,7 @@ export function finishLobby(game: SavedGame): FinishLobby {
   let prevPlace: number | null = null;
   const rows = sorted.map((player, index): FinishRow => {
     const place = player.placement;
+    const stillPlaying = player.still_playing === true;
     const me = player.me === true || (!hasExplicitMe && !double && own != null && place === own && player.me !== false);
     const partner = double && !me && player.partner === true;
     const team = double
@@ -188,8 +193,8 @@ export function finishLobby(game: SavedGame): FinishLobby {
     // Double Up teammates share a place, so count rows there.
     else label = name || `Player ${double ? index + 1 : place}`;
 
-    const fallStep = stepByPlace.get(place) ?? null;
-    const ownStep = own != null && place === own;
+    const fallStep = stillPlaying ? null : (stepByPlace.get(place) ?? null);
+    const ownStep = !stillPlaying && own != null && place === own;
     const teamStart = double && prevPlace != null && prevPlace !== place;
     prevPlace = place;
 
@@ -201,6 +206,7 @@ export function finishLobby(game: SavedGame): FinishLobby {
       units: (player.units ?? []).map(unit => ({ ...unit, items: [] })),
       me,
       partner,
+      stillPlaying,
       team,
       fallStep,
       ownStep,

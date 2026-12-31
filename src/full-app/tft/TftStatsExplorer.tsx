@@ -28,5 +28,5 @@ export default function TftStatsExplorer({ request, onConsumeRequest }: {
   }, [retry.tick]);
   if (!assets && failed) return <Notice tone="error">The unit and item list didn't load. Reopen the page to try again.</Notice>;
   if (!assets) return <Skeleton label="Loading stats explorer" rows={6} height={48} />;
-  return <TftExplorer assets={assets} assetsFailed={false} request={request} onConsumeRequest={onConsumeRequest} />;
+  return <TftExplorer assets={assets} request={request} onConsumeRequest={onConsumeRequest} />;
 }
