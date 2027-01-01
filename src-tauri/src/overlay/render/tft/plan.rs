@@ -2677,6 +2677,45 @@ mod tests {
     }
 
     #[test]
+    fn a_restored_board_follows_pin_changes_made_while_the_overlay_was_off() {
+        crate::vault::with_test_data(|_| {
+            let unit: Unit = serde_json::from_value(serde_json::json!({
+                "api_name": "DA_Taric19", "stars": 2, "items": [], "board_index": 0
+            }))
+            .unwrap();
+            // The revision counter is shared by parallel tests, so each case states its own bit.
+            let restart = |explicit: bool| {
+                let mut p = Panel::default();
+                assert!(p.load_saved_plan());
+                let (pin, _) = crate::tft::tft_pinned_comp_with_revision().unwrap();
+                let fetch = p.apply_external_pin(pin, explicit);
+                (p, fetch)
+            };
+            crate::tft::tft_pinned_comp_set(Some("a".into())).unwrap();
+            Panel { pin: Some("a".into()), units: vec![unit], ..Default::default() }.save_plan();
+
+            // Nothing changed: the board and pin stay, and nothing is fetched again.
+            let (p, fetch) = restart(true);
+            assert_eq!((p.pin.as_deref(), p.units.len(), fetch), (Some("a"), 1, None));
+
+            // The automatic unpin after a match keeps the board.
+            crate::tft::tft_pinned_comp_expire().unwrap();
+            let (p, _) = restart(false);
+            assert_eq!((p.pin, p.units.len()), (None, 1));
+
+            // Another comp pinned in the app replaces it.
+            crate::tft::tft_pinned_comp_set(Some("b".into())).unwrap();
+            let (p, fetch) = restart(true);
+            assert_eq!((p.pin.as_deref(), fetch.as_deref()), (Some("b"), Some("b")));
+
+            // Unpinned in the app: the old pin does not come back.
+            crate::tft::tft_pinned_comp_set(None).unwrap();
+            let (p, _) = restart(true);
+            assert_eq!((p.pin, p.units.len()), (None, 0));
+        });
+    }
+
+    #[test]
     fn unpin_leaves_a_newer_pin_from_the_app_alone() {
         crate::vault::with_test_data(|_| {
             let mut p = Panel { tab: Tab::Comps, pin: Some("old".into()), ..Default::default() };
