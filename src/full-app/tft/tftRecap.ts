@@ -645,20 +645,34 @@ export function rollsAfterStars(game: SavedGame, assets?: Assets): RollsAfterSta
   };
 }
 
+/** Below this, nobody rolls for a cost: 4-costs at level 6, 5-costs at level 8. */
+const ROLLED_FOR_ODDS_PCT = 10;
+
+/** Those of `wanted` worth rolling for at the levels the round's shops had. All of them when no level is known. */
+export function rolldownTargets(track: GameTrack, round: TrackRound, wanted: string[], assets?: Assets): string[] {
+  const levels = round.shops.map((_, index) => shopLevel(track, round, index)).filter(level => level != null);
+  return levels.length
+    ? wanted.filter(id => levels.some(level => (shopOddsPct(level, assets?.champion_costs[id] ?? 0) ?? 0) >= ROLLED_FOR_ODDS_PCT))
+    : wanted;
+}
+
 export type RolldownOdds = {
-  /** Champions with known odds. Unlocks have none until unlocked, and that moment is not recorded. */
+  /** Champions rolled for with known odds. Unlocks have none until unlocked, and that moment is not recorded. */
   ids: string[];
   seen: number;
   expected: number;
+  /** Chance that an uncontested player sees at least `seen` copies, and more than `seen`. */
+  chance: number;
+  chanceMore: number;
 };
 
 /** Copies of `wanted` the round's shops showed, beside what the odds give on average. Null without known odds. */
 export function rolldownOdds(track: GameTrack, round: TrackRound, wanted: string[], assets?: Assets): RolldownOdds | null {
   const open = openUnits(track, wanted, assets);
-  const ids = open(round, 0).filter(id => isShopChampion(id, assets));
+  const ids = rolldownTargets(track, round, open(round, 0), assets).filter(id => isShopChampion(id, assets));
   const pool = poolCounter(assets);
   let seen = 0;
-  let expected = 0;
+  const slotPs: number[] = [];
   for (const entry of track.rounds) {
     for (const [index, shop] of entry.shops.entries()) {
       pool.see(shop);
@@ -669,16 +683,24 @@ export function rolldownOdds(track: GameTrack, round: TrackRound, wanted: string
       for (const slot of shop.units) {
         if (!slot) continue;
         if (ids.includes(slot)) seen += 1;
+        let p = 0;
         for (const id of ids.filter(id => openNow.includes(id))) {
           const cost = costOf(id);
           const gone = wanted.filter(other => costOf(other) === cost && !openNow.includes(other)).length;
-          expected += (shopOddsPct(level, cost) ?? 0) / 100 / (pool.size(cost) - gone);
+          p += (shopOddsPct(level, cost) ?? 0) / 100 / (pool.size(cost) - gone);
         }
+        slotPs.push(p);
       }
     }
     if (entry === round) break;
   }
-  return expected > 0 ? { ids, seen, expected } : null;
+  const expected = slotPs.reduce((sum, p) => sum + p, 0);
+  if (expected <= 0) return null;
+  return {
+    ids, seen, expected,
+    chance: poissonBinomialTails(slotPs, seen).highChance,
+    chanceMore: poissonBinomialTails(slotPs, seen + 1).highChance,
+  };
 }
 
 /** Gold spent on rolls once each shop was up. Leading shops beyond the paid rolls are the round's own offer. */

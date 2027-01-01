@@ -17,6 +17,7 @@ import {
   resultBasisLabel,
   resultFinding,
   rolldownOdds,
+  rolldownTargets,
   rolledForUnits,
   rollGoldByShop,
   rollsAfterStars,
@@ -717,6 +718,21 @@ test("rolldownOdds leaves unlocks out of the average and counts seen unlocks int
   // 4 readable slots from 13 base 4-costs, then 5 slots from 14 once the unlock has shown up.
   assert.ok(Math.abs(odds.expected - (4 * 0.30 / 13 + 5 * 0.30 / 14)) < 1e-10);
   assert.equal(rolldownOdds(track([played]), played, ["DA_Unlock4"], assets), null);
+  const none = (1 - 0.30 / 13) ** 4 * (1 - 0.30 / 14) ** 5;
+  assert.ok(Math.abs(odds.chance - (1 - none)) < 1e-10, "chance of one copy or more");
+  assert.ok(odds.chanceMore < odds.chance);
+});
+
+test("a rolldown only counts champions worth rolling for at its level", () => {
+  const costs = { ...assets, champion_costs: { ...assets.champion_costs, DA_Lux19: 2, DA_Leona19: 4, DA_Zeri19: 5 } };
+  const wanted = ["DA_Lux19", "DA_Leona19", "DA_Zeri19"];
+  const at = level => round("3-2", { level, rolls: 1, shops: [shop(level, Array(5).fill("DA_Lux19")), shop(level, Array(5).fill("DA_Lux19"))] });
+  const ids = level => rolldownOdds(track([at(level)]), at(level), wanted, costs)?.ids;
+  assert.deepEqual(rolldownTargets(track([at(6)]), at(6), wanted, costs), ["DA_Lux19"]);
+  const six = at(6);
+  assert.deepEqual(rolldownOdds(track([six]), six, wanted, costs).ids, ["DA_Lux19"]);
+  const nine = at(9);
+  assert.ok(rolldownOdds(track([nine]), nine, wanted, costs).ids.includes("DA_Zeri19"));
 });
 
 test("replay gold skips the opening shop and free rerolls, and the dry run stops at unread cards", () => {

@@ -6,7 +6,7 @@ import { Art } from "./TftBoard";
 import { Portrait } from "./TftDashUnits";
 import { assetName, unitSplashUrls, type Assets } from "./model";
 import type { SavedGame, TrackRound, TrackShop } from "./dashboardModel";
-import { isTrackedGame, longestDryRun, openUnits, rolldownOdds, rollGoldByShop, rollsAfterStars, shopLabels, threeStarMoments, type RollsAfterStars } from "./tftRecap";
+import { isShopChampion, isTrackedGame, longestDryRun, openUnits, rolldownOdds, rolldownTargets, rollGoldByShop, rollsAfterStars, shopLabels, threeStarMoments, type RollsAfterStars } from "./tftRecap";
 import "./tft-rolldown-replay.css";
 
 const STEP_MAX_MS = 900;
@@ -36,6 +36,8 @@ export function ShopCards({ shop, wanted, assets }: { shop: TrackShop; wanted: s
   </div>;
 }
 
+const percent = (chance: number) => chance < 0.01 ? "under 1%" : chance > 0.99 ? "over 99%" : `${Math.round(chance * 100)}%`;
+
 const shopPhrase = (label: string) => label === "Start" ? "in the first shop"
   : label === "Free roll" ? "on a free roll"
     : label.startsWith("Roll") ? `on ${label}` : `in ${label.toLowerCase()}`;
@@ -63,7 +65,7 @@ function StarStory({ game, round, wanted, assets }: { game: SavedGame; round: Tr
   const finishedBefore = after && game.track.rounds.indexOf(after.last.round) < game.track.rounds.indexOf(round);
   return <>
     {shopsHit.map(shop => <p key={shop ?? "round"}>
-      {nameList(here.filter(moment => moment.shop === shop).map(moment => moment.id), assets)} hit <b>3 stars</b>{" "}
+      You hit <b>3-star</b> {nameList(here.filter(moment => moment.shop === shop).map(moment => moment.id), assets)}{" "}
       {shop != null ? shopPhrase(labels[shop]) : "this round"}.{" "}
       {after?.last.round === round && after.last.shop === shop && <RolledOn after={after} />}
     </p>)}
@@ -115,7 +117,9 @@ export function RolldownReplay({ game, round, wanted, assets, reduced }: {
   // The last copy's own shop still counts as open, so its 3 stars show from the shop they were hit in.
   const isDone = (id: string) => !open.includes(id) || moments.some(moment => moment.id === id && moment.shop != null && moment.shop <= current);
   const seen = shops.slice(0, current + 1).flatMap(shop => shop.units);
-  const unknownOdds = wanted.filter(id => !odds?.ids.includes(id) && shops.some(shop => shop.units.includes(id)));
+  const offered = (id: string) => shops.some(shop => shop.units.includes(id));
+  const unknownOdds = wanted.filter(id => !isShopChampion(id, assets) && offered(id));
+  const targets = tracked ? rolldownTargets(tracked, round, wanted, assets) : wanted;
 
   const show = (index: number) => {
     setPlaying(false);
@@ -185,7 +189,7 @@ export function RolldownReplay({ game, round, wanted, assets, reduced }: {
       <div className="tft-roll-yours">
         <h4>Your units offered</h4>
         <div className="tft-roll-faces">
-          {wanted.map(id => {
+          {wanted.filter(id => targets.includes(id) || offered(id)).map(id => {
             const count = seen.filter(unit => unit === id).length;
             const name = assetName(id, assets?.champions[id]);
             const starred = isDone(id);
@@ -202,10 +206,13 @@ export function RolldownReplay({ game, round, wanted, assets, reduced }: {
         </div>
         {done && <StarStory game={game} round={round} wanted={wanted} assets={assets} />}
         {done && odds && <p>
-          {nameList(odds.ids, assets)} came up <b>{odds.seen} {odds.seen === 1 ? "time" : "times"}</b>. An average player would see <b>{odds.expected.toFixed(1)}</b>.
+          {nameList(odds.ids, assets)} showed up <b>{odds.seen} {odds.seen === 1 ? "time" : "times"}</b>. The average is <b>{odds.expected.toFixed(1)}</b>.
+        </p>}
+        {done && odds && <p>
+          If nobody contested you, the chance to see {odds.seen >= odds.expected ? odds.seen : odds.seen + 1} or more was <b className="is-gold">{percent(odds.seen >= odds.expected ? odds.chance : odds.chanceMore)}</b>.
         </p>}
         {done && unknownOdds.length > 0 && <p>
-          {nameList(unknownOdds, assets)} had to be unlocked first, so {unknownOdds.length === 1 ? "it has" : "they have"} no average.
+          {nameList(unknownOdds, assets)} {unknownOdds.length === 1 ? "isn’t" : "aren’t"} counted here, because you have to unlock {unknownOdds.length === 1 ? "that champion" : "those champions"} first.
         </p>}
       </div>
     </div>
