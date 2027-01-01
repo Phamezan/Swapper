@@ -29,6 +29,10 @@ mod probe;
 #[cfg(test)]
 mod screenshots;
 
+/// Dev builds keep the panel up, and visible in screenshots, without a match in front, so it can
+/// be reviewed on the desktop. Release builds show it only during a match.
+const PREVIEW: bool = cfg!(debug_assertions);
+
 type Box2 = [i32; 4];
 type Hit = (Box2, Action);
 
@@ -319,6 +323,16 @@ fn bounds(hwnd: HWND, pids: &[u32]) -> Option<Bounds> {
             height: r.bottom,
         })
     }
+}
+
+fn desktop() -> Bounds {
+    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    Bounds { x: 0, y: 0, width, height }
+}
+
+/// Where the panel goes: over the match, or in a preview over the lobby, its last place or the desktop.
+fn panel_area(active: Option<Bounds>, preview: bool, lobby: Option<Bounds>, last: Option<Bounds>) -> Option<Bounds> {
+    active.or_else(|| preview.then(|| lobby.or(last).unwrap_or_else(desktop)))
 }
 
 const WIDTH: i32 = 426;
@@ -1746,8 +1760,8 @@ fn run_inner(
         }
         // The lobby and the match share one window, so focus alone is not enough.
         let in_match = client_log.as_ref().is_some_and(shop::ClientLog::in_match);
-        let game = focused.filter(|_| in_match);
-        let active = game;
+        // Only a match in front is read and recorded; a dev preview just draws the panel.
+        let active = focused.filter(|_| in_match);
         capture.poll(Instant::now(), window.ended || !in_match);
         let logged = client_log.as_mut().map(shop::ClientLog::poll).unwrap_or_default();
         // Pass only replayed stars here so live_stars are not counted twice.
@@ -1808,7 +1822,7 @@ fn run_inner(
             }
         }
         // Keep the last published layers visible if the snipping UI takes focus.
-        if in_match && game.is_none() && capture.seconds_left(Instant::now()).is_some() {
+        if in_match && active.is_none() && capture.seconds_left(Instant::now()).is_some() {
             recap.pause();
             delay = Duration::from_millis(20);
             continue;
@@ -1833,12 +1847,16 @@ fn run_inner(
             panel = Panel::default();
             (tx, updates) = mpsc::channel();
         }
-        if game.is_none() || Tab::enabled(settings).next().is_none() {
+        let game = panel_area(active, PREVIEW, focused, last)
+            .filter(|_| Tab::enabled(settings).next().is_some());
+        if active.is_none() || game.is_none() {
             shop = shop::Live::with_vision(vision.clone());
             recap.pause();
             if cheat.pause() {
                 crate::overlay::save_tft_cheat_banner(panel.settings);
             }
+        }
+        let Some(game) = game else {
             if let Some(r) = renderer.as_mut() {
                 Renderer::hide(r);
             }
@@ -1853,8 +1871,7 @@ fn run_inner(
             panel.item_users.stop_hover();
             last = None;
             continue;
-        }
-        let game = game.unwrap();
+        };
         delay = Duration::from_millis(20);
         if renderer.is_none() {
             panel.configure(settings);
@@ -1983,7 +2000,11 @@ fn run_inner(
             let l = layout_for(game, &panel, input.puck_expanded(&panel));
             shop_clear = shop::clear_of_panel(game, &l);
         }
-        if !capture.reads_paused() {
+        // A previewed panel can be captured, so a match is read only once it is excluded again.
+        let clean = !PREVIEW || r.capture_invalid() || capture_mode::set_preview_panel(r.hwnd, in_match);
+        if active.is_none() {
+            // Already paused above.
+        } else if !capture.reads_paused() && clean {
             let target = active.zip(window.verified);
             let record_vision = vision_allowed(settings.vision_recording, cfg!(debug_assertions));
             if let Some((_, (_, pid))) = target.filter(|_| record_vision) {
@@ -2018,7 +2039,7 @@ fn run_inner(
                 height: px(y + h) - px(y),
             });
         }
-        if cheat.poll(Some(game), &mut panel, &layout, &mut capture) {
+        if cheat.poll(active, &mut panel, &layout, &mut capture) {
             crate::overlay::save_tft_cheat_banner(panel.settings);
         }
         settings.position = panel.settings.position;
