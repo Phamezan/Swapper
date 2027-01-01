@@ -255,7 +255,7 @@ export function ShopLuckDetail({
         <p className="tft-recap-sentence">
           Across {shops} {shops === 1 ? "shop" : "shops"} ({slots} readable {slots === 1 ? "slot" : "slots"}
           {unreadSlots > 0 ? `, ${unreadSlots} unread skipped` : ""}).
-          {finding.partial && " Some shops went by unread, so the full game may hold more."}
+          {finding.partial && " Some shops are missing, so the full game may hold more."}
         </p>
       </div>
     </div>

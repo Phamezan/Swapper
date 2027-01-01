@@ -556,6 +556,17 @@ function poolCounter(assets?: Assets) {
   };
 }
 
+/**
+ * A round's first shop is usually saved before its level is read. The round's level stands in for it
+ * when nothing could have raised it in between: no XP was bought, or the round before ended on it too.
+ */
+function shopLevel(track: GameTrack, round: TrackRound, shop: number): number | null {
+  const read = round.shops[shop].level;
+  if (read != null || round.level == null || round.xp_buys === 0) return read ?? round.level;
+  const before = track.rounds.slice(0, track.rounds.indexOf(round)).reverse().find(entry => entry.level != null);
+  return before?.level === round.level ? round.level : null;
+}
+
 export type StarMoment = { id: string; round: TrackRound; shop: number | null };
 
 /** Rolls are saved a moment after the log reports a star-up, so the shop with the last copy can be a few later. */
@@ -651,7 +662,8 @@ export function rolldownOdds(track: GameTrack, round: TrackRound, wanted: string
   for (const entry of track.rounds) {
     for (const [index, shop] of entry.shops.entries()) {
       pool.see(shop);
-      if (entry !== round || shop.level == null) continue;
+      const level = shopLevel(track, entry, index);
+      if (entry !== round || level == null) continue;
       const openNow = open(entry, index);
       const costOf = (id: string) => assets!.champion_costs[id];
       for (const slot of shop.units) {
@@ -660,7 +672,7 @@ export function rolldownOdds(track: GameTrack, round: TrackRound, wanted: string
         for (const id of ids.filter(id => openNow.includes(id))) {
           const cost = costOf(id);
           const gone = wanted.filter(other => costOf(other) === cost && !openNow.includes(other)).length;
-          expected += (shopOddsPct(shop.level, cost) ?? 0) / 100 / (pool.size(cost) - gone);
+          expected += (shopOddsPct(level, cost) ?? 0) / 100 / (pool.size(cost) - gone);
         }
       }
     }
@@ -747,8 +759,9 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
       pool.see(shop);
       const openNow = open(round, index);
       if (!openNow.length) continue;
-      const oddsPct = shopOddsPct(shop.level, cost);
-      if (shop.level == null || oddsPct == null) {
+      const level = shopLevel(game.track, round, index);
+      const oddsPct = shopOddsPct(level, cost);
+      if (level == null || oddsPct == null) {
         for (const _ of shop.units) {
           unreadMinPs.push(0);
           unreadMaxPs.push(maxP);
@@ -757,7 +770,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
       }
       shops += 1;
       const p = (oddsPct / 100) / (pool.size(cost) - (ids.length - openNow.length)) * openNow.length;
-      const row = levelMap.get(shop.level) ?? { level: shop.level, oddsPct, shops: 0, slots: 0, seen: 0, expected: 0 };
+      const row = levelMap.get(level) ?? { level, oddsPct, shops: 0, slots: 0, seen: 0, expected: 0 };
       row.shops += 1;
       for (const slot of shop.units) {
         if (slot == null) {
@@ -775,7 +788,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
           row.seen += 1;
         }
       }
-      levelMap.set(shop.level, row);
+      levelMap.set(level, row);
     }
   }
 
@@ -837,7 +850,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
   if (unlucky) {
     return {
       kind: "unlucky",
-      label: hasPartial ? "Unlucky in the shops read" : "Unlucky shops",
+      label: "Unlucky",
       strength: 80 + Math.round((SHOP_TAIL_MAX - lowChance) * 100),
       partial: hasPartial,
       ids,
@@ -852,7 +865,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
   if (highChance <= SHOP_TAIL_MAX) {
     return {
       kind: "lucky",
-      label: "Lucky shops",
+      label: "Lucky",
       strength: 80 + Math.round((SHOP_TAIL_MAX - highChance) * 100),
       partial: false,
       ids,
@@ -866,7 +879,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
 
   return {
     kind: "normal",
-    label: "Normal shops",
+    label: "Average luck",
     strength: 10,
     partial: false,
     ids,

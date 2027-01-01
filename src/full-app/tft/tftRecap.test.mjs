@@ -441,7 +441,7 @@ test("shopLuckFinding checks hand-worked expected copies and exact binomial tail
   });
   const f0 = shopLuckFinding(g0, assets);
   assert.equal(f0?.kind, "unlucky");
-  assert.equal(f0?.label, "Unlucky shops");
+  assert.equal(f0?.label, "Unlucky");
   assert.ok(Math.abs(f0.numbers.expected - expectedHand) < 1e-10);
   assert.ok(Math.abs(f0.numbers.lowChance - p0Hand) < 1e-10);
 
@@ -459,7 +459,7 @@ test("shopLuckFinding checks hand-worked expected copies and exact binomial tail
   });
   const f5 = shopLuckFinding(g5, assets);
   assert.equal(f5?.kind, "lucky");
-  assert.equal(f5?.label, "Lucky shops");
+  assert.equal(f5?.label, "Lucky");
 });
 
 test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock carries, and <2 expected", () => {
@@ -473,6 +473,7 @@ test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock
   const mixed = game(1, {
     track: track([round("4-2", {
       level: 8,
+      xp_buys: 2,
       shops: [
         shop(8, ["DA_19_Ahri", null, "DA_Lux19", null, "DA_Lux19"]), // 3 readable slots
         shop(null, ["DA_19_Ahri", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"]), // skipped
@@ -484,6 +485,14 @@ test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock
   assert.equal(fm?.numbers.seen, 1);
   assert.ok(Math.abs(fm.numbers.expected - 3 * (0.30 / 13)) < 1e-10);
   assert.equal(fm?.numbers.unreadSlots, 7);
+
+  // A first shop saved without a level counts at the round's level, unless XP bought that round may have raised it.
+  const first = (xp_buys, before = []) => shopLuckFinding(game(1, {
+    track: track([...before, round("4-2", { level: 8, xp_buys, shops: [shop(null, ["DA_19_Ahri", ...Array(4).fill("DA_Lux19")]), shop(8, Array(5).fill("DA_Lux19"))] })]),
+  }), assets)?.numbers;
+  assert.deepEqual([first(0).seen, first(0).slots], [1, 10]);
+  assert.deepEqual([first(3).seen, first(3).slots], [0, 5]);
+  assert.deepEqual([first(3, [round("4-1", { level: 8 })]).seen, first(3, [round("4-1", { level: 7 })]).seen], [1, 0]);
 
   // Partial round withholds Lucky and Normal, but keeps Unlucky.
   const partial = copies => shopLuckFinding(game(1, {
@@ -520,6 +529,7 @@ test("shopLuckFinding gates Normal and Lucky on empty partial rounds and on what
   const tooManyNullLevels = game(1, {
     track: track([round("4-2", {
       level: 8,
+      xp_buys: 2,
       shops: [
         ...fillShops(20, 8, "DA_Lux19", 1),
         shop(null, ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"]),

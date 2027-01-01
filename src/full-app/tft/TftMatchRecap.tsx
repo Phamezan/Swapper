@@ -28,6 +28,7 @@ import {
   shopLuckFinding,
   usualStats,
   type ChapterId,
+  type ShopLuckFinding,
 } from "./tftRecap";
 import { useExplorer } from "./useExplorer";
 import { summarize } from "./explorerStats";
@@ -59,6 +60,14 @@ function useCountUp(target: number | null, reduced: boolean, cutShort: boolean, 
   }, [target, reduced, cutShort, key, ms]);
   return value;
 }
+
+const SHOP_VERDICT: Record<ShopLuckFinding["kind"], string> = {
+  unlucky: "You had a below average rolldown. ",
+  lucky: "You had an above average rolldown. ",
+  normal: "You had an average rolldown. ",
+  partial: "",
+  insufficient: "",
+};
 
 export function TftRecapView({
   game,
@@ -309,24 +318,13 @@ export function TftRecapView({
       return <div className="tft-recap-finding" key="shop">
         <h2>{shop.label}</h2>
         <p className="tft-recap-lead">
-          {shop.partial || shop.numbers.unreadSlots > 0 ? `The ${shop.numbers.shops} shops the overlay read offered` : "Your shops offered"} {shop.name} <b className="is-gold">{shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b>.
-          {" "}The odds predicted <b className="is-gold">{shop.numbers.expected.toFixed(1)} copies</b>.
+          {SHOP_VERDICT[shop.kind]}{shop.name} showed up <b className="is-gold">{shop.numbers.seen} {shop.numbers.seen === 1 ? "time" : "times"}</b> in your shops.
+          {" "}The average is <b className="is-gold">{shop.numbers.expected.toFixed(1)}</b>.
         </p>
-        {shop.kind === "unlucky" && (
-          <p className="tft-recap-sub">About {chancePct}% of {shop.partial ? "samples this size" : "comparable games"} would show {shop.numbers.seen} {shop.numbers.seen === 1 ? "copy" : "copies"} or fewer.</p>
-        )}
-        {shop.kind === "lucky" && (
-          <p className="tft-recap-sub">About {chancePct}% of comparable games would show {shop.numbers.seen} {shop.numbers.seen === 1 ? "copy" : "copies"} or more.</p>
-        )}
-        {shop.kind === "normal" && (
-          <p className="tft-recap-sub">Right in line with the {shop.numbers.slots} readable slots seen this game.</p>
-        )}
-        {shop.kind === "partial" && (
-          <p className="tft-recap-sub">Some shops went by unread, so this game’s luck can’t be judged.</p>
-        )}
-        {shop.kind === "insufficient" && (
-          <p className="tft-recap-sub">Under 2 expected copies, so the sample is too small for a luck label.</p>
-        )}
+        {shop.kind === "unlucky" && <p className="tft-recap-sub">Only about {chancePct}% of games go this badly.</p>}
+        {shop.kind === "lucky" && <p className="tft-recap-sub">Only about {chancePct}% of games go this well.</p>}
+        {shop.kind === "partial" && <p className="tft-recap-sub">Some shops are missing, so your luck this game can’t be judged.</p>}
+        {shop.kind === "insufficient" && <p className="tft-recap-sub">You saw too few shops to judge your luck.</p>}
         <div className="tft-recap-cta">
           {rolldown && <Button type="button" className="tft-recap-primary" onClick={watchRolldown}>
             Watch the {rolldown} rolldown
