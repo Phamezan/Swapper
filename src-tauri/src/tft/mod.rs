@@ -1963,6 +1963,13 @@ pub(crate) fn tft_pinned_comp_get() -> Result<Option<String>, String> {
     read_pinned_comp_locked()
 }
 
+/// The saved pin with the revision that wrote it. Read apart, a change in between would pair
+/// one pin with another's explicit bit.
+pub(crate) fn tft_pinned_comp_with_revision() -> Result<(Option<String>, u64), String> {
+    let _guard = PIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    Ok((read_pinned_comp_locked()?, PIN_REVISION.load(std::sync::atomic::Ordering::Acquire)))
+}
+
 /// Monotonic pin change counter: `(seq << 1) | explicit`.
 /// Low bit 1 = explicit user pin/unpin (app or overlay); 0 = automatic expiry (EoG).
 pub(crate) static PIN_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

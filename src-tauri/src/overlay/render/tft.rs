@@ -1949,7 +1949,8 @@ fn run_inner(
                 }
             }
             let current_pin = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
-            revision = if restored { current_pin } else { current_pin.wrapping_sub(2) };
+            // Also after a restore: the pin may have changed in the app while the overlay was off.
+            revision = current_pin.wrapping_sub(2);
             saved_plan = Some(panel.plan_snapshot());
             dirty = true;
         }
@@ -1959,9 +1960,8 @@ fn run_inner(
                 last = None;
             }
         }
-        let current = crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire);
-        if current != revision {
-            if let Ok(pin) = crate::tft::tft_pinned_comp_get() {
+        if crate::tft::PIN_REVISION.load(std::sync::atomic::Ordering::Acquire) != revision {
+            if let Ok((pin, current)) = crate::tft::tft_pinned_comp_with_revision() {
                 revision = current;
                 let explicit = crate::tft::pin_revision_explicit(current);
                 if let Some(id) = panel.apply_external_pin(pin, explicit) {
