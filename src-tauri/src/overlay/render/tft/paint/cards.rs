@@ -2,6 +2,42 @@ use super::*;
 use super::super::data::STAT_ICONS;
 use std::collections::BTreeMap;
 
+/// Logical width of the portrait-wall hover board preview (fits the 390px large hex board + padding).
+pub(in super::super) const WALL_PREVIEW_W: i32 = 430;
+const WALL_PREVIEW_GAP: i32 = 10;
+const MAX_VERSION_ROWS: usize = 3;
+
+/// Place the comps portrait-wall hover board beside the panel when the game window has room;
+/// otherwise over the half of the panel away from the cursor, never covering the hovered tile.
+pub(super) fn wall_preview_rect(
+    trigger: Box2,
+    panel_w: i32,
+    height: i32,
+    offset: i32,
+    gutter: i32,
+    w: i32,
+    h: i32,
+) -> Box2 {
+    let min_y = 52;
+    let max_y = (height - h - 4).max(min_y);
+    let y = (trigger[1] + trigger[3] / 2 - h / 2).clamp(min_y, max_y);
+    let right = panel_w + WALL_PREVIEW_GAP;
+    if right + w + 4 <= panel_w + gutter - offset {
+        return [right, y, w, h];
+    }
+    let left = -(w + WALL_PREVIEW_GAP);
+    if left >= 4 - offset {
+        return [left, y, w, h];
+    }
+    let cursor_x = trigger[0] + trigger[2] / 2;
+    let x = if cursor_x < panel_w / 2 {
+        (panel_w - w - 12).max(panel_w / 2 + 4).min((panel_w - w - 4).max(4))
+    } else {
+        12.min((panel_w - w - 4).max(4))
+    };
+    [x, y, w, h]
+}
+
 fn format_stat_value(value: f32, percent: bool) -> String {
     let num = if value.fract() == 0.0 {
         format!("{}", value as i64)
@@ -456,6 +492,40 @@ fn best_items_name_a_repeated_item_once() {
 }
 
 #[test]
+fn wall_preview_stays_beside_panel_and_away_from_cursor() {
+    let h = 300;
+    // 16:9 1920x1080 and 2560x1440 (both 1160 logical panel width, 446 gutter).
+    for col in 0..10 {
+        let tx = 58 + (1086 * col) / 10;
+        let trigger = [tx, 200, 108, 98];
+        let right_side = wall_preview_rect(trigger, 1160, 846, 0, 446, WALL_PREVIEW_W, h);
+        assert!(right_side[0] >= 1160 + WALL_PREVIEW_GAP, "16:9 left panel col {col}: {right_side:?}");
+        let left_side = wall_preview_rect(trigger, 1160, 846, 446, 446, WALL_PREVIEW_W, h);
+        assert!(left_side[0] + left_side[2] <= -WALL_PREVIEW_GAP, "16:9 right panel col {col}: {left_side:?}");
+    }
+    // 4:3 (1440x1080 -> gutter ~358) and narrow (1280x720 -> gutter ~0): opens on opposite half.
+    for (gutter, offset) in [(358, 0), (358, 358), (0, 0)] {
+        for col in 0..10 {
+            let tx = 58 + (1086 * col) / 10;
+            let trigger = [tx, 200, 108, 98];
+            let card = wall_preview_rect(trigger, 1160, 846, offset, gutter, WALL_PREVIEW_W, h);
+            assert!(card[0] >= 0 && card[0] + card[2] <= 1160, "fallback bounds col {col}: {card:?}");
+            let overlap = card[0] < trigger[0] + trigger[2]
+                && trigger[0] < card[0] + card[2]
+                && card[1] < trigger[1] + trigger[3]
+                && trigger[1] < card[1] + card[3];
+            assert!(!overlap, "fallback overlaps hovered col {col} (gutter={gutter}): card={card:?} trigger={trigger:?}");
+            let cursor_x = trigger[0] + trigger[2] / 2;
+            if cursor_x < 580 {
+                assert!(card[0] >= 580, "cursor left half -> card right half col {col}: {card:?}");
+            } else {
+                assert!(card[0] + card[2] <= 580, "cursor right half -> card left half col {col}: {card:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn source_card_never_overlaps_any_source_icon_and_takes_no_input() {
     let _running = Renderer::create(false).unwrap();
     let mut surface = Surface::new(1160, 846).unwrap();
@@ -750,6 +820,98 @@ impl Canvas<'_> {
         }
     }
 
+    fn wall_comp_card(&mut self, c: &Comp, trigger: Box2, origin: Option<Action>) -> Result<(), String> {
+        let p = self.panel;
+        let Some(catalog) = &p.catalog else { return Ok(()) };
+        let source_comps: Vec<&Comp> = p.comps.iter().filter(|other| other.source == c.source).collect();
+        let versions = versions::Versions::new(&source_comps);
+        let group = versions.of(&c.id);
+        let pad_x = 20;
+        let content_w = WALL_PREVIEW_W - pad_x * 2;
+        let mut version_rows: Vec<Vec<(String, String, u32, bool, i32)>> = Vec::new();
+        if group.len() > 1 {
+            let mut row = Vec::new();
+            let mut rx = 0;
+            for v in group {
+                let (badge, color) = comps::comp_badge_label(v).unwrap_or(("X", MUTED));
+                let bw = self.measure_text(badge, 12, true)?;
+                let nw = self.measure_text(&v.name, 13, v.id == c.id)?;
+                let item_w = (bw + 5 + nw).min(content_w);
+                if !row.is_empty() && rx + 12 + item_w > content_w {
+                    version_rows.push(std::mem::take(&mut row));
+                    rx = 0;
+                } else if !row.is_empty() {
+                    rx += 12;
+                }
+                row.push((badge.to_owned(), v.name.clone(), color, v.id == c.id, item_w));
+                rx += item_w;
+            }
+            if !row.is_empty() {
+                version_rows.push(row);
+            }
+        }
+        // A long list must not push the board off a small window.
+        let hidden: usize = version_rows.iter().skip(MAX_VERSION_ROWS).map(Vec::len).sum();
+        version_rows.truncate(MAX_VERSION_ROWS);
+        if let Some(row) = version_rows.last_mut().filter(|_| hidden > 0) {
+            row.pop();
+            row.push((format!("+{}", hidden + 1), String::new(), MUTED, false, 40));
+        }
+        let versions_h = if version_rows.is_empty() { 0 } else { 8 + version_rows.len() as i32 * 22 };
+        let board_h = 198;
+        let h = 16 + 28 + versions_h + 18 + board_h + 18;
+        let b = wall_preview_rect(trigger, p.width(), self.height, self.offset, self.gutter, WALL_PREVIEW_W, h);
+        let [x, y, w, _] = b;
+        self.flush()?;
+        self.popover(b, RAIL, LINE_2)?;
+        // Always pass-through so the board vanishes the instant the cursor leaves the comp.
+        record_flyout(&mut self.flyout, trigger, b, origin, false);
+        let mut tx = x + pad_x;
+        if let Some((badge, color)) = comps::comp_badge_label(c) {
+            let bw = self.measure_text(badge, 22, true)?;
+            self.text([tx, y + 14, bw + 4, 30], badge, 22, true, color, false)?;
+            tx += bw + 10;
+        }
+        let mut team = c.units.clone();
+        let estimated = team.iter().any(|u| u.board_index.is_none());
+        let mut right = x + w - pad_x;
+        if estimated {
+            let label = "Estimated positions";
+            right -= self.badge_width(label, None, 140, 20)?;
+            self.badge([right, y + 20, 140, 20], label, None, MUTED)?;
+            right -= 8;
+        }
+        if let Some(chip) = comps::change_chip(c.change.as_ref()) {
+            right -= self.badge_width(&chip.label, chip.icon, 60, 20)?;
+            self.badge([right, y + 20, 60, 20], &chip.label, chip.icon, chip.color)?;
+            right -= 8;
+        }
+        self.text([tx, y + 14, (right - tx).max(60), 30], &c.name, 19, true, INK, false)?;
+        let mut vy = y + 50;
+        for row in version_rows {
+            let mut vx = x + pad_x;
+            for (badge, name, color, active, item_w) in row {
+                let bw = self.measure_text(&badge, 12, true)?;
+                self.text([vx, vy, bw + 2, 20], &badge, 12, true, color, false)?;
+                self.text([vx + bw + 5, vy, (item_w - bw - 5).max(10), 20], &name, 13, active, if active { INK } else { MUTED }, false)?;
+                if active {
+                    self.fill([vx, vy + 20, item_w, 2], INK)?;
+                }
+                vx += item_w + 12;
+            }
+            vy += 22;
+        }
+        if estimated {
+            crate::tft::auto_place(&mut team, c.main_champion.as_deref(), Some(catalog));
+        }
+        for unit in &mut team {
+            unit.items.clear();
+        }
+        let board_y = y + 16 + 28 + versions_h + 18;
+        self.board(x + w / 2, board_y, &team, false, false)?;
+        Ok(())
+    }
+
     pub(super) fn card(&mut self) -> Result<(), String> {
         if self.explorer_menu_open() { return Ok(()); }
         let p = self.panel;
@@ -829,6 +991,9 @@ impl Canvas<'_> {
                 let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                     return Ok(());
                 };
+                if matches!(self.hover, Some(Pin(_))) && p.tab == Tab::Comps && p.overview && p.comp_detail.is_none() {
+                    return self.wall_comp_card(c, hover_trigger, hover_origin);
+                }
                 let source_comps: Vec<&Comp> = p.comps.iter().filter(|other| other.source == c.source).collect();
                 let versions = versions::Versions::new(&source_comps);
                 let others: Vec<_> = versions.of(id).iter().filter(|other| other.id != *id)

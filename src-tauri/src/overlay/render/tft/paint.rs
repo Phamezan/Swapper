@@ -1,4 +1,5 @@
 mod cards;
+pub(super) use cards::WALL_PREVIEW_W;
 mod augment;
 pub(super) mod banner;
 pub(super) mod hud;

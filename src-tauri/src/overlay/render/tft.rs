@@ -510,7 +510,12 @@ fn layout_on_mode(
     let (preferred_x, y, mut l, mut r) = panel_position(game, p, [px(p.width()), px(height)], [free, fall], monitor);
     let mut x = preferred_x;
     let strip_width = p.planner_trait_reach();
-    let wanted = card_room + strip_width;
+    let preview_room = if !p.folded && p.tab == Tab::Comps && p.overview && p.comp_detail.is_none() {
+        paint::WALL_PREVIEW_W + 16
+    } else {
+        card_room
+    };
+    let wanted = preview_room + strip_width;
     let left = if strip_width == 0 {
         r - x < px(wanted) && x - l > r - x
     } else {
