@@ -4056,3 +4056,14 @@ fn explorer_panel_hit_area_spans_narrow_wide_width() {
     let puck = layout(GAME, &p);
     assert_eq!(puck.hit_w, PUCK_IDLE);
 }
+
+#[test]
+fn only_a_preview_shows_the_panel_without_a_match() {
+    let at = |x| Some(Bounds { x, y: 0, width: 1920, height: 1080 });
+    assert_eq!(panel_area(None, false, at(1), at(2)), None, "release: lobby and desktop stay clear");
+    assert_eq!(panel_area(at(3), false, at(1), at(2)), at(3));
+    assert_eq!(panel_area(at(3), true, at(1), at(2)), at(3));
+    assert_eq!(panel_area(None, true, at(1), at(2)), at(1));
+    assert_eq!(panel_area(None, true, None, at(2)), at(2));
+    assert!(panel_area(None, true, None, None).is_some());
+}
