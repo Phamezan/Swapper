@@ -109,6 +109,7 @@ impl Panel {
                 self.recanonicalize_stars();
                 self.sync_beach_pop();
                 self.reconcile_comp_tier();
+                self.close_lost_versions_menu();
             }
             Update::Guide(id, Some(guide)) if self.pin.as_ref() == Some(&id) => {
                 let keep = self.edited || (!self.units.is_empty() && guide.units.is_empty());
@@ -128,6 +129,7 @@ impl Panel {
                 self.comp_detail_meta.insert(id.clone(), meta);
                 self.comp_detail_failure.remove(&id);
                 self.reconcile_comp_tier();
+                self.close_lost_versions_menu();
             }
             Update::CompDetailFailed(id, kind) => {
                 self.comp_detail_failure.insert(id, kind);
@@ -146,6 +148,7 @@ impl Panel {
                 self.smeech_dirty = !self.comps.is_empty() && self.catalog.is_some();
                 self.refresh_pin_guide();
                 self.reconcile_comp_tier();
+                self.close_lost_versions_menu();
             }
             Update::CompSource(source, rows, meta) => {
                 self.comp_state.insert(source, LoadState::Loaded);
@@ -176,6 +179,7 @@ impl Panel {
                 }
                 self.refresh_pin_guide();
                 self.reconcile_comp_tier();
+                self.close_lost_versions_menu();
             }
             Update::Smeech(gen, unlock) => {
                 if self.smeech_in_flight == Some(gen) {

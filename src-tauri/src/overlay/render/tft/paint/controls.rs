@@ -662,10 +662,10 @@ impl<'a> Canvas<'a> {
         Ok(self.hit(b, a))
     }
 
-    pub(super) fn choice(&mut self, b: Box2, label: &str, a: Action) -> Result<(), String> {
-        self.slab(b, 2, SAGE, Some(0x24ffffff))?;
+    pub(super) fn choice_sized(&mut self, b: Box2, label: &str, size: i32, a: Action) -> Result<(), String> {
+        self.slab(b, 3, SAGE, Some(0x24ffffff))?;
         self.control(b, a)?;
-        self.text(b, label, 13, true, RAIL, true)
+        self.text(b, label, size, true, RAIL, true)
     }
 
     pub(super) fn segment(&mut self, b: Box2, t: &str, a: Action, on: bool) -> Result<(), String> {

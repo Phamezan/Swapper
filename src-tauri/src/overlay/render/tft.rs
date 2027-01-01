@@ -890,6 +890,7 @@ struct Input {
     repeat: Option<KeyRepeat>,
     nav: Option<usize>,
     comp_origin: Option<(usize, Action)>,
+    focus_versions_trigger: bool,
     /// Hit index range of the active picker's result list, if one is open.
     picker_hits: Option<PickerHits>,
     picker_snapshot: Option<PickerSnapshot>,
@@ -908,6 +909,7 @@ impl Input {
         }
         self.nav = None;
         self.comp_origin = None;
+        self.focus_versions_trigger = false;
         self.repeat = None;
     }
     fn mode(&mut self, p: &Panel) -> bool {
@@ -970,7 +972,9 @@ impl Input {
             *offset = (*offset).min(self.scroll_limit).saturating_add_signed(step).min(self.scroll_limit);
             return true;
         }
-        if p.stats.picker.as_ref().is_some_and(stats::Picker::is_menu) && p.tab == Tab::Explorer {
+        if (p.stats.picker.as_ref().is_some_and(stats::Picker::is_menu) && p.tab == Tab::Explorer)
+            || p.versions_menu_open()
+        {
             return false;
         }
         for (bounds, action) in self.hits.iter().rev() {
@@ -1000,6 +1004,16 @@ impl Input {
         self.picker_hits.and_then(|rows| rows.popup).is_some_and(|rect| in_box(&rect, x, y))
     }
     fn dismiss_menu_at(&self, p: &mut Panel, x: i32, y: i32) -> bool {
+        if p.versions_menu_open() {
+            if self.in_popup(x, y)
+                || matches!(self.hit_index(x, y).map(|i| &self.hits[i].1), Some(Action::CompVersionsMenu(_)))
+            {
+                return false;
+            }
+            p.comp_versions_open = false;
+            p.stats.menu_offset = 0;
+            return true;
+        }
         if p.tab != Tab::Explorer || !p.stats.picker.as_ref().is_some_and(stats::Picker::is_menu)
             || self.in_popup(x, y)
             || matches!(self.hit_index(x, y).map(|i| &self.hits[i].1), Some(Action::Explore(stats::Edit::Pick(k))) if k.is_menu())
@@ -1061,6 +1075,19 @@ impl Input {
         paste: impl FnOnce() -> Option<String>,
     ) {
         if k == KEY_ESC && p.picker_open() {
+            if p.versions_menu_open() {
+                let keep_focus = self.nav.is_some();
+                p.act(Action::CompVersionsMenu(false), None, false);
+                if keep_focus {
+                    self.focus_versions_trigger = true;
+                    self.nav = self.hits.iter().position(|(_, a)| matches!(a, Action::CompVersionsMenu(_))).or(Some(0));
+                    self.repeat = None;
+                } else {
+                    self.release();
+                }
+                self.hover = None;
+                return;
+            }
             if p.item_slot.is_some() {
                 p.act(Action::ItemSlot(None), None, false);
             } else if !p.search && p.stats.picker.as_ref().is_some_and(stats::Picker::is_menu) {
@@ -1141,6 +1168,9 @@ impl Input {
                         if self.hover != Some(Action::TogglePlannerTraits) {
                             self.hover = None;
                         }
+                    } else if p.versions_menu_open() {
+                        let offset = &mut p.stats.menu_offset;
+                        *offset = (*offset).min(self.scroll_limit).saturating_add_signed(step).min(self.scroll_limit);
                     } else {
                         p.scroll(step, self.scroll_limit);
                     }
@@ -1151,6 +1181,12 @@ impl Input {
                     let comp_back = back.is_some_and(|(_, a)| *a == Action::CompDetail(None));
                     if let Some((_,a)) = back {
                         p.act(a.clone(), None, false);
+                    } else if p.versions_menu_open() {
+                        p.act(Action::CompVersionsMenu(false), None, false);
+                        self.focus_versions_trigger = true;
+                        self.nav = self.hits.iter().position(|(_, a)| matches!(a, Action::CompVersionsMenu(_))).or(Some(0));
+                        self.hover = None;
+                        return;
                     } else if p.tab == Tab::Explorer && p.stats.picker.is_some() {
                         p.stats.picker = None;
                         p.stats.target = None;
@@ -1171,6 +1207,8 @@ impl Input {
                     if let Some((_, a)) = self.hits.get(i) {
                         let action = a.clone();
                         let comp_back = matches!(&action, Action::CompDetail(None));
+                        let closing_versions = p.versions_menu_open()
+                            && matches!(&action, Action::CompVersionsMenu(false) | Action::CompDetail(Some(_)));
                         let origin = (matches!(&action, Action::CompDetail(Some(_))) && p.comp_detail.is_none()).then(|| (i, action.clone()));
                         p.act(action, None, k == KEY_DELETE);
                         if p.search {
@@ -1178,6 +1216,9 @@ impl Input {
                             p.search_failed = !p.search;
                         } else if p.folded {
                             self.release();
+                        } else if closing_versions {
+                            self.focus_versions_trigger = true;
+                            self.nav = Some(0);
                         } else if comp_back {
                             if let Some((index, origin)) = self.comp_origin.take() {
                                 self.nav = Some(index);
@@ -1193,6 +1234,22 @@ impl Input {
                     }
                 }
                 _ => {
+                    if p.versions_menu_open() && self.scroll_limit > 0 {
+                        p.stats.menu_offset = p.stats.menu_offset.min(self.scroll_limit);
+                        let down = !matches!(k, 37 | 38);
+                        if down && i + 1 == n && p.stats.menu_offset < self.scroll_limit {
+                            p.stats.menu_offset += 1;
+                            self.nav = Some(i);
+                            self.hover = Some(self.hits[i].1.clone());
+                            return;
+                        }
+                        if !down && i == 1 && p.stats.menu_offset > 0 {
+                            p.stats.menu_offset -= 1;
+                            self.nav = Some(i);
+                            self.hover = Some(self.hits[i].1.clone());
+                            return;
+                        }
+                    }
                     let next = if matches!(k, 37 | 38) {
                         (i + n - 1) % n
                     } else {
@@ -1872,6 +1929,7 @@ fn run_inner(
             input.hover = None;
             panel.search = false;
             panel.search_selected = false;
+            panel.comp_versions_open = false;
             panel.stats.stop();
             panel.item_users.stop_hover();
             last = None;
@@ -1995,7 +2053,12 @@ fn run_inner(
         if exploring { panel.stats.load_common_stars(); }
         dirty |= panel.stats.sync(exploring);
         if !r.capture_invalid() && (dirty || last != Some(game)) {
+            let focus = input.nav;
             present(r, &panel, &mut input, game)?;
+            if input.nav != focus {
+                // The focus ring was drawn before its new place was known.
+                present(r, &panel, &mut input, game)?;
+            }
             if let Some((_, limit)) = input.planner_traits {
                 panel.planner_trait_offset = panel.planner_trait_offset.min(limit);
             } else if panel.units.is_empty() {
@@ -2103,6 +2166,13 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         }
     }
     input.hits = canvas.hits;
+    if std::mem::take(&mut input.focus_versions_trigger) {
+        input.nav = input.hits.iter().position(|(_, a)| matches!(a, Action::CompVersionsMenu(_)));
+    }
+    if p.versions_menu_open() {
+        // Rows differ in height, so scrolling can leave fewer of them on screen.
+        input.nav = input.nav.map(|i| i.min(input.hits.len().saturating_sub(1)));
+    }
     input.flyout = canvas.flyout;
     input.planner_traits = canvas.planner_traits;
     input.picker_hits = canvas.picker_hits;

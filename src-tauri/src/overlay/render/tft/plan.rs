@@ -319,8 +319,10 @@ pub(super) enum Action {
     Overview(bool),
     Provider(Source),
     Pin(String),
+    Unpin(String),
     RetryFeed(RetryTarget),
     CompDetail(Option<String>),
+    CompVersionsMenu(bool),
     Recipes(bool),
     ItemSlot(Option<(u8, usize)>),
     Equip(Option<String>),
@@ -374,6 +376,7 @@ pub(super) struct Panel {
     pub overview: bool,
     pub aug_overview: bool,
     pub comp_detail: Option<String>,
+    pub comp_versions_open: bool,
     pub comp_tab: CompTab,
     pub bamboo: super::bamboo::BambooState,
     pub list_offset: usize,
@@ -403,6 +406,7 @@ pub(super) struct Panel {
     pub smeech_in_flight: Option<u64>,
     pub feed_retry: Option<RetryTarget>,
     pub pin_failed: bool,
+    pub unpin_failed: bool,
     pub reset_pin_failed: bool,
     pub item_list: bool,
     pub component: Option<String>,
@@ -601,8 +605,16 @@ impl Panel {
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
 
+    pub fn versions_menu_open(&self) -> bool {
+        self.tab == Tab::Comps && self.comp_detail.is_some() && self.comp_versions_open
+    }
+
     pub fn picker_open(&self) -> bool {
-        !self.minimized && !self.folded && (self.item_slot.is_some() || self.tab == Tab::Explorer && self.stats.picker.is_some())
+        !self.minimized
+            && !self.folded
+            && (self.item_slot.is_some()
+                || self.tab == Tab::Explorer && self.stats.picker.is_some()
+                || self.versions_menu_open())
     }
 
     /// Applies one log batch. Joining a match other than the last one empties the
@@ -875,6 +887,9 @@ impl Panel {
         if pin == self.pin {
             return None;
         }
+        self.pin_failed = false;
+        self.unpin_failed = false;
+        self.reset_pin_failed = false;
         match pin {
             Some(id) => {
                 self.load_pin(Some(id.clone()));
@@ -956,6 +971,7 @@ impl Panel {
             return false;
         }
         self.pin_failed = false;
+        self.unpin_failed = false;
         self.guide = None;
         self.cost = None;
         self.pin = None;
@@ -1243,6 +1259,7 @@ impl Panel {
                 self.stats.edit(edit);
             }
             Fold => {
+                self.comp_versions_open = false;
                 if self.minimized {
                     self.minimized = false;
                 } else {
@@ -1251,6 +1268,7 @@ impl Panel {
                 }
             }
             ToggleMini => {
+                self.comp_versions_open = false;
                 if !self.minimized { self.close_item_page(); }
                 self.minimized = !self.minimized;
             }
@@ -1269,6 +1287,7 @@ impl Panel {
                 self.offsets[Tab::Plan as usize] = 0;
             }
             CompTabTo(tab) => {
+                self.comp_versions_open = false;
                 self.comp_tab = tab;
                 self.offsets[Tab::Comps as usize] = 0;
             }
@@ -1286,6 +1305,7 @@ impl Panel {
             Provider(source) => {
                 // A comp search carries over: the new source's list is searched again.
                 if self.tab == Tab::Comps {
+                    self.comp_versions_open = false;
                     self.comp_source = Some(source);
                     self.comp_plan = None;
                     self.item_start_offset = 0;
@@ -1296,8 +1316,18 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
                 self.tier = None;
             }
+            CompVersionsMenu(open) => {
+                self.comp_versions_open = open && self.tab == Tab::Comps && self.comp_detail.is_some();
+                self.stats.menu_offset = 0;
+            }
             CompDetail(id) => {
+                self.comp_versions_open = false;
+                self.stats.menu_offset = 0;
                 if id.is_some() && self.comp_detail.is_some() {
+                    // Picking the open version keeps the current scroll position.
+                    if id == self.comp_detail {
+                        return;
+                    }
                     // Another version of the open comp: Back still returns to the list.
                     self.offsets[Tab::Comps as usize] = 0;
                     self.comp_detail = id;
@@ -1321,10 +1351,33 @@ impl Panel {
                 self.comp_tab = CompTab::Guide;
             }
             Pin(id) => {
+                self.comp_versions_open = false;
+                self.unpin_failed = false;
                 self.pin_failed = crate::tft::tft_pinned_comp_set(Some(id)).is_err();
                 if !self.pin_failed {
                     self.reset_pin_failed = false;
                     self.act(Open(Tab::Plan), None, false);
+                }
+            }
+            Unpin(id) => {
+                self.comp_versions_open = false;
+                self.pin_failed = false;
+                // The app may have pinned another comp since this button was drawn. That pin
+                // stays, and the next revision poll loads it.
+                if self.pin.as_ref() != Some(&id) {
+                    return;
+                }
+                let stored = crate::tft::tft_pinned_comp_cas(Some(id), None);
+                self.unpin_failed = stored.is_err();
+                if stored == Ok(None) {
+                    // Keep planner units; clear pin identity immediately so PIN_REVISION polling
+                    // sees pin == self.pin and does not wipe an unedited board.
+                    self.pin = None;
+                    self.guide = None;
+                    self.guide_open = false;
+                    self.augments_open = false;
+                    self.alt_carries.clear();
+                    self.reset_pin_failed = false;
                 }
             }
             RetryFeed(target) => self.request_retry(target),
@@ -1377,6 +1430,7 @@ impl Panel {
                 self.offsets[self.tab as usize] = 0;
             }
             ItemStart(open) => {
+                self.comp_versions_open = false;
                 self.item_start_open = open;
                 if open {
                     self.comp_detail = None;
@@ -1428,6 +1482,7 @@ impl Panel {
             }
             SmeechPage(page) => self.smeech_page = page,
             Open(tab) => {
+                self.comp_versions_open = false;
                 self.close_item_page();
                 self.item_slot = None;
                 self.detail_from_teams = false;
@@ -2573,5 +2628,110 @@ mod tests {
         assert_eq!(live.two_stars.get("DA_Kennen19"), Some(&1));
 
         let _ = &mut catalog;
+    }
+
+    #[test]
+    fn unpin_from_comp_page_keeps_units_and_reports_failure() {
+        crate::vault::with_test_data(|_| {
+            let mut p = Panel { tab: Tab::Comps, ..Default::default() };
+            let comp: Comp = serde_json::from_value(serde_json::json!({
+                "id": "tftacademy:test-a", "name": "Test A", "tier": "A", "source": "TFTAcademy",
+                "source_url": "", "set": 19,
+                "units": [{"api_name": "DA_Taric19", "stars": 2, "items": [], "board_index": 0}],
+                "traits": []
+            }))
+            .unwrap();
+            p.comps = vec![comp.clone()];
+            p.load_pin(Some(comp.id.clone()));
+            p.act(CompDetail(Some(comp.id.clone())), None, false);
+            assert_eq!(p.units.len(), 1);
+            assert!(!p.edited);
+
+            // Success: clears pin identity, keeps units in planner, stays on comp detail page.
+            p.act(Unpin(comp.id.clone()), None, false);
+            assert!(p.pin.is_none());
+            assert!(p.guide.is_none());
+            assert!(!p.unpin_failed);
+            assert_eq!(p.units.len(), 1);
+            assert_eq!(p.comp_detail.as_deref(), Some(comp.id.as_str()));
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap(), None);
+            // PIN_REVISION poll sees pin == self.pin and does not clear units.
+            assert_eq!(p.apply_external_pin(None, true), None);
+            assert_eq!(p.units.len(), 1);
+
+            // Failure: write target replaced by a directory so save_json errors.
+            p.load_pin(Some(comp.id.clone()));
+            let blocker = crate::vault::data_root().unwrap().join("tft-pinned-comp.json");
+            let _ = std::fs::remove_file(&blocker);
+            std::fs::create_dir_all(&blocker).unwrap();
+            std::fs::write(blocker.join("keep"), b"x").unwrap();
+            p.act(Unpin(comp.id.clone()), None, false);
+            assert!(p.unpin_failed);
+            assert!(!p.pin_failed);
+            assert_eq!(p.pin.as_deref(), Some(comp.id.as_str()));
+            assert_eq!(p.units.len(), 1);
+            p.apply_external_pin(Some("tftacademy:other".into()), true);
+            assert!(!p.unpin_failed, "a pin made in the app settles the failed unpin");
+            std::fs::remove_dir_all(&blocker).unwrap();
+        });
+    }
+
+    #[test]
+    fn unpin_leaves_a_newer_pin_from_the_app_alone() {
+        crate::vault::with_test_data(|_| {
+            let mut p = Panel { tab: Tab::Comps, pin: Some("old".into()), ..Default::default() };
+            crate::tft::tft_pinned_comp_set(Some("new".into())).unwrap();
+            // The poll has not seen the new pin yet.
+            p.act(Unpin("old".into()), None, false);
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap().as_deref(), Some("new"));
+            assert!(!p.unpin_failed);
+            // The poll has seen it, but the button was drawn for the old one.
+            p.pin = Some("new".into());
+            p.act(Unpin("old".into()), None, false);
+            assert_eq!(crate::tft::tft_pinned_comp_get().unwrap().as_deref(), Some("new"));
+            assert_eq!(p.pin.as_deref(), Some("new"));
+        });
+    }
+
+    #[test]
+    fn versions_menu_closes_on_back_tab_source_fold_and_same_version_pick() {
+        let mut p = Panel { tab: Tab::Comps, ..Default::default() };
+        p.act(CompDetail(Some("v1".into())), None, false);
+        p.offsets[Tab::Comps as usize] = 3;
+        p.act(CompVersionsMenu(true), None, false);
+        assert!(p.comp_versions_open && p.picker_open());
+
+        // Picking the open version closes the menu and preserves scroll.
+        p.act(CompDetail(Some("v1".into())), None, false);
+        assert!(!p.comp_versions_open);
+        assert_eq!(p.offsets[Tab::Comps as usize], 3);
+
+        // Picking another version switches, closes menu, keeps comp_tab, resets scroll.
+        p.comp_tab = CompTab::Items;
+        p.act(CompVersionsMenu(true), None, false);
+        p.act(CompDetail(Some("v2".into())), None, false);
+        assert!(!p.comp_versions_open);
+        assert_eq!(p.comp_detail.as_deref(), Some("v2"));
+        assert_eq!(p.comp_tab, CompTab::Items);
+        assert_eq!(p.offsets[Tab::Comps as usize], 0);
+
+        // Closes on switching comp tab, source, main tab, fold, minimize, and Back.
+        for action in [
+            CompTabTo(CompTab::Guide),
+            Provider(Source::MetaTft),
+            Open(Tab::Items),
+            Fold,
+            ToggleMini,
+            CompDetail(None),
+        ] {
+            p.tab = Tab::Comps;
+            p.folded = false;
+            p.minimized = false;
+            p.comp_detail = Some("v2".into());
+            p.act(CompVersionsMenu(true), None, false);
+            assert!(p.comp_versions_open);
+            p.act(action, None, false);
+            assert!(!p.comp_versions_open);
+        }
     }
 }
