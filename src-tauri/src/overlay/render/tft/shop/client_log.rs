@@ -905,7 +905,8 @@ mod tests {
                     (!u.live_stars.is_empty()).then_some(u)
                 })
                 .expect("new live star-up");
-            p.log_match_at(live.seen.as_deref(), live.seen_at, live.joined.as_deref(), live.joined_at, &live.stars);
+            let replay_end = live.stars.len().saturating_sub(live.live_stars.len());
+            p.log_match_at(live.seen.as_deref(), live.seen_at, live.joined.as_deref(), live.joined_at, &live.stars[..replay_end]);
             p.apply_live_stars(&live.live_stars);
             assert!(p.reached(&p.units[0]), "new live star-up must clear undo");
             drop(log);

@@ -36,6 +36,24 @@ pub(super) const BEACH_POP_INSTRUMENTS: [&str; 6] = [
 ];
 const BEACH_POP_DEFAULTS: [&str; 2] = ["TFT19_Maracas", "TFT19_Ukelele"];
 
+/// Promotes a third logged 2★ of one champion to 3★, resetting the count after any 3★.
+/// shortcut: the client log omits sales, so selling a 2★ before making another can reach 3★ early.
+pub(super) fn promote_stars(two_stars: &mut BTreeMap<String, u8>, id: &str, stars: u8) -> u8 {
+    if stars >= 3 {
+        two_stars.remove(id);
+        return stars;
+    }
+    if stars == 2 {
+        let count = two_stars.entry(id.to_owned()).or_default();
+        *count = count.saturating_add(1);
+        if *count >= 3 {
+            two_stars.remove(id);
+            return 3;
+        }
+    }
+    stars
+}
+
 /// A planner unit wants 2★ unless it is set to 3★.
 /// Remembers the match being played. True if it is not the one already remembered.
 fn remember_match(id: &str) -> bool {
@@ -416,6 +434,8 @@ pub(super) struct Panel {
     /// Highest star-up the client logged for each unit this match, keyed by catalog unit id.
     /// shortcut: no sell/remove line exists to reconcile ownership; sold or lost units stay reached and 2★ grants without a StarUp stay bright until the next match.
     pub starred: BTreeMap<String, u8>,
+    /// Logged 2★ count per champion since match start or last 3★ (promotes the third to 3★).
+    pub two_stars: BTreeMap<String, u8>,
     /// Highest star target manually marked done this match (session-only, cleared with `starred`).
     pub done_marks: BTreeMap<String, u8>,
     /// Units whose logged star-up is suppressed by a manual undo (session-only, cleared by a live star-up or match).
@@ -655,6 +675,7 @@ impl Panel {
     pub fn log_stars(&mut self, new_match: bool, stars: &[(String, u8)]) -> bool {
         if new_match {
             self.starred.clear();
+            self.two_stars.clear();
             self.done_marks.clear();
             self.undone_stars.clear();
         }
@@ -665,8 +686,9 @@ impl Panel {
                 None => Some(unit.clone()),
             };
             let Some(unit) = unit else { continue; };
+            let reached = promote_stars(&mut self.two_stars, &unit, *n);
             let best = self.starred.entry(unit).or_default();
-            *best = (*best).max(*n);
+            *best = (*best).max(reached);
             changed = true;
         }
         changed
@@ -683,13 +705,20 @@ impl Panel {
                 None => Some(unit.clone()),
             };
             let Some(unit) = unit else { continue; };
+            let reached = promote_stars(&mut self.two_stars, &unit, *n);
             if self.undone_stars.remove(&unit) {
-                self.starred.insert(unit.clone(), *n);
+                self.starred.insert(unit.clone(), reached);
                 cleared.insert(unit);
                 changed = true;
             } else if cleared.contains(&unit) {
                 let best = self.starred.entry(unit).or_default();
-                *best = (*best).max(*n);
+                *best = (*best).max(reached);
+            } else {
+                let best = self.starred.entry(unit).or_default();
+                if reached > *best {
+                    *best = reached;
+                    changed = true;
+                }
             }
         }
         changed
@@ -706,6 +735,21 @@ impl Panel {
             }
         };
         remap(&mut self.starred);
+        let old_two = std::mem::take(&mut self.two_stars);
+        for (id, count) in old_two {
+            let Some(unit) = canonical_unit_id(&id, catalog) else { continue; };
+            let total = self.two_stars.entry(unit.clone()).or_default();
+            *total = total.saturating_add(count);
+        }
+        let promoted: Vec<String> = self.two_stars.iter()
+            .filter(|(_, &count)| count >= 3)
+            .map(|(unit, _)| unit.clone())
+            .collect();
+        for unit in promoted {
+            self.two_stars.remove(&unit);
+            let best = self.starred.entry(unit).or_default();
+            *best = (*best).max(3);
+        }
         remap(&mut self.done_marks);
         let old_undone = std::mem::take(&mut self.undone_stars);
         for id in old_undone {
@@ -2467,5 +2511,67 @@ mod tests {
         p.scroll_item_start(99, 5);
         assert_eq!(p.item_start_offset, 5);
         assert_eq!(p.offsets[Tab::Comps as usize], 3);
+    }
+
+    #[test]
+    fn third_two_star_infers_three_star_live_on_replay_and_after_catalog_loads() {
+        let mut catalog: Catalog = serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19,
+                "champions": {
+                    "DA_Seraphine19_Indie": {"name": "Seraphine"},
+                    "DA_Kennen19": {"name": "Kennen"}
+                },
+                "champion_costs": {"DA_Seraphine19_Indie": 3, "DA_Kennen19": 2},
+                "traits": {"trait": {"name": "Trait"}}, "items": {}, "augments": {}, "wisps": {}
+            },
+            "champion_traits": {"DA_Seraphine19_Indie": {"trait": 1}, "DA_Kennen19": {"trait": 1}},
+            "trait_breakpoints": {}, "item_traits": {}, "augment_tiers": {}, "legends": []
+        })).unwrap();
+
+        // Replay after restart: three 2★ Seraphine form variants -> 3★.
+        let mut replay = Panel { catalog: Some(catalog.clone()), ..Panel::default() };
+        replay.log_stars(true, &[
+            ("DA_SeraphineIndie19".into(), 2),
+            ("DA_SeraphineRisingStar19".into(), 2),
+            ("DA_SeraphineRisingStar19".into(), 2),
+        ]);
+        assert_eq!(replay.starred.get("DA_Seraphine19_Indie"), Some(&3));
+        assert!(!replay.two_stars.contains_key("DA_Seraphine19_Indie"));
+
+        // Replay before catalog loads, then recanonicalize_stars sums both raw ids to 3 -> 3★.
+        let mut late = Panel::default();
+        late.log_stars(true, &[
+            ("DA_SeraphineIndie19".into(), 2),
+            ("DA_SeraphineRisingStar19".into(), 2),
+            ("DA_SeraphineRisingStar19".into(), 2),
+        ]);
+        assert_eq!(late.starred.get("DA_SeraphineIndie19"), Some(&2));
+        late.catalog = Some(catalog.clone());
+        late.recanonicalize_stars();
+        assert_eq!(late.starred.get("DA_Seraphine19_Indie"), Some(&3));
+        assert!(!late.two_stars.contains_key("DA_Seraphine19_Indie"));
+
+        // Live: two 2★ then undo, then third 2★ arrives live -> clears undo and sets 3★.
+        let mut live = Panel { catalog: Some(catalog.clone()), ..Panel::default() };
+        live.units.push(Unit {
+            api_name: "DA_Seraphine19_Indie".into(), stars: Some(3), items: vec![], board_index: Some(0),
+        });
+        assert!(live.apply_live_stars(&[("DA_SeraphineIndie19".into(), 2)]));
+        assert!(!live.apply_live_stars(&[("DA_SeraphineRisingStar19".into(), 2)]));
+        assert_eq!(live.two_stars.get("DA_Seraphine19_Indie"), Some(&2));
+        assert!(!live.reached(&live.units[0]));
+        assert!(live.apply_live_stars(&[("DA_SeraphineRisingStar19".into(), 2)]));
+        assert_eq!(live.starred.get("DA_Seraphine19_Indie"), Some(&3));
+        assert!(live.reached(&live.units[0]));
+
+        // Real 3★ right after resets count: one more 2★ leaves count at 1.
+        live.apply_live_stars(&[("DA_Kennen19".into(), 2), ("DA_Kennen19".into(), 2), ("DA_Kennen19".into(), 2), ("DA_Kennen19".into(), 3)]);
+        assert_eq!(live.starred.get("DA_Kennen19"), Some(&3));
+        assert!(!live.two_stars.contains_key("DA_Kennen19"));
+        live.apply_live_stars(&[("DA_Kennen19".into(), 2)]);
+        assert_eq!(live.two_stars.get("DA_Kennen19"), Some(&1));
+
+        let _ = &mut catalog;
     }
 }

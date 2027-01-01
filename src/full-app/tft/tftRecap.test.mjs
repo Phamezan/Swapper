@@ -495,15 +495,14 @@ test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock
   assert.deepEqual([first(3).seen, first(3).slots], [0, 5]);
   assert.deepEqual([first(3, [round("4-1", { level: 8 })]).seen, first(3, [round("4-1", { level: 7 })]).seen], [1, 0]);
 
-  // Partial round withholds Lucky and Normal, but keeps Unlucky.
+  // Partial round flags no longer block Lucky and Average when <= 10% of slots are missing.
   const partial = copies => shopLuckFinding(game(1, {
     track: track([round("4-2", { level: 8, partial: true, shops: fillShops(20, 8, "DA_Lux19", copies) })]),
   }), assets);
   assert.equal(partial(0)?.kind, "unlucky");
-  assert.equal(partial(0)?.partial, true);
-  assert.equal(partial(1)?.kind, "partial");
-  assert.equal(partial(5)?.kind, "partial");
-  assert.equal(partial(5)?.label, "At least 5 Ahri offered");
+  assert.equal(partial(0)?.partial, false);
+  assert.equal(partial(1)?.kind, "normal");
+  assert.equal(partial(5)?.kind, "lucky");
 
   // Unlock champion carry is not a standard shop champion.
   const unlockGame = game(1, {
@@ -513,45 +512,67 @@ test("shopLuckFinding skips null slots, null shop levels, partial rounds, unlock
   assert.equal(shopLuckFinding(unlockGame, assets), null);
 });
 
-test("shopLuckFinding gates Normal and Lucky on empty partial rounds and on what unread slots could change", () => {
-  // Partial round with NO shops must still withhold Normal and Lucky, while keeping Unlucky.
+test("shopLuckFinding gates Normal and Lucky at 10% missing slots and on missing non-carousel rounds", () => {
+  // Partial empty round alone does not block when no rounds are missing.
   const emptyPartial = copies => shopLuckFinding(game(1, {
     track: track([
       round("4-1", { partial: true, shops: [] }),
       round("4-2", { level: 8, shops: fillShops(20, 8, "DA_Lux19", copies) }),
     ]),
   }), assets);
-  assert.equal(emptyPartial(1)?.kind, "partial");
-  assert.equal(emptyPartial(5)?.kind, "partial");
+  assert.equal(emptyPartial(1)?.kind, "normal");
+  assert.equal(emptyPartial(5)?.kind, "lucky");
   assert.equal(emptyPartial(0)?.kind, "unlucky");
-  assert.equal(emptyPartial(0)?.partial, true);
 
-  // Shops at an unknown level could have held enough copies to be lucky.
-  const tooManyNullLevels = game(1, {
-    track: track([round("4-2", {
-      level: 8,
-      xp_buys: 2,
-      shops: [
-        ...fillShops(20, 8, "DA_Lux19", 1),
-        shop(null, ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"]),
-        shop(null, ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"]),
-      ],
-    })]),
-  });
-  assert.equal(shopLuckFinding(tooManyNullLevels, assets)?.kind, "partial");
+  // Missing round other than 5-1, 5-7 and carousels (x-4) still blocks Lucky and Average, not Unlucky.
+  const withGap = (labels, copies) => shopLuckFinding(game(1, {
+    track: track(labels.map((label, i) => i === 0
+      ? round(label, { level: 8, shops: fillShops(20, 8, "DA_Lux19", copies) })
+      : round(label, { level: 8 }))),
+  }), assets);
+  assert.equal(withGap(["4-7", "5-2"], 2)?.kind, "normal"); // missing 5-1 allowed
+  assert.equal(withGap(["4-3", "4-5"], 2)?.kind, "normal"); // missing 4-4 allowed
+  assert.equal(withGap(["5-6", "6-1"], 2)?.kind, "normal"); // missing 5-7 allowed
+  assert.equal(withGap(["4-3", "4-6"], 2)?.kind, "partial"); // missing 4-5 blocks
+  assert.equal(withGap(["4-3", "4-6"], 0)?.kind, "unlucky"); // Unlucky keeps its rule
+  assert.equal(withGap(["4-3", "4-6"], 0)?.partial, true);
 
-  // Some unread slots of 100 (about 2.3 copies expected): the label stays only when no reading changes it.
+  // Exactly 10% missing slots (10 of 100) gives the verdict; above 10% (11 of 101) refuses it.
   const unread = (copies, slots) => {
     const shops = fillShops(20, 8, "DA_Lux19", copies);
     for (let i = 0; i < slots; i += 1) shops[19 - Math.floor(i / 5)].units[i % 5] = null;
     return shopLuckFinding(game(1, { track: track([round("4-2", { level: 8, shops })]) }), assets)?.kind;
   };
-  assert.equal(unread(2, 0), "normal");
-  assert.equal(unread(2, 1), "normal");
-  assert.equal(unread(3, 1), "normal");
-  assert.equal(unread(4, 1), "partial");
-  assert.equal(unread(2, 5), "partial");
-  assert.equal(unread(7, 1), "lucky");
+  assert.equal(unread(2, 10), "normal");
+  assert.equal(unread(5, 10), "lucky");
+  assert.equal(unread(2, 11), "partial");
+  assert.equal(unread(5, 11), "partial");
+  assert.equal(unread(0, 11), "unlucky");
+
+  // Unknown-level shops: 2 shops = 10 of 110 (9.09%) allowed; 3 shops = 15 of 115 (13.0%) blocked.
+  const withNullLevels = count => shopLuckFinding(game(1, {
+    track: track([round("4-2", {
+      level: 8,
+      xp_buys: 2,
+      shops: [
+        ...fillShops(20, 8, "DA_Lux19", 1),
+        ...Array.from({ length: count }, () => shop(null, ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19"])),
+      ],
+    })]),
+  }), assets)?.kind;
+  assert.equal(withNullLevels(2), "normal");
+  assert.equal(withNullLevels(3), "partial");
+
+  // Paid rolls with no saved shop count as 5 missing slots each.
+  const withMissingRollShops = (shopCount, rolls) => shopLuckFinding(game(1, {
+    track: track([round("4-2", {
+      level: 8,
+      rolls,
+      shops: fillShops(shopCount, 8, "DA_Lux19", 2),
+    })]),
+  }), assets)?.kind;
+  assert.equal(withMissingRollShops(18, 20), "normal"); // 90 read + 10 missing = 100 (10.0%)
+  assert.equal(withMissingRollShops(18, 21), "partial"); // 90 read + 15 missing = 105 (14.3%)
 });
 
 // ---------- Round breakdown ----------
