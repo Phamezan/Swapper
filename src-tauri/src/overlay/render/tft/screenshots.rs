@@ -318,13 +318,38 @@ fn render_overlay_screenshots(planner_only: bool) {
     p.act(Action::CompPlan(Some("2-cost reroll".into())), None, false);
     shot(&out, "overlay-comps-plan", &mut r, &p, &mut input, game, false, false);
     p.act(Action::CompPlan(None), None, false);
+    let pinned_prev = p.pin.clone();
+    p.pin = p.comps.iter().find(|c| c.name == "JAXDD").map(|c| c.id.clone());
     input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
     shot(&out, "overlay-comps-hover", &mut r, &p, &mut input, game, true, false);
-    // The preview covers the next tile, which still answers the cursor.
+    p.pin = pinned_prev;
+    // The portrait-wall hover board opens beside the panel and never covers tiles at 16:9.
     let card = input.flyout.clone().unwrap();
-    let under = input.resolve_at(card.rect[0] + 20, card.trigger[1] + 20).1;
-    assert!(matches!(&under, Some(Action::Pin(_))) && under != Some(card.action));
+    assert!(card.rect[0] >= p.width(), "expected hover board beside panel, got {:?}", card.rect);
+    assert!(card.pass_through);
+    // 2560x1440 (16:9, scale 1.333) shots for portrait wall and hover board.
+    let game_1440p = Bounds { x: -20000, y: -20000, width: 2560, height: 1440 };
     input.hover = None;
+    shot(&out, "overlay-comps-1440p", &mut r, &p, &mut input, game_1440p, false, false);
+    input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
+    shot(&out, "overlay-comps-hover-1440p", &mut r, &p, &mut input, game_1440p, true, false);
+    let card_1440p = input.flyout.clone().unwrap();
+    assert!(card_1440p.rect[0] >= p.width(), "expected hover board beside panel at 1440p, got {:?}", card_1440p.rect);
+    // 1440x1080 (4:3, no room beside panel): opens over the opposite half of the panel.
+    let game_4x3 = Bounds { x: -20000, y: -20000, width: 1440, height: 1080 };
+    input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
+    shot(&out, "overlay-comps-hover-4x3", &mut r, &p, &mut input, game_4x3, true, false);
+    let card_4x3 = input.flyout.clone().unwrap();
+    let overlap_4x3 = card_4x3.rect[0] < card_4x3.trigger[0] + card_4x3.trigger[2]
+        && card_4x3.trigger[0] < card_4x3.rect[0] + card_4x3.rect[2]
+        && card_4x3.rect[1] < card_4x3.trigger[1] + card_4x3.trigger[3]
+        && card_4x3.trigger[1] < card_4x3.rect[1] + card_4x3.rect[3];
+    assert!(!overlap_4x3, "4:3 hover board overlapped hovered tile: {:?}", card_4x3);
+    input.hover = None;
+    // The smallest 16:9 window widens the header text most; the filters must leave room for both.
+    p.pin_failed = true;
+    shot(&out, "overlay-comps-720p", &mut r, &p, &mut input, Bounds { x: -20000, y: -20000, width: 1280, height: 720 }, false, false);
+    p.pin_failed = false;
     p.act(Action::ItemStart(true), None, false);
     shot(&out, "overlay-comps-opener", &mut r, &p, &mut input, game, false, false);
     let held = input.hits.iter().find_map(|(_, a)| match a { Action::HoldItem(id) => Some(id.clone()), _ => None });
