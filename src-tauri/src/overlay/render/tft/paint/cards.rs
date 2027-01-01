@@ -378,6 +378,44 @@ fn selected_detail_keeps_its_trigger_rect() {
 }
 
 #[test]
+fn versions_on_the_comp_page_open_no_card() {
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(WIDTH + CARD, 600).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let mut p = Panel { tab: Tab::Comps, ..Default::default() };
+    p.catalog = Some(serde_json::from_value(serde_json::json!({
+        "assets": {"set": 19, "champions": {}, "items": {}, "traits": {}, "augments": {}, "wisps": {}},
+        "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [], "augment_tiers": {}
+    })).unwrap());
+    p.comps = vec![serde_json::from_value(serde_json::json!({
+        "id": "a", "name": "A", "tier": "A", "source": "TFTAcademy", "source_url": "", "units": []
+    })).unwrap()];
+    for (open, shows) in [(None, true), (Some("a".to_owned()), false)] {
+        p.comp_detail = open;
+        let action = CompDetail(Some("a".into()));
+        let mut canvas = Canvas {
+            surface: Target::Gdi(&surface),
+            panel: &p,
+            hits: vec![([13, 92, 180, 28], action.clone())],
+            scale: 1.,
+            offset: 0,
+            gutter: CARD,
+            height: 600,
+            focus: None,
+            hover_index: Some(0),
+            scrollbar: None, picker_hits: None,
+            clip_y: None,
+            hover: Some(action),
+            drag: None,
+            flyout: None,
+            planner_traits: None,
+        };
+        canvas.card().unwrap();
+        assert_eq!(canvas.flyout.is_some(), shows);
+    }
+}
+
+#[test]
 fn sticky_detail_ignores_unrelated_hover_for_source_and_trigger() {
     let _running = Renderer::create(false).unwrap();
     let mut surface = Surface::new(WIDTH + CARD, 600).unwrap();
@@ -987,7 +1025,8 @@ impl Canvas<'_> {
         let mut placed = None;
         let mut sticky = false;
         let id = match &self.hover {
-            Some(Pin(id) | CompDetail(Some(id))) => {
+            // On the comp page the card would cover the other versions, and the page shows the board.
+            Some(Pin(id) | CompDetail(Some(id))) if p.tab != Tab::Comps || p.comp_detail.is_none() => {
                 let Some(c) = p.comps.iter().find(|c| &c.id == id) else {
                     return Ok(());
                 };

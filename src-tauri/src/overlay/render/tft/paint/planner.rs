@@ -748,6 +748,7 @@ impl Canvas<'_> {
             Note(String),
             Tip(&'a str, String),
             Divider,
+            Space,
         }
         let mut lines = Vec::new();
         if show_final && !g.units.is_empty() {
@@ -787,6 +788,7 @@ impl Canvas<'_> {
             for line in self.wrap(desc, 396, 13)? {
                 lines.push((Row::Note(line), 20));
             }
+            lines.push((Row::Space, 8));
         }
         if !g.stage_tips.is_empty() { lines.push((Row::Title("Stage plan"), 28)); }
         for tip in &g.stage_tips {
@@ -808,21 +810,21 @@ impl Canvas<'_> {
                     match row {
                         Row::Title(title) => {
                             canvas.fill([13, top, 400, 1], LINE)?;
-                            canvas.text([13, top, 396, height], title, 13, true, MUTED, false)?;
+                            canvas.text([13, top, 396, height], title, 13, true, INK, false)?;
                         }
                         Row::Board(title, team) => {
                             let board_top = top + 28;
                             let sticky = top < viewport_top && board_top + BOARD_H > viewport_top;
                             if !sticky {
                                 canvas.fill([13, top, 400, 1], LINE)?;
-                                canvas.text([13, top, 396, 28], title, 13, true, MUTED, false)?;
+                                canvas.text([13, top, 396, 28], title, 13, true, INK, false)?;
                             }
                             canvas.board(213, board_top, &team, false, true)?;
                             canvas.board_details(213, board_top, &team, true);
                             if sticky {
                                 canvas.fill([13, viewport_top, 400, 28], BASE)?;
                                 canvas.fill([13, viewport_top, 400, 1], LINE)?;
-                                canvas.text([13, viewport_top, 396, 28], title, 13, true, MUTED, false)?;
+                                canvas.text([13, viewport_top, 396, 28], title, 13, true, INK, false)?;
                             }
                         }
                         Row::Units(units) => for (i, u) in units.iter().enumerate() {
@@ -844,6 +846,7 @@ impl Canvas<'_> {
                             canvas.label([x+30, top, 166, 28], name(canvas.panel, id), 12, INK, false)?;
                         },
                         Row::Divider => canvas.fill([13, top+7, 400, 1], 0x20ffffff)?,
+                        Row::Space => (),
                         Row::Note(text) => {
                             canvas.label([13, top, 396, height], &text, 13, INK, false)?;
                         }

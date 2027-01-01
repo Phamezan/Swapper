@@ -197,13 +197,11 @@ pub(super) fn plan_label(c: &Comp) -> Option<String> {
     chars.next().map(|first| format!("{}{}", first.to_ascii_uppercase(), chars.as_str()))
 }
 
-/// Every plan in the list with its comp count: rerolls first, then the fast plans.
-fn plans(rows: &[&Comp]) -> Vec<(String, usize)> {
-    let mut counts = std::collections::BTreeMap::<(bool, String), usize>::new();
-    for label in rows.iter().filter_map(|c| plan_label(c)) {
-        *counts.entry((label.starts_with("Fast"), label)).or_default() += 1;
-    }
-    counts.into_iter().map(|((_, label), n)| (label, n)).collect()
+/// Every plan in the list: rerolls first, then the fast plans.
+fn plans(rows: &[&Comp]) -> Vec<String> {
+    let labels: std::collections::BTreeSet<_> =
+        rows.iter().filter_map(|c| plan_label(c)).map(|label| (label.starts_with("Fast"), label)).collect();
+    labels.into_iter().map(|(_, label)| label).collect()
 }
 
 // Comp search ranking. One rule for both surfaces; the app's copy is `searchRank` in
@@ -604,7 +602,7 @@ impl Canvas<'_> {
         // Every tier is on screen in the overview, so its chips pick a plan instead. Sources
         // without plans keep the tier chips.
         let plans = if p.overview { plans(&rows) } else { Vec::new() };
-        let plan = p.comp_plan.as_deref().filter(|plan| plans.iter().any(|(label, _)| label == plan));
+        let plan = p.comp_plan.as_deref().filter(|plan| plans.iter().any(|label| label == plan));
         // A search is one list in relevance order, so each row carries its own tier.
         let ranked = search_comps(p, &mut rows, tiered);
         versions.fold(&mut rows);
@@ -614,7 +612,7 @@ impl Canvas<'_> {
             None
         };
         let chips_end = if !plans.is_empty() {
-            self.plan_chips(&plans, plan, &rows, &versions)?
+            self.plan_chips(&plans, plan)?
         } else if tiered && p.overview {
             self.overview_tier_chips(rows.iter().map(|c| grade(c).to_owned()), active_tier)?
         } else if tiered {
@@ -671,23 +669,14 @@ impl Canvas<'_> {
 
     /// Plan chips in the calm one-row overview header, counting the comps in `rows`.
     /// Sized for the whole list so they hold still while typing a search.
-    fn plan_chips<'a>(&mut self, plans: &[(String, usize)], active: Option<&str>, rows: &[&'a Comp], versions: &Versions<'a>) -> Result<i32, String> {
+    fn plan_chips(&mut self, plans: &[String], active: Option<&str>) -> Result<i32, String> {
         let mut x = 266;
-        let all: Vec<_> = std::iter::once((None, 99)).chain(plans.iter().map(|(label, n)| (Some(label.as_str()), *n))).collect();
-        // Small windows widen the text; drop the counts before the chips reach the search.
-        let mut full = x;
-        for (plan, n) in &all {
-            full += self.measure_text(plan.unwrap_or("All plans"), 12, true)? + self.measure_text(if *n > 9 { "00" } else { "0" }, 12, false)? + 20;
-        }
         let end = self.panel.width() - WALL_RIGHT_CONTROLS_W - PIN_FAILED_W - PIN_FAILED_GAP - 90;
-        let counts = full <= end;
-        for (plan, n) in all {
+        for plan in std::iter::once(None).chain(plans.iter().map(|plan| Some(plan.as_str()))) {
             let on = active == plan;
             let label = plan.unwrap_or("All plans");
-            let count = rows.iter().filter(|c| plan.is_none_or(|plan| versions.with_plan(c, plan).is_some())).count().to_string();
-            let label_w = (self.font()?.measure(label, self.px(12), true).map_err(|e| e.to_string())? / self.scale).ceil() as i32;
-            let count_w = (self.font()?.measure(if n > 9 { "00" } else { "0" }, self.px(12), false).map_err(|e| e.to_string())? / self.scale).ceil() as i32;
-            let w = label_w + if counts { count_w + 18 } else { 14 };
+            let label_w = self.measure_text(label, 12, true)?;
+            let w = label_w + 14;
             if x + w > end && !on {
                 continue; // shortcut: only below about 1000x600, where no second row is worth it
             }
@@ -697,9 +686,6 @@ impl Canvas<'_> {
                 self.slab(b, 5, if on { 0x22ffffff } else { 0x12ffffff }, None)?;
             }
             self.text([x + 7, WALL_HEADER_Y, label_w + 2, WALL_HEADER_H], label, 12, on, if on || hot { INK } else { MUTED }, false)?;
-            if counts {
-                self.text([x + 11 + label_w, WALL_HEADER_Y, count_w + 2, WALL_HEADER_H], &count, 12, false, if on { MUTED } else { TEXT_3 }, false)?;
-            }
             x += w + 2;
         }
         Ok(x - 2)
@@ -1290,7 +1276,7 @@ fn overview_keeps_captions_readable_and_fits_a_screen_when_it_can() {
 }
 
 #[test]
-fn plans_name_and_count_every_way_to_play() {
+fn plans_name_every_way_to_play_once() {
     let comp = |style: Option<&str>| -> Comp {
         serde_json::from_value(serde_json::json!({
             "id": "x", "name": "Test", "tier": "S", "source": "TFTAcademy", "source_url": "", "units": [], "style": style,
@@ -1305,8 +1291,7 @@ fn plans_name_and_count_every_way_to_play() {
     assert_eq!(plan_label(&comp(None)), None);
     let list = [Some("Fast 9"), Some("2-Cost Reroll"), None, Some("4-Cost Fast 8"), Some("1-Cost Reroll"), Some("Fast 8")].map(comp);
     let found = plans(&list.iter().collect::<Vec<_>>());
-    let found: Vec<_> = found.iter().map(|(label, n)| (label.as_str(), *n)).collect();
-    assert_eq!(found, [("1-cost reroll", 1), ("2-cost reroll", 1), ("Fast 8", 2), ("Fast 9", 1)]);
+    assert_eq!(found, ["1-cost reroll", "2-cost reroll", "Fast 8", "Fast 9"]);
 
     let mut p = Panel { tab: Tab::Comps, ..Default::default() };
     p.act(CompPlan(Some("Fast 8".into())), None, false);
