@@ -319,8 +319,8 @@ fn render_overlay_screenshots(planner_only: bool) {
     shot(&out, "overlay-comps-plan", &mut r, &p, &mut input, game, false, false);
     p.act(Action::CompPlan(None), None, false);
     let pinned_prev = p.pin.clone();
-    p.pin = p.comps.iter().find(|c| c.name == "JAXDD").map(|c| c.id.clone());
-    input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
+    p.pin = p.comps.iter().find(|c| c.source == Source::TftAcademy && c.name == "JAXDD").map(|c| c.id.clone());
+    input.hover = p.comps.iter().find(|c| c.source == Source::TftAcademy && c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
     shot(&out, "overlay-comps-hover", &mut r, &p, &mut input, game, true, false);
     p.pin = pinned_prev;
     // The portrait-wall hover board opens beside the panel and never covers tiles at 16:9.
@@ -331,13 +331,13 @@ fn render_overlay_screenshots(planner_only: bool) {
     let game_1440p = Bounds { x: -20000, y: -20000, width: 2560, height: 1440 };
     input.hover = None;
     shot(&out, "overlay-comps-1440p", &mut r, &p, &mut input, game_1440p, false, false);
-    input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
+    input.hover = p.comps.iter().find(|c| c.source == Source::TftAcademy && c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
     shot(&out, "overlay-comps-hover-1440p", &mut r, &p, &mut input, game_1440p, true, false);
     let card_1440p = input.flyout.clone().unwrap();
     assert!(card_1440p.rect[0] >= p.width(), "expected hover board beside panel at 1440p, got {:?}", card_1440p.rect);
     // 1440x1080 (4:3, no room beside panel): opens over the opposite half of the panel.
     let game_4x3 = Bounds { x: -20000, y: -20000, width: 1440, height: 1080 };
-    input.hover = p.comps.iter().find(|c| c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
+    input.hover = p.comps.iter().find(|c| c.source == Source::TftAcademy && c.name == "Vayne Graves").map(|c| Action::Pin(c.id.clone()));
     shot(&out, "overlay-comps-hover-4x3", &mut r, &p, &mut input, game_4x3, true, false);
     let card_4x3 = input.flyout.clone().unwrap();
     let overlap_4x3 = card_4x3.rect[0] < card_4x3.trigger[0] + card_4x3.trigger[2]
@@ -357,10 +357,51 @@ fn render_overlay_screenshots(planner_only: bool) {
     shot(&out, "overlay-comps-opener-held", &mut r, &p, &mut input, game, false, false);
     p.act(Action::ClearHeld, None, false);
     p.act(Action::ItemStart(false), None, false);
-    let versioned = p.comps.iter().find(|c| c.name == "Ahri Yuumi").map(|c| c.id.clone());
-    if let Some(id) = versioned {
+    let kayle_id = p.comps.iter().find(|c| c.source == Source::TftAcademy && c.name == "Swiftstriker Kayle").map(|c| c.id.clone());
+    if let Some(id) = kayle_id.clone() {
         p.act(Action::CompDetail(Some(id)), None, false);
         shot(&out, "overlay-comp-versions", &mut r, &p, &mut input, game, false, false);
+        p.act(Action::CompVersionsMenu(true), None, false);
+        shot(&out, "overlay-comp-versions-menu", &mut r, &p, &mut input, game, false, false);
+        p.act(Action::CompDetail(None), None, false);
+    }
+    let beach = p.comps.iter().find(|c| c.source == Source::TftAcademy && c.name == "Beach Beats").map(|c| c.id.clone());
+    let graves = p.comps.iter().find(|c| c.source == Source::TftAcademy && c.name == "Swiftstriker Graves").map(|c| c.id.clone());
+    if let Some(id) = beach {
+        let prev_pin = p.pin.clone();
+        p.pin = Some(id.clone());
+        p.act(Action::CompDetail(Some(id.clone())), None, false);
+        p.act(Action::CompVersionsMenu(true), None, false);
+        shot(&out, "overlay-comp-versions-menu-4", &mut r, &p, &mut input, game, false, false);
+        if let Some(gid) = graves {
+            p.act(Action::CompDetail(Some(gid)), None, false);
+            p.act(Action::CompVersionsMenu(true), None, false);
+        }
+        shot(
+            &out,
+            "overlay-comp-versions-menu-4-720p",
+            &mut r,
+            &p,
+            &mut input,
+            Bounds { x: -20000, y: -20000, width: 1280, height: 720 },
+            false,
+            false,
+        );
+        p.act(Action::CompVersionsMenu(false), None, false);
+        p.act(Action::CompDetail(Some(id)), None, false);
+        shot(&out, "overlay-comp-pinned", &mut r, &p, &mut input, game, false, false);
+        p.pin = prev_pin;
+        p.act(Action::CompDetail(None), None, false);
+    }
+    if let Some(kayle) = kayle_id {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        if let Ok(guide) = rt.block_on(crate::tft::tft_bamboo_tips(None)) {
+            p.bamboo.set_guide(guide);
+        }
+        drop(rt);
+        p.act(Action::CompDetail(Some(kayle)), None, false);
+        p.act(Action::CompTabTo(plan::CompTab::Items), None, false);
+        shot(&out, "overlay-comp-items", &mut r, &p, &mut input, game, false, false);
         p.act(Action::CompDetail(None), None, false);
     }
     p.query = "graves".into();

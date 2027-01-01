@@ -1,17 +1,31 @@
-use super::super::bamboo::{row_items, ItemsTipsView, GuideStatus, ROW_LABELS};
+use super::super::bamboo::{row_items, GuideStatus, ItemsTipsView};
 use super::super::plan::{Action, CompTab};
 use super::*;
 
 const CONTENT_X: i32 = 13;
 const CONTENT_W: i32 = 400;
-const BLOCK_HEADER_H: i32 = 34;
-const ROW_H: i32 = 26;
-const ITEM_ICON: i32 = 24;
-const ITEM_ICON_X: i32 = 102;
-const ITEM_GAP: i32 = 5;
-const ITEMS_PER_LINE: usize =
-    ((CONTENT_W - (ITEM_ICON_X - CONTENT_X) + ITEM_GAP) / (ITEM_ICON + ITEM_GAP)) as usize;
-const BLOCK_GAP: i32 = 14;
+const CARD_PAD: i32 = 14;
+const INNER_X: i32 = CONTENT_X + CARD_PAD;
+const INNER_W: i32 = CONTENT_W - CARD_PAD * 2;
+const PORTRAIT_W: i32 = 38;
+const PORTRAIT_H: i32 = 42;
+const HEADER_H: i32 = PORTRAIT_H;
+const SECTION_GAP: i32 = 12;
+const BEST_HEAD_H: i32 = 20;
+const BEST_HEAD_GAP: i32 = 6;
+const BEST_COLS: usize = 3;
+const BEST_GAP: i32 = 8;
+const BEST_TILE_W: i32 = (INNER_W - BEST_GAP * (BEST_COLS as i32 - 1)) / BEST_COLS as i32;
+const BEST_ICON: i32 = 44;
+const BEST_NAME_LINE_H: i32 = 15;
+const BEST_TILE_H: i32 = 10 + BEST_ICON + 6 + BEST_NAME_LINE_H * 2 + 8;
+const SMALL_HEAD_H: i32 = 18;
+const SMALL_HEAD_GAP: i32 = 6;
+const SMALL_ICON: i32 = 30;
+const SMALL_GAP: i32 = 7;
+const PAIR_GAP: i32 = 16;
+const PAIR_COL_W: i32 = (INNER_W - PAIR_GAP) / 2;
+const BLOCK_GAP: i32 = 12;
 const VAULT_HEAD_H: i32 = 28;
 const TIP_ICON: i32 = 28;
 const TIP_TEXT_X: i32 = 52;
@@ -50,12 +64,79 @@ pub(super) fn format_tip_date(value: &str) -> String {
     format!("{name} {day}, {year}")
 }
 
-fn item_lines(count: usize) -> i32 {
-    count.max(1).div_ceil(ITEMS_PER_LINE) as i32
+fn best_rows(count: usize) -> i32 {
+    count.div_ceil(BEST_COLS) as i32
 }
 
-fn item_row_height(count: usize) -> i32 {
-    item_lines(count) * ROW_H
+fn best_section_height(count: usize) -> i32 {
+    if count == 0 {
+        return 0;
+    }
+    let rows = best_rows(count);
+    BEST_HEAD_H + BEST_HEAD_GAP + rows * BEST_TILE_H + (rows - 1) * BEST_GAP
+}
+
+fn small_per_row(col_w: i32) -> usize {
+    ((col_w + SMALL_GAP) / (SMALL_ICON + SMALL_GAP)).max(1) as usize
+}
+
+fn small_grid_height(count: usize, col_w: i32) -> i32 {
+    if count == 0 {
+        return 0;
+    }
+    let rows = count.div_ceil(small_per_row(col_w)) as i32;
+    rows * SMALL_ICON + (rows - 1) * SMALL_GAP
+}
+
+fn small_section_height(count: usize, col_w: i32) -> i32 {
+    if count == 0 {
+        return 0;
+    }
+    SMALL_HEAD_H + SMALL_HEAD_GAP + small_grid_height(count, col_w)
+}
+
+/// Exact pixel height of one carry card, shared by drawing and `items_content_height`.
+fn carry_card_height(items: Option<&crate::tft::model::UnitItemization>) -> i32 {
+    let best = row_items(items, 0).len();
+    let alt = row_items(items, 1).len();
+    let rad = row_items(items, 2).len();
+    let art = row_items(items, 3).len();
+    let emb = row_items(items, 4).len();
+    let mut h = CARD_PAD + HEADER_H;
+    let best_h = best_section_height(best);
+    if best_h > 0 {
+        h += SECTION_GAP + best_h;
+    }
+    let alt_h = small_section_height(alt, INNER_W);
+    if alt_h > 0 {
+        h += SECTION_GAP + alt_h;
+    }
+    let pair_h = match (rad > 0, art > 0) {
+        (true, true) => small_section_height(rad, PAIR_COL_W).max(small_section_height(art, PAIR_COL_W)),
+        (true, false) => small_section_height(rad, INNER_W),
+        (false, true) => small_section_height(art, INNER_W),
+        (false, false) => 0,
+    };
+    if pair_h > 0 {
+        h += SECTION_GAP + pair_h;
+    }
+    let emb_h = small_section_height(emb, INNER_W);
+    if emb_h > 0 {
+        h += SECTION_GAP + emb_h;
+    }
+    h + CARD_PAD
+}
+
+fn clamp_two_lines(mut lines: Vec<String>) -> Vec<String> {
+    if lines.len() <= 2 {
+        return lines;
+    }
+    lines.truncate(2);
+    if let Some(last) = lines.last_mut() {
+        let trimmed = last.trim_end_matches(|c: char| c.is_whitespace() || c == '.');
+        *last = format!("{trimmed}…");
+    }
+    lines
 }
 
 fn shows_vault(view: &ItemsTipsView) -> bool {
@@ -114,14 +195,7 @@ impl Canvas<'_> {
     fn items_content_height(&self, view: &ItemsTipsView) -> Result<i32, String> {
         let mut height = 0;
         for column in &view.columns {
-            height += BLOCK_HEADER_H;
-            for key in 0..ROW_LABELS.len() {
-                let ids = row_items(column.items.as_ref(), key);
-                if !ids.is_empty() {
-                    height += item_row_height(ids.len());
-                }
-            }
-            height += BLOCK_GAP;
+            height += carry_card_height(column.items.as_ref()) + BLOCK_GAP;
         }
         if shows_vault(view) {
             height += VAULT_HEAD_H;
@@ -147,15 +221,11 @@ impl Canvas<'_> {
                 if y >= bottom {
                     break;
                 }
-                canvas.comp_item_block(column, y, top)?;
-                y += BLOCK_HEADER_H;
-                for key in 0..ROW_LABELS.len() {
-                    let ids = row_items(column.items.as_ref(), key);
-                    if !ids.is_empty() {
-                        y += item_row_height(ids.len());
-                    }
+                let card_h = carry_card_height(column.items.as_ref());
+                if y + card_h >= top {
+                    canvas.comp_item_block(column, y, card_h, top)?;
                 }
-                y += BLOCK_GAP;
+                y += card_h + BLOCK_GAP;
             }
             if shows_vault(view) && y < bottom {
                 canvas.fill([CONTENT_X, y, CONTENT_W, 1], LINE)?;
@@ -231,40 +301,155 @@ impl Canvas<'_> {
         })
     }
 
-    fn comp_item_block(&mut self, column: &super::super::bamboo::GuideColumn, y: i32, top: i32) -> Result<(), String> {
+    fn comp_item_block(
+        &mut self,
+        column: &super::super::bamboo::GuideColumn,
+        y: i32,
+        card_h: i32,
+        top: i32,
+    ) -> Result<(), String> {
         let bottom = self.height - 8;
-        if y + BLOCK_HEADER_H >= top && y < bottom {
-            let portrait = [CONTENT_X, y + 2, 26, 30];
-            let hot = self.hit([CONTENT_X, y, 32, BLOCK_HEADER_H], Action::Detail(column.api_name.clone()));
+        self.slab([CONTENT_X, y, CONTENT_W, card_h], 8, SLAB, Some(SLAB_LINE))?;
+        let mut cy = y + CARD_PAD;
+        if cy + HEADER_H >= top && cy < bottom {
+            let portrait = [INNER_X, cy, PORTRAIT_W, PORTRAIT_H];
+            let hot = self.hit(portrait, Action::Detail(column.api_name.clone()));
             self.portrait(portrait, &column.api_name, hot)?;
-            self.text([46, y, 250, 18], name(self.panel, &column.api_name), 14, true, INK, false)?;
-            self.text([46, y + 17, 250, 14], &column.role, 12, false, MUTED, false)?;
+            self.text(
+                [INNER_X + PORTRAIT_W + 10, cy + 1, INNER_W - PORTRAIT_W - 10, 22],
+                name(self.panel, &column.api_name),
+                15,
+                true,
+                INK,
+                false,
+            )?;
+            self.text(
+                [INNER_X + PORTRAIT_W + 10, cy + 22, INNER_W - PORTRAIT_W - 10, 18],
+                &column.role,
+                13,
+                false,
+                MUTED,
+                false,
+            )?;
         }
-        let mut ry = y + BLOCK_HEADER_H;
-        for key in 0..ROW_LABELS.len() {
-            let ids = row_items(column.items.as_ref(), key);
-            if ids.is_empty() {
-                continue;
+        cy += HEADER_H;
+
+        let best = row_items(column.items.as_ref(), 0);
+        if !best.is_empty() {
+            cy += SECTION_GAP;
+            if cy + BEST_HEAD_H >= top && cy < bottom {
+                self.text([INNER_X, cy, INNER_W, BEST_HEAD_H], "Best items", 13, true, INK, false)?;
             }
-            let height = item_row_height(ids.len());
-            if ry + height >= top && ry < bottom {
-                self.text([CONTENT_X, ry, 86, ROW_H], ROW_LABELS[key], 12, false, MUTED, false)?;
-                for (index, id) in ids.iter().enumerate() {
-                    let line = index / ITEMS_PER_LINE;
-                    let col = index % ITEMS_PER_LINE;
-                    let line_y = ry + line as i32 * ROW_H;
-                    if line_y + ROW_H < top || line_y >= bottom {
-                        continue;
-                    }
-                    let x = ITEM_ICON_X + col as i32 * (ITEM_ICON + ITEM_GAP);
-                    let b = [x, line_y, ITEM_ICON, ITEM_ICON];
-                    self.hit(b, Action::Detail(id.clone()));
-                    self.icon(b, id)?;
+            cy += BEST_HEAD_H + BEST_HEAD_GAP;
+            let row_offset = (INNER_W - (BEST_TILE_W * BEST_COLS as i32 + BEST_GAP * (BEST_COLS as i32 - 1))) / 2;
+            for (index, id) in best.iter().enumerate() {
+                let row = (index / BEST_COLS) as i32;
+                let col = (index % BEST_COLS) as i32;
+                let tx = INNER_X + row_offset + col * (BEST_TILE_W + BEST_GAP);
+                let ty = cy + row * (BEST_TILE_H + BEST_GAP);
+                if ty + BEST_TILE_H < top || ty >= bottom {
+                    continue;
+                }
+                let tile = [tx, ty, BEST_TILE_W, BEST_TILE_H];
+                let hot = self.hit(tile, Action::Detail(id.clone()));
+                self.slab(
+                    tile,
+                    6,
+                    if hot { HOVER } else { DEEP_WELL },
+                    Some(if hot { SAGE } else { SLAB_LINE }),
+                )?;
+                let ix = tx + (BEST_TILE_W - BEST_ICON) / 2;
+                let iy = ty + 10;
+                self.icon([ix, iy, BEST_ICON, BEST_ICON], id)?;
+                let lines = clamp_two_lines(self.wrap(name(self.panel, id), BEST_TILE_W - 12, 12)?);
+                let name_top = iy + BEST_ICON + 6 + (BEST_NAME_LINE_H * 2 - lines.len() as i32 * BEST_NAME_LINE_H) / 2;
+                for (li, line) in lines.iter().enumerate() {
+                    self.text(
+                        [tx + 6, name_top + li as i32 * BEST_NAME_LINE_H, BEST_TILE_W - 12, BEST_NAME_LINE_H],
+                        line,
+                        12,
+                        true,
+                        INK,
+                        true,
+                    )?;
                 }
             }
-            ry += height;
+            let rows = best_rows(best.len());
+            cy += rows * BEST_TILE_H + (rows - 1) * BEST_GAP;
+        }
+
+        let alt = row_items(column.items.as_ref(), 1);
+        if !alt.is_empty() {
+            cy += SECTION_GAP;
+            cy += self.small_item_group("Alternatives", alt, INNER_X, cy, INNER_W, top, bottom)?;
+        }
+
+        let rad = row_items(column.items.as_ref(), 2);
+        let art = row_items(column.items.as_ref(), 3);
+        match (!rad.is_empty(), !art.is_empty()) {
+            (true, true) => {
+                cy += SECTION_GAP;
+                let h1 = self.small_item_group("Radiant", rad, INNER_X, cy, PAIR_COL_W, top, bottom)?;
+                let h2 = self.small_item_group(
+                    "Artifacts",
+                    art,
+                    INNER_X + PAIR_COL_W + PAIR_GAP,
+                    cy,
+                    PAIR_COL_W,
+                    top,
+                    bottom,
+                )?;
+                cy += h1.max(h2);
+            }
+            (true, false) => {
+                cy += SECTION_GAP;
+                cy += self.small_item_group("Radiant", rad, INNER_X, cy, INNER_W, top, bottom)?;
+            }
+            (false, true) => {
+                cy += SECTION_GAP;
+                cy += self.small_item_group("Artifacts", art, INNER_X, cy, INNER_W, top, bottom)?;
+            }
+            (false, false) => {}
+        }
+
+        let emb = row_items(column.items.as_ref(), 4);
+        if !emb.is_empty() {
+            cy += SECTION_GAP;
+            let _ = self.small_item_group("Emblems", emb, INNER_X, cy, INNER_W, top, bottom)?;
         }
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn small_item_group(
+        &mut self,
+        label: &str,
+        ids: &[String],
+        x: i32,
+        y: i32,
+        col_w: i32,
+        top: i32,
+        bottom: i32,
+    ) -> Result<i32, String> {
+        if y + SMALL_HEAD_H >= top && y < bottom {
+            self.text([x, y, col_w, SMALL_HEAD_H], label, 12, false, MUTED, false)?;
+        }
+        let gy = y + SMALL_HEAD_H + SMALL_HEAD_GAP;
+        let per_row = small_per_row(col_w);
+        for (index, id) in ids.iter().enumerate() {
+            let row = (index / per_row) as i32;
+            let col = (index % per_row) as i32;
+            let ix = x + col * (SMALL_ICON + SMALL_GAP);
+            let iy = gy + row * (SMALL_ICON + SMALL_GAP);
+            if iy + SMALL_ICON < top || iy >= bottom {
+                continue;
+            }
+            let b = [ix, iy, SMALL_ICON, SMALL_ICON];
+            let hot = self.hit(b, Action::Detail(id.clone()));
+            self.slab(b, 4, DEEP_WELL, Some(if hot { SAGE } else { SLAB_LINE }))?;
+            self.icon(inset(b, 1), id)?;
+        }
+        Ok(small_section_height(ids.len(), col_w))
     }
 
     fn bamboo_tip(&mut self, tip: &crate::tft::model::BambooTip, y: i32, top: i32) -> Result<i32, String> {
@@ -375,12 +560,12 @@ mod tests {
         let c = comp();
         let view = p.items_tips_view(&c);
         assert!(view.visible);
-        p.offsets[Tab::Comps as usize] = 3;
+        p.offsets[Tab::Comps as usize] = 6;
         let _running = Renderer::create(false).unwrap();
-        let mut surface = Surface::new(426, 300).unwrap();
+        let mut surface = Surface::new(426, 420).unwrap();
         surface.tft_text = Some(Type::new().unwrap());
         unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
-        let mut canvas = test_canvas(&p, &surface, 300);
+        let mut canvas = test_canvas(&p, &surface, 420);
         canvas.items_tips(&view, 126).unwrap();
         assert!(canvas.hits.iter().any(|(_, a)| *a == Action::Detail("Aart".into())));
         assert!(canvas.hits.iter().any(|(_, a)| *a == Action::Detail("Aemb".into())));
@@ -391,7 +576,7 @@ mod tests {
     #[test]
     fn long_item_rows_wrap_onto_a_second_line_and_keep_repeats() {
         let mut best: Vec<String> = vec!["item0".into(), "item0".into()];
-        best.extend((1..11).map(|i| format!("item{i}")));
+        best.extend((1..4).map(|i| format!("item{i}")));
         let guide = json!({
             "champA": {
                 "role": "Magic Tank", "best": best, "alt": [], "radiant": [], "artifact": [], "emblem": []
@@ -410,9 +595,69 @@ mod tests {
         let repeats = canvas.hits.iter().filter(|(_, a)| *a == Action::Detail("item0".into())).count();
         assert_eq!(repeats, 2, "repeated best items stay");
         let first = canvas.hits.iter().find(|(_, a)| *a == Action::Detail("item0".into())).unwrap().0;
-        let last = canvas.hits.iter().find(|(_, a)| *a == Action::Detail("item10".into())).unwrap().0;
-        assert_eq!(last[1], first[1] + ROW_H);
-        assert_eq!(last[0], first[0] + 1 * (ITEM_ICON + ITEM_GAP));
+        let fourth = canvas.hits.iter().find(|(_, a)| *a == Action::Detail("item2".into())).unwrap().0;
+        assert_eq!(fourth[1], first[1] + BEST_TILE_H + BEST_GAP);
+        assert_eq!(fourth[0], first[0]);
+        let fifth = canvas.hits.iter().find(|(_, a)| *a == Action::Detail("item3".into())).unwrap().0;
+        assert_eq!(fifth[1], fourth[1]);
+        assert_eq!(fifth[0], first[0] + BEST_TILE_W + BEST_GAP);
+    }
+
+    #[test]
+    fn empty_item_groups_leave_no_hole_and_measured_height_matches_drawn() {
+        let full = json!({
+            "champA": {
+                "role": "Magic marksman",
+                "best": ["b1", "b2", "b3", "b4"],
+                "alt": ["a1", "a2", "a3"],
+                "radiant": ["r1", "r2", "r3", "r4", "r5", "r6"],
+                "artifact": ["f1", "f2", "f3", "f4", "f5", "f6"],
+                "emblem": ["e1", "e2"]
+            }
+        });
+        let sparse = json!({
+            "champA": {
+                "role": "Magic tank",
+                "best": ["b1", "b2", "b3"],
+                "alt": [],
+                "radiant": [],
+                "artifact": [],
+                "emblem": ["e1"]
+            }
+        });
+        let p_full = ready_panel(full);
+        let p_sparse = ready_panel(sparse);
+        let c = comp();
+        let v_full = p_full.items_tips_view(&c);
+        let v_sparse = p_sparse.items_tips_view(&c);
+        let h_full = carry_card_height(v_full.columns[0].items.as_ref());
+        let h_sparse = carry_card_height(v_sparse.columns[0].items.as_ref());
+        let expected_sparse = CARD_PAD + HEADER_H + SECTION_GAP + best_section_height(3) + SECTION_GAP + small_section_height(1, INNER_W) + CARD_PAD;
+        assert_eq!(h_sparse, expected_sparse);
+        assert!(h_full > h_sparse);
+
+        let _running = Renderer::create(false).unwrap();
+        let mut surface = Surface::new(426, 900).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        unsafe { status(GdipGraphicsClear(surface.graphics, 0)).unwrap() };
+        let mut canvas = test_canvas(&p_full, &surface, 900);
+        let measured = canvas.items_content_height(&v_full).unwrap();
+        canvas.items_tips(&v_full, 126).unwrap();
+        let credit_box = canvas.hits.iter().find(|(_, a)| *a == Action::BambooCredit).unwrap().0;
+        let expected_bottom = 126 + measured - CREDIT_H + 8 + credit_box[3];
+        assert_eq!(credit_box[1] + credit_box[3], expected_bottom);
+
+        // Radiant (6 items, 2 rows) and Artifacts (6 items, 2 rows) never overlap horizontally.
+        let r_hits: Vec<Box2> = canvas.hits.iter().filter(|(_, a)| matches!(a, Action::Detail(id) if id.starts_with('r'))).map(|(b, _)| *b).collect();
+        let f_hits: Vec<Box2> = canvas.hits.iter().filter(|(_, a)| matches!(a, Action::Detail(id) if id.starts_with('f'))).map(|(b, _)| *b).collect();
+        assert_eq!(r_hits.len(), 6);
+        assert_eq!(f_hits.len(), 6);
+        for rb in &r_hits {
+            assert!(rb[0] + rb[2] <= INNER_X + PAIR_COL_W);
+            for fb in &f_hits {
+                assert!(fb[0] >= INNER_X + PAIR_COL_W + PAIR_GAP);
+            }
+        }
     }
 
     #[test]

@@ -324,9 +324,11 @@ impl Canvas<'_> {
             .flush(s.dc, s.width, s.height)
             .map_err(|e| e.to_string())
     }
-    fn explorer_menu_open(&self) -> bool {
-        !self.panel.folded && self.panel.tab == Tab::Explorer
-            && self.panel.stats.picker.as_ref().is_some_and(stats::Picker::is_menu)
+    fn menu_open(&self) -> bool {
+        !self.panel.folded
+            && ((self.panel.tab == Tab::Explorer
+                && self.panel.stats.picker.as_ref().is_some_and(stats::Picker::is_menu))
+                || self.panel.versions_menu_open())
     }
 
     fn hit(&mut self, b: Box2, a: Action) -> bool {
@@ -608,9 +610,12 @@ impl Canvas<'_> {
             let mut path = null_mut();
             status(GdipCreatePath(FillModeAlternate, &mut path))?;
             GdipAddPathPolygon(path, points.as_ptr(), 6);
-            GdipSetClipPath(g, path, CombineModeReplace);
+            // Inside a scrolled list the portrait must stay within the list's own clip.
+            let mut saved = 0;
+            GdipSaveGraphics(g, &mut saved);
+            GdipSetClipPath(g, path, CombineModeIntersect);
             let result = self.icon(b, id);
-            GdipResetClip(g);
+            GdipRestoreGraphics(g, saved);
             GdipDeletePath(path);
             result
         }
@@ -767,7 +772,7 @@ impl Canvas<'_> {
                 self.card()?;
             }
         }
-        if !self.explorer_menu_open() {
+        if !self.menu_open() {
             self.dock_hint()?;
         }
         if let Some((b, _)) = self.focus.and_then(|i| self.hits.get(i)) {

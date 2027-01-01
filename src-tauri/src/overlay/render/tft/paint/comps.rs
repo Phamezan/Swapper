@@ -1,7 +1,7 @@
 use super::super::stats::normalize_search as plain;
 use super::{
     reference::{tier_order, tone},
-    versions::Versions,
+    versions::{variant_diff, Versions},
     *,
 };
 use crate::tft::items::{item_start_match, usable_items_by_family, ItemFamily};
@@ -293,6 +293,19 @@ impl Panel {
             true
         }
     }
+
+    /// A feed update can drop the open comp or its other versions. Without a menu to draw,
+    /// an open flag would keep taking Escape and the wheel.
+    pub(in super::super) fn close_lost_versions_menu(&mut self) {
+        if !self.comp_versions_open {
+            return;
+        }
+        let open = self.comp_detail.as_deref().and_then(|id| self.comps.iter().find(|c| c.id == id));
+        self.comp_versions_open = open.is_some_and(|open| {
+            let rows: Vec<&Comp> = self.comps.iter().filter(|c| c.source == open.source).collect();
+            Versions::new(&rows).of(&open.id).len() > 1
+        });
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -368,6 +381,57 @@ pub(super) fn feed_status_note(source_name: &str, meta: Option<super::super::pla
     None
 }
 
+/// Splits Out/In unit portrait groups into lines that fit `avail_w` without overlap.
+/// Each line holds `(is_in, ids)` segments.
+fn version_diff_lines(
+    out_ids: &[String],
+    in_ids: &[String],
+    out_lbl_w: i32,
+    in_lbl_w: i32,
+    avail_w: i32,
+    port_step: i32,
+    group_gap: i32,
+) -> Vec<Vec<(bool, Vec<String>)>> {
+    let group_width = |lbl_w: i32, n: usize| -> i32 {
+        if n == 0 {
+            0
+        } else {
+            lbl_w + n as i32 * port_step
+        }
+    };
+    let mut groups: Vec<(bool, i32, &[String])> = Vec::new();
+    if !out_ids.is_empty() {
+        groups.push((false, out_lbl_w, out_ids));
+    }
+    if !in_ids.is_empty() {
+        groups.push((true, in_lbl_w, in_ids));
+    }
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    // Both groups fit side by side on one line.
+    if groups.len() == 2 {
+        let total = group_width(groups[0].1, groups[0].2.len())
+            + group_gap
+            + group_width(groups[1].1, groups[1].2.len());
+        if total <= avail_w {
+            return vec![vec![
+                (groups[0].0, groups[0].2.to_vec()),
+                (groups[1].0, groups[1].2.to_vec()),
+            ]];
+        }
+    }
+    // Otherwise place each group on its own line(s), wrapping portraits when a group exceeds avail_w.
+    let mut lines = Vec::new();
+    for (is_in, lbl_w, ids) in groups {
+        let max_per_line = ((avail_w - lbl_w) / port_step).max(1) as usize;
+        for chunk in ids.chunks(max_per_line) {
+            lines.push(vec![(is_in, chunk.to_vec())]);
+        }
+    }
+    lines
+}
+
 impl Canvas<'_> {
     pub(super) fn comps(&mut self) -> Result<(), String> {
         let p = self.panel;
@@ -386,26 +450,29 @@ impl Canvas<'_> {
                 }
                 return self.empty(100);
             };
-            let mut title_x = 46;
-            if let Some((label, color)) = comp_badge_label(c) {
-                let w = self.badge([42, 53, 44, 24], label, None, color)?;
-                title_x = 42 + w + 6;
-            }
-            self.text([title_x, 44, (249 - title_x).max(80), 42], &c.name, 16, true, INK, false)?;
-            let action = if p.pin_failed { "Retry pin" } else { "Pin to planner" };
-            if p.pin.as_ref() == Some(&c.id) && !p.pin_failed {
-                self.badge([296, 52, 82, 26], "Pinned", Some(Glyph::Pin), MUTED)?;
-            } else {
-                self.choice([254, 52, 124, 26], action, Pin(c.id.clone()))?;
-            }
             let source_comps: Vec<&Comp> = p.comps.iter().filter(|other| other.source == c.source).collect();
-            let versions_h = self.version_chips(&c.id, Versions::new(&source_comps).of(&c.id))?;
+            let versions = Versions::new(&source_comps);
+            let group = versions.of(&c.id);
+            let has_versions = group.len() > 1;
+            let pin_x = self.comp_detail_pin_button(c, width - 48, has_versions)?;
+            let trigger_x = 42;
+            let max_title_w = (pin_x - 6 - trigger_x).max(80);
+            if has_versions {
+                self.version_trigger(c, group.len(), [trigger_x, 50, max_title_w, 30], p.comp_versions_open)?;
+            } else {
+                let mut title_x = 46;
+                if let Some((label, color)) = comp_badge_label(c) {
+                    let w = self.badge([42, 53, 44, 24], label, None, color)?;
+                    title_x = 42 + w + 6;
+                }
+                self.text([title_x, 44, (pin_x - 8 - title_x).max(60), 42], &c.name, 16, true, INK, false)?;
+            }
             let view = p.items_tips_view(c);
             let show_tabs = view.visible;
             if show_tabs {
-                self.comp_tabs(88 + versions_h, p.comp_tab)?;
+                self.comp_tabs(88, p.comp_tab)?;
             }
-            let mut top = versions_h + if show_tabs { 126 } else { 96 };
+            let mut top = if show_tabs { 126 } else { 96 };
             if c.source == Source::LaCasita {
                 let detail_note = if let Some(meta) = p.comp_detail_meta.get(id).filter(|m| m.stale) {
                     Some((format!("Board saved {}", data_age(meta.fetched_at)), GOLD))
@@ -420,9 +487,14 @@ impl Canvas<'_> {
                 }
             }
             if show_tabs && p.comp_tab == super::super::plan::CompTab::Items {
-                return self.items_tips(&view, top);
+                self.items_tips(&view, top)?;
+            } else {
+                self.guide(c, top, true)?;
             }
-            return self.guide(c, top, true);
+            if has_versions && p.comp_versions_open {
+                self.versions_menu(group, &c.id, p.pin.as_deref())?;
+            }
+            return Ok(());
         }
         if p.comps.is_empty()
             && (p.comp_loading(provider) || (!p.comps_loaded && !p.comp_failed(provider)))
@@ -468,28 +540,249 @@ impl Canvas<'_> {
         Ok(())
     }
 
-    /// Switches between the versions of the open comp. Returns the height it takes, 0 when
-    /// there is only one.
-    fn version_chips(&mut self, open: &str, versions: &[&Comp]) -> Result<i32, String> {
-        if versions.len() < 2 {
-            return Ok(0);
+    fn comp_detail_pin_button(&mut self, c: &Comp, right: i32, compact: bool) -> Result<i32, String> {
+        let p = self.panel;
+        let is_pinned = p.pin.as_ref() == Some(&c.id);
+        let h = 28;
+        let y = 51;
+        if is_pinned && p.unpin_failed {
+            let label = "Retry unpin";
+            let w = (self.measure_text(label, 12, true)? + 18).max(76);
+            let b = [right - w, y, w, h];
+            self.choice_sized(b, label, 12, Unpin(c.id.clone()))?;
+            return Ok(b[0]);
         }
-        let (mut x, mut y) = (13, 92);
-        for c in versions {
-            let w = (self.measure_text(&c.name, 13, true)? + 38).min(400);
-            if x > 13 && x + w > 413 {
-                x = 13;
-                y += 32;
+        if is_pinned {
+            let label = "Pinned";
+            let tw = self.measure_text(label, 12, true)?;
+            let w = 6 + 12 + 4 + tw + 4 + 9 + 6;
+            let b = [right - w, y, w, h];
+            let hot = self.control(b, Unpin(c.id.clone()))?;
+            self.slab(b, 4, if hot { HOVER } else { WELL }, Some(if hot { SAGE } else { LINE_2 }))?;
+            self.glyph([b[0] + 6, y + 8, 12, 12], Glyph::Pin, SAGE)?;
+            self.text([b[0] + 22, y, tw + 2, h], label, 12, true, INK, false)?;
+            self.glyph([b[0] + w - 15, y + 9, 9, 9], Glyph::Cross, if hot { INK } else { MUTED })?;
+            return Ok(b[0]);
+        }
+        let label = if p.pin_failed {
+            "Retry pin"
+        } else if compact {
+            "Pin"
+        } else {
+            "Pin to planner"
+        };
+        let w = (self.measure_text(label, 12, true)? + 20).max(if compact { 46 } else { 96 });
+        let b = [right - w, y, w, h];
+        self.choice_sized(b, label, 12, Pin(c.id.clone()))?;
+        Ok(b[0])
+    }
+
+    fn version_trigger(&mut self, c: &Comp, count: usize, bounds: Box2, open: bool) -> Result<(), String> {
+        let [x, y, max_w, h] = bounds;
+        let badge = comp_badge_label(c);
+        let tier_w = match badge {
+            Some((label, _)) => self.measure_text(label, 14, true)?.max(12),
+            None => 0,
+        };
+        let count_label = format!("{count} versions");
+        let count_w = self.measure_text(&count_label, 12, false)?;
+        let chev_w = 10;
+        let pad = 6;
+        let gap_tier = if tier_w > 0 { 5 } else { 0 };
+        let gap_count = 7;
+        let gap_chev = 4;
+        let fixed = pad * 2 + tier_w + gap_tier + gap_count + count_w + gap_chev + chev_w;
+        let natural_name_w = self.measure_text(&c.name, 14, true)?;
+        let w = (fixed + natural_name_w).min(max_w);
+        let name_w = (w - fixed).max(24);
+        let b = [x, y, w, h];
+        let hot = self.control(b, CompVersionsMenu(!open))?;
+        self.slab(
+            b,
+            5,
+            if open { WELL } else if hot { HOVER } else { RAIL },
+            Some(if open { LINE_3 } else if hot { LINE_2 } else { LINE_1 }),
+        )?;
+        let mut cx = x + pad;
+        if let Some((label, color)) = badge {
+            self.text([cx, y, tier_w + 1, h], label, 14, true, color, true)?;
+            cx += tier_w + gap_tier;
+        }
+        self.text([cx, y, name_w, h], &c.name, 14, true, INK, false)?;
+        cx += name_w + gap_count;
+        self.text([cx, y, count_w + 1, h], &count_label, 12, false, MUTED, false)?;
+        cx += count_w + gap_chev;
+        self.glyph(
+            [cx, y + (h - chev_w) / 2, chev_w, chev_w],
+            if open { Glyph::Up } else { Glyph::Down },
+            if open || hot { INK } else { MUTED },
+        )
+    }
+
+    /// Dropdown menu listing every version of the open comp, drawn over the page.
+    fn versions_menu(&mut self, versions: &[&Comp], open_id: &str, pinned_id: Option<&str>) -> Result<(), String> {
+        const MENU_X: i32 = 12;
+        const MENU_Y: i32 = 84;
+        const MENU_PAD: i32 = 6;
+        const HEAD_H: i32 = 22;
+        const PORT_W: i32 = 20;
+        const PORT_H: i32 = 22;
+        const PORT_GAP: i32 = 3;
+        const PORT_STEP: i32 = PORT_W + PORT_GAP;
+        const GROUP_GAP: i32 = 10;
+        const LINE_GAP: i32 = 4;
+        const ROW_PAD_TOP: i32 = 6;
+        const ROW_PAD_BOT: i32 = 6;
+        const MIN_LINE2_H: i32 = 22;
+
+        // `Versions` puts the main version first.
+        let Some(&main) = versions.first() else {
+            return Ok(());
+        };
+        let menu_w = self.panel.width() - MENU_X * 2;
+        let max_h = (self.height - MENU_Y - 8).max(60);
+        let out_lbl_w = self.measure_text("Out", 12, true)? + 4;
+        let in_lbl_w = self.measure_text("In", 12, true)? + 4;
+
+        let layout_rows = |row_w: i32| -> Vec<(i32, Vec<Vec<(bool, Vec<String>)>>)> {
+            let avail_w = (row_w - 44).max(60);
+            versions
+                .iter()
+                .map(|c| {
+                    if c.id == main.id {
+                        return (ROW_PAD_TOP + HEAD_H + 2 + MIN_LINE2_H + ROW_PAD_BOT, Vec::new());
+                    }
+                    let diff = variant_diff(main, c, self.panel.catalog.as_ref());
+                    let out_ids: Vec<String> = diff.removed_units.iter().map(|u| u.api_name.clone()).collect();
+                    let in_ids: Vec<String> = diff.added_units.iter().map(|u| u.api_name.clone()).collect();
+                    let lines = version_diff_lines(&out_ids, &in_ids, out_lbl_w, in_lbl_w, avail_w, PORT_STEP, GROUP_GAP);
+                    let line2_h = if lines.is_empty() {
+                        MIN_LINE2_H
+                    } else {
+                        lines.len() as i32 * PORT_H + (lines.len() as i32 - 1) * LINE_GAP
+                    };
+                    (ROW_PAD_TOP + HEAD_H + 2 + line2_h + ROW_PAD_BOT, lines)
+                })
+                .collect()
+        };
+
+        let mut row_w = menu_w - MENU_PAD * 2;
+        let mut metrics = layout_rows(row_w);
+        let total_h: i32 = metrics.iter().map(|(h, _)| *h).sum();
+        let scrolling = total_h + MENU_PAD * 2 > max_h;
+        if scrolling {
+            row_w -= 6;
+            metrics = layout_rows(row_w);
+        }
+
+        let room = (max_h - MENU_PAD * 2).max(1);
+        let fit_from = |start: usize| -> usize {
+            let mut used = 0;
+            let mut n = 0;
+            for (h, _) in &metrics[start..] {
+                if n > 0 && used + h > room {
+                    break;
+                }
+                used += h;
+                n += 1;
             }
-            let b = [x, y, w, 28];
-            let on = c.id == open;
-            self.slab(b, 4, if on { 0x26ffffff } else { 0x0cffffff }, None)?;
-            let hot = self.control(b, CompDetail(Some(c.id.clone())))?;
-            self.text([x + 8, y, 16, 28], grade(c), 13, true, tone(grade(c)), true)?;
-            self.text([x + 29, y, w - 34, 28], &c.name, 13, true, if on || hot { INK } else { MUTED }, false)?;
-            x += w + 6;
+            n.max(1)
+        };
+        let tail_fit = {
+            let mut used = 0;
+            let mut n = 0;
+            for (h, _) in metrics.iter().rev() {
+                if n > 0 && used + h > room {
+                    break;
+                }
+                used += h;
+                n += 1;
+            }
+            n.max(1)
+        };
+        let limit = versions.len().saturating_sub(tail_fit);
+        let start = if scrolling { self.panel.stats.menu_offset.min(limit) } else { 0 };
+        let visible = fit_from(start);
+        let shown_h: i32 = metrics[start..start + visible].iter().map(|(h, _)| *h).sum();
+        let menu_h = (MENU_PAD * 2 + shown_h).min(max_h);
+        let rect = [MENU_X, MENU_Y, menu_w, menu_h];
+
+        self.flush()?;
+        self.popover(rect, SLAB, SLAB_LINE)?;
+        // Outside clicks dismiss the menu. Keep only the title trigger active behind it.
+        self.hits.retain(|(_, a)| matches!(a, CompVersionsMenu(_)));
+        let hit_start = self.hits.len();
+        if scrolling && limit > 0 {
+            let track = (menu_h - MENU_PAD * 2).max(1);
+            let th = (track * visible as i32 / versions.len() as i32).max(22).min(track);
+            let ty = rect[1] + MENU_PAD + (track - th) * start as i32 / limit as i32;
+            self.scrollbar = Some(([rect[0] + rect[2] - 7, ty, 3, th], limit));
         }
-        Ok(y + 28 - 86)
+
+        let mut y = rect[1] + MENU_PAD;
+        for (c, (row_h, diff_lines)) in versions.iter().zip(metrics.iter()).skip(start).take(visible) {
+            let b = [rect[0] + MENU_PAD, y, row_w, *row_h];
+            let on = c.id == open_id;
+            let pinned = pinned_id == Some(c.id.as_str());
+            let hot = self.hit(b, CompDetail(Some(c.id.clone())));
+            // Quiet neutral fill for open version; no white/boxed row and no green fill.
+            if on {
+                self.slab(b, 5, 0x16ffffff, None)?;
+            } else if hot {
+                self.slab(b, 5, HOVER, None)?;
+            }
+            let head_y = y + ROW_PAD_TOP;
+            let badge = comp_badge_label(c);
+            let tier_x = b[0] + 8;
+            let tier_w = 22;
+            if let Some((label, color)) = badge {
+                self.text([tier_x, head_y, tier_w, HEAD_H], label, 13, true, color, true)?;
+            }
+            let name_x = tier_x + tier_w + 4;
+            let pin_reserve = if pinned { 22 } else { 8 };
+            let name_w = (b[0] + b[2] - pin_reserve - name_x).max(40);
+            self.text([name_x, head_y, name_w, HEAD_H], &c.name, 14, true, INK, false)?;
+            if pinned {
+                self.glyph([b[0] + b[2] - 20, head_y + 4, 13, 13], Glyph::Pin, SAGE)?;
+            }
+
+            let mut ly = head_y + HEAD_H + 2;
+            if c.id == main.id {
+                let main_text = "Main version";
+                let main_w = self.measure_text(main_text, 12, true)?;
+                self.text([name_x, ly, main_w + 2, MIN_LINE2_H], main_text, 12, true, MUTED, false)?;
+                if let Some(plan) = plan_label(c) {
+                    let px = name_x + main_w + 10;
+                    let pw = (b[0] + b[2] - 8 - px).max(20);
+                    self.text([px, ly, pw, MIN_LINE2_H], &plan, 12, false, MUTED, false)?;
+                }
+            } else if diff_lines.is_empty() {
+                let note = plan_label(c).unwrap_or_else(|| "Same units".into());
+                self.text([name_x, ly, b[0] + b[2] - 8 - name_x, MIN_LINE2_H], &note, 12, false, MUTED, false)?;
+            } else {
+                for line in diff_lines {
+                    let mut lx = name_x;
+                    for (gi, (is_in, ids)) in line.iter().enumerate() {
+                        if gi > 0 {
+                            lx += GROUP_GAP;
+                        }
+                        let (lbl, lbl_w, color) = if *is_in { ("In", in_lbl_w, WIN) } else { ("Out", out_lbl_w, LOSS) };
+                        if !ids.is_empty() {
+                            self.text([lx, ly, lbl_w, PORT_H], lbl, 12, true, color, false)?;
+                            lx += lbl_w;
+                            for id in ids {
+                                self.portrait([lx, ly, PORT_W, PORT_H], id, false)?;
+                                lx += PORT_STEP;
+                            }
+                        }
+                    }
+                    ly += PORT_H + LINE_GAP;
+                }
+            }
+            y += row_h;
+        }
+        self.picker_hits = Some(PickerHits { start: hit_start, end: self.hits.len(), popup: Some(rect) });
+        Ok(())
     }
 
     fn item_start_drawer(&mut self, y: i32, width: i32, provider: Source) -> Result<i32, String> {
@@ -560,8 +853,10 @@ impl Canvas<'_> {
 
     fn comp_list(&mut self, provider: Source, width: i32) -> Result<(), String> {
         let p = self.panel;
-        if p.pin_failed {
-            self.label(pin_failed_box(width, p.overview), "Pin failed", 13, 0xffff7d76, true)?;
+        let pin_error = p.pin_failed || p.unpin_failed;
+        if pin_error {
+            let msg = if p.unpin_failed { "Unpin failed" } else { "Pin failed" };
+            self.label(pin_failed_box(width, p.overview), msg, 13, 0xffff7d76, true)?;
         }
         self.sources(provider)?;
         let item_btn = [width - 138, 51, 30, 28];
@@ -620,7 +915,7 @@ impl Canvas<'_> {
         } else {
             0
         };
-        self.search_at(comp_search_box(width, p.overview, chips_end, p.pin_failed))?;
+        self.search_at(comp_search_box(width, p.overview, chips_end, pin_error))?;
         if tiered && plans.is_empty() {
             // Search first, then reconcile the tier filter against the results, mirroring
             // TftComps.tsx (src/full-app/tft/TftComps.tsx).
@@ -1537,4 +1832,121 @@ fn timing_drawer_data_and_comp_order_with_400_items_120_comps() {
     println!(
         "drawer data + order_comp_rows: {per_frame:.3} ms/frame over {iterations} frames ({rows_seen} rows)"
     );
+}
+
+#[test]
+fn version_diff_lines_handles_six_out_five_in_without_overlap() {
+    let out_ids: Vec<String> = (0..6).map(|i| format!("out{i}")).collect();
+    let in_ids: Vec<String> = (0..5).map(|i| format!("in{i}")).collect();
+    let lines = version_diff_lines(&out_ids, &in_ids, 28, 18, 346, 23, 10);
+    assert_eq!(lines.len(), 1, "6 Out + 5 In fits one row at 100%");
+    assert_eq!(lines[0].len(), 2);
+    assert_eq!(lines[0][0].1.len(), 6);
+    assert_eq!(lines[0][1].1.len(), 5);
+
+    // Narrower row (e.g. 80% scale with wider labels) wraps cleanly onto 2 lines.
+    let wrapped = version_diff_lines(&out_ids, &in_ids, 36, 24, 300, 23, 10);
+    assert_eq!(wrapped.len(), 2);
+    assert!(!wrapped[0][0].0 && wrapped[0][0].1.len() == 6);
+    assert!(wrapped[1][0].0 && wrapped[1][0].1.len() == 5);
+}
+
+#[test]
+fn versions_menu_blocks_underneath_closes_on_escape_and_outside_and_scrolls() {
+    let mk = |id: &str, name: &str, tier: &str, units: &[&str]| -> Comp {
+        let units: Vec<_> = units.iter().map(|u| serde_json::json!({"api_name": u, "items": []})).collect();
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": name, "tier": tier, "source": "TFTAcademy", "source_url": "",
+            "units": units, "main_champion": "v", "variant_group": "beach",
+        }))
+        .unwrap()
+    };
+    let mut p = Panel { tab: Tab::Comps, ..Default::default() };
+    p.comps = (0..10)
+        .map(|i| mk(
+            &format!("v{i}"),
+            if i == 1 { "Swiftstriker Graves" } else { "Beach Beats" },
+            if i == 0 { "S" } else { "B" },
+            if i == 0 { &["v", "o1", "o2", "o3", "o4", "o5", "o6"] } else { &["v", "i1", "i2", "i3", "i4", "i5"] },
+        ))
+        .collect();
+    p.act(CompDetail(Some("v0".into())), None, false);
+    p.act(CompVersionsMenu(true), None, false);
+    let _running = Renderer::create(false).unwrap();
+    let mut surface = Surface::new(426, 300).unwrap();
+    surface.tft_text = Some(Type::new().unwrap());
+    let mut input = Input::default();
+    let l = Layout {
+        window: Bounds { x: 0, y: 0, width: 426, height: 300 },
+        x: 0, y: 0, height: 300, scale: 1., offset: 0, gutter: 0, hit_w: 426, hit_h: 300,
+        preferred_x: 0, planner_traits: None,
+    };
+
+    // Paint with menu open in a short 300px window so scrolling is active.
+    paint_panel(Target::Gdi(&surface), &p, &mut input, &l).unwrap();
+    assert!(input.picker_hits.and_then(|r| r.popup).is_some());
+    assert!(input.scroll_limit > 0, "10 versions must scroll in 300px height");
+    // Only the title trigger and visible version rows remain clickable; no content underneath.
+    assert!(input.hits.iter().all(|(_, a)| matches!(a, CompVersionsMenu(_) | CompDetail(Some(_)))));
+    assert!(!input.hits.iter().any(|(_, a)| matches!(a, Open(_) | Fold | Pin(_) | Unpin(_) | CompDetail(None))));
+
+    // Scroll to bottom: last version v9 becomes reachable.
+    p.stats.menu_offset = input.scroll_limit;
+    paint_panel(Target::Gdi(&surface), &p, &mut input, &l).unwrap();
+    assert!(input.hits.iter().any(|(_, a)| *a == CompDetail(Some("v9".into()))));
+
+    // Clicking outside the menu dismisses it without activating anything underneath.
+    let popup = input.picker_hits.unwrap().popup.unwrap();
+    assert!(!input.dismiss_menu_at(&mut p, popup[0] + 10, popup[1] + 10));
+    assert!(p.comp_versions_open);
+    assert!(input.dismiss_menu_at(&mut p, 350, 20));
+    assert!(!p.comp_versions_open);
+
+    // Re-open with keyboard focus: Escape closes menu BEFORE anything else and returns focus to trigger.
+    p.act(CompVersionsMenu(true), None, false);
+    paint_panel(Target::Gdi(&surface), &p, &mut input, &l).unwrap();
+    input.nav = Some(1);
+    input.key(&mut p, KEY_ESC);
+    assert!(!p.comp_versions_open);
+    assert_eq!(p.comp_detail.as_deref(), Some("v0"), "Escape must not leave comp page");
+    paint_panel(Target::Gdi(&surface), &p, &mut input, &l).unwrap();
+    let trigger_idx = input.hits.iter().position(|(_, a)| matches!(a, CompVersionsMenu(_))).unwrap();
+    assert_eq!(input.nav, Some(trigger_idx), "focus returns to title trigger after closing");
+
+    // Arrow down walks every row, even past the end of what fits, and up walks back.
+    p.act(CompVersionsMenu(true), None, false);
+    paint_panel(Target::Gdi(&surface), &p, &mut input, &l).unwrap();
+    input.nav = Some(0);
+    let walk = |input: &mut Input, p: &mut Panel, key: u32| {
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..24 {
+            input.key(p, key);
+            paint_panel(Target::Gdi(&surface), p, input, &l).unwrap();
+            if let Some((_, CompDetail(Some(id)))) = input.nav.and_then(|i| input.hits.get(i)) {
+                seen.insert(id.clone());
+            }
+            if p.stats.menu_offset == if key == KEY_DOWN { input.scroll_limit } else { 0 } && seen.len() == 10 {
+                break;
+            }
+        }
+        seen.len()
+    };
+    assert_eq!(walk(&mut input, &mut p, KEY_DOWN), 10);
+    assert_eq!(walk(&mut input, &mut p, KEY_UP), 9, "every row above the last");
+    // A stored offset past the end must not swallow key presses, and a page key moves the menu only.
+    p.stats.menu_offset = 99;
+    let page = p.offsets[Tab::Comps as usize];
+    input.key(&mut p, 33);
+    assert_eq!(p.stats.menu_offset, input.scroll_limit - 5);
+    assert_eq!(p.offsets[Tab::Comps as usize], page);
+
+    // Fewer rows than before: focus moves to the last one instead of past the list.
+    input.nav = Some(40);
+    paint_panel(Target::Gdi(&surface), &p, &mut input, &l).unwrap();
+    assert_eq!(input.nav, Some(input.hits.len() - 1));
+
+    // A refresh that leaves one version closes the menu.
+    p.comps.truncate(1);
+    p.close_lost_versions_menu();
+    assert!(!p.comp_versions_open);
 }

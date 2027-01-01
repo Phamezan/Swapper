@@ -1,7 +1,7 @@
 //! Comps that are the same plan with a few units swapped show as one, with the others as its
 //! versions. Mirrors `relatedComps` and `compGroups` in src/full-app/tft/model.ts.
 use super::{comps::plan_label, reference::tier_order};
-use crate::tft::model::Comp;
+use crate::tft::model::{Catalog, Comp, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Same source and main carry, at least three shared units, and at least half the smaller board.
@@ -30,7 +30,66 @@ fn related<'a>(comp: &'a Comp, comps: &[&'a Comp]) -> Vec<&'a Comp> {
     comps.iter().filter(|c| seen.contains(c.id.as_str())).copied().collect()
 }
 
-/// The version groups of one source's comps, best tier first inside each group.
+/// Mirrors `pickGroupLead` in src/full-app/tft/model.ts: best tier wins, tie keeps existing order.
+pub(super) fn pick_group_lead<'a>(members: &[&'a Comp]) -> Option<&'a Comp> {
+    members.iter().copied().min_by_key(|c| tier_order(c.tier.as_deref().unwrap_or("X")))
+}
+
+/// Main version first, followed by the others in their existing order.
+/// Mirrors `orderedVersions` in src/full-app/tft/model.ts.
+pub(super) fn ordered_versions<'a>(main: &'a Comp, variants: &[&'a Comp]) -> Vec<&'a Comp> {
+    let mut out = Vec::with_capacity(variants.len());
+    out.extend(variants.iter().copied().filter(|v| v.id == main.id));
+    out.extend(variants.iter().copied().filter(|v| v.id != main.id));
+    out
+}
+
+/// Cost 0 with no traits is a board prop. Mirrors `isBoardChampion` / `isProp` in src/full-app/tft/model.ts.
+fn is_prop(id: &str, catalog: Option<&Catalog>) -> bool {
+    let Some(catalog) = catalog else {
+        return false;
+    };
+    let cost = catalog.assets.champion_costs.get(id).copied();
+    let has_traits = catalog.champion_traits.get(id).is_some_and(|traits| !traits.is_empty());
+    cost == Some(0) && !has_traits
+}
+
+/// Champions in `from` beyond the copies `other` fields, item holders first.
+fn extra_units<'a>(from: &'a Comp, other: &'a Comp, catalog: Option<&Catalog>) -> Vec<&'a Unit> {
+    let mut copies: BTreeMap<&str, isize> = BTreeMap::new();
+    for unit in &other.units {
+        *copies.entry(unit.api_name.as_str()).or_default() += 1;
+    }
+    let mut extra: Vec<&Unit> = from
+        .units
+        .iter()
+        .filter(|unit| !is_prop(&unit.api_name, catalog))
+        .filter(|unit| {
+            let entry = copies.entry(unit.api_name.as_str()).or_default();
+            let left = *entry;
+            *entry -= 1;
+            left <= 0
+        })
+        .collect();
+    extra.sort_by_key(|unit| std::cmp::Reverse(unit.items.len()));
+    extra
+}
+
+pub(super) struct VariantDiff<'a> {
+    pub(super) added_units: Vec<&'a Unit>,
+    pub(super) removed_units: Vec<&'a Unit>,
+}
+
+/// Unit swaps between the main version and a variant.
+/// Mirrors `variantDiff` in src/full-app/tft/model.ts.
+pub(super) fn variant_diff<'a>(base: &'a Comp, variant: &'a Comp, catalog: Option<&Catalog>) -> VariantDiff<'a> {
+    VariantDiff {
+        added_units: extra_units(variant, base, catalog),
+        removed_units: extra_units(base, variant, catalog),
+    }
+}
+
+/// The version groups of one source's comps, main version first followed by existing order.
 pub(super) struct Versions<'a> {
     groups: Vec<Vec<&'a Comp>>,
     index: BTreeMap<&'a str, usize>,
@@ -69,7 +128,9 @@ impl<'a> Versions<'a> {
         groups.sort_by_key(|group| group.iter().map(|c| positions[c.id.as_str()]).min());
         let mut index = BTreeMap::new();
         for (i, group) in groups.iter_mut().enumerate() {
-            group.sort_by_key(|c| tier_order(c.tier.as_deref().unwrap_or("X")));
+            if let Some(lead) = pick_group_lead(group) {
+                *group = ordered_versions(lead, group);
+            }
             for comp in group {
                 index.insert(comp.id.as_str(), i);
             }
@@ -177,5 +238,68 @@ mod tests {
         assert_eq!(versions.with_plan(&fast8, "Fast 9").map(|c| c.id.as_str()), Some("b"));
         assert_eq!(versions.with_plan(&fast8, "Fast 8").map(|c| c.id.as_str()), Some("a"));
         assert!(versions.with_plan(&fast8, "Reroll").is_none());
+    }
+
+    // Mirrors "orderedVersions puts the main version first and variantDiff reports added and removed units"
+    // in src/full-app/tft/model.test.mjs.
+    #[test]
+    fn ordered_versions_and_variant_diff_match_app() {
+        let mut v1 = comp("v1", "A", &["v", "a", "b"]);
+        let mut v2 = comp("v2", "S", &["v", "a", "c"]);
+        let mut v3 = comp("v3", "B", &["v", "d", "e"]);
+        for (i, c) in [&mut v1, &mut v2, &mut v3].into_iter().enumerate() {
+            c.variant_group = Some("g".into());
+            c.variant_order = Some(i as u32);
+        }
+        let all = [&v1, &v2, &v3];
+        let lead = pick_group_lead(&all).unwrap();
+        assert_eq!(lead.id, "v2");
+        assert_eq!(
+            ordered_versions(lead, &all).iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            ["v2", "v1", "v3"]
+        );
+
+        fn ids<'a>(units: Vec<&'a Unit>) -> Vec<&'a str> {
+            units.into_iter().map(|u| u.api_name.as_str()).collect()
+        }
+        assert_eq!(ids(variant_diff(&v2, &v1, None).added_units), ["b"]);
+        assert_eq!(ids(variant_diff(&v2, &v1, None).removed_units), ["c"]);
+        assert_eq!(ids(variant_diff(&v1, &v2, None).added_units), ["c"]);
+        assert_eq!(ids(variant_diff(&v1, &v2, None).removed_units), ["b"]);
+
+        let catalog: Catalog = serde_json::from_value(serde_json::json!({
+            "assets": {
+                "set": 19, "champions": {}, "items": {}, "traits": {}, "augments": {}, "wisps": {},
+                "champion_costs": { "prop": 0 }
+            },
+            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {},
+            "legends": [], "augment_tiers": {}
+        }))
+        .unwrap();
+        let mut with_prop = v1.clone();
+        with_prop.units.push(serde_json::from_value(serde_json::json!({"api_name": "prop", "items": []})).unwrap());
+        assert_eq!(ids(variant_diff(&with_prop, &v2, Some(&catalog)).removed_units), ["b"]);
+
+        let mut two_copies = v1.clone();
+        two_copies.units.push(serde_json::from_value(serde_json::json!({"api_name": "b", "items": []})).unwrap());
+        assert_eq!(ids(variant_diff(&two_copies, &v1, None).removed_units), ["b"]);
+        assert_eq!(ids(variant_diff(&v1, &two_copies, None).added_units), ["b"]);
+        assert_eq!(ids(variant_diff(&two_copies, &v2, None).removed_units), ["b", "b"]);
+    }
+
+    #[test]
+    fn ordered_versions_keeps_non_main_order_on_mixed_tiers() {
+        let mut v1 = comp("v1", "B", &["v", "a", "b"]);
+        let mut v2 = comp("v2", "S", &["v", "a", "c"]);
+        let mut v3 = comp("v3", "A", &["v", "d", "e"]);
+        for (i, c) in [&mut v1, &mut v2, &mut v3].into_iter().enumerate() {
+            c.variant_group = Some("g".into());
+            c.variant_order = Some(i as u32);
+        }
+        let versions = Versions::new(&[&v1, &v2, &v3]);
+        assert_eq!(
+            versions.of("v1").iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            ["v2", "v1", "v3"]
+        );
     }
 }
