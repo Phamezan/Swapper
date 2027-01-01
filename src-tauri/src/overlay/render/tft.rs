@@ -1750,12 +1750,14 @@ fn run_inner(
         let active = game;
         capture.poll(Instant::now(), window.ended || !in_match);
         let logged = client_log.as_mut().map(shop::ClientLog::poll).unwrap_or_default();
+        // Pass only replayed stars here so live_stars are not counted twice.
+        let replay_end = logged.stars.len().saturating_sub(logged.live_stars.len());
         dirty |= panel.log_match_at(
             logged.seen.as_deref(),
             logged.seen_at,
             logged.joined.as_deref(),
             logged.joined_at,
-            &logged.stars,
+            &logged.stars[..replay_end],
         );
         dirty |= panel.apply_live_stars(&logged.live_stars);
         if window.verified.is_some() {

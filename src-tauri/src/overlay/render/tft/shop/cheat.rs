@@ -146,9 +146,30 @@ fn read_round(engine: &OcrEngine, crop: &GrayImage) -> Option<(u8, u8)> {
             imageops::replace(&mut line, &label, (pad + i * step).into(), pad.into());
         }
         let text: Vec<char> = field(engine, &line)?.chars().filter(|c| !c.is_whitespace()).collect();
-        if text.len() != 9 || text[..3] != text[3..6] || text[..3] != text[6..] { return None; }
-        parse_round(&text[..3].iter().collect::<String>())
+        parse_repeated_round(&text)
     })
+}
+
+/// Parses three agreeing OCR copies of a stage label; allows `s-11` as `s-1`
+/// (stages have at most 7 rounds, 4 in stage 1) and a leading `s`/`S` as `5`.
+fn parse_repeated_round(text: &[char]) -> Option<(u8, u8)> {
+    let third = text.len() / 3;
+    if text.len() % 3 != 0 || !matches!(third, 3 | 4)
+        || text[..third] != text[third..2 * third] || text[..third] != text[2 * third..]
+    {
+        return None;
+    }
+    let stage = match text[0] {
+        's' | 'S' => '5',
+        c => c,
+    };
+    let round = if third == 4 {
+        if text[2..4] != ['1', '1'] { return None; }
+        '1'
+    } else {
+        text[2]
+    };
+    parse_round(&[stage, text[1], round].into_iter().collect::<String>())
 }
 
 pub(super) fn bench_bounds(game: Bounds) -> [i32; 4] {
@@ -1170,6 +1191,37 @@ mod tests {
     }
 
     #[test]
+    fn stage_label_reads_doubled_one_and_real_late_round_crops() {
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages().unwrap();
+        let cases: [(&[u8], (u8, u8)); 3] = [
+            (include_bytes!("fixtures/round-5-1-rebuilt.png"), (5, 1)),
+            (include_bytes!("fixtures/round-5-6-real.png"), (5, 6)),
+            (include_bytes!("fixtures/round-6-1-real.png"), (6, 1)),
+        ];
+        for (bytes, expected) in cases {
+            let crop = image::load_from_memory(bytes).unwrap().to_luma8();
+            let raw = ROUND_SPOTS.iter().filter_map(|&[x, w]| {
+                let scale = |p| p * crop.width() / ROUND_WIDTH as u32;
+                let spot = imageops::crop_imm(&crop, scale(x), 0, scale(w), crop.height()).to_image();
+                let ink = |x, y| spot.get_pixel(x, y)[0] >= 130;
+                let columns = |x: &u32| (0..spot.height()).any(|y| ink(*x, y));
+                let rows = |y: &u32| (0..spot.width()).any(|x| ink(x, *y));
+                let (left, top) = ((0..spot.width()).find(columns)?, (0..spot.height()).find(rows)?);
+                let (right, bottom) = ((0..spot.width()).rfind(columns)?, (0..spot.height()).rfind(rows)?);
+                let label = imageops::crop_imm(&spot, left, top, right - left + 1, bottom - top + 1).to_image();
+                let pad = (label.height() / 3).max(2);
+                let step = label.width() + label.height() / 2;
+                let mut line = GrayImage::from_pixel(3 * step + pad, label.height() + 2 * pad, image::Luma([30]));
+                for i in 0..3 {
+                    imageops::replace(&mut line, &label, (pad + i * step).into(), pad.into());
+                }
+                field(&engine, &line)
+            }).collect::<Vec<_>>();
+            assert_eq!(read_round(&engine, &crop), Some(expected), "{expected:?} raw={raw:?}");
+        }
+    }
+
+    #[test]
     fn round_parser_accepts_hud_dashes_and_rejects_other_text() {
         assert_eq!(parse_round("2-6"), Some((2, 6)));
         assert_eq!(parse_round(" 4 – 2 "), Some((4, 2)));
@@ -1177,7 +1229,20 @@ mod tests {
         assert_eq!(parse_round("24"), None);
         assert_eq!(parse_round("2-6-1"), None);
         assert_eq!(parse_round("0-1"), None);
+        assert_eq!(parse_round("5-11"), None);
         assert_eq!(parse_round(""), None);
+        let chars = |s: &str| s.chars().collect::<Vec<_>>();
+        assert_eq!(parse_repeated_round(&chars("5-15-15-1")), Some((5, 1)));
+        assert_eq!(parse_repeated_round(&chars("5-115-115-11")), Some((5, 1)));
+        assert_eq!(parse_repeated_round(&chars("s-1s-1s-1")), Some((5, 1)));
+        assert_eq!(parse_repeated_round(&chars("S-11S-11S-11")), Some((5, 1)));
+        assert_eq!(parse_repeated_round(&chars("5-115-15-1")), None);
+        assert_eq!(parse_repeated_round(&chars("s-15-15-1")), None);
+        assert_eq!(parse_repeated_round(&chars("5-125-125-12")), None);
+        assert_eq!(parse_repeated_round(&chars("5-225-225-22")), None);
+        assert_eq!(parse_repeated_round(&chars("5-s5-s5-s")), None);
+        assert_eq!(parse_repeated_round(&chars("5-115-11")), None);
+        assert_eq!(parse_repeated_round(&chars("0-110-110-11")), None);
     }
 
     fn shop(gold: usize, bench: u64, cards: [u64; 5]) -> ShopState {

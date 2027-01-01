@@ -21,7 +21,7 @@ export const RANK_MIN_BOARDS = 200;
 /**
  * Opening chapter priority order (highest `strength` wins; ties break gold -> shop -> result -> rank):
  * 1. gold.unspent (90-100): eliminated with >= 20 gold, by Riot's figure.
- * 2. shop.unlucky / shop.lucky (80-95): exact tail chance <= 15% with >= 2 expected copies; lucky needs every round read.
+ * 2. shop.unlucky / shop.lucky (80-95): exact tail chance <= 15% with >= 2 expected copies; lucky/average allow up to 10% missing slots (no missing rounds except 5-1, 5-7 and carousels).
  * 3. gold.low_odds_roll (75-90): >= 20 gold rolled at levels where carry cost odds are <= 10%.
  * 4. result.below / result.above (56-70): >= 1 place off the player's last 20 games in that queue.
  * 5. rank (40): ranked MetaTFT board comparison is available.
@@ -751,6 +751,27 @@ export function shopLuckFinding(game: SavedGame, assets?: Assets): ShopLuckFindi
       || b.numbers.expected - a.numbers.expected)[0] ?? null;
 }
 
+/** The overlay misses these labels (5-1 in older matches), so their shops and rolls sit in the round before. */
+const MERGED_ROUNDS = ["5-1", "5-7"];
+
+function hasMissingTrackRound(rounds: TrackRound[]): boolean {
+  const ordinals: number[] = [];
+  for (const round of rounds) {
+    const ord = roundToOrdinal(round.round);
+    if (ord == null) return true;
+    ordinals.push(ord);
+  }
+  ordinals.sort((a, b) => a - b);
+  for (let i = 1; i < ordinals.length; i += 1) {
+    for (let ord = ordinals[i - 1] + 1; ord < ordinals[i]; ord += 1) {
+      const label = ordinalToRound(ord);
+      const parsed = parseRound(label);
+      if (!parsed || (!MERGED_ROUNDS.includes(label) && parsed.index !== 4)) return true;
+    }
+  }
+  return false;
+}
+
 function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost: number, assets?: Assets): ShopLuckFinding | null {
   const poolUnits = poolUnitCount(cost);
   if (poolUnits == null) return null;
@@ -763,13 +784,14 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
   const roundsWithShops = game.track.rounds.filter(round => round.shops.length > 0);
   if (!roundsWithShops.length) return null;
 
-  // Check every round in the track so an entirely unread partial round still blocks Lucky and Normal.
-  const hasPartialRound = !game.track.complete || game.track.rounds.some(round => round.partial);
+  const hasMissingRound = hasMissingTrackRound(game.track.rounds);
+  let missingRollSlots = 0;
+  for (const round of game.track.rounds) {
+    const paidShops = round.shops.filter(shop => !shop.free).length;
+    if (round.rolls > paidShops) missingRollSlots += (round.rolls - paidShops) * 5;
+  }
   const slotPs: number[] = [];
-  // Lowest and highest chance that each unread slot held the carry.
-  const unreadMinPs: number[] = [];
-  const unreadMaxPs: number[] = [];
-  const maxP = Math.max(...Array.from({ length: 11 }, (_, i) => shopOddsPct(i + 1, cost) ?? 0)) / 100 / poolUnits * ids.length;
+  let unreadSlots = 0;
   let seen = 0;
   let expected = 0;
   let shops = 0;
@@ -784,10 +806,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
       const level = shopLevel(game.track, round, index);
       const oddsPct = shopOddsPct(level, cost);
       if (level == null || oddsPct == null) {
-        for (const _ of shop.units) {
-          unreadMinPs.push(0);
-          unreadMaxPs.push(maxP);
-        }
+        unreadSlots += shop.units.length;
         continue;
       }
       shops += 1;
@@ -796,8 +815,7 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
       row.shops += 1;
       for (const slot of shop.units) {
         if (slot == null) {
-          unreadMinPs.push(p);
-          unreadMaxPs.push(p);
+          unreadSlots += 1;
           continue;
         }
         slotPs.push(p);
@@ -816,14 +834,10 @@ function shopLuckFor(game: SavedGame & { track: GameTrack }, ids: string[], cost
 
   if (!slotPs.length) return null;
 
-  const unreadSlots = unreadMinPs.length;
   const { lowChance, highChance } = poissonBinomialTails(slotPs, seen);
-  // Lucky and Normal must hold whatever the unread slots showed: none of them the carry, or all of them.
-  const none = poissonBinomialTails([...slotPs, ...unreadMaxPs], seen);
-  const all = poissonBinomialTails([...slotPs, ...unreadMinPs], seen + unreadSlots);
-  const settled = unreadSlots === 0 || (expected >= SHOP_EXPECTED_MIN
-    && (none.highChance <= SHOP_TAIL_MAX || (none.lowChance > SHOP_TAIL_MAX && all.highChance > SHOP_TAIL_MAX)));
-  const hasPartial = hasPartialRound || !settled;
+  const missingSlots = unreadSlots + missingRollSlots;
+  const totalSlots = slotPs.length + missingSlots;
+  const hasPartial = hasMissingRound || missingSlots * 10 > totalSlots;
   const levels = [...levelMap.values()].sort((a, b) => a.level - b.level);
   const numbers = {
     seen,

@@ -1,13 +1,17 @@
 //! Pure state machine recording own TFT gold, actions and shops per round.
 //! Takes typed observations so tests need no screen, OCR or client log.
-use super::super::{cheat::{Action, Slot}, plan::canonical_unit_id};
+use super::super::{cheat::{Action, Slot}, plan::{canonical_unit_id, promote_stars}};
 use crate::tft::{
     game_tracks::{is_start_round, round_skipped, TrackRound, TrackShop, TrackStarUp},
     model::Catalog,
 };
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 const BUY_MATCH_MS: u64 = 700;
+/// A log buy can arrive seconds before the screen catches up after a drag or unreadable shop.
+const LOG_BUY_MATCH_MS: u64 = 5_000;
+/// Suppresses a real 3★ line arriving right after the third 2★ already inferred it.
+const IMPLIED_3STAR_MS: u64 = 5_000;
 const CLOSING_HOLD_MS: u64 = 900;
 const PRE_BOUNDARY_MS: u64 = 2_500;
 const BOUNDARY_HOLD_MS: u64 = 1_500;
@@ -262,6 +266,12 @@ pub(super) struct Recorder {
     /// Free reroll waiting for proof that no round change caused the new shop.
     held_free_roll: Option<(u64, (u8, u8), RollShop)>,
     recent_buys: VecDeque<(u64, (u8, u8), Option<String>, bool)>, // (at_ms, label, matched_id, from_log)
+    /// Named log buys already recorded in their round, waiting to absorb a later screen `Action::Buy`.
+    unmatched_log_buys: VecDeque<(u64, (u8, u8), Option<String>)>,
+    /// Logged 2★ count per canonical champion id since match start or last 3★.
+    two_stars: BTreeMap<String, u8>,
+    /// Timestamp of the last inferred 3★ per champion so a following 3★ line is not duplicated.
+    inferred_three_at: BTreeMap<String, u64>,
     last_has_pending: bool,
     /// Newest finished round with a shop or a purchase.
     last_shop_round: Option<(u8, u8)>,
@@ -420,36 +430,53 @@ impl Recorder {
         if let Some(current) = self.current.as_mut() { current.bought_any = true; }
         if self.eliminated || self.view_uncertain { return; }
         self.prune_buy_buffers(at_ms);
-        if let Some(pos) = self.recent_buys.iter().position(|(at, _, prev_id, from_log)| {
-            !*from_log && at_ms.saturating_sub(*at) <= BUY_MATCH_MS && names_compatible(prev_id.as_deref(), unit_id.as_deref())
-        }) {
-            let (_, label, prev_id, _) = self.recent_buys.remove(pos).unwrap();
-            if prev_id.is_none() {
-                if let Some(id) = unit_id { self.fill_unnamed_buy(label, id); }
+        if let Some(id) = unit_id {
+            if let Some(pos) = self.recent_buys.iter().position(|(at, _, prev_id, from_log)| {
+                !*from_log && at_ms.saturating_sub(*at) <= BUY_MATCH_MS && prev_id.as_deref() == Some(id.as_str())
+            }).or_else(|| self.recent_buys.iter().position(|(at, _, prev_id, from_log)| {
+                !*from_log && at_ms.saturating_sub(*at) <= BUY_MATCH_MS && prev_id.is_none()
+            })) {
+                let (_, label, prev_id, _) = self.recent_buys.remove(pos).unwrap();
+                if prev_id.is_none() { self.fill_unnamed_buy(label, id); }
+                return;
             }
+            if let Some(current) = self.current.as_mut() {
+                current.data.buys = current.data.buys.saturating_add(1);
+                current.data.bought.push(id.clone());
+                self.unmatched_log_buys.push_back((at_ms, current.label, Some(id)));
+            }
+            return;
+        }
+        if let Some(pos) = self.recent_buys.iter().position(|(at, _, _, from_log)| {
+            !*from_log && at_ms.saturating_sub(*at) <= BUY_MATCH_MS
+        }) {
+            self.recent_buys.remove(pos);
             return;
         }
         if let Some(entry) = self.pending_names.iter_mut().find(|e| {
-            !e.from_log && at_ms.saturating_sub(e.at_ms) <= BUY_MATCH_MS && names_compatible(e.id.as_deref(), unit_id.as_deref())
+            !e.from_log && at_ms.saturating_sub(e.at_ms) <= BUY_MATCH_MS
         }) {
-            if entry.id.is_none() { entry.id = unit_id; }
             entry.from_log = true;
             return;
         }
-        if let Some(id) = unit_id.clone() {
-            if let Some(label) = self.fill_recent_unnamed(at_ms, id) {
-                self.recent_buys.push_back((at_ms, label, unit_id, true));
-                return;
-            }
-        }
         self.pending_names.push_back(PendingName {
-            at_ms, round: self.current.as_ref().map(|r| r.label), id: unit_id, from_log: true,
+            at_ms, round: self.current.as_ref().map(|r| r.label), id: None, from_log: true,
         });
     }
 
     /// Comes from the client log, so it holds while the shop is covered or another board is open.
     pub(super) fn star_up(&mut self, at_ms: u64, unit: String, stars: u8, buying: bool) {
         if self.eliminated { return; }
+        if stars >= 3 {
+            self.two_stars.remove(&unit);
+            if self.inferred_three_at.remove(&unit).is_some_and(|at| at_ms.saturating_sub(at) <= IMPLIED_3STAR_MS) {
+                return;
+            }
+        }
+        let inferred_three = stars == 2 && promote_stars(&mut self.two_stars, &unit, stars) == 3;
+        if inferred_three {
+            self.inferred_three_at.insert(unit.clone(), at_ms);
+        }
         let Some(current) = self.current.as_mut() else { return };
         let pending = current.pending_shop.as_ref().is_some_and(|shop| !shop.locked_carry);
         let shop = (current.data.shops.len() + usize::from(pending)).checked_sub(1).map(|shop| shop as u32);
@@ -459,7 +486,10 @@ impl Recorder {
         let no_shop = current.pending_shop.is_none() && current.data.shops.is_empty();
         let held = untouched && (no_shop || at_ms.saturating_sub(current.opened_at) <= HELD_MERGE_MS);
         let copy_round = self.last_shop_round.filter(|_| held).map(|(stage, round)| format!("{stage}-{round}"));
-        current.data.star_ups.push(TrackStarUp { unit, stars, shop, copy_round });
+        current.data.star_ups.push(TrackStarUp { unit: unit.clone(), stars, shop, copy_round: copy_round.clone() });
+        if inferred_three {
+            current.data.star_ups.push(TrackStarUp { unit, stars: 3, shop, copy_round });
+        }
     }
 
     pub(super) fn observe(&mut self, frame: Frame, units: [Option<String>; 5]) -> Vec<Output> {
@@ -674,20 +704,31 @@ impl Recorder {
                     }
                 }
                 Action::Buy => {
-                    let matched_name = self.take_pending_name_for(label);
-                    let had_pending = matched_name.is_some();
+                    let pending = self.pending_names.iter()
+                        .position(|e| e.round == Some(label) || e.round.is_none())
+                        .and_then(|pos| self.pending_names.remove(pos));
+                    let visual_id = pending.as_ref().and_then(|e| e.id.clone());
+                    let from_log = pending.as_ref().is_some_and(|e| e.from_log);
+                    if !from_log {
+                        if let Some(pos) = self.unmatched_log_buys.iter().position(|(_, r, log_id)| {
+                            *r == label && visual_id.is_some() && log_id.as_deref() == visual_id.as_deref()
+                        }).or_else(|| self.unmatched_log_buys.iter().position(|(_, r, log_id)| {
+                            *r == label && names_compatible(log_id.as_deref(), visual_id.as_deref())
+                        })) {
+                            self.unmatched_log_buys.remove(pos);
+                            continue;
+                        }
+                    }
                     if let Some(target) = self.round_mut(label) {
                         target.data.buys = target.data.buys.saturating_add(1);
-                        if let Some(Some(id)) = matched_name {
+                        if let Some(id) = visual_id.clone() {
                             if target.data.bought.len() < target.data.buys as usize {
                                 target.data.bought.push(id);
                             }
                         }
                     }
-                    // `take_pending_name_for` already remembered a matched buy.
-                    if !had_pending {
-                        self.recent_buys.push_back((frame.at_ms, label, None, false));
-                    }
+                    let at = pending.as_ref().map_or(frame.at_ms, |e| e.at_ms);
+                    self.recent_buys.push_back((at, label, visual_id, from_log));
                 }
                 Action::Sell => {
                     // `sells` records gold rises of unknown source; never clear or confirm a boundary balance.
@@ -789,9 +830,9 @@ impl Recorder {
     pub(super) fn end_game(&mut self) -> Vec<Output> {
         let mut out = Vec::new();
         let tail_unread = self.blind_pause || self.paused_since.is_some() || self.view_uncertain;
-        let has_pending_names = !self.pending_names.is_empty();
+        let has_pending_names = self.pending_names.iter().any(|p| p.from_log);
         if let Some((closing, _)) = self.closing.take() {
-            let unresolved = self.pending_names.iter().any(|p| p.round == Some(closing.label));
+            let unresolved = self.pending_names.iter().any(|p| p.from_log && p.round == Some(closing.label));
             out.push(self.make_output(Some(closing.finish(unresolved)), None));
         }
         if let Some(mut current) = self.current.take() {
@@ -818,7 +859,7 @@ impl Recorder {
     }
 
     fn finish_closing(&mut self, closing: OpenRound) -> Output {
-        let unresolved = self.pending_names.iter().any(|p| p.round == Some(closing.label));
+        let unresolved = self.pending_names.iter().any(|p| p.from_log && p.round == Some(closing.label));
         self.pending_names.retain(|p| p.round != Some(closing.label));
         self.make_output(Some(closing.finish(unresolved)), None)
     }
@@ -841,13 +882,6 @@ impl Recorder {
             return Some(round);
         }
         self.current.as_mut().filter(|round| round.label == label)
-    }
-
-    fn take_pending_name_for(&mut self, label: (u8, u8)) -> Option<Option<String>> {
-        let pos = self.pending_names.iter().position(|e| e.round == Some(label) || e.round.is_none())?;
-        let entry = self.pending_names.remove(pos).unwrap();
-        self.recent_buys.push_back((entry.at_ms, label, entry.id.clone(), entry.from_log));
-        Some(entry.id)
     }
 
     fn fill_unnamed_buy(&mut self, label: (u8, u8), id: String) -> bool {
@@ -980,6 +1014,7 @@ impl Recorder {
             if let Some(round) = self.round_mut(label) { round.data.partial = true; }
         }
         self.recent_buys.retain(|(at, _, _, _)| at_ms.saturating_sub(*at) <= BUY_MATCH_MS);
+        self.unmatched_log_buys.retain(|(at, _, _)| at_ms.saturating_sub(*at) <= LOG_BUY_MATCH_MS);
     }
 }
 
@@ -1468,14 +1503,14 @@ mod tests {
     }
 
     #[test]
-    fn buy_name_waits_for_buy_and_skipped_label_clears_complete() {
+    fn named_log_buy_commits_without_screen_and_skipped_label_clears_complete() {
         let mut rec = Recorder::default();
         rec.sync_match(Some("ada#euw"), Some("m1"), 1_000);
         settle_pair(&mut rec, 0, (2, 1), hud(4, 0, 10, 20), ([1; 5], ["DA_Lux19"; 5]));
         rec.bought(150, Some("DA_Leona19".into()));
         let ended = rec.end_game();
         let r = ended[0].round.as_ref().unwrap();
-        assert_eq!((r.buys, r.bought.len(), r.partial), (0, 0, true));
+        assert_eq!((r.buys, r.bought.as_slice(), r.partial), (1, &["DA_Leona19".to_string()][..], false));
 
         let mut rec = Recorder::default();
         rec.sync_match(Some("ada#euw"), Some("m2"), 2_000);
@@ -1484,6 +1519,84 @@ mod tests {
         let ended = rec.end_game();
         assert_eq!(ended[1].finished_complete, Some(false));
         assert!(ended[1].round.as_ref().unwrap().partial);
+    }
+
+    #[test]
+    fn log_buys_reconcile_late_screen_buys_doubles_and_screen_only_buys() {
+        // Log buy with a screen buy 2 s later counts once.
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m1"), 1_000);
+        settle_pair(&mut rec, 0, (2, 1), hud(4, 0, 10, 20), ([1; 5], ["DA_Lux19"; 5]));
+        rec.bought(200, Some("DA_Leona19".into()));
+        let (f, u) = frame(2_200, (2, 1), Some(hud(4, 0, 10, 16)), Some(([1, 1, 1, 1, 0], ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", ""])), vec![simple_action((2, 1), Action::Buy)]);
+        rec.observe(f, u);
+        let r = rec.end_game()[0].round.clone().unwrap();
+        assert_eq!((r.buys, r.bought.as_slice(), r.partial), (1, &["DA_Leona19".to_string()][..], false));
+
+        // Two quick buys of the same champion count twice (even if only one screen buy arrives).
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m2"), 1_000);
+        settle_pair(&mut rec, 0, (2, 1), hud(4, 0, 10, 20), ([1; 5], ["DA_Lux19"; 5]));
+        rec.bought(200, Some("DA_Sett19".into()));
+        rec.bought(360, Some("DA_Sett19".into()));
+        let (f, u) = frame(800, (2, 1), Some(hud(4, 0, 10, 18)), Some(([1, 1, 1, 1, 0], ["DA_Lux19", "DA_Lux19", "DA_Lux19", "DA_Lux19", ""])), vec![simple_action((2, 1), Action::Buy)]);
+        rec.observe(f, u);
+        let r = rec.end_game()[0].round.clone().unwrap();
+        assert_eq!((r.buys, r.bought.as_slice(), r.partial), (2, &["DA_Sett19".to_string(), "DA_Sett19".to_string()][..], false));
+
+        // Screen buy with no log still counts.
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m3"), 1_000);
+        settle_pair(&mut rec, 0, (2, 1), hud(4, 0, 10, 20), ([1, 2, 3, 4, 5], ["DA_Lux19", "DA_Ekko19", "DA_Garen19", "DA_Leona19", "DA_Sett19"]));
+        let (f, u) = frame(400, (2, 1), Some(hud(4, 0, 10, 19)), Some(([1, 2, 3, 4, 0], ["DA_Lux19", "DA_Ekko19", "DA_Garen19", "DA_Leona19", ""])), vec![simple_action((2, 1), Action::Buy)]);
+        rec.observe(f, u);
+        let r = rec.end_game()[0].round.clone().unwrap();
+        assert_eq!((r.buys, r.bought.as_slice(), r.partial), (1, &["DA_Sett19".to_string()][..], false));
+    }
+
+    #[test]
+    fn round_boundary_and_scouting_and_elimination_respect_buy_ownership() {
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m1"), 1_000);
+        settle_pair(&mut rec, 0, (2, 1), hud(4, 0, 10, 20), ([1; 5], ["DA_Lux19"; 5]));
+        rec.bought(900, Some("DA_Leona19".into()));
+        // Round switches to 2-2, delayed Action::Buy for 2-1 arrives after switch.
+        let (f, u) = frame(1_000, (2, 2), Some(hud(4, 2, 10, 22)), Some(([6; 5], ["DA_Ekko19"; 5])), vec![simple_action((2, 1), Action::Buy)]);
+        let mut out = rec.observe(f, u);
+        // Scouting and elimination both ignore subsequent buys.
+        rec.enter_scouting(1_200);
+        rec.bought(1_300, Some("DA_Other19".into()));
+        rec.confirm_own_view();
+        out.extend(rec.eliminate());
+        rec.bought(2_000, Some("DA_Late19".into()));
+        let rounds: Vec<_> = out.into_iter().filter_map(|o| o.round).collect();
+        assert_eq!((rounds[0].round.as_str(), rounds[0].buys, rounds[0].bought.as_slice()), ("2-1", 1, &["DA_Leona19".to_string()][..]));
+        assert_eq!((rounds[1].round.as_str(), rounds[1].buys, rounds[1].bought.as_slice()), ("2-2", 0, &[][..]));
+    }
+
+    #[test]
+    fn third_two_star_infers_one_three_star_with_or_without_log_line() {
+        // Without a 3★ line (Seraphine).
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m1"), 1_000);
+        settle_pair(&mut rec, 0, (3, 2), hud(6, 0, 36, 40), ([1; 5], ["DA_Lux19"; 5]));
+        rec.star_up(500, "DA_Seraphine19_Indie".into(), 2, false);
+        rec.star_up(10_000, "DA_Seraphine19_Indie".into(), 2, false);
+        rec.star_up(20_000, "DA_Seraphine19_Indie".into(), 2, false);
+        let ups: Vec<_> = rec.end_game()[0].round.as_ref().unwrap().star_ups.iter().map(|u| u.stars).collect();
+        assert_eq!(ups, [2, 2, 2, 3]);
+
+        // With a 3★ line right after the third 2★ (Kennen/Jax/Nasus): never doubled, count resets.
+        let mut rec = Recorder::default();
+        rec.sync_match(Some("ada#euw"), Some("m2"), 1_000);
+        settle_pair(&mut rec, 0, (3, 2), hud(6, 0, 36, 40), ([1; 5], ["DA_Lux19"; 5]));
+        rec.star_up(500, "DA_Kennen19".into(), 2, false);
+        rec.star_up(1_000, "DA_Kennen19".into(), 2, false);
+        rec.star_up(1_500, "DA_Kennen19".into(), 2, false);
+        rec.star_up(1_510, "DA_Kennen19".into(), 3, false);
+        rec.star_up(2_000, "DA_Kennen19".into(), 2, false);
+        let ups: Vec<_> = rec.end_game()[0].round.as_ref().unwrap().star_ups.iter().map(|u| u.stars).collect();
+        assert_eq!(ups, [2, 2, 2, 3, 2]);
     }
 
     #[test]
