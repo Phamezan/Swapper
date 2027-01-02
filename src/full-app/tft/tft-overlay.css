@@ -3,6 +3,12 @@
 .tft-ov p { margin: 4px 0 0; color: var(--ui-text-2); font-size: 13px; line-height: 1.45; }
 .tft-ov .ui-page-header { margin-bottom: 12px; }
 .tft-ov .ui-notice { margin-bottom: 10px; }
+.tft-ov-how { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin-left: 6px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-text-1); font: 500 14px "Outfit", sans-serif; cursor: help; transition: background-color var(--ui-fast) var(--ui-ease); }
+.tft-ov-how:hover { background: var(--ui-hover); }
+.tft-ov-how:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.ui-tooltip.tft-ov-how-tip { width: min(340px, calc(100vw - 24px)); max-width: 340px; padding: 12px 14px; font-size: 14px; line-height: 1.45; white-space: normal; }
+.tft-ov-how-tip strong { font-size: 15px; font-weight: 650; }
+.tft-ov-how-tip p { margin: 8px 0 0; }
 .tft-ov .tft-button { translate: none; transition: transform 140ms cubic-bezier(.23, 1, .32, 1); }
 .tft-ov .tft-button:active:not(:disabled) { transform: scale(.97); }
 

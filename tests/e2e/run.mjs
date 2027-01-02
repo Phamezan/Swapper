@@ -4404,6 +4404,8 @@ async function main() {
     await navigate(`${fullApp}?page=TFT%20Overlay&tft-overlay-settings=fail`, '.tft-ov .ui-notice');
     assert.equal(await page.evaluate("!!document.querySelector('.tft-ov [aria-label=\"Loading overlay settings\"]')"), false, 'no permanent overlay skeleton');
     await page.visible('.tft-ov .ui-notice button');
+    await page.evaluate("document.querySelector('.tft-ov-how').focus()");
+    await page.text('.tft-ov-how-tip', "never reads the game's memory");
 
     // F8: stale grades show dated warning Notice; missing source shows error Notice; Retry fails once then succeeds.
     await navigate(`${fullApp}?page=TFT%20Tools&tft-tab=augments&tft-table=augment-list&tft-ratings=stale`, '.ui-notice');
