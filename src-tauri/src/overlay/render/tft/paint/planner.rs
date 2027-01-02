@@ -1588,6 +1588,10 @@ mod tests {
             assert_eq!(w, Panel::COMP_GUIDE_STRIP_WIDTH);
             assert!(y + h <= guide_l.height, "strip must never extend below panel");
             assert!(limit > 0, "30 augments scroll inside the strip");
+            for id in ["car_0", "aug_00"] {
+                let shown = input.hits.iter().filter(|(_, a)| *a == Detail(id.into())).count();
+                assert_eq!(shown, 1, "{id} is in the strip and not in the panel too");
+            }
             // The longest real guide has 24 and fits at 1080p.
             let mut longest = Input::default();
             let mut real = comp_strip_panel(4, 24);
@@ -1641,6 +1645,30 @@ mod tests {
             assert_eq!(panel.comp_guide_offset, 1);
             panel.act(CompVersionsMenu(false), None, false);
         }
+    }
+
+    #[test]
+    fn comp_guide_strip_has_room_wherever_the_panel_is_dragged() {
+        let mut panel = comp_strip_panel(4, 4);
+        let need = Panel::COMP_GUIDE_STRIP_WIDTH + Panel::SIDE_STRIP_HANDLE;
+        // 1296p scales by 1.2, where a pixel limit and its layout units can round apart.
+        let game = Bounds { x: 0, y: 0, width: 2304, height: 1296 };
+        for left in 0..=10_000 {
+            panel.settings.position = Some([left, 400]);
+            let l = layout_on(game, &panel, |_, _| Some(game));
+            assert!(l.gutter >= need, "position {left}: {l:?}");
+        }
+    }
+
+    #[test]
+    fn a_wheel_over_a_vanished_strip_leaves_the_planner_alone() {
+        let mut panel = comp_strip_panel(4, 30);
+        panel.planner_trait_offset = 2;
+        let mut input = Input::default();
+        input.side_strip = Some(([WIDTH, BOARD_TOP, 206, 400], 5));
+        panel.comps.clear();
+        input.scroll_at(&mut panel, WIDTH + 12, BOARD_TOP + 40, 1);
+        assert_eq!((panel.planner_trait_offset, panel.comp_guide_offset), (2, 0));
     }
 
     #[test]

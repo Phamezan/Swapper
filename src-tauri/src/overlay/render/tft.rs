@@ -529,10 +529,11 @@ fn layout_on_mode(
             left
         }
         Some(plan::SideStrip::CompGuide) => {
-            let need = ((p.side_strip_expanded_width() + Panel::SIDE_STRIP_HANDLE) as f32 * scale).ceil() as i32;
-            if r - x >= need {
+            // Same rounding as `gutter` below, which the strip checks before it paints.
+            let fits = |room: i32| (room as f32 / scale) as i32 >= p.side_strip_expanded_width() + Panel::SIDE_STRIP_HANDLE;
+            if fits(r - x) {
                 false
-            } else if x - l >= need {
+            } else if fits(x - l) {
                 true
             } else {
                 // No room on either side without moving the panel: fall back in-panel.
@@ -1011,7 +1012,9 @@ impl Input {
     fn scroll_side_strip(p: &mut Panel, step: isize, limit: usize) {
         let offset = match p.side_strip_kind() {
             Some(plan::SideStrip::CompGuide) => &mut p.comp_guide_offset,
-            _ => &mut p.planner_trait_offset,
+            Some(plan::SideStrip::PlannerTraits) => &mut p.planner_trait_offset,
+            // The painted strip is gone, e.g. a refresh dropped the open comp.
+            None => return,
         };
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
