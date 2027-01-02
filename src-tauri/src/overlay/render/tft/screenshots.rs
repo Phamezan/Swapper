@@ -471,7 +471,7 @@ fn render_overlay_screenshots(planner_only: bool) {
                 }
             }
         }
-        println!("widest augment name (12px): {widest:?}, text budget at {}px (no scroll / scroll) = {} / {}", Panel::COMP_GUIDE_STRIP_WIDTH, Panel::COMP_GUIDE_STRIP_WIDTH - 16 - 24 - 6, Panel::COMP_GUIDE_STRIP_WIDTH - 20 - 24 - 6);
+        println!("widest augment name (12px): {widest:?}, text budget at {}px (no scroll / scroll) = {} / {}", Panel::COMP_GUIDE_STRIP_WIDTH, Panel::COMP_GUIDE_STRIP_WIDTH - 62, Panel::COMP_GUIDE_STRIP_WIDTH - 66);
     }
     p.act(Action::ToggleCompGuide, None, false);
     shot(&out, "overlay-comp-guide-strip-collapsed", &mut r, &p, &mut input, game, false, false);
