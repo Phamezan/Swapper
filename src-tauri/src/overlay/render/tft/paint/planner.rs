@@ -380,6 +380,54 @@ impl Canvas<'_> {
         Ok(extra)
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn side_strip_shell(
+        &mut self,
+        width: i32,
+        height: i32,
+        collapsed: bool,
+        limit: usize,
+        item_hits: usize,
+        toggle: Action,
+        scrollbar: Option<(i32, i32, usize, usize, usize)>,
+        draw_rows: impl FnOnce(&mut Self, i32, bool) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let p = self.panel;
+        let on_left = self.offset != 0;
+        let x = if on_left { -width } else { p.width() };
+        // Items come first in `hits`, then the handle. Keyboard focus on either shows the handle.
+        let focused = self.focus.is_some_and(|i| (self.hits.len()..=self.hits.len() + item_hits).contains(&i));
+        let handle_w = if p.side_strip_hot || focused { Panel::SIDE_STRIP_HANDLE } else { 0 };
+        let handle = [if on_left { x - handle_w } else { x + width }, BOARD_TOP, handle_w, height];
+        let strip = [x.min(handle[0]), BOARD_TOP, width + handle_w, height];
+        self.side_strip = Some((strip, limit));
+        #[cfg(feature = "d2d")]
+        if let Target::Gpu(g) = self.surface {
+            g.side_strip_backdrop(self.rect(strip), self.scale)?;
+        }
+        self.pane(strip, 6, 0xff141419, Some(LINE))?;
+        draw_rows(self, x, collapsed)?;
+        // Hidden, the handle keeps an empty hit so keyboard focus never shifts.
+        let hot = self.hit(handle, toggle);
+        if handle_w > 0 {
+            let [hx, hy, hw, hh] = handle;
+            if hot {
+                self.slab([hx + 2, hy + 2, hw - 4, hh - 4], 4, HOVER, None)?;
+            }
+            self.fill([if on_left { hx + hw - 1 } else { hx }, hy + 1, 1, hh - 2], LINE)?;
+            let arrow = if on_left == collapsed { Glyph::Back } else { Glyph::Next };
+            self.glyph([hx + 1, hy + hh / 2 - 6, 12, 12], arrow, if hot { INK } else { MUTED })?;
+        }
+        if let Some((top, track, shown, total, first)) = scrollbar {
+            if limit > 0 && shown > 0 && total > 0 {
+                let thumb = (track * shown as i32 / total as i32).max(12).min(track);
+                let y = top + (track - thumb) * first as i32 / limit as i32;
+                self.slab([x + width - 6, y, 2, thumb], 1, 0xff696970, None)?;
+            }
+        }
+        Ok(())
+    }
+
     fn planner_trait_strip(&mut self) -> Result<(), String> {
         let p = self.panel;
         let width = p.planner_trait_width();
@@ -391,52 +439,207 @@ impl Canvas<'_> {
         let shown = shown.min(rows.len());
         let limit = rows.len() - shown;
         let first = p.planner_trait_offset.min(limit);
-        let on_left = self.offset != 0;
-        let x = if on_left { -width } else { p.width() };
         let height = TRAIT_PAD * 2 + shown as i32 * TRAIT_ROW_PITCH - (TRAIT_ROW_PITCH - TRAIT_ROW_HEIGHT);
-        // Rows come first in `hits`, then the handle. Keyboard focus on either shows the handle.
-        let focused = self.focus.is_some_and(|i| (self.hits.len()..=self.hits.len() + shown).contains(&i));
-        let handle_w = if p.planner_traits_hot || focused { Panel::PLANNER_TRAIT_HANDLE } else { 0 };
-        let handle = [if on_left { x - handle_w } else { x + width }, BOARD_TOP, handle_w, height];
-        let strip = [x.min(handle[0]), BOARD_TOP, width + handle_w, height];
-        self.planner_traits = Some((strip, limit));
-        #[cfg(feature = "d2d")]
-        if let Target::Gpu(g) = self.surface {
-            g.planner_traits_backdrop(self.rect(strip), self.scale)?;
-        }
-        self.pane(strip, 6, 0xff141419, Some(LINE))?;
-
-        let collapsed = p.settings.planner_traits_collapsed;
         let top = BOARD_TOP + TRAIT_PAD;
+        let collapsed = p.settings.planner_traits_collapsed;
         let pad = if collapsed { 3 } else { 5 };
         let row_width = width - pad * 2 - if limit == 0 { 0 } else { 4 };
-        for (i, row) in rows.iter().skip(first).take(shown).enumerate() {
-            let b = [x + pad, top + i as i32 * TRAIT_ROW_PITCH, row_width, TRAIT_ROW_HEIGHT];
-            let action = Detail(row.id.clone());
-            if self.focus == Some(self.hits.len()) {
-                self.hover = Some(action.clone());
-            }
-            let hot = self.hit(b, action);
-            self.plan_trait_chip(b, name(p, &row.id), row, hot, collapsed)?;
+        let track = shown as i32 * TRAIT_ROW_PITCH - 4;
+        self.side_strip_shell(
+            width,
+            height,
+            collapsed,
+            limit,
+            shown,
+            TogglePlannerTraits,
+            Some((top, track, shown, rows.len(), first)),
+            |canvas, x, collapsed| {
+                for (i, row) in rows.iter().skip(first).take(shown).enumerate() {
+                    let b = [x + pad, top + i as i32 * TRAIT_ROW_PITCH, row_width, TRAIT_ROW_HEIGHT];
+                    let action = Detail(row.id.clone());
+                    if canvas.focus == Some(canvas.hits.len()) {
+                        canvas.hover = Some(action.clone());
+                    }
+                    let hot = canvas.hit(b, action);
+                    canvas.plan_trait_chip(b, name(canvas.panel, &row.id), row, hot, collapsed)?;
+                }
+                Ok(())
+            },
+        )
+    }
+
+    pub(super) fn comp_guide_strip(&mut self, comp: &Comp) -> Result<bool, String> {
+        const PAD_X: i32 = 8;
+        const PAD_Y: i32 = 6;
+        const TITLE_H: i32 = 20;
+        const HAIRLINE_H: i32 = 9;
+        const ICON: i32 = 24;
+        const CAR_ROW_H: i32 = 26;
+        const CAR_RANK_W: i32 = 10;
+        const CAR_GAP: i32 = 12;
+        const CAR_ITEM_W: i32 = CAR_RANK_W + 2 + ICON + CAR_GAP;
+        const AUG_MAX_PITCH: i32 = 28;
+        const AUG_MIN_PITCH: i32 = 25;
+
+        let p = self.panel;
+        if p.comp_guide_strip_comp().is_none() {
+            return Ok(false);
         }
-        // Hidden, the handle keeps an empty hit so keyboard focus never shifts.
-        let hot = self.hit(handle, TogglePlannerTraits);
-        if handle_w > 0 {
-            let [hx, hy, hw, hh] = handle;
-            if hot {
-                self.slab([hx + 2, hy + 2, hw - 4, hh - 4], 4, HOVER, None)?;
-            }
-            self.fill([if on_left { hx + hw - 1 } else { hx }, hy + 1, 1, hh - 2], LINE)?;
-            let arrow = if on_left == collapsed { Glyph::Back } else { Glyph::Next };
-            self.glyph([hx + 1, hy + hh / 2 - 6, 12, 12], arrow, if hot { INK } else { MUTED })?;
+        let need = Panel::COMP_GUIDE_STRIP_WIDTH + Panel::SIDE_STRIP_HANDLE;
+        if self.gutter < need {
+            return Ok(false);
         }
-        if limit > 0 && shown > 0 {
-            let track = shown as i32 * TRAIT_ROW_PITCH - 4;
-            let thumb = (track * shown as i32 / rows.len() as i32).max(12);
-            let y = top + (track - thumb) * first as i32 / limit as i32;
-            self.slab([x + width - 6, y, 2, thumb], 1, 0xff696970, None)?;
-        }
-        Ok(())
+        let width = p.side_strip_width();
+        let collapsed = p.settings.comp_guide_collapsed;
+        let has_car = !comp.carousel.is_empty();
+        let has_aug = !comp.augments.is_empty();
+        let max_h = (self.height - BOARD_TOP).max(0);
+        let car_cols = if collapsed {
+            1
+        } else {
+            ((width - PAD_X * 2 + CAR_GAP) / CAR_ITEM_W).max(1) as usize
+        };
+        let car_rows = if has_car { comp.carousel.len().div_ceil(car_cols) } else { 0 };
+        let car_row_pitch = if collapsed { 26 } else { 28 };
+        let car_block_h = if has_car {
+            (if collapsed { 0 } else { TITLE_H })
+                + car_rows as i32 * car_row_pitch
+                - (car_row_pitch - CAR_ROW_H)
+        } else {
+            0
+        };
+        let mid_h = if has_car && has_aug { HAIRLINE_H } else { 0 };
+        let aug_title_h = if has_aug && !collapsed { TITLE_H } else { 0 };
+        let aug_top_rel = PAD_Y + car_block_h + mid_h + aug_title_h;
+        let avail_aug = (max_h - aug_top_rel - PAD_Y).max(0);
+        let aug_cols = if collapsed { 2 } else { 1 };
+        let aug_rows_total = if has_aug { comp.augments.len().div_ceil(aug_cols) } else { 0 };
+        let fit_rows = |pitch: i32| -> usize {
+            let gap = pitch - ICON;
+            ((avail_aug + gap) / pitch).max(0) as usize
+        };
+        let aug_pitch = if aug_rows_total == 0 {
+            AUG_MAX_PITCH
+        } else if fit_rows(AUG_MAX_PITCH) >= aug_rows_total {
+            AUG_MAX_PITCH
+        } else {
+            let gap = AUG_MIN_PITCH - ICON;
+            let ideal = if aug_rows_total > 1 {
+                (avail_aug + gap) / aug_rows_total as i32
+            } else {
+                AUG_MAX_PITCH
+            };
+            ideal.clamp(AUG_MIN_PITCH, AUG_MAX_PITCH)
+        };
+        let shown_rows = if has_aug { fit_rows(aug_pitch).min(aug_rows_total) } else { 0 };
+        let limit = aug_rows_total.saturating_sub(shown_rows);
+        let first = p.comp_guide_offset.min(limit);
+        let aug_block_h = if shown_rows > 0 {
+            shown_rows as i32 * aug_pitch - (aug_pitch - ICON)
+        } else {
+            0
+        };
+        let height = (aug_top_rel + aug_block_h + PAD_Y).min(max_h);
+        let shown_augs = comp.augments.iter().skip(first * aug_cols).take(shown_rows * aug_cols).count();
+        let item_hits = comp.carousel.len() + shown_augs;
+        let aug_top = BOARD_TOP + aug_top_rel;
+        let aug_track = if shown_rows > 0 {
+            shown_rows as i32 * aug_pitch - (aug_pitch - ICON)
+        } else {
+            0
+        };
+        let scrollbar = has_aug.then_some((aug_top, aug_track, shown_rows, aug_rows_total, first));
+        self.side_strip_shell(
+            width,
+            height,
+            collapsed,
+            limit,
+            item_hits,
+            ToggleCompGuide,
+            scrollbar,
+            |canvas, x, collapsed| {
+                let mut y = BOARD_TOP + PAD_Y;
+                if has_car {
+                    if !collapsed {
+                        canvas.text([x + PAD_X, y, width - PAD_X * 2, TITLE_H], "Carousel", 13, true, INK, false)?;
+                        y += TITLE_H;
+                    }
+                    for (ri, group) in comp.carousel.chunks(car_cols).enumerate() {
+                        let ry = y + ri as i32 * car_row_pitch;
+                        for (ci, id) in group.iter().enumerate() {
+                            let idx = ri * car_cols + ci;
+                            let ix = if collapsed {
+                                x + (width - (CAR_RANK_W + 2 + ICON)) / 2
+                            } else {
+                                x + PAD_X + ci as i32 * CAR_ITEM_W
+                            };
+                            let hit_box = [ix, ry, CAR_RANK_W + 2 + ICON, CAR_ROW_H];
+                            let action = Detail(id.clone());
+                            if canvas.focus == Some(canvas.hits.len()) {
+                                canvas.hover = Some(action.clone());
+                            }
+                            let hot = canvas.hit(hit_box, action);
+                            if hot {
+                                canvas.slab(inset(hit_box, -1), 4, HOVER, None)?;
+                            }
+                            canvas.text([ix, ry, CAR_RANK_W, CAR_ROW_H], &(idx + 1).to_string(), 12, true, SAGE, true)?;
+                            canvas.icon([ix + CAR_RANK_W + 2, ry + 1, ICON, ICON], id)?;
+                        }
+                    }
+                    y += car_rows as i32 * car_row_pitch - (car_row_pitch - CAR_ROW_H);
+                }
+                if has_car && has_aug {
+                    let pad = if collapsed { 6 } else { PAD_X };
+                    canvas.fill([x + pad, y + 4, width - pad * 2, 1], LINE)?;
+                    y += HAIRLINE_H;
+                }
+                if has_aug {
+                    if !collapsed {
+                        canvas.text([x + PAD_X, y, width - PAD_X * 2, TITLE_H], "Key augments", 13, true, INK, false)?;
+                        y += TITLE_H;
+                    }
+                    let pad_x = if collapsed { if limit > 0 { 4 } else { 6 } } else { PAD_X };
+                    let scroll_reserve = if limit > 0 { 4 } else { 0 };
+                    let row_w = width - pad_x * 2 - scroll_reserve;
+                    for (ri, group) in comp
+                        .augments
+                        .iter()
+                        .skip(first * aug_cols)
+                        .take(shown_rows * aug_cols)
+                        .collect::<Vec<_>>()
+                        .chunks(aug_cols)
+                        .enumerate()
+                    {
+                        let ry = y + ri as i32 * aug_pitch;
+                        for (ci, id) in group.iter().enumerate() {
+                            let action = Detail((*id).clone());
+                            if canvas.focus == Some(canvas.hits.len()) {
+                                canvas.hover = Some(action.clone());
+                            }
+                            if collapsed {
+                                let bx = x + pad_x + ci as i32 * (ICON + 4);
+                                let b = [bx, ry, ICON, ICON];
+                                let hot = canvas.hit(b, action);
+                                if hot {
+                                    canvas.slab(inset(b, -1), 4, HOVER, None)?;
+                                }
+                                canvas.icon(b, id)?;
+                            } else {
+                                let b = [x + pad_x, ry, row_w, ICON];
+                                let hot = canvas.hit(b, action);
+                                if hot {
+                                    canvas.slab([b[0] - 2, b[1] - 1, b[2] + 4, b[3] + 2], 4, HOVER, None)?;
+                                }
+                                canvas.icon([b[0], b[1], ICON, ICON], id)?;
+                                canvas.label([b[0] + ICON + 6, b[1], (row_w - ICON - 6).max(20), ICON], name(canvas.panel, id), 12, INK, false)?;
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            },
+        )?;
+        Ok(true)
     }
 
     pub(super) fn folded(&mut self) -> Result<(), String> {
@@ -611,7 +814,7 @@ impl Canvas<'_> {
             x += 79;
         }
         if let Some(g) = guide.filter(|_| show) {
-            return self.guide(g, bar+43, false);
+            return self.guide(g, bar+43, false, true);
         }
         if let Some(ids) = ledger {
             return self.comp_augments(ids, bar);
@@ -736,7 +939,7 @@ impl Canvas<'_> {
         }
     }
 
-    pub(super) fn guide(&mut self, g: &Comp, y: i32, show_final: bool) -> Result<(), String> {
+    pub(super) fn guide(&mut self, g: &Comp, y: i32, show_final: bool, show_side_sections: bool) -> Result<(), String> {
         const BOARD_H: i32 = 160;
         const GUIDE_STEP: i32 = 40;
         enum Row<'a> {
@@ -771,13 +974,13 @@ impl Canvas<'_> {
                 for group in g.early_units.chunks(9) { lines.push((Row::Units(group), 51)); }
             }
         }
-        if !g.carousel.is_empty() {
+        if show_side_sections && !g.carousel.is_empty() {
             lines.push((Row::Title("Carousel priority"), 28));
             for (i, group) in g.carousel.chunks(8).enumerate() {
                 lines.push((Row::Parts(group, i * 8), 38));
             }
         }
-        if !g.augments.is_empty() {
+        if show_side_sections && !g.augments.is_empty() {
             lines.push((Row::Title("Key augments"), 28));
             for group in g.augments.chunks(2) { lines.push((Row::Augments(group), 32)); }
         }
@@ -1172,7 +1375,7 @@ mod tests {
             panel.planner_trait_offset = 0;
             let mut input = Input::default();
             let l = paint(&panel, &mut input);
-            let (strip, limit) = input.planner_traits.unwrap();
+            let (strip, limit) = input.side_strip.unwrap();
             let [x, y, w, h] = strip;
             assert_eq!((x, y, w), (if side == TftSide::Left { WIDTH } else { -170 }, BOARD_TOP, 170));
             assert!(limit > 0);
@@ -1189,16 +1392,16 @@ mod tests {
             // Hovering adds the handle outside the rows and moves nothing else.
             let rows = |input: &Input| input.hits.iter().filter(|(_, a)| matches!(a, Detail(_))).cloned().collect::<Vec<_>>();
             let still = rows(&input);
-            panel.planner_traits_hot = true;
+            panel.side_strip_hot = true;
             let hovered = paint(&panel, &mut input);
             assert_eq!((hovered.x, hovered.gutter, hovered.offset), (l.x, l.gutter, l.offset));
             assert_eq!(rows(&input), still);
-            assert_eq!(input.planner_traits.unwrap().0[2], 170 + Panel::PLANNER_TRAIT_HANDLE);
+            assert_eq!(input.side_strip.unwrap().0[2], 170 + Panel::PLANNER_TRAIT_HANDLE);
             let (button, _) = input.hits.iter().find(|(_, a)| *a == TogglePlannerTraits).unwrap();
             assert_eq!((button[2], button[3]), (Panel::PLANNER_TRAIT_HANDLE, h));
             assert_eq!(button[0], if side == TftSide::Left { x + w } else { x - Panel::PLANNER_TRAIT_HANDLE });
             let click = input.click_at(&l, px(button[0] + 8), py(button[1] + h / 2));
-            assert!(region_contains(&hit_region(&l, None, input.planner_traits.map(|(b, _)| b)), px(outside), py(y + 8)));
+            assert!(region_contains(&hit_region(&l, None, input.side_strip.map(|(b, _)| b)), px(outside), py(y + 8)));
             assert_eq!(click, (false, Some(TogglePlannerTraits)));
             assert_eq!(input.click_at(&l, px(x + 2), py(y + 1)), (true, None));
             let pool_offset = panel.offsets[Tab::Plan as usize];
@@ -1206,10 +1409,10 @@ mod tests {
             assert_eq!(panel.planner_trait_offset, limit);
             assert_eq!(panel.offsets[Tab::Plan as usize], pool_offset);
             panel.act(click.1.unwrap(), None, false);
-            panel.planner_traits_hot = false;
+            panel.side_strip_hot = false;
             let l = paint(&panel, &mut input);
             assert!(panel.settings.planner_traits_collapsed);
-            let (strip, _) = input.planner_traits.unwrap();
+            let (strip, _) = input.side_strip.unwrap();
             assert_eq!(strip[2], 64);
             let (row, action) = input.hits.iter().rev()
                 .find(|(b, a)| in_box(&strip, b[0], b[1]) && matches!(a, Detail(_))).unwrap();
@@ -1230,7 +1433,7 @@ mod tests {
             paint(&panel, &mut input);
             assert_eq!(panel.planner_trait_offset, 0);
             assert_ne!(input.hits[focused].1, Detail("Trait 00".into()));
-            assert_eq!(input.planner_traits.unwrap().0[2], 64 + Panel::PLANNER_TRAIT_HANDLE);
+            assert_eq!(input.side_strip.unwrap().0[2], 64 + Panel::PLANNER_TRAIT_HANDLE);
             assert_eq!(input.hover.as_ref(), Some(&input.hits[focused].1));
             assert_eq!(input.flyout.as_ref().map(|f| &f.action), input.hover.as_ref());
         }
@@ -1265,6 +1468,199 @@ mod tests {
     fn planner_traits_leave_eight_unit_rows_with_the_full_ribbon() {
         let top = 314 + 72 + POOL_TOP + POOL_ROWS_TOP;
         assert_eq!(pool_rows(super::PLAN_HEIGHT - top), 8);
+    }
+
+    fn comp_strip_panel(carousel: usize, augments: usize) -> Panel {
+        let mut catalog = test_catalog();
+        for i in 0..carousel {
+            let id = format!("car_{i}");
+            catalog.assets.items.insert(id.clone(), serde_json::from_value(serde_json::json!({
+                "name": format!("Item {i}")
+            })).unwrap());
+        }
+        for i in 0..augments {
+            let id = format!("aug_{i:02}");
+            catalog.assets.augments.insert(id.clone(), serde_json::from_value(serde_json::json!({
+                "name": format!("Augment Name {i:02}"), "tier": 2
+            })).unwrap());
+            catalog.augment_tiers.insert(id, 2);
+        }
+        let make_comp = |id: &str, name: &str, units: &[&str]| -> Comp {
+            serde_json::from_value(serde_json::json!({
+                "id": id,
+                "name": name,
+                "tier": "A",
+                "source": "TFTAcademy",
+                "source_url": "",
+                "main_champion": "u0",
+                "units": units.iter().map(|u| serde_json::json!({"api_name": u})).collect::<Vec<_>>(),
+                "carousel": (0..carousel).map(|i| format!("car_{i}")).collect::<Vec<_>>(),
+                "augments": (0..augments).map(|i| format!("aug_{i:02}")).collect::<Vec<_>>(),
+                "description": "Play for Jax items.",
+                "stage_tips": [{"stage": "Stage 2", "tip": "Roll early."}],
+            })).unwrap()
+        };
+        let mut panel = Panel {
+            tab: Tab::Comps,
+            comp_detail: Some("c1".into()),
+            comp_tab: super::super::plan::CompTab::Guide,
+            catalog: Some(catalog),
+            comps: vec![
+                make_comp("c1", "JAXDD", &["u0", "u1", "u2"]),
+                make_comp("c2", "JAXDD Alt", &["u0", "u1", "u2", "u3"]),
+            ],
+            ..Panel::default()
+        };
+        panel.bamboo.set_guide(crate::tft::model::BambooGuide::default());
+        panel
+    }
+
+    #[test]
+    fn comp_guide_strip_visibility_matches_tab_state_and_data() {
+        let mut panel = comp_strip_panel(4, 16);
+        assert_eq!(panel.side_strip_kind(), Some(super::super::plan::SideStrip::CompGuide));
+
+        panel.comp_tab = super::super::plan::CompTab::Items;
+        assert_eq!(panel.side_strip_kind(), None);
+        panel.comp_tab = super::super::plan::CompTab::Guide;
+
+        panel.folded = true;
+        assert_eq!(panel.side_strip_kind(), None);
+        panel.folded = false;
+
+        panel.minimized = true;
+        assert_eq!(panel.side_strip_kind(), None);
+        panel.minimized = false;
+
+        panel.comp_detail = None;
+        panel.overview = true;
+        assert_eq!(panel.side_strip_kind(), None);
+        panel.overview = false;
+        panel.comp_detail = Some("c1".into());
+
+        // Carousel only or augments only still shows the strip; neither hides it.
+        panel.comps[0].augments.clear();
+        assert_eq!(panel.side_strip_kind(), Some(super::super::plan::SideStrip::CompGuide));
+        panel.comps[0].augments = vec!["aug_00".into()];
+        panel.comps[0].carousel.clear();
+        assert_eq!(panel.side_strip_kind(), Some(super::super::plan::SideStrip::CompGuide));
+        panel.comps[0].augments.clear();
+        assert_eq!(panel.side_strip_kind(), None);
+
+        // Planner's own Guide segment keeps in-panel content and does not trigger CompGuide strip.
+        let _renderer = Renderer::create(false).unwrap();
+        let mut surface = Surface::new(WIDTH, 700).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let g = comp_strip_panel(4, 4).comps.remove(0);
+        let p = comp_strip_panel(4, 4);
+        let mut canvas = Canvas::new(Target::Gdi(&surface), &p, 700);
+        canvas.guide(&g, 100, false, true).unwrap();
+        assert!(canvas.hits.iter().any(|(_, a)| *a == Detail("car_0".into())));
+        assert!(canvas.hits.iter().any(|(_, a)| *a == Detail("aug_00".into())));
+        assert!(canvas.side_strip.is_none());
+    }
+
+    #[test]
+    fn comp_guide_strip_works_on_both_docks_scrolls_long_lists_and_clears_hover_cards() {
+        let _renderer = Renderer::create(false).unwrap();
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let mut panel = comp_strip_panel(4, 30);
+        let paint = |panel: &Panel, input: &mut Input| {
+            let l = layout_on(game, panel, |_, _| Some(game));
+            let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
+            surface.tft_text = Some(Type::new().unwrap());
+            paint_panel(Target::Gdi(&surface), panel, input, &l).unwrap();
+            l
+        };
+
+        for side in [TftSide::Left, TftSide::Right] {
+            panel.settings.side = side;
+            panel.settings.comp_guide_collapsed = false;
+            panel.comp_guide_offset = 0;
+            panel.offsets[Tab::Comps as usize] = 0;
+            panel.comp_tab = super::super::plan::CompTab::Guide;
+            let mut input = Input::default();
+            let guide_l = paint(&panel, &mut input);
+            let (strip, limit) = input.side_strip.expect("comp guide strip drawn");
+            let [x, y, w, h] = strip;
+            assert_eq!(x, if side == TftSide::Left { WIDTH } else { -Panel::COMP_GUIDE_STRIP_WIDTH });
+            assert_eq!(y, BOARD_TOP);
+            assert_eq!(w, Panel::COMP_GUIDE_STRIP_WIDTH);
+            assert!(y + h <= guide_l.height, "strip must never extend below panel");
+            assert!(limit > 0, "30 augments scroll inside the strip");
+            // The longest real guide has 24 and fits at 1080p.
+            let mut longest = Input::default();
+            let mut real = comp_strip_panel(4, 24);
+            real.settings.side = side;
+            paint(&real, &mut longest);
+            assert_eq!(longest.side_strip.unwrap().1, 0);
+
+            // Switching to Items and back, or collapsing, must not move the panel sideways.
+            panel.comp_tab = super::super::plan::CompTab::Items;
+            let items_l = layout_on(game, &panel, |_, _| Some(game));
+            assert_eq!(items_l.x, guide_l.x);
+            panel.comp_tab = super::super::plan::CompTab::Guide;
+            panel.act(ToggleCompGuide, None, false);
+            assert!(panel.settings.comp_guide_collapsed);
+            assert!(!panel.settings.planner_traits_collapsed);
+            let collapsed_l = paint(&panel, &mut input);
+            assert_eq!(collapsed_l.x, guide_l.x);
+            assert_eq!(input.side_strip.unwrap().0[2], Panel::SIDE_STRIP_COLLAPSED_WIDTH);
+
+            // Collapsed hover opens full Detail card past the strip (not tiny name-only pill).
+            let cstrip = input.side_strip.unwrap().0;
+            let (row, action) = input.hits.iter()
+                .find(|(b, a)| in_box(&cstrip, b[0], b[1]) && matches!(a, Detail(id) if id == "aug_00"))
+                .unwrap().clone();
+            input.hover = input.resolve_at(row[0] + 4, row[1] + 4).1;
+            assert_eq!(input.hover, Some(action));
+            paint(&panel, &mut input);
+            let flyout = input.flyout.as_ref().expect("detail card for collapsed augment");
+            if side == TftSide::Left {
+                assert!(flyout.rect[0] >= cstrip[0] + cstrip[2] + Panel::SIDE_STRIP_HANDLE + 6);
+            } else {
+                assert!(flyout.rect[0] + flyout.rect[2] <= cstrip[0] - Panel::SIDE_STRIP_HANDLE - 6);
+            }
+
+            // Wheel over strip scrolls strip only; wheel over panel scrolls guide only.
+            panel.act(ToggleCompGuide, None, false);
+            paint(&panel, &mut input);
+            input.scroll_limit = 5;
+            assert!(input.scroll_at(&mut panel, x + 12, y + 40, 1));
+            assert_eq!(panel.comp_guide_offset, 1);
+            assert_eq!(panel.offsets[Tab::Comps as usize], 0);
+            assert!(input.scroll_at(&mut panel, 100, 300, 1));
+            assert_eq!(panel.comp_guide_offset, 1);
+            assert_eq!(panel.offsets[Tab::Comps as usize], 1);
+
+            // Open versions menu clears strip hits and blocks wheel scrolling over strip.
+            panel.act(CompVersionsMenu(true), None, false);
+            paint(&panel, &mut input);
+            assert!(!input.hits.iter().any(|(_, a)| matches!(a, Detail(_) | ToggleCompGuide)));
+            assert!(!input.scroll_at(&mut panel, x + 12, y + 40, 1));
+            assert_eq!(panel.comp_guide_offset, 1);
+            panel.act(CompVersionsMenu(false), None, false);
+        }
+    }
+
+    #[test]
+    fn comp_guide_falls_back_in_panel_when_no_room_on_either_side() {
+        let _renderer = Renderer::create(false).unwrap();
+        let mut panel = comp_strip_panel(2, 4);
+        let game = Bounds { x: 0, y: 0, width: 1920, height: 1080 };
+        let narrow = Bounds { x: 0, y: 0, width: 580, height: 1080 };
+        let l = layout_on(game, &panel, |_, _| Some(narrow));
+        assert!(l.gutter < Panel::COMP_GUIDE_STRIP_WIDTH + Panel::SIDE_STRIP_HANDLE);
+        let mut surface = Surface::new(l.window.width, l.window.height).unwrap();
+        surface.tft_text = Some(Type::new().unwrap());
+        let mut input = Input::default();
+        paint_panel(Target::Gdi(&surface), &panel, &mut input, &l).unwrap();
+        assert!(input.side_strip.is_none());
+        assert!(input.hits.iter().any(|(_, a)| *a == Detail("car_0".into())));
+        assert!(input.hits.iter().any(|(_, a)| *a == Detail("aug_00".into())));
+        panel.comp_tab = super::super::plan::CompTab::Items;
+        let items_l = layout_on(game, &panel, |_, _| Some(narrow));
+        assert_eq!(items_l.x, l.x);
     }
 
     #[test]
@@ -1339,7 +1735,7 @@ mod tests {
             hover: Some(Open(Tab::Plan)),
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         };
         canvas.folded().unwrap();
         let mut input = Input::default();
@@ -1371,7 +1767,7 @@ mod tests {
             hover: Some(ToggleDone(Some(0), 0)),
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         };
         cdup.folded().unwrap();
         let btns: Vec<_> = cdup.hits.iter().filter(|(_, a)| matches!(a, ToggleDone(..))).collect();
@@ -1446,7 +1842,7 @@ mod tests {
             hover: Some(Cell(8)),
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         };
         canvas.board(213, 100, &p.units, true, false).unwrap();
         let mut input = Input::default();
@@ -1484,7 +1880,7 @@ mod tests {
             hover: Some(ToggleDone(Some(0), 0)),
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         };
         cdup.board(213, 100, &dup.units, true, false).unwrap();
         let btns: Vec<_> = cdup.hits.iter().filter(|(_, a)| matches!(a, ToggleDone(..))).collect();
@@ -1508,7 +1904,7 @@ mod tests {
             hover: Some(Cell(8)),
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         };
         ro.board(213, 100, &p.units, false, false).unwrap();
         assert!(!ro.hits.iter().any(|(_, a)| matches!(a, ToggleDone(..))));

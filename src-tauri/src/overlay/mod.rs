@@ -63,6 +63,7 @@ pub struct TftSettings {
     pub cheat_banner: Option<[u16; 2]>,
     pub cheat_banner_collapsed: bool,
     pub planner_traits_collapsed: bool,
+    pub comp_guide_collapsed: bool,
     /// Collapsed to the 36x36 brand socket puck (R19-A).
     pub minimized: bool,
 }
@@ -83,6 +84,7 @@ impl Default for TftSettings {
             cheat_banner: None,
             cheat_banner_collapsed: false,
             planner_traits_collapsed: false,
+            comp_guide_collapsed: false,
             minimized: false,
         }
     }
@@ -96,6 +98,7 @@ impl TftSettings {
             cheat_banner: saved.cheat_banner,
             cheat_banner_collapsed: saved.cheat_banner_collapsed,
             planner_traits_collapsed: saved.planner_traits_collapsed,
+            comp_guide_collapsed: saved.comp_guide_collapsed,
             minimized: saved.minimized,
             ..self
         }
@@ -343,6 +346,18 @@ fn save_tft_planner_traits(collapsed: bool) {
     let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
     save_tft(app, "TFT planner traits", move || REVISION.load(Ordering::Acquire) == revision, move |saved| {
         saved.planner_traits_collapsed = collapsed;
+    });
+}
+
+/// Saves the comp guide side strip preference off the overlay's input loop.
+fn save_tft_comp_guide(collapsed: bool) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static REVISION: AtomicU64 = AtomicU64::new(0);
+
+    let Some(app) = APP.get() else { return };
+    let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
+    save_tft(app, "TFT comp guide strip", move || REVISION.load(Ordering::Acquire) == revision, move |saved| {
+        saved.comp_guide_collapsed = collapsed;
     });
 }
 
@@ -844,12 +859,28 @@ mod tests {
     fn planner_traits_settings_default_round_trip_and_survive_app_updates() {
         let old: TftSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
         assert!(!old.planner_traits_collapsed);
+        assert!(!old.comp_guide_collapsed);
         let saved = TftSettings { planner_traits_collapsed: true, ..old };
         let reloaded: TftSettings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
         assert!(reloaded.planner_traits_collapsed);
+        assert!(!reloaded.comp_guide_collapsed);
         let page = TftSettings { shop_marks: false, ..old };
         let updated = page.with_live_state(reloaded);
-        assert!(updated.planner_traits_collapsed && !updated.shop_marks);
+        assert!(updated.planner_traits_collapsed && !updated.comp_guide_collapsed && !updated.shop_marks);
+    }
+
+    #[test]
+    fn comp_guide_strip_setting_is_independent_and_loads_old_files() {
+        let old: TftSettings = serde_json::from_str(r#"{"enabled":true,"plannerTraitsCollapsed":true}"#).unwrap();
+        assert!(old.planner_traits_collapsed);
+        assert!(!old.comp_guide_collapsed);
+        let saved = TftSettings { planner_traits_collapsed: false, comp_guide_collapsed: true, ..old };
+        let reloaded: TftSettings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        assert!(!reloaded.planner_traits_collapsed);
+        assert!(reloaded.comp_guide_collapsed);
+        let page = TftSettings { shop_marks: false, ..TftSettings::default() };
+        let updated = page.with_live_state(reloaded);
+        assert!(!updated.planner_traits_collapsed && updated.comp_guide_collapsed && !updated.shop_marks);
     }
 
     #[test]

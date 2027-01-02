@@ -164,7 +164,7 @@ pub(super) struct Canvas<'a> {
     pub hover: Option<Action>,
     pub drag: Option<&'a Drag>,
     pub flyout: Option<Flyout>,
-    pub planner_traits: Option<(Box2, usize)>,
+    pub side_strip: Option<(Box2, usize)>,
 }
 
 impl<'a> Canvas<'a> {
@@ -184,7 +184,7 @@ impl<'a> Canvas<'a> {
             hover: None,
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         }
     }
 }
@@ -758,7 +758,7 @@ impl Canvas<'_> {
                 self.slab(thumb, 2, 0xff696970, None)?;
             }
             // Both can cover the panel itself.
-            if self.drag.is_some() || self.gutter - self.panel.planner_trait_reach() < CARD {
+            if self.drag.is_some() || self.gutter - self.panel.side_strip_reach() < CARD {
                 self.flush()?;
             }
             if let Some(drag) = self.drag {

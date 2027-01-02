@@ -40,6 +40,7 @@ fn save_shot(
     r: &Renderer,
     p: &Panel,
     l: &Layout,
+    strip_w: i32,
     whole_window: bool,
     outline: bool,
 ) {
@@ -53,8 +54,7 @@ fn save_shot(
     let win_h = l.window.height;
     let panel_w = (p.width() as f32 * l.scale).round() as i32;
     let left = (l.x - l.window.x).max(0);
-    let strip = if p.planner_traits_hot { p.planner_trait_reach() } else { p.planner_trait_width() };
-    let strip = (strip.min(l.gutter) as f32 * l.scale).round() as i32;
+    let strip = (strip_w.min(l.gutter) as f32 * l.scale).round() as i32;
     let (x0, out_w) = if whole_window {
         (0, win_w)
     } else {
@@ -103,7 +103,8 @@ fn shot(
 ) {
     present(r, p, input, game).unwrap();
     let l = layout(game, p);
-    save_shot(out_dir, name, r, p, &l, whole_window, outline);
+    let strip_w = input.side_strip.map(|(b, _)| b[2]).unwrap_or(0);
+    save_shot(out_dir, name, r, p, &l, strip_w, whole_window, outline);
 }
 
 #[cfg(feature = "d2d")]
@@ -429,6 +430,71 @@ fn render_overlay_screenshots(planner_only: bool) {
     p.act(Action::CompDetail(Some(comp)), None, false);
     input.hover = None;
     shot(&out, "overlay-comp-detail", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::CompDetail(None), None, false);
+
+    // Comp guide side strip shots (JAXDD when present, otherwise richest comp with both sections).
+    let jax_id = p
+        .comps
+        .iter()
+        .find(|c| c.source == Source::TftAcademy && c.name == "JAXDD")
+        .or_else(|| {
+            p.comps
+                .iter()
+                .filter(|c| c.source == Source::TftAcademy)
+                .max_by_key(|c| (!c.carousel.is_empty(), c.augments.len(), c.stage_tips.len()))
+        })
+        .map(|c| c.id.clone())
+        .expect("fixture needs a TftAcademy comp for overlay-comp-guide-strip");
+    let longest_id = p
+        .comps
+        .iter()
+        .filter(|c| c.source == Source::TftAcademy)
+        .max_by_key(|c| c.augments.len())
+        .map(|c| c.id.clone())
+        .expect("fixture needs a TftAcademy comp for overlay-comp-guide-strip-long");
+    p.settings.comp_guide_collapsed = false;
+    p.settings.side = TftSide::Left;
+    p.side_strip_hot = false;
+    p.act(Action::CompDetail(Some(jax_id.clone())), None, false);
+    p.act(Action::CompTabTo(plan::CompTab::Guide), None, false);
+    input.hover = None;
+    shot(&out, "overlay-comp-guide-strip", &mut r, &p, &mut input, game, false, false);
+    if let Some(catalog) = &p.catalog {
+        let font = Type::new().unwrap();
+        let mut widest: Option<(i32, &str)> = None;
+        for c in p.comps.iter().filter(|c| c.source == Source::TftAcademy) {
+            for aid in &c.augments {
+                let nm = catalog.assets.augments.get(aid).map_or(aid.as_str(), |a| a.name.as_str());
+                let w = (font.measure(nm, 12., false).unwrap()).ceil() as i32;
+                if widest.is_none_or(|(best, _)| w > best) {
+                    widest = Some((w, nm));
+                }
+            }
+        }
+        println!("widest augment name (12px): {widest:?}, text budget at {}px (no scroll / scroll) = {} / {}", Panel::COMP_GUIDE_STRIP_WIDTH, Panel::COMP_GUIDE_STRIP_WIDTH - 16 - 24 - 6, Panel::COMP_GUIDE_STRIP_WIDTH - 20 - 24 - 6);
+    }
+    p.act(Action::ToggleCompGuide, None, false);
+    shot(&out, "overlay-comp-guide-strip-collapsed", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::ToggleCompGuide, None, false);
+    p.settings.side = TftSide::Right;
+    shot(&out, "overlay-comp-guide-strip-right-docked", &mut r, &p, &mut input, game, false, false);
+    p.settings.side = TftSide::Left;
+    p.act(Action::CompDetail(Some(longest_id)), None, false);
+    p.act(Action::CompTabTo(plan::CompTab::Guide), None, false);
+    shot(&out, "overlay-comp-guide-strip-long", &mut r, &p, &mut input, game, false, false);
+    p.act(Action::CompDetail(Some(jax_id)), None, false);
+    p.act(Action::CompTabTo(plan::CompTab::Guide), None, false);
+    shot(
+        &out,
+        "overlay-comp-guide-strip-720p",
+        &mut r,
+        &p,
+        &mut input,
+        Bounds { x: -20000, y: -20000, width: 1280, height: 720 },
+        false,
+        false,
+    );
+    p.settings.comp_guide_collapsed = false;
     p.act(Action::CompDetail(None), None, false);
 
     p.act(Action::Open(Tab::Comps), None, false);
@@ -996,7 +1062,7 @@ fn planner_screenshots(out: &Path, r: &mut Renderer, p: &mut Panel, input: &mut 
     input.hover_index = None;
     input.hover = Some(Action::ToggleDone(board_hover.0, board_hover.1));
     shot(out, "overlay-planner-done", r, p, input, game, false, false);
-    let ([x, y, w, _], _) = input.planner_traits.expect("expanded trait strip");
+    let ([x, y, w, _], _) = input.side_strip.expect("expanded trait strip");
     assert_eq!((x, w), (p.width(), 170));
     assert!(window_contains(r.hwnd, x + 5, y + 5));
     assert!(!window_contains(r.hwnd, x + 5, y - 5));
@@ -1007,8 +1073,8 @@ fn planner_screenshots(out: &Path, r: &mut Renderer, p: &mut Panel, input: &mut 
     input.hover = None;
     p.act(Action::TogglePlannerTraits, None, false);
     shot(out, "overlay-planner-collapsed", r, p, input, game, false, false);
-    assert_eq!(input.planner_traits.unwrap().0[2], 64);
-    p.planner_traits_hot = true;
+    assert_eq!(input.side_strip.unwrap().0[2], 64);
+    p.side_strip_hot = true;
     shot(out, "overlay-planner-collapsed-handle", r, p, input, game, false, false);
     p.act(Action::TogglePlannerTraits, None, false);
     shot(out, "overlay-planner-handle", r, p, input, game, false, false);
@@ -1016,9 +1082,9 @@ fn planner_screenshots(out: &Path, r: &mut Renderer, p: &mut Panel, input: &mut 
     input.hover = Some(Action::TogglePlannerTraits);
     shot(out, "overlay-planner-right-docked-handle", r, p, input, game, false, false);
     input.hover = None;
-    p.planner_traits_hot = false;
+    p.side_strip_hot = false;
     shot(out, "overlay-planner-right-docked", r, p, input, game, false, false);
-    assert_eq!(input.planner_traits.unwrap().0[0], -170);
+    assert_eq!(input.side_strip.unwrap().0[0], -170);
     p.settings.side = TftSide::Left;
 
     p.units = probe::preview_plan_team(p);
@@ -1052,7 +1118,7 @@ fn planner_screenshots(out: &Path, r: &mut Renderer, p: &mut Panel, input: &mut 
         input.hover_index = None;
         input.hover = Some(action);
         shot(out, name, r, p, input, game, true, false);
-        let ([x, _, w, _], _) = input.planner_traits.unwrap();
+        let ([x, _, w, _], _) = input.side_strip.unwrap();
         assert!(input.flyout.as_ref().unwrap().rect[0] >= x + w + 6);
     }
 }

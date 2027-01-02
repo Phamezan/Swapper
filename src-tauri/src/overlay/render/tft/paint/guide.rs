@@ -535,7 +535,7 @@ mod tests {
             hover: None,
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         }
     }
 

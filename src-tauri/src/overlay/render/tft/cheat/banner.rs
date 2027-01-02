@@ -477,7 +477,7 @@ fn default_banner_pos(
     (x, game.y + game.height / 25)
 }
 
-fn beside_planner_traits(game: Bounds, panel: Bounds, strip: Bounds, width: i32, height: i32, y: i32) -> (i32, i32) {
+fn beside_side_strip(game: Bounds, panel: Bounds, strip: Bounds, width: i32, height: i32, y: i32) -> (i32, i32) {
     let game_right = game.x + game.width;
     let game_bottom = game.y + game.height;
     let max_x = (game_right - width).max(game.x);
@@ -524,10 +524,10 @@ pub(super) fn banner_bounds(
     let (width, height) = size;
     let (x, y) = match panel.settings.cheat_banner {
         Some(offset) => from_offset(game, offset),
-        None if layout.planner_traits.is_some() => {
-            let strip = layout.planner_traits.unwrap();
+        None if layout.side_strip.is_some() => {
+            let strip = layout.side_strip.unwrap();
             let expanded = scaled(FULL_WIDTH, banner_scale(game, panel));
-            let (x, y) = beside_planner_traits(game, panel_bounds(layout), strip, expanded, height, game.y + game.height / 25 + shift);
+            let (x, y) = beside_side_strip(game, panel_bounds(layout), strip, expanded, height, game.y + game.height / 25 + shift);
             (x, y - shift)
         }
         None => {
@@ -613,7 +613,7 @@ fn cheat_banner_clears_planner_trait_strip_on_both_docks_and_resolutions() {
                     width,
                     height: scaled(420, layout.scale),
                 };
-                layout.planner_traits = Some(strip);
+                layout.side_strip = Some(strip);
                 let scale = banner_scale(game, &panel);
                 let banner = banner_bounds(game, &panel, &layout, (scaled(FULL_WIDTH, scale), scaled(210, scale)), 0);
                 assert!(banner.x + banner.width <= strip.x || strip.x + strip.width <= banner.x
@@ -624,6 +624,42 @@ fn cheat_banner_clears_planner_trait_strip_on_both_docks_and_resolutions() {
                 if layout.offset > 0 && strip.x >= 14 + banner.width {
                     assert_eq!(banner.x + banner.width, strip.x - 14);
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn cheat_banner_clears_comp_guide_strip_on_both_docks_and_resolutions() {
+    use crate::overlay::TftSide;
+    for (width, height) in [(1920, 1080), (1280, 720)] {
+        let game = Bounds { x: 0, y: 0, width, height };
+        for side in [TftSide::Left, TftSide::Right] {
+            for collapsed in [false, true] {
+                let mut panel = super::super::plan::Panel::default();
+                panel.tab = super::super::plan::Tab::Comps;
+                panel.comp_detail = Some("c1".into());
+                panel.comps.push(serde_json::from_value(serde_json::json!({
+                    "id": "c1", "name": "C", "tier": "S", "source": "TFTAcademy", "source_url": "",
+                    "units": [], "carousel": ["i1"], "augments": ["a1"]
+                })).unwrap());
+                panel.settings.side = side;
+                panel.settings.comp_guide_collapsed = collapsed;
+                let mut layout = super::super::layout_on(game, &panel, |_, _| Some(game));
+                let pane = panel_bounds(&layout);
+                let strip_w = scaled(panel.side_strip_reach(), layout.scale);
+                let strip = Bounds {
+                    x: if layout.offset == 0 { pane.x + pane.width } else { pane.x - strip_w },
+                    y: pane.y + scaled(87, layout.scale),
+                    width: strip_w,
+                    height: scaled(300, layout.scale),
+                };
+                layout.side_strip = Some(strip);
+                let scale = banner_scale(game, &panel);
+                let banner = banner_bounds(game, &panel, &layout, (scaled(FULL_WIDTH, scale), scaled(210, scale)), 0);
+                assert!(banner.x + banner.width <= strip.x || strip.x + strip.width <= banner.x
+                    || banner.y + banner.height <= strip.y || strip.y + strip.height <= banner.y);
             }
         }
     }

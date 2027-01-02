@@ -158,7 +158,7 @@ pub(super) fn flyout(trigger: Box2, panel: i32, height: i32, offset: i32, gutter
 }
 
 /// Prefer the outside of the strip. If space runs out, callers use the panel for the card.
-fn past_planner_traits(strip: Box2, trigger_y: i32, height: i32, offset: i32, gutter: i32, panel: i32, w: i32, h: i32) -> Option<Box2> {
+fn past_side_strip(strip: Box2, trigger_y: i32, height: i32, offset: i32, gutter: i32, panel: i32, w: i32, h: i32) -> Option<Box2> {
     let [x, _, width, _] = strip;
     let left = x < 0;
     let card_x = if left { x - w - 6 } else { x + width + 6 };
@@ -408,7 +408,7 @@ fn versions_on_the_comp_page_open_no_card() {
             hover: Some(action),
             drag: None,
             flyout: None,
-            planner_traits: None,
+            side_strip: None,
         };
         canvas.card().unwrap();
         assert_eq!(canvas.flyout.is_some(), shows);
@@ -445,7 +445,7 @@ fn sticky_detail_ignores_unrelated_hover_for_source_and_trigger() {
         hover: Some(Action::Fold),
         drag: None,
         flyout: None,
-        planner_traits: None,
+        side_strip: None,
     };
     canvas.card().unwrap();
     let flyout = canvas.flyout.expect("sticky detail flyout");
@@ -471,17 +471,17 @@ fn flyouts_open_beside_the_trigger_flip_and_clamp() {
 }
 
 #[test]
-fn planner_trait_flyout_opens_past_the_strip_on_both_sides() {
+fn side_strip_flyout_opens_past_the_strip_on_both_sides() {
     assert_eq!(
-        past_planner_traits([WIDTH, 87, 170, 200], 90, 700, 0, 500, WIDTH, 320, 200),
+        past_side_strip([WIDTH, 87, 170, 200], 90, 700, 0, 500, WIDTH, 320, 200),
         Some([WIDTH + 176, 90, 320, 200])
     );
     assert_eq!(
-        past_planner_traits([-170, 87, 170, 200], 630, 700, 500, 500, WIDTH, 320, 200),
+        past_side_strip([-170, 87, 170, 200], 630, 700, 500, 500, WIDTH, 320, 200),
         Some([-496, 498, 320, 200])
     );
     assert_eq!(
-        past_planner_traits([WIDTH, 87, 170, 200], 90, 700, 0, 450, WIDTH, 320, 200),
+        past_side_strip([WIDTH, 87, 170, 200], 90, 700, 0, 450, WIDTH, 320, 200),
         None
     );
 }
@@ -618,7 +618,7 @@ fn source_card_never_overlaps_any_source_icon_and_takes_no_input() {
                 hover: Some(Provider(s)),
                 drag: None,
                 flyout: None,
-                planner_traits: None,
+                side_strip: None,
             };
             canvas.card().unwrap();
             assert!(canvas.flyout.is_none(), "source card must not block mouse input");
@@ -842,10 +842,10 @@ impl Canvas<'_> {
 
     fn card_position(&self, trigger: Box2, pool: Option<Box2>, w: i32, h: i32) -> Box2 {
         let panel = self.panel.width();
-        let (offset, gutter) = if let Some(([x, y, _, strip_h], _)) = self.planner_traits {
-            let reach = self.panel.planner_trait_reach();
+        let (offset, gutter) = if let Some(([x, y, _, strip_h], _)) = self.side_strip {
+            let reach = self.panel.side_strip_reach();
             let strip = [if x < 0 { -reach } else { panel }, y, reach, strip_h];
-            if let Some(card) = past_planner_traits(strip, trigger[1], self.height, self.offset, self.gutter, panel, w, h) {
+            if let Some(card) = past_side_strip(strip, trigger[1], self.height, self.offset, self.gutter, panel, w, h) {
                 return card;
             }
             (0, 0)
@@ -960,7 +960,9 @@ impl Canvas<'_> {
             .unwrap_or([p.width() - 20, 90, 20, 20]);
         let hover_origin = self.hover.clone();
         let place_hover = |w, h| self.card_position(hover_trigger, None, w, h);
-        if self.planner_traits.is_some_and(|(strip, _)| in_box(&strip, hover_trigger[0], hover_trigger[1])) {
+        if self.panel.side_strip_kind() == Some(plan::SideStrip::PlannerTraits)
+            && self.side_strip.is_some_and(|(strip, _)| in_box(&strip, hover_trigger[0], hover_trigger[1]))
+        {
             let collapsed = p.settings.planner_traits_collapsed;
             let tip = match &hover_origin {
                 Some(Detail(id)) if collapsed && p.detail.as_ref() != Some(id) => Some(name(p, id)),

@@ -97,7 +97,7 @@ fn vision_recording_stays_off_in_release_builds() {
 }
 
 #[test]
-fn settings_snapshot_keeps_live_cheat_banner_and_planner_traits() {
+fn settings_snapshot_keeps_live_cheat_banner_and_side_strips() {
     let incoming = TftSettings {
         cheat_banner: Some([100, 200]),
         ..Default::default()
@@ -106,11 +106,13 @@ fn settings_snapshot_keeps_live_cheat_banner_and_planner_traits() {
         cheat_banner: Some([300, 400]),
         cheat_banner_collapsed: true,
         planner_traits_collapsed: true,
+        comp_guide_collapsed: true,
         ..Default::default()
     };
     let live = super::keep_live_preferences(incoming, live_settings);
     assert!(live.cheat_banner_collapsed);
     assert!(live.planner_traits_collapsed);
+    assert!(live.comp_guide_collapsed);
     assert_eq!(live.cheat_banner, Some([300, 400]));
     let saved = super::keep_live_preferences(incoming, TftSettings::default());
     assert_eq!(saved.cheat_banner, Some([100, 200]));
@@ -1255,7 +1257,7 @@ fn folded_overlay_shows_the_whole_strip_and_acts_only_on_controls() {
         surface.tft_text = Some(Type::new().unwrap());
         let mut input = Input::default();
         paint_panel(paint::Target::Gdi(&surface), p, &mut input, &l).unwrap();
-        let region = hit_region(&l, input.flyout.as_ref(), input.planner_traits.map(|(b, _)| b));
+        let region = hit_region(&l, input.flyout.as_ref(), input.side_strip.map(|(b, _)| b));
         (std::mem::take(&mut input.hits), region, l)
     };
 
