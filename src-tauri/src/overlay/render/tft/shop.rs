@@ -1064,6 +1064,7 @@ fn watch(
                         swords_origin: None,
                     },
                     shop: None,
+                    traits: None,
                     scene: None,
                     choices: Default::default(),
                     item_row: None,
@@ -1222,6 +1223,7 @@ fn watch(
             sample.meta.log.delays = std::mem::take(&mut delays);
             sample.shop = scanner.last.and_then(|row| corpus::masked_shop(game, strip, &pixels, row))
                 .or_else(|| covered.and_then(|row| corpus::masked_hud(game, strip, &pixels, row)));
+            sample.traits = scanner.last.and_then(|row| corpus::shop_traits(game, strip, &pixels, row));
             recorder.submit(sample);
         }
     }

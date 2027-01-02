@@ -104,6 +104,8 @@ pub(super) struct Meta {
 pub(super) struct Sample {
     pub meta: Meta,
     pub shop: Option<RgbImage>,
+    /// The five cards' trait lines, stacked top to bottom.
+    pub traits: Option<image::GrayImage>,
     pub scene: Option<cheat::Scene>,
     pub choices: [Option<super::choice::Sample>; 2],
     pub item_row: Option<image::GrayImage>,
@@ -142,6 +144,38 @@ pub(super) fn masked_shop(game: Bounds, strip: Bounds, pixels: &[u32], row: Row)
         return None;
     }
     masked(game, strip, pixels, shop_rects(row))
+}
+
+/// Where a shop card lists its traits: up to three lines, the last one just above the title.
+fn trait_lines(i: usize) -> [i32; 4] {
+    [264 + i as i32 * 240, 112, 166, 94]
+}
+
+/// Trait lines of all five cards in grey, for checking which champions carry an extra trait.
+pub(super) fn shop_traits(game: Bounds, strip: Bounds, pixels: &[u32], row: Row) -> Option<image::GrayImage> {
+    let width = strip.width as usize;
+    if pixels.len() != width * strip.height as usize || !diagnostic::verified_rims(row, pixels, width) {
+        return None;
+    }
+    let (w, h) = (row.px(166), row.px(94));
+    let mut out = image::GrayImage::new(w as u32, h as u32 * 5);
+    for i in 0..5 {
+        let [x, y, ..] = trait_lines(i);
+        let (x, y) = (row.x + row.px(x), row.y + row.px(y));
+        if !inside([x, y, w, h], [0, 0, strip.width, strip.height])
+            || !shop_allowed(game, [x + strip.x - game.x, y + strip.y - game.y, w, h])
+        {
+            return None;
+        }
+        for dy in 0..h {
+            for dx in 0..w {
+                let [b, g, r, _] = pixels[(y + dy) as usize * width + (x + dx) as usize].to_le_bytes();
+                let grey = (u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000;
+                out.put_pixel(dx as u32, (i as i32 * h + dy) as u32, image::Luma([grey as u8]));
+            }
+        }
+    }
+    Some(out)
 }
 
 /// The sell panel has no button rims to verify, so keep the level and XP fields only.
@@ -266,6 +300,8 @@ pub(super) struct Writer {
     last: [Option<(u64, u8)>; 2],
     picked: [bool; 3],
     choice_names: [Option<super::choice::Names>; 2],
+    /// Last shop whose trait lines were saved, and how often.
+    traits_of: Option<([Option<String>; 5], u8)>,
 }
 
 impl Writer {
@@ -277,11 +313,11 @@ impl Writer {
         fs::write(dir.join(MARKER), [])?;
         prune_games(root, &dir, GAMES)?;
         Ok(Self { dir, queue: VecDeque::new(), bytes: 0, limit: GAME_BYTES, seq: 0, last: [None; 2], picked: [false; 3],
-            choice_names: Default::default() })
+            choice_names: Default::default(), traits_of: None })
     }
 
     pub(super) fn write(&mut self, sample: Sample) -> io::Result<()> {
-        let Sample { mut meta, shop, scene, choices, item_row, swords } = sample;
+        let Sample { mut meta, shop, traits, scene, choices, item_row, swords } = sample;
         let mut files = Vec::new();
         let mut decisions = [None, None];
         for (i, (name, sample)) in ["augment-titles", "armory-titles"].into_iter().zip(choices).enumerate() {
@@ -329,6 +365,14 @@ impl Writer {
         if repeats >= 2 { return Ok(()); }
         self.last[stream] = Some((signature, repeats + 1));
         meta.ms = ms;
+        // Card art is big, so each shop's trait lines are saved twice at most.
+        if let Some(traits) = traits.filter(|_| meta.shop.offers.iter().any(Option::is_some)) {
+            let times = self.traits_of.as_ref().filter(|(old, _)| *old == meta.shop.offers).map_or(0, |(_, n)| *n);
+            if times < 2 {
+                self.traits_of = Some((meta.shop.offers.clone(), times + 1));
+                files.push(("shop-traits", image::DynamicImage::ImageLuma8(traits)));
+            }
+        }
 
         let name = format!("{:08}", self.seq);
         let pending = self.dir.join(format!(".{name}"));
@@ -397,6 +441,48 @@ fn recorder_rects_and_mask_stay_in_hud_regions() {
 }
 
 #[test]
+fn shop_traits_cover_the_top_line_of_a_three_trait_card() {
+    for (width, height) in [(1920, 1080), (2560, 1440), (3440, 1440)] {
+        let game = Bounds { x: 0, y: 0, width, height };
+        let strip = super::capture_strip(game);
+        let (pixels, _) = super::fixture(strip.width as u32, height as u32);
+        let row = Row::find(&pixels, strip.width as usize).unwrap();
+        let image = shop_traits(game, strip, &pixels, row).unwrap();
+        let card = image.height() / 5;
+        // Share of near-white text in the top line. Zoe, Kayn, Olaf, an empty slot, Katarina.
+        let top = [0, 1, 2, 3, 4].map(|i| {
+            let line = image::imageops::crop_imm(&image, 0, i * card, image.width(), card / 3).to_image();
+            line.pixels().filter(|p| p.0[0] > 200).count() * 1000 / line.len()
+        });
+        eprintln!("{width}x{height}: {top:?}");
+        if let Ok(out) = std::env::var("SWAPPER_PREVIEW_OUT") {
+            image.save(Path::new(&out).join(format!("shop-traits-{width}.png"))).unwrap();
+        }
+        assert!(top[2] > 0 && top[3] == 0, "{top:?}");
+    }
+}
+
+#[test]
+fn shop_traits_are_saved_twice_per_shop() {
+    let root = std::env::temp_dir().join(format!("swapper-traits-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let mut writer = Writer::new(&root).unwrap();
+    for (seq, name) in ["Elise", "Elise", "Elise", "Zoe"].into_iter().enumerate() {
+        let mut shop = ShopDecision::default();
+        shop.offers[0] = Some(name.into());
+        let meta = Meta {
+            ms: 0, game: [seq as i32, 0], context: Context::default(), shop, hud_fields: None, scene: None,
+            round: None, log: Default::default(), choices: None, swords_origin: None,
+        };
+        writer.write(Sample { meta, shop: None, traits: Some(image::GrayImage::new(4, 5)), scene: None,
+            choices: Default::default(), item_row: None, swords: None }).unwrap();
+    }
+    let saved = (0..4).map(|seq| writer.dir.join(format!("{seq:08}/shop-traits.png")).is_file()).collect::<Vec<_>>();
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(saved, [true, true, false, true]);
+}
+
+#[test]
 fn retention_removes_oldest_owned_games_and_samples() {
     crate::vault::with_test_data(|root| {
         let user_folder = root.join("00000000000000000000");
@@ -417,7 +503,7 @@ fn retention_removes_oldest_owned_games_and_samples() {
                 scene: None, round: None, log: Default::default(), choices: None, swords_origin: None,
                 hud_fields: Some(serde_json::json!({"gold": i})),
             };
-            writer.write(Sample { meta, shop: None, scene: None, choices: Default::default(), item_row: None, swords: None }).unwrap();
+            writer.write(Sample { meta, shop: None, traits: None, scene: None, choices: Default::default(), item_row: None, swords: None }).unwrap();
         }
         assert!(writer.bytes <= writer.limit);
         assert!(!writer.dir.join("00000000").exists());
