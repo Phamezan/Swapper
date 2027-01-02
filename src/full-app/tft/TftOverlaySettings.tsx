@@ -2,13 +2,21 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Info } from "@/components/icons/lucide";
 import { useSettingsVersion } from "../../settingsEvents";
 import { PageHeader } from "../ui/PageHeader";
 import { Notice, Skeleton } from "../ui/States";
+import { Tooltip } from "../ui/Tooltip";
 import TftOverlayScene from "./TftOverlayScene";
 import { readTft, type TftOverlay } from "./overlaySettings";
 import "./tft-comps.css";
 import "./tft-overlay.css";
+
+const HOW_IT_WORKS = [
+  "Swapper reads your screen and the game's log file. It never reads the game's memory.",
+  "Some other apps do read memory. Riot is ending that for approved apps in April 2027, so we built the overlay without it.",
+  "Reading the screen is harder, and this is an early version, so it will sometimes miss or misread things.",
+];
 
 type Stored = { tft?: unknown };
 
@@ -19,6 +27,15 @@ function Row({ title, text, checked, disabled, onChange }: {
     <div><strong>{title}</strong><p>{text}</p></div>
     <Switch aria-label={title} checked={checked} disabled={disabled} onCheckedChange={onChange} />
   </div>;
+}
+
+function HowItWorks() {
+  return <Tooltip side="bottom" className="tft-ov-how-tip" label={HOW_IT_WORKS.join(" ")} content={<>
+    <strong>How the overlay works</strong>
+    {HOW_IT_WORKS.map(text => <p key={text}>{text}</p>)}
+  </>}>
+    <button type="button" className="tft-ov-how">Early version<Info size={15} aria-hidden /></button>
+  </Tooltip>;
 }
 
 export default function TftOverlaySettings() {
@@ -52,7 +69,7 @@ export default function TftOverlaySettings() {
   }
   const locked = busy || !tft?.enabled;
   return <div className="tft-ov">
-    <PageHeader title="Overlay" />
+    <PageHeader leading={<><h1>Overlay</h1><HowItWorks /></>} />
     {tft && error && <Notice tone="error">{error}</Notice>}
     {!tft ? error && !loading
       ? <Notice tone="error" action={<Button type="button" variant="outline" className="tft-button" onClick={reload}>Retry</Button>}>{error}</Notice>

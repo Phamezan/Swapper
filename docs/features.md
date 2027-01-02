@@ -31,7 +31,7 @@ Switch between League and TFT in the sidebar.
 - **Stats explorer**: placements for units, items, builds and traits, with filters for rank, patch and date. Data from MetaTFT.
 - **Tools**: shop odds and a roll simulator, champion pool, XP, item recipes, augment tiers, loot tables and Set 19 mechanics.
 - **Patch notes**: Riot's TFT patch notes, sorted by what changed.
-- **Overlay**: off by default. A panel with a team planner, comps, items, augments, explorer and tools, plus shop marks for units in your plan and an XP helper. It reads the game's window and log file, not its memory. Needs Borderless or Windowed mode.
+- **Overlay**: off by default. A panel with a team planner, comps, items, augments, explorer and tools, plus shop marks for units in your plan and an XP helper. It reads the game's window and log file, not its memory, so it can misread things; "Early version" on the Overlay page explains this. Needs Borderless or Windowed mode.
 
 ## In-game overlay
 

@@ -1743,6 +1743,12 @@ export const scenes = [
       await ctx.page.wait(`getComputedStyle(document.querySelector(".tft-ov-panel")).visibility === "hidden"`);
     },
   }),
+  overlayScene("tft-overlay-settings-how-it-works", {
+    steps: async ctx => {
+      await ctx.page.evaluate(`document.querySelector(".tft-ov-how").focus({ focusVisible: true })`);
+      await ctx.page.text(".tft-ov-how-tip", "How the overlay works");
+    },
+  }),
   overlayScene("tft-overlay-settings-1100", {
     viewport: ctx => ctx.viewport(1100, 700),
   }),
