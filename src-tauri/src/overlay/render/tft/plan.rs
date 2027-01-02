@@ -226,6 +226,12 @@ pub(super) fn beach_pop_count(units: &[Unit], catalog: &Catalog) -> u32 {
     count
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SideStrip {
+    PlannerTraits,
+    CompGuide,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub(super) enum CompTab {
     #[default]
@@ -310,6 +316,7 @@ pub(super) enum Action {
     Fold,
     ToggleMini,
     TogglePlannerTraits,
+    ToggleCompGuide,
     Guide(bool),
     CompAugments,
     CompTabTo(CompTab),
@@ -429,8 +436,9 @@ pub(super) struct Panel {
     pub smeech_rank: std::cell::RefCell<super::smeech_plan::RankCache>,
     pub offsets: [usize; 6],
     pub planner_trait_offset: usize,
-    /// The cursor is over the trait strip, which then shows its collapse handle.
-    pub planner_traits_hot: bool,
+    pub comp_guide_offset: usize,
+    /// The cursor is over the active side strip, which then shows its collapse handle.
+    pub side_strip_hot: bool,
     pub tools: super::tools::Tools,
     pub stats: super::stats::Explorer,
     pub item_users: super::item_users::ItemUsers,
@@ -818,25 +826,79 @@ impl Panel {
     }
 
     pub(super) const PLANNER_TRAIT_NAMES_WIDTH: i32 = 170;
-    pub(super) const PLANNER_TRAIT_HANDLE: i32 = 14;
+    /// Measured at 12px Outfit: widest real augment name is 156px; 16 + 4 (scrollbar) + 24 + 6 + 156 = 206.
+    pub(super) const COMP_GUIDE_STRIP_WIDTH: i32 = 206;
+    pub(super) const SIDE_STRIP_COLLAPSED_WIDTH: i32 = 64;
+    pub(super) const SIDE_STRIP_HANDLE: i32 = 14;
+    pub(super) const PLANNER_TRAIT_HANDLE: i32 = Self::SIDE_STRIP_HANDLE;
+
+    pub(super) fn comp_guide_strip_comp(&self) -> Option<&Comp> {
+        if self.minimized || self.folded || self.tab != Tab::Comps || self.comp_tab != CompTab::Guide {
+            return None;
+        }
+        let id = self.comp_detail.as_deref()?;
+        self.comps
+            .iter()
+            .find(|c| c.id == id && (!c.carousel.is_empty() || !c.augments.is_empty()))
+    }
+
+    pub(super) fn side_strip_kind(&self) -> Option<SideStrip> {
+        if self.minimized || self.folded {
+            return None;
+        }
+        if self.tab == Tab::Plan && !self.smeech_mode && self.item_slot.is_none() && self.roll_units().next().is_some() {
+            Some(SideStrip::PlannerTraits)
+        } else if self.comp_guide_strip_comp().is_some() {
+            Some(SideStrip::CompGuide)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn side_strip_expanded_width(&self) -> i32 {
+        match self.side_strip_kind() {
+            Some(SideStrip::PlannerTraits) => Self::PLANNER_TRAIT_NAMES_WIDTH,
+            Some(SideStrip::CompGuide) => Self::COMP_GUIDE_STRIP_WIDTH,
+            None => 0,
+        }
+    }
+
+    pub(super) fn side_strip_collapsed(&self) -> bool {
+        match self.side_strip_kind() {
+            Some(SideStrip::PlannerTraits) => self.settings.planner_traits_collapsed,
+            Some(SideStrip::CompGuide) => self.settings.comp_guide_collapsed,
+            None => false,
+        }
+    }
+
+    pub(super) fn side_strip_toggle_action(&self) -> Action {
+        match self.side_strip_kind() {
+            Some(SideStrip::CompGuide) => Action::ToggleCompGuide,
+            _ => Action::TogglePlannerTraits,
+        }
+    }
+
+    pub(super) fn side_strip_width(&self) -> i32 {
+        match self.side_strip_kind() {
+            None => 0,
+            Some(_) if self.side_strip_collapsed() => Self::SIDE_STRIP_COLLAPSED_WIDTH,
+            Some(_) => self.side_strip_expanded_width(),
+        }
+    }
 
     /// Strip width with room for its handle, shown or not, so neighbours never move on hover.
-    pub fn planner_trait_reach(&self) -> i32 {
-        match self.planner_trait_width() {
+    pub(super) fn side_strip_reach(&self) -> i32 {
+        match self.side_strip_width() {
             0 => 0,
-            width => width + Self::PLANNER_TRAIT_HANDLE,
+            width => width + Self::SIDE_STRIP_HANDLE,
         }
     }
 
     pub fn planner_trait_width(&self) -> i32 {
-        if self.minimized || self.folded || self.tab != Tab::Plan || self.smeech_mode
-            || self.item_slot.is_some() || self.roll_units().next().is_none()
-        {
-            0
-        } else if self.settings.planner_traits_collapsed {
-            64
+        if self.side_strip_kind() == Some(SideStrip::PlannerTraits) {
+            self.side_strip_width()
         } else {
-            Self::PLANNER_TRAIT_NAMES_WIDTH
+            0
         }
     }
 
@@ -1290,6 +1352,7 @@ impl Panel {
                 self.comp_versions_open = false;
                 self.comp_tab = tab;
                 self.offsets[Tab::Comps as usize] = 0;
+                self.comp_guide_offset = 0;
             }
             BambooGuideRetry => self.bamboo.retry(),
             BambooCredit => (),
@@ -1330,6 +1393,7 @@ impl Panel {
                     }
                     // Another version of the open comp: Back still returns to the list.
                     self.offsets[Tab::Comps as usize] = 0;
+                    self.comp_guide_offset = 0;
                     self.comp_detail = id;
                     return;
                 }
@@ -1347,6 +1411,7 @@ impl Panel {
                 } else {
                     *offset = self.list_offset;
                 }
+                self.comp_guide_offset = 0;
                 self.comp_detail = id;
                 self.comp_tab = CompTab::Guide;
             }
@@ -1506,6 +1571,9 @@ impl Panel {
             }
             TogglePlannerTraits => {
                 self.settings.planner_traits_collapsed = !self.settings.planner_traits_collapsed;
+            }
+            ToggleCompGuide => {
+                self.settings.comp_guide_collapsed = !self.settings.comp_guide_collapsed;
             }
             Detail(id) => {
                 if self.item_page_for(&id) {

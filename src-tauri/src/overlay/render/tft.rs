@@ -234,7 +234,7 @@ fn apply_window_region(hwnd: HWND, desired: Option<Vec<Box2>>) {
 
 /// The painted panel, whole. A window region cuts the picture too, so leaving the gaps
 /// between controls out of it tears holes in the folded strip.
-fn hit_region(l: &Layout, flyout: Option<&Flyout>, planner_traits: Option<Box2>) -> Vec<Box2> {
+fn hit_region(l: &Layout, flyout: Option<&Flyout>, side_strip: Option<Box2>) -> Vec<Box2> {
     let px = |n: i32| (n as f32 * l.scale).round() as i32;
     let px_box = |b: Box2| {
         let [x, y, w, h] = b;
@@ -247,7 +247,7 @@ fn hit_region(l: &Layout, flyout: Option<&Flyout>, planner_traits: Option<Box2>)
     // Match Canvas::rect at fractional scales. Menus inside the panel
     // already belong to it. Only a card in the gutter changes the region.
     let mut rects = vec![px_box([0, 0, l.hit_w, l.hit_h])];
-    rects.extend(planner_traits.map(px_box));
+    rects.extend(side_strip.map(px_box));
     if let Some(flyout) = flyout {
         let [x, _, w, _] = flyout.rect;
         if x < 0 || x + w > l.hit_w {
@@ -380,7 +380,7 @@ struct Layout {
     hit_w: i32,
     hit_h: i32,
     preferred_x: i32,
-    planner_traits: Option<Bounds>,
+    side_strip: Option<Bounds>,
 }
 
 #[cfg(test)]
@@ -446,7 +446,7 @@ fn layout_on_mode(
             hit_w: puck_w,
             hit_h: puck_h,
             preferred_x: game.x + x,
-            planner_traits: None,
+            side_strip: None,
         };
     }
     let card_room = if p.folded { 0 } else { CARD };
@@ -509,24 +509,37 @@ fn layout_on_mode(
     let fall = game.height * floor / 100 - px(height);
     let (preferred_x, y, mut l, mut r) = panel_position(game, p, [px(p.width()), px(height)], [free, fall], monitor);
     let mut x = preferred_x;
-    let strip_width = p.planner_trait_reach();
+    let strip_width = p.side_strip_reach();
     let preview_room = if !p.folded && p.tab == Tab::Comps && p.overview && p.comp_detail.is_none() {
         paint::WALL_PREVIEW_W + 16
     } else {
         card_room
     };
     let wanted = preview_room + strip_width;
-    let left = if strip_width == 0 {
-        r - x < px(wanted) && x - l > r - x
-    } else {
-        let need = ((Panel::PLANNER_TRAIT_NAMES_WIDTH + Panel::PLANNER_TRAIT_HANDLE) as f32 * scale).ceil() as i32;
-        // A monitor split can leave less room than the game window itself.
-        if r - l < need {
-            (l, r) = (0, free);
+    let left = match p.side_strip_kind() {
+        None => r - x < px(wanted) && x - l > r - x,
+        Some(plan::SideStrip::PlannerTraits) => {
+            let need = ((p.side_strip_expanded_width() + Panel::SIDE_STRIP_HANDLE) as f32 * scale).ceil() as i32;
+            // A monitor split can leave less room than the game window itself.
+            if r - l < need {
+                (l, r) = (0, free);
+            }
+            let left = r - x < need && x - l > r - x;
+            x = if left { x.max(l + need) } else { x.min(r - need) };
+            left
         }
-        let left = r - x < need && x - l > r - x;
-        x = if left { x.max(l + need) } else { x.min(r - need) };
-        left
+        Some(plan::SideStrip::CompGuide) => {
+            // Same rounding as `gutter` below, which the strip checks before it paints.
+            let fits = |room: i32| (room as f32 / scale) as i32 >= p.side_strip_expanded_width() + Panel::SIDE_STRIP_HANDLE;
+            if fits(r - x) {
+                false
+            } else if fits(x - l) {
+                true
+            } else {
+                // No room on either side without moving the panel: fall back in-panel.
+                r - x < px(wanted) && x - l > r - x
+            }
+        }
     };
     let room = if left { x - l } else { r - x };
     let gutter = wanted.min((room as f32 / scale) as i32);
@@ -547,7 +560,7 @@ fn layout_on_mode(
         hit_w: p.width(),
         hit_h: height,
         preferred_x: game.x + preferred_x,
-        planner_traits: None,
+        side_strip: None,
     }
 }
 
@@ -895,7 +908,7 @@ struct Input {
     picker_hits: Option<PickerHits>,
     picker_snapshot: Option<PickerSnapshot>,
     scroll_limit: usize,
-    planner_traits: Option<(Box2, usize)>,
+    side_strip: Option<(Box2, usize)>,
     wheel: i32,
     previous: [bool; 1],
 }
@@ -958,13 +971,6 @@ impl Input {
         !self.keys.is_empty()
     }
     fn scroll_at(&self, p: &mut Panel, x: i32, y: i32, step: isize) -> bool {
-        if let Some((strip, limit)) = self.planner_traits {
-            if in_box(&strip, x, y) {
-                Self::scroll_planner_traits(p, step, limit);
-                return true;
-            }
-            if !(0..p.width()).contains(&x) { return false; }
-        }
         // Popup and table share the screen, never a scroll position. Consume even
         // at the ends and over padding, like overscroll-behavior in tft-explorer.css.
         if self.in_popup(x, y) {
@@ -976,6 +982,13 @@ impl Input {
             || p.versions_menu_open()
         {
             return false;
+        }
+        if let Some((strip, limit)) = self.side_strip {
+            if in_box(&strip, x, y) {
+                Self::scroll_side_strip(p, step, limit);
+                return true;
+            }
+            if !(0..p.width()).contains(&x) { return false; }
         }
         for (bounds, action) in self.hits.iter().rev() {
             if !in_box(bounds, x, y) { continue; }
@@ -996,8 +1009,13 @@ impl Input {
         p.scroll(step, self.scroll_limit);
         true
     }
-    fn scroll_planner_traits(p: &mut Panel, step: isize, limit: usize) {
-        let offset = &mut p.planner_trait_offset;
+    fn scroll_side_strip(p: &mut Panel, step: isize, limit: usize) {
+        let offset = match p.side_strip_kind() {
+            Some(plan::SideStrip::CompGuide) => &mut p.comp_guide_offset,
+            Some(plan::SideStrip::PlannerTraits) => &mut p.planner_trait_offset,
+            // The painted strip is gone, e.g. a refresh dropped the open comp.
+            None => return,
+        };
         *offset = (*offset).min(limit).saturating_add_signed(step).min(limit);
     }
     fn in_popup(&self, x: i32, y: i32) -> bool {
@@ -1033,7 +1051,7 @@ impl Input {
     /// originating action active over the hits beneath them.
     fn resolve_at(&self, x: i32, y: i32) -> (Option<usize>, Option<Action>) {
         if let Some(flyout) = self.flyout.as_ref()
-            .filter(|_| !self.planner_traits.is_some_and(|(b, _)| in_box(&b, x, y)))
+            .filter(|_| !self.side_strip.is_some_and(|(b, _)| in_box(&b, x, y)))
         {
             if let Some(action) = flyout.at(x, y) {
                 let index = self.hits.iter()
@@ -1059,7 +1077,7 @@ impl Input {
             return (true, None);
         }
         let hit = self.hit_index(x, y).map(|i| self.hits[i].1.clone());
-        let strip_padding = hit.is_none() && self.planner_traits.is_some_and(|(b, _)| in_box(&b, x, y));
+        let strip_padding = hit.is_none() && self.side_strip.is_some_and(|(b, _)| in_box(&b, x, y));
         (strip_padding, hit)
     }
     #[cfg(test)]
@@ -1159,13 +1177,13 @@ impl Input {
                 }
                 33 | 34 => {
                     let step = if k == 33 { -5 } else { 5 };
-                    let on_strip = self.planner_traits.filter(|(strip, _)| {
+                    let on_strip = self.side_strip.filter(|(strip, _)| {
                         self.hits.get(i).is_some_and(|(b, _)| in_box(strip, b[0], b[1]))
                     });
                     if let Some((_, limit)) = on_strip {
-                        Self::scroll_planner_traits(p, step, limit);
+                        Self::scroll_side_strip(p, step, limit);
                         p.detail = None;
-                        if self.hover != Some(Action::TogglePlannerTraits) {
+                        if self.hover != Some(p.side_strip_toggle_action()) {
                             self.hover = None;
                         }
                     } else if p.versions_menu_open() {
@@ -1435,10 +1453,11 @@ impl Input {
             } else {
                 self.cursor_at(&l, pt)
             };
-            let traits_hot = self.moving.is_none()
-                && self.planner_traits.is_some_and(|(strip, _)| in_box(&strip, cursor_x, cursor_y));
-            if p.planner_traits_hot != traits_hot {
-                p.planner_traits_hot = traits_hot;
+            let strip_hot = self.moving.is_none()
+                && !p.versions_menu_open()
+                && self.side_strip.is_some_and(|(strip, _)| in_box(&strip, cursor_x, cursor_y));
+            if p.side_strip_hot != strip_hot {
+                p.side_strip_hot = strip_hot;
                 dirty = true;
             }
             ON_BAR.store(
@@ -1670,7 +1689,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
         gpu.prepare(r.hwnd, &l, p, input).map_err(|e| e.to_string())?;
         let result = paint_panel(paint::Target::Gpu(gpu), p, input, &l);
         if result.is_ok() {
-            let region = hit_region(&l, input.flyout.as_ref(), input.planner_traits.map(|(b, _)| b));
+            let region = hit_region(&l, input.flyout.as_ref(), input.side_strip.map(|(b, _)| b));
             apply_window_region(r.hwnd, window_region(p, region.clone()));
             set_painted(r.hwnd, l, region);
         }
@@ -1684,7 +1703,7 @@ fn present(r: &mut Renderer, p: &Panel, input: &mut Input, game: Bounds) -> Resu
     }
     let surface = layer_surface(r, b)?;
     paint_panel(paint::Target::Gdi(surface), p, input, &l)?;
-    let region = hit_region(&l, input.flyout.as_ref(), input.planner_traits.map(|(b, _)| b));
+    let region = hit_region(&l, input.flyout.as_ref(), input.side_strip.map(|(b, _)| b));
     apply_window_region(r.hwnd, window_region(p, region.clone()));
     set_painted(r.hwnd, l, region);
     show_layer(r, b)
@@ -2040,6 +2059,10 @@ fn run_inner(
             settings.planner_traits_collapsed = panel.settings.planner_traits_collapsed;
             crate::overlay::save_tft_planner_traits(settings.planner_traits_collapsed);
         }
+        if panel.settings.comp_guide_collapsed != settings.comp_guide_collapsed {
+            settings.comp_guide_collapsed = panel.settings.comp_guide_collapsed;
+            crate::overlay::save_tft_comp_guide(settings.comp_guide_collapsed);
+        }
         if panel.minimized != last_minimized {
             last_minimized = panel.minimized;
             panel.settings.minimized = panel.minimized;
@@ -2059,8 +2082,11 @@ fn run_inner(
                 // The focus ring was drawn before its new place was known.
                 present(r, &panel, &mut input, game)?;
             }
-            if let Some((_, limit)) = input.planner_traits {
-                panel.planner_trait_offset = panel.planner_trait_offset.min(limit);
+            if let Some((_, limit)) = input.side_strip {
+                match panel.side_strip_kind() {
+                    Some(plan::SideStrip::CompGuide) => panel.comp_guide_offset = panel.comp_guide_offset.min(limit),
+                    _ => panel.planner_trait_offset = panel.planner_trait_offset.min(limit),
+                }
             } else if panel.units.is_empty() {
                 panel.planner_trait_offset = 0;
             }
@@ -2095,12 +2121,12 @@ fn run_inner(
             recap.pause();
         }
         let mut layout = layout_for(game, &panel, input.puck_expanded(&panel));
-        let reach = panel.planner_trait_reach();
-        if let Some(([x, y, _, h], _)) = input.planner_traits.filter(|_| reach != 0) {
+        let reach = panel.side_strip_reach();
+        if let Some(([x, y, _, h], _)) = input.side_strip.filter(|_| reach != 0) {
             // Include the handle even while hidden, so the banner stays put on hover.
             let (x, w) = (if x < 0 { -reach } else { x }, reach);
             let px = |n: i32| (n as f32 * layout.scale).round() as i32;
-            layout.planner_traits = Some(Bounds {
+            layout.side_strip = Some(Bounds {
                 x: layout.window.x + px(layout.offset + x),
                 y: layout.y + px(y),
                 width: px(layout.offset + x + w) - px(layout.offset + x),
@@ -2135,6 +2161,7 @@ fn keep_live_preferences(mut incoming: TftSettings, live: TftSettings) -> TftSet
     incoming.cheat_banner = live.cheat_banner.or(incoming.cheat_banner);
     incoming.cheat_banner_collapsed = live.cheat_banner_collapsed;
     incoming.planner_traits_collapsed = live.planner_traits_collapsed;
+    incoming.comp_guide_collapsed = live.comp_guide_collapsed;
     incoming
 }
 
@@ -2154,11 +2181,11 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         clip_y: None,
         drag: input.drag.as_ref(),
         flyout: None,
-        planner_traits: None,
+        side_strip: None,
     };
     canvas.draw()?;
     input.scroll_limit = canvas.scrollbar.map_or(0, |(_, limit)| limit);
-    if let Some((strip, _)) = canvas.planner_traits {
+    if let Some((strip, _)) = canvas.side_strip {
         if let Some((b, action)) = input.nav.and_then(|i| canvas.hits.get(i)) {
             if in_box(&strip, b[0], b[1]) {
                 input.hover = Some(action.clone());
@@ -2174,7 +2201,7 @@ fn paint_panel(surface: paint::Target<'_>, p: &Panel, input: &mut Input, l: &Lay
         input.nav = input.nav.map(|i| i.min(input.hits.len().saturating_sub(1)));
     }
     input.flyout = canvas.flyout;
-    input.planner_traits = canvas.planner_traits;
+    input.side_strip = canvas.side_strip;
     input.picker_hits = canvas.picker_hits;
     input.picker_snapshot = Some(PickerSnapshot::of(p));
     Ok(())

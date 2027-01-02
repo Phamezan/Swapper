@@ -489,7 +489,8 @@ impl Canvas<'_> {
             if show_tabs && p.comp_tab == super::super::plan::CompTab::Items {
                 self.items_tips(&view, top)?;
             } else {
-                self.guide(c, top, true)?;
+                let strip_shown = self.comp_guide_strip(c)?;
+                self.guide(c, top, true, !strip_shown)?;
             }
             if has_versions && p.comp_versions_open {
                 self.versions_menu(group, &c.id, p.pin.as_deref())?;
@@ -1879,7 +1880,7 @@ fn versions_menu_blocks_underneath_closes_on_escape_and_outside_and_scrolls() {
     let l = Layout {
         window: Bounds { x: 0, y: 0, width: 426, height: 300 },
         x: 0, y: 0, height: 300, scale: 1., offset: 0, gutter: 0, hit_w: 426, hit_h: 300,
-        preferred_x: 0, planner_traits: None,
+        preferred_x: 0, side_strip: None,
     };
 
     // Paint with menu open in a short 300px window so scrolling is active.
