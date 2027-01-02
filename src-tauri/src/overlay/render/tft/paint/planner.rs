@@ -4,6 +4,16 @@ use crate::tft::items::{alt_build_carries, carry_items, is_thiefs_gloves};
 // Mutes inactive units: unmatched in the roster, or at their star target.
 const DIM: u32 = 0xb70b0b0d;
 
+/// (tier from the chosen source, augment id)
+type TieredAugment<'a> = (Option<&'a str>, &'a str);
+
+/// One row of the comp guide strip's augment list.
+enum StripRow<'a> {
+    Title(&'static str),
+    /// `true` starts a new rarity, which the collapsed strip marks with a line.
+    Icons(Vec<TieredAugment<'a>>, bool),
+}
+
 pub(super) fn metal(tone: u8) -> (u8, u32) {
     match tone {
         6 => (5, 0xffcfe9f2),
@@ -480,6 +490,7 @@ impl Canvas<'_> {
         const CAR_ITEM_W: i32 = CAR_RANK_W + 2 + ICON + CAR_GAP;
         const AUG_MAX_PITCH: i32 = 28;
         const AUG_MIN_PITCH: i32 = 25;
+        const TIER_W: i32 = 14;
 
         let p = self.panel;
         if p.comp_guide_strip_comp().is_none() {
@@ -509,11 +520,19 @@ impl Canvas<'_> {
             0
         };
         let mid_h = if has_car && has_aug { HAIRLINE_H } else { 0 };
-        let aug_title_h = if has_aug && !collapsed { TITLE_H } else { 0 };
-        let aug_top_rel = PAD_Y + car_block_h + mid_h + aug_title_h;
+        let aug_top_rel = PAD_Y + car_block_h + mid_h;
         let avail_aug = (max_h - aug_top_rel - PAD_Y).max(0);
         let aug_cols = if collapsed { 2 } else { 1 };
-        let aug_rows_total = if has_aug { comp.augments.len().div_ceil(aug_cols) } else { 0 };
+        let mut aug_rows = Vec::new();
+        for (gi, (title, group)) in comp_augment_groups(p, &comp.augments).into_iter().enumerate() {
+            if !collapsed {
+                aug_rows.push(StripRow::Title(title));
+            }
+            for (i, row) in group.chunks(aug_cols).enumerate() {
+                aug_rows.push(StripRow::Icons(row.to_vec(), gi > 0 && i == 0));
+            }
+        }
+        let aug_rows_total = aug_rows.len();
         let fit_rows = |pitch: i32| -> usize {
             let gap = pitch - ICON;
             ((avail_aug + gap) / pitch).max(0) as usize
@@ -540,7 +559,15 @@ impl Canvas<'_> {
             0
         };
         let height = (aug_top_rel + aug_block_h + PAD_Y).min(max_h);
-        let shown_augs = comp.augments.iter().skip(first * aug_cols).take(shown_rows * aug_cols).count();
+        let shown_augs: usize = aug_rows
+            .iter()
+            .skip(first)
+            .take(shown_rows)
+            .map(|row| match row {
+                StripRow::Title(_) => 0,
+                StripRow::Icons(row, _) => row.len(),
+            })
+            .sum();
         let item_hits = comp.carousel.len() + shown_augs;
         let aug_top = BOARD_TOP + aug_top_rel;
         let aug_track = if shown_rows > 0 {
@@ -594,25 +621,23 @@ impl Canvas<'_> {
                     y += HAIRLINE_H;
                 }
                 if has_aug {
-                    if !collapsed {
-                        canvas.text([x + PAD_X, y, width - PAD_X * 2, TITLE_H], "Key augments", 13, true, INK, false)?;
-                        y += TITLE_H;
-                    }
                     let pad_x = if collapsed { if limit > 0 { 4 } else { 6 } } else { PAD_X };
                     let scroll_reserve = if limit > 0 { 4 } else { 0 };
                     let row_w = width - pad_x * 2 - scroll_reserve;
-                    for (ri, group) in comp
-                        .augments
-                        .iter()
-                        .skip(first * aug_cols)
-                        .take(shown_rows * aug_cols)
-                        .collect::<Vec<_>>()
-                        .chunks(aug_cols)
-                        .enumerate()
-                    {
+                    for (ri, row) in aug_rows.iter().skip(first).take(shown_rows).enumerate() {
                         let ry = y + ri as i32 * aug_pitch;
-                        for (ci, id) in group.iter().enumerate() {
-                            let action = Detail((*id).clone());
+                        let (group, new_rarity) = match row {
+                            StripRow::Title(title) => {
+                                canvas.text([x + PAD_X, ry, width - PAD_X * 2, ICON], title, 13, true, INK, false)?;
+                                continue;
+                            }
+                            StripRow::Icons(group, new_rarity) => (group, *new_rarity),
+                        };
+                        if collapsed && new_rarity && ri > 0 {
+                            canvas.fill([x + 6, ry - (aug_pitch - ICON + 1) / 2, width - 12, 1], LINE)?;
+                        }
+                        for (ci, &(tier, id)) in group.iter().enumerate() {
+                            let action = Detail(id.to_owned());
                             if canvas.focus == Some(canvas.hits.len()) {
                                 canvas.hover = Some(action.clone());
                             }
@@ -630,8 +655,11 @@ impl Canvas<'_> {
                                 if hot {
                                     canvas.slab([b[0] - 2, b[1] - 1, b[2] + 4, b[3] + 2], 4, HOVER, None)?;
                                 }
-                                canvas.icon([b[0], b[1], ICON, ICON], id)?;
-                                canvas.label([b[0] + ICON + 6, b[1], (row_w - ICON - 6).max(20), ICON], name(canvas.panel, id), 12, INK, false)?;
+                                let tone = reference::tone(tier.unwrap_or(""));
+                                canvas.text([b[0], b[1], TIER_W, ICON], tier.unwrap_or("–"), 12, true, tone, true)?;
+                                let ix = b[0] + TIER_W + 2;
+                                canvas.icon([ix, b[1], ICON, ICON], id)?;
+                                canvas.label([ix + ICON + 6, b[1], (row_w - TIER_W - ICON - 8).max(20), ICON], name(canvas.panel, id), 12, INK, false)?;
                             }
                         }
                     }
@@ -947,7 +975,7 @@ impl Canvas<'_> {
             Board(&'static str, Vec<Unit>),
             Units(&'a [Unit]),
             Parts(&'a [String], usize),
-            Augments(&'a [String]),
+            Augments(Vec<TieredAugment<'a>>),
             Note(String),
             Tip(&'a str, String),
             Divider,
@@ -981,8 +1009,10 @@ impl Canvas<'_> {
             }
         }
         if show_side_sections && !g.augments.is_empty() {
-            lines.push((Row::Title("Key augments"), 28));
-            for group in g.augments.chunks(2) { lines.push((Row::Augments(group), 32)); }
+            for (title, group) in comp_augment_groups(self.panel, &g.augments) {
+                lines.push((Row::Title(title), 28));
+                for row in group.chunks(2) { lines.push((Row::Augments(row.to_vec()), 32)); }
+            }
         }
         if let Some(desc) = g.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
             // Same titles as `TftCompDetail.tsx`.
@@ -1042,11 +1072,12 @@ impl Canvas<'_> {
                             canvas.hit(b, Detail(id.clone()));
                             canvas.icon(b, id)?;
                         },
-                        Row::Augments(ids) => for (i, id) in ids.iter().enumerate() {
+                        Row::Augments(ids) => for (i, &(tier, id)) in ids.iter().enumerate() {
                             let x = 13+i as i32*200;
-                            canvas.hit([x, top, 198, 29], Detail(id.clone()));
-                            canvas.icon([x, top+2, 24, 24], id)?;
-                            canvas.label([x+30, top, 166, 28], name(canvas.panel, id), 12, INK, false)?;
+                            canvas.hit([x, top, 198, 29], Detail(id.to_owned()));
+                            canvas.text([x, top, 14, 28], tier.unwrap_or("–"), 12, true, reference::tone(tier.unwrap_or("")), true)?;
+                            canvas.icon([x+16, top+2, 24, 24], id)?;
+                            canvas.label([x+46, top, 150, 28], name(canvas.panel, id), 12, INK, false)?;
                         },
                         Row::Divider => canvas.fill([13, top+7, 400, 1], 0x20ffffff)?,
                         Row::Space => (),
@@ -1097,6 +1128,28 @@ fn comp_augment_rows<'a>(p: &'a Panel, ids: &'a [String]) -> Vec<(Option<&'a str
         .collect();
     rows.sort_by_key(|row| row.0.map_or(usize::MAX, reference::tier_order));
     rows
+}
+
+/// The comp's augments under Silver, Gold and Prismatic titles, best tier of the chosen source
+/// first and the guide's own order within a tier. Mirrors `groupCompAugments` in `compAugments.ts`.
+fn comp_augment_groups<'a>(p: &'a Panel, ids: &'a [String]) -> Vec<(&'static str, Vec<TieredAugment<'a>>)> {
+    let provider = p.augment_source();
+    ["Silver augments", "Gold augments", "Prismatic augments"]
+        .into_iter()
+        .zip([1u8, 2, 3])
+        .filter_map(|(title, rarity)| {
+            let mut rows: Vec<TieredAugment> = ids
+                .iter()
+                .filter(|id| match reference::augment_rarity(p, id) {
+                    known @ (1 | 3) => known == rarity,
+                    _ => rarity == 2,
+                })
+                .map(|id| (p.augment_grade(id, provider), id.as_str()))
+                .collect();
+            rows.sort_by_key(|row| row.0.map_or(usize::MAX, reference::tier_order));
+            (!rows.is_empty()).then_some((title, rows))
+        })
+        .collect()
 }
 
 fn ranked_units(p: &Panel) -> Vec<&Unit> {
@@ -1214,6 +1267,29 @@ mod tests {
         assert_eq!(comp_augment_rows(&p, &ids), [(Some("S"), 3, "s"), (Some("A"), 1, "a"), (None, 1, "none")]);
         p.kind = Some(1);
         assert_eq!(comp_augment_rows(&p, &ids), [(Some("A"), 1, "a"), (None, 1, "none")]);
+    }
+    #[test]
+    fn comp_augment_groups_match_the_app() {
+        let catalog = serde_json::from_value(serde_json::json!({
+            "assets": {"set": 19, "champions": {}, "items": {}, "traits": {}, "augments": {}, "wisps": {}},
+            "champion_traits": {}, "trait_breakpoints": {}, "item_traits": {}, "legends": [],
+            "augment_tiers": {"pris": 3, "gold_a1": 2, "gold_a2": 2, "gold_s": 2, "silver": 1}
+        }));
+        let rating = |id: &str, tier: &str| serde_json::from_value(serde_json::json!(
+            {"augment_api_name": id, "tier": tier, "provider": "TFTAcademy", "source_url": ""}
+        )).unwrap();
+        let p = Panel {
+            catalog: Some(catalog.unwrap()),
+            augments: vec![rating("pris", "B"), rating("gold_a1", "A"), rating("gold_a2", "A"), rating("gold_s", "S")],
+            kind: Some(1), // the Augments tab's rarity filter must not hide rows here
+            ..Default::default()
+        };
+        let ids = ["unknown", "pris", "gold_a1", "silver", "gold_a2", "gold_s"].map(String::from);
+        assert_eq!(comp_augment_groups(&p, &ids), [
+            ("Silver augments", vec![(None, "silver")]),
+            ("Gold augments", vec![(Some("S"), "gold_s"), (Some("A"), "gold_a1"), (Some("A"), "gold_a2"), (None, "unknown")]),
+            ("Prismatic augments", vec![(Some("B"), "pris")]),
+        ]);
     }
     #[test]
     fn placed_board_keeps_positions_and_places_missing() {
@@ -1592,9 +1668,9 @@ mod tests {
                 let shown = input.hits.iter().filter(|(_, a)| *a == Detail(id.into())).count();
                 assert_eq!(shown, 1, "{id} is in the strip and not in the panel too");
             }
-            // The longest real guide has 24 and fits at 1080p.
+            // 20 augments fit at 1080p; the longest real guide (24) scrolls a few rows.
             let mut longest = Input::default();
-            let mut real = comp_strip_panel(4, 24);
+            let mut real = comp_strip_panel(4, 20);
             real.settings.side = side;
             paint(&real, &mut longest);
             assert_eq!(longest.side_strip.unwrap().1, 0);
